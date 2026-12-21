@@ -10,7 +10,7 @@
   "tests/bookmark-coordinator.test.ts": 804,
   "tests/bookmark-drag-reconciliation.test.ts": 1074,
   "tests/bookmark-hierarchy.test.ts": 1109,
-  "tests/bookmark-menu.test.ts": 967,
+  "tests/bookmark-menu.test.ts": 964,
   "tests/bookmark-preview.test.ts": 1449,
   "tests/bookmark-transfer.test.ts": 1444,
   "tests/extension-messaging-transport.test.ts": 816,

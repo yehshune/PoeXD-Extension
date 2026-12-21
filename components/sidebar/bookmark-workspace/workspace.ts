@@ -1,11 +1,10 @@
 import { computed, readonly, shallowRef, type ComputedRef, type Ref } from 'vue';
-import { t, formatMessage } from '@/utils/i18n';
+import { t } from '@/utils/i18n';
 import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import { readBookmarkTargetContext, resolveBookmarkUrl } from '@/utils/bookmark-target';
 import { sanitizeBookmarkName } from '@/utils/bookmark-collection-schema';
 import {
   getFolderDeleteImpact,
-  getFolderSubtreeIds,
   isDirectlyDeletableEmptyFolder,
   formatFolderPath,
 } from '@/utils/bookmark-folder-tree';
@@ -32,7 +31,6 @@ import type { PoeVersion } from '@/utils/trade-context';
 import type { BookmarkModel, BookmarkMutationIntent } from '../bookmark-model';
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import { buildFolderTree, type FolderTreeNode } from '../bookmark-tree';
-import { resolveSingleEnqueueToast } from '../live-search-presentation';
 import { rowAnchorFromEvent, useTradeSearchPreview } from '../composables/useTradeSearchPreview';
 import type { BookmarkWorkspaceHost } from './host';
 import { createBookmarkMenus } from './menus';
@@ -41,6 +39,7 @@ import { createBookmarkCollapse } from './collapse';
 import { createBookmarkSearch } from './search';
 import { createBookmarkCovers } from './covers';
 import { createBookmarkLeagues } from './leagues';
+import { createBookmarkLiveSearch } from './live-search';
 
 export interface BookmarkWorkspaceOptions {
   version: PoeVersion;
@@ -264,6 +263,21 @@ export function createBookmarkWorkspace(
     menus.closeAllMenus();
   };
 
+  const copyBookmarkLink = async (bookmark: Bookmark) => {
+    menus.closeAllMenus();
+    const url = resolveOpenUrl(bookmark);
+    if (!url) {
+      host.feedback.toast(t('bookmark.toast.cannotResolveUrl'), 'error');
+      return;
+    }
+    try {
+      await host.feedback.writeClipboard(url);
+      host.feedback.toast(t('bookmark.toast.copiedLink'));
+    } catch {
+      host.feedback.toast(t('bookmark.toast.copyLinkFailed'), 'error');
+    }
+  };
+
   /** 左鍵點書籤名稱：依 Preference 開啟搜尋或切換預覽。 */
   const handleBookmarkPrimaryClick = (bm: Bookmark, event: Event) => {
     if (bookmarkClickAction.value === 'preview') {
@@ -311,78 +325,15 @@ export function createBookmarkWorkspace(
   };
 
   // ── 送入線上搜尋主控台 ─────────────────────────────────────────
-  const sendBookmarkToLiveSearchConsole = async (bookmark: Bookmark) => {
-    menus.closeAllMenus();
-    const url = resolveOpenUrl(bookmark);
-    if (!url) {
-      host.feedback.toast(t('bookmark.toast.cannotResolveUrl'));
-      return;
-    }
-    try {
-      const res = await host.sources.enqueue(
-        {
-          gameVersion: version,
-          items: [
-            {
-              url,
-              name: bookmark.name,
-              coverImageUrl: bookmark.coverImageUrl,
-              sourceBookmarkId: bookmark.id,
-            },
-          ],
-        },
-        { timeoutMessage: t('common.sendToConsoleFailed') },
-      );
-      host.feedback.toast(resolveSingleEnqueueToast(res, bookmark.name).message);
-    } catch (err) {
-      host.feedback.toast(err instanceof Error ? err.message : t('common.sendToConsoleFailed'));
-    }
-  };
-
-  const sendFolderToLiveSearchConsole = async (folder: BookmarkGroup) => {
-    menus.closeAllMenus();
-    const subtreeFolderIds = new Set(
-      getFolderSubtreeIds(groups.value as BookmarkGroup[], folder.id),
-    );
-    const targetBookmarks = bookmarks.value.filter((bm) => subtreeFolderIds.has(bm.groupId));
-    if (targetBookmarks.length === 0) {
-      host.feedback.toast(t('bookmark.toast.folderNoBookmarks'));
-      return;
-    }
-
-    const items = targetBookmarks
-      .map((bm) => {
-        const url = resolveOpenUrl(bm);
-        if (!url) return null;
-        return { url, name: bm.name, coverImageUrl: bm.coverImageUrl, sourceBookmarkId: bm.id };
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
-
-    if (items.length === 0) {
-      host.feedback.toast(t('bookmark.toast.folderNoValidUrls'));
-      return;
-    }
-
-    try {
-      const res = await host.sources.enqueue(
-        { gameVersion: version, items },
-        { timeoutMessage: t('common.sendToConsoleFailed') },
-      );
-      if (!res.success) {
-        host.feedback.toast(formatMessage(res.error, 'common.sendToConsoleFailed'));
-      } else if (res.created) {
-        host.feedback.toast(t('bookmark.toast.sentWithCreated', { count: items.length }));
-      } else {
-        const added = res.addedCount ?? items.length;
-        const skipped = res.skippedCount ?? 0;
-        const parts = [t('bookmark.toast.sentCount', { count: added })];
-        if (skipped > 0) parts.push(t('bookmark.toast.skippedCount', { count: skipped }));
-        host.feedback.toast(parts.join(' · '));
-      }
-    } catch (err) {
-      host.feedback.toast(err instanceof Error ? err.message : t('common.sendToConsoleFailed'));
-    }
-  };
+  const { sendBookmarkToLiveSearchConsole, sendFolderToLiveSearchConsole } =
+    createBookmarkLiveSearch({
+      version,
+      host,
+      groups,
+      bookmarks,
+      resolveOpenUrl,
+      closeAllMenus: menus.closeAllMenus,
+    });
 
   // ── 資料夾 ─────────────────────────────────────────────────────
   // 新增資料夾（若有 parentId 則為子資料夾，否則為 root folder）
@@ -757,6 +708,7 @@ export function createBookmarkWorkspace(
       openBookmark,
       openBookmarkNewTab,
       openBookmarkLiveSearch,
+      copyBookmarkLink,
       handleBookmarkPrimaryClick,
       sendBookmarkToLiveSearchConsole,
       sendFolderToLiveSearchConsole,

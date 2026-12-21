@@ -450,6 +450,47 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
     ]);
   });
 
+  it('copyBookmarkLink resolves URL against current host/league, writes to clipboard, closes menu, and handles failures', async () => {
+    const host = createFakeBookmarkWorkspaceHost({
+      location: {
+        url: 'https://poe.game.qq.com/trade/search/Settlers/current',
+        title: 'Trade',
+      },
+    });
+    const pinnedBookmark: Bookmark = { ...bookmark, id: 'b2', leaguePinned: true };
+    const emptyUrlBookmark: Bookmark = { ...bookmark, id: 'b3', url: '' };
+    const workspace = createBookmarkWorkspace(host, {
+      version: 'poe1',
+      model: createFakeBookmarkModel({
+        groups: [group],
+        bookmarks: [bookmark, pinnedBookmark, emptyUrlBookmark],
+      }),
+    });
+
+    // Auto league bookmark copies resolved URL on current realm + league
+    workspace.menus.setBookmarkMenuOpen(bookmark.id, true);
+    await workspace.actions.copyBookmarkLink(bookmark);
+    expect(workspace.menus.activeBookmarkMenuId.value).toBeNull();
+    expect(host.state.clipboard).toEqual(['https://poe.game.qq.com/trade/search/Settlers/abc']);
+    expect(host.state.toasts.at(-1)?.tone).toBe('default');
+
+    // Pinned league bookmark preserves its pinned league on current realm
+    await workspace.actions.copyBookmarkLink(pinnedBookmark);
+    expect(host.state.clipboard.at(-1)).toBe('https://poe.game.qq.com/trade/search/Standard/abc');
+
+    // Clipboard write failure -> error toast
+    host.state.clipboardRejects = true;
+    await workspace.actions.copyBookmarkLink(bookmark);
+    expect(host.state.toasts.at(-1)?.tone).toBe('error');
+
+    // Empty URL -> error toast without calling clipboard
+    host.state.clipboardRejects = false;
+    const countBeforeEmpty = host.state.clipboard.length;
+    await workspace.actions.copyBookmarkLink(emptyUrlBookmark);
+    expect(host.state.clipboard).toHaveLength(countBeforeEmpty);
+    expect(host.state.toasts.at(-1)?.tone).toBe('error');
+  });
+
   it('sendBookmarkToLiveSearchConsole and sendFolderToLiveSearchConsole enqueue resolved items and toast', async () => {
     const childFolder: BookmarkGroup = { id: 'g2', name: 'Sub', order: 0, parentId: 'g1' };
     const emptyFolder: BookmarkGroup = { id: 'g3', name: 'Empty', order: 1 };

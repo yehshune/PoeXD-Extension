@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import BookmarkRow from '@/components/sidebar/BookmarkRow.vue';
+import { BOOKMARK_PANE_CONTEXT_KEY } from '@/components/sidebar/bookmark-tree';
 import { createBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace';
 import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
 import type { Bookmark } from '@/components/sidebar/bookmark-types';
 import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';
+import { flushPromises, mountVue } from './helpers/vue-test';
 
 describe('Bookmark Workspace — menus', () => {
   const dummyBookmark: Bookmark = {
@@ -231,5 +234,54 @@ describe('Bookmark Workspace — menus', () => {
     const transferClick = new MouseEvent('click', { cancelable: true });
     menus.handleTriggerClick(transferClick);
     expect(transferClick.defaultPrevented).toBe(true);
+  });
+
+  it('L. BookmarkRow menu copies resolved link and hides remove-cover inside cover submenu when no cover is set', async () => {
+    const host = createFakeBookmarkWorkspaceHost({
+      location: {
+        url: 'https://www.pathofexile.com/trade/search/Settlers/current',
+        title: 'Trade',
+      },
+    });
+    const workspace = createBookmarkWorkspace(host, {
+      version: 'poe1',
+      model: createFakeBookmarkModel({ bookmarks: [dummyBookmark] }),
+    });
+
+    const { portalRoot } = mountVue(BookmarkRow, {
+      props: { bookmark: dummyBookmark },
+      shadowPortal: true,
+      provide: [
+        [
+          BOOKMARK_PANE_CONTEXT_KEY,
+          {
+            tree: workspace.tree,
+            editing: workspace.editing,
+            menus: workspace.menus,
+            actions: workspace.actions,
+            preview: workspace.preview,
+          },
+        ],
+      ],
+    });
+
+    // Open menu and inspect cover submenu (bookmark has no coverImageUrl -> no remove-cover item)
+    workspace.menus.setBookmarkMenuOpen(dummyBookmark.id, true);
+    await flushPromises();
+
+    await workspace.menus.requestOpenCoverSubMenu(dummyBookmark);
+    await flushPromises();
+    expect(portalRoot?.querySelector('[data-test="bookmark-remove-cover"]')).toBeNull();
+
+    // Click copy link item -> writes resolved URL to clipboard and closes menu
+    const copyItem = portalRoot?.querySelector<HTMLElement>('[data-test="bookmark-copy-link"]');
+    expect(copyItem).not.toBeNull();
+    copyItem?.click();
+    await flushPromises();
+
+    expect(host.state.clipboard).toEqual([
+      'https://www.pathofexile.com/trade/search/Settlers/exalt',
+    ]);
+    expect(workspace.menus.activeBookmarkMenuId.value).toBeNull();
   });
 });

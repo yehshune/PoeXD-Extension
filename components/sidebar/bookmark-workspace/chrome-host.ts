@@ -63,6 +63,7 @@ export function createChromeBookmarkWorkspaceHost(): BookmarkWorkspaceHost {
           ...(tone === 'default' ? { durationMs: 3000 } : {}),
         });
       },
+      writeClipboard: (text) => navigator.clipboard.writeText(text),
     },
     sources: {
       fetchLeagues: (version) => fetchTradeLeagues(version),

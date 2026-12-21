@@ -20,6 +20,7 @@ import {
   MoreVertical,
   Image,
   ImageOff,
+  Link2,
   Radio,
   RefreshCw,
   Pencil,
@@ -262,6 +263,11 @@ const handleRenameEscape = (event: KeyboardEvent) =>
               {{ t('common.openLiveSearch') }}
             </DropdownMenuItem>
 
+            <DropdownMenuItem data-test="bookmark-copy-link" @click="actions.copyBookmarkLink(bm)">
+              <Link2 class="text-muted-foreground" />
+              {{ t('bookmark.row.copyLink') }}
+            </DropdownMenuItem>
+
             <DropdownMenuSeparator />
 
             <DropdownMenuItem
@@ -318,13 +324,19 @@ const handleRenameEscape = (event: KeyboardEvent) =>
                 >
                   {{ t('bookmark.row.noImages') }}
                 </DropdownMenuItem>
+
+                <template v-if="bm.coverImageUrl">
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    data-test="bookmark-remove-cover"
+                    @click="actions.removeBookmarkCover(bm)"
+                  >
+                    <ImageOff class="text-muted-foreground" />
+                    {{ t('bookmark.row.removeCover') }}
+                  </DropdownMenuItem>
+                </template>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-
-            <DropdownMenuItem v-if="bm.coverImageUrl" @click="actions.removeBookmarkCover(bm)">
-              <ImageOff class="text-muted-foreground" />
-              {{ t('bookmark.row.removeCover') }}
-            </DropdownMenuItem>
 
             <!-- 二級選單：移動到資料夾 -->
             <DropdownMenuSub
