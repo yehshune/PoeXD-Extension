@@ -69,10 +69,7 @@ import {
   type SettingsSectionId,
 } from '@/utils/sidebar-modules';
 import type { ReleaseHighlightAction, SettingsFocusRequest } from '@/utils/release-highlights';
-import {
-  openLiveSearchConsole,
-  openMarketAnalyticsPage,
-} from '@/entrypoints/content/logic/extension-pages';
+import { extensionMessaging } from '@/utils/extension-protocol';
 import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import type { LiveSearchConsoleHandles } from '@/entrypoints/content/logic/live-search-primary-session';
@@ -268,13 +265,29 @@ const { isArrivalActive } = useLiveSearchArrivalFeedback({
   initialArrivalSignal: Boolean(liveSearchConsole?.initialArrivalSignal),
 });
 
-const handleOpenLiveSearch = () => openLiveSearchConsole(version);
+const handleOpenLiveSearch = async () => {
+  try {
+    await extensionMessaging.sendMessage('liveSearch:openPrimary', {
+      gameVersion: version,
+    });
+  } catch (err) {
+    console.error('[PoeXD Sidebar] 開啟線上搜尋主控台失敗:', err);
+  }
+};
+
+const handleOpenMarketAnalytics = async () => {
+  try {
+    await extensionMessaging.sendMessage('marketAnalytics:openPage', undefined);
+  } catch (err) {
+    console.error('[PoeXD Sidebar] 開啟市集統計失敗:', err);
+  }
+};
 
 /** 改版提示上不在設定裡的新功能（ReleaseHighlight 的 `action`） */
 const runReleaseHighlightAction = (action: ReleaseHighlightAction) => {
   switch (action) {
     case 'open-market-analytics':
-      void openMarketAnalyticsPage();
+      void handleOpenMarketAnalytics();
       return;
     default: {
       const unhandled: never = action;
@@ -515,7 +528,7 @@ onUnmounted(() => {
             @select-tab="setActiveTab"
             @tab-intent="handleNavTabIntent"
             @open-live-search="handleOpenLiveSearch"
-            @open-market-analytics="openMarketAnalyticsPage"
+            @open-market-analytics="handleOpenMarketAnalytics"
             @select-primary-tab="openPrimaryTab"
             @open-custom-search="handleOpenCustomSearch"
           />

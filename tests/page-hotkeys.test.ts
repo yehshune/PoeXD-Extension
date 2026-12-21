@@ -55,9 +55,26 @@ describe('page hotkeys', () => {
     expect(toggleSidebar).toHaveBeenCalledTimes(1);
   });
 
+  it('focuses the search input on hotkeyFocus, and ignores it when cleared', () => {
+    listen({});
+    document.body.innerHTML = '<div class="search-left"><input></div>';
+    expect(press({ key: '/' }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(document.querySelector('.search-left input'));
+
+    stops.splice(0).forEach((stop) => stop());
+    (document.activeElement as HTMLElement)?.blur();
+
+    listen({ hotkeyFocus: '' });
+    expect(press({ key: '/' }).defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(document.querySelector('.search-left input'));
+  });
+
   it('does nothing when page hotkeys are off', () => {
     const off = listen({ enableHotkeys: false, hotkeyToggleSidebar: 'Alt+s' });
+    document.body.innerHTML = '<div class="search-left"><input></div>';
+    press({ key: '/' });
     press({ key: 's', altKey: true });
+    expect(document.activeElement).not.toBe(document.querySelector('.search-left input'));
     expect(off.toggleSidebar).not.toHaveBeenCalled();
   });
 });
