@@ -659,33 +659,39 @@ describe('useSidebarPreferencesSync', () => {
     unmount();
   });
 
-  it('collapses open sidebars in hidden background tabs when another tab unpins, while keeping the active unpinning tab open', async () => {
+  it('collapses open sidebars in other tabs on external unpin (even if visible), while keeping the local unpinning tab open', async () => {
     const keys = createVersionedStorageKeys('poe1');
-    stubCollapseStorage({ [keys.isCollapsed]: false });
-    const prefsOutcome = await createPreferencesModule('poe1', createInMemoryPreferencesStorage());
+    const { set } = stubCollapseStorage({ [keys.isCollapsed]: false });
+    const prefStorage = createInMemoryPreferencesStorage();
+    const prefsOutcome = await createPreferencesModule('poe1', prefStorage);
     if (!prefsOutcome.ok) throw new Error('preferences unavailable');
     prefModuleHolder.loader = async () => prefsOutcome;
 
-    // 模擬目前在背景的分頁：收到外部取消釘住時應主動收合，不留殘餘浮層
-    const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-    const bgTab = withSetup(() =>
+    // 另一分頁（即使 visibilityState 為 visible，如雙視窗）收到外部取消釘住時應主動收合
+    const otherTab = withSetup(() =>
       useSidebarPreferencesSync({
         version: 'poe1',
         onCollapsedTabTopChange: vi.fn(),
       }),
     );
     await flushPromises();
-    expect(bgTab.result.isCollapsed.value).toBe(false);
+    expect(otherTab.result.isCollapsed.value).toBe(false);
 
-    await prefsOutcome.value.update({ sidebarPinned: false });
+    await prefStorage.setExternal({ sidebarPinned: false });
     await flushPromises();
-    expect(bgTab.result.sidebarPinned.value).toBe(false);
-    expect(bgTab.result.isCollapsed.value).toBe(true);
-    bgTab.unmount();
+    expect(otherTab.result.sidebarPinned.value).toBe(false);
+    expect(otherTab.result.isCollapsed.value).toBe(true);
 
-    // 模擬前景主動按圖釘取消釘住的分頁：維持展開供使用者繼續操作
-    visibilitySpy.mockReturnValue('visible');
-    await prefsOutcome.value.update({ sidebarPinned: true });
+    // 外部重新釘住時保留本分頁 session，但不覆寫全域 chrome.storage.local
+    set.mockClear();
+    await prefStorage.setExternal({ sidebarPinned: true });
+    await flushPromises();
+    expect(otherTab.result.sidebarPinned.value).toBe(true);
+    expect(window.sessionStorage.getItem('poexd:sidebarCollapsed:poe1')).toBe('true');
+    expect(set).not.toHaveBeenCalled();
+    otherTab.unmount();
+
+    // 主動按圖釘或設定開關取消釘住的本分頁：維持展開供使用者繼續操作
     window.sessionStorage.clear();
     const activeTab = withSetup(() =>
       useSidebarPreferencesSync({

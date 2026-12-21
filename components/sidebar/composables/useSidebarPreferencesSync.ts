@@ -136,7 +136,7 @@ export function useSidebarPreferencesSync({
       return;
     }
     preferencesModule = preferencesOutcome.value;
-    stopPreferences = preferencesModule.subscribe((snapshot) => {
+    stopPreferences = preferencesModule.subscribe((snapshot, meta) => {
       const wasReady = preferencesReady.value;
       const prevPinned = pinnedPreference.value;
       const nextPinned = snapshot.sidebarPinned !== false;
@@ -144,16 +144,15 @@ export function useSidebarPreferencesSync({
       sidebarPosition.value = snapshot.sidebarPosition;
       pinnedPreference.value = nextPinned;
       if (!alwaysPinned && wasReady && prevPinned !== nextPinned) {
-        const isHiddenTab =
-          typeof document !== 'undefined' && document.visibilityState === 'hidden';
+        const isExternal = meta?.source === 'external';
         if (nextPinned) {
-          // 切回釘住時保留本分頁目前狀態；前景操作分頁同步寫入作為新分頁預設
+          // 切回釘住時保留本分頁目前狀態；由本分頁主動釘住才同步寫入作為新分頁預設
           writeTabSidebarCollapsed(version, isCollapsed.value);
-          if (!isHiddenTab) chrome.storage.local.set({ [collapsedKey]: isCollapsed.value });
+          if (!isExternal) chrome.storage.local.set({ [collapsedKey]: isCollapsed.value });
         } else {
           clearTabSidebarCollapsed(version);
-          if (!isCollapsed.value && isHiddenTab) {
-            // 其他背景分頁收到「取消釘住」時主動收合，避免切回時浮層蓋在頁面上
+          if (!isCollapsed.value && isExternal) {
+            // 其他分頁收到外部「取消釘住」時主動收合，避免切回或雙視窗時浮層蓋在頁面上
             isCollapsed.value = true;
             dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
           }

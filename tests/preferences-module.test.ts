@@ -267,6 +267,25 @@ describe('Preferences module interface', () => {
     });
   });
 
+  it('distinguishes init, local, and external change sources in subscribe metadata', async () => {
+    const storage = createInMemoryPreferencesStorage();
+    const outcome = await createPreferencesModule('poe2', storage);
+    if (!outcome.ok) throw new Error(outcome.error.message);
+    const events: Array<{ pinned: boolean; source: string }> = [];
+    outcome.value.subscribe((snapshot, meta) => {
+      events.push({ pinned: snapshot.sidebarPinned, source: meta?.source ?? '' });
+    });
+
+    await outcome.value.update({ sidebarPinned: false });
+    await storage.setExternal({ sidebarPinned: true });
+
+    expect(events).toEqual([
+      { pinned: true, source: 'init' },
+      { pinned: false, source: 'local' },
+      { pinned: true, source: 'external' },
+    ]);
+  });
+
   it('publishes one validated snapshot for an external multi-key change', async () => {
     const storage = createInMemoryPreferencesStorage();
     const outcome = await createPreferencesModule('poe2', storage);

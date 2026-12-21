@@ -32,10 +32,18 @@ interface InMemoryPreferencesStorageOptions {
   setError?: string;
 }
 
+export type PreferencesChangeSource = 'init' | 'local' | 'external';
+
+export interface PreferencesChangeMeta {
+  readonly source: PreferencesChangeSource;
+}
+
 export interface PreferencesModule {
   read(): Readonly<Preferences>;
   update(changes: Partial<Preferences>): Promise<PreferencesUpdateOutcome>;
-  subscribe(listener: (snapshot: Readonly<Preferences>) => void): () => void;
+  subscribe(
+    listener: (snapshot: Readonly<Preferences>, meta?: PreferencesChangeMeta) => void,
+  ): () => void;
 }
 
 export type PreferencesUpdateOutcome =
@@ -222,13 +230,40 @@ export async function createPreferencesModule(
 
     if (Object.keys(repairs).length > 0) await storage.set(repairs);
     let snapshot = freezePreferences(loaded);
-    const listeners = new Set<(snapshot: Readonly<Preferences>) => void>();
-    const notify = (listener: (snapshot: Readonly<Preferences>) => void) => {
-      try {
-        listener(snapshot);
-      } catch {
-        // One caller cannot interrupt committed Preference delivery.
+    const listeners = new Set<
+      (snapshot: Readonly<Preferences>, meta?: PreferencesChangeMeta) => void
+    >();
+    const pendingLocalValues = new Map<string, unknown[]>();
+    const enqueueLocal = (entries: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(entries)) {
+        const queue = pendingLocalValues.get(key) ?? [];
+        queue.push(value);
+        pendingLocalValues.set(key, queue);
       }
+    };
+    const consumeLocalMatch = (key: string, value: unknown): boolean => {
+      const queue = pendingLocalValues.get(key);
+      if (!queue || queue.length === 0) return false;
+      const index = queue.findIndex((item) => isSamePreferenceValue(item, value));
+      if (index === -1) return false;
+      queue.splice(index, 1);
+      if (queue.length === 0) pendingLocalValues.delete(key);
+      return true;
+    };
+    const releaseLocal = (entries: Record<string, unknown>) => {
+      for (const [key, value] of Object.entries(entries)) {
+        consumeLocalMatch(key, value);
+      }
+    };
+    const notifyAll = (source: PreferencesChangeSource) => {
+      const meta: PreferencesChangeMeta = { source };
+      listeners.forEach((listener) => {
+        try {
+          listener(snapshot, meta);
+        } catch {
+          // One caller cannot interrupt committed Preference delivery.
+        }
+      });
     };
     storage.subscribe(async (changes) => {
       const changed: Partial<Preferences> = {};
@@ -249,10 +284,15 @@ export async function createPreferencesModule(
         }
       }
       const changedNames = Object.keys(changed) as Array<keyof Preferences>;
-      if (!changedNames.some((name) => !isSamePreferenceValue(snapshot[name], changed[name])))
-        return;
+      const actualChanged = changedNames.filter(
+        (name) => !isSamePreferenceValue(snapshot[name], changed[name]),
+      );
+      if (actualChanged.length === 0) return;
+      const allLocal = actualChanged.every((name) =>
+        consumeLocalMatch(getPreferenceStorageKey(name, version), changed[name]),
+      );
       snapshot = freezePreferences({ ...snapshot, ...changed });
-      listeners.forEach(notify);
+      notifyAll(allLocal ? 'local' : 'external');
     });
     return {
       ok: true,
@@ -280,6 +320,7 @@ export async function createPreferencesModule(
           const committed = Object.fromEntries(
             changedNames.map((name) => [getPreferenceStorageKey(name, version), changed[name]]),
           );
+          enqueueLocal(committed);
           try {
             await storage.set(committed);
           } catch (error) {
@@ -290,16 +331,22 @@ export async function createPreferencesModule(
                 message: error instanceof Error ? error.message : String(error),
               },
             };
+          } finally {
+            releaseLocal(committed);
           }
           if (changedNames.some((name) => !isSamePreferenceValue(snapshot[name], changed[name]))) {
             snapshot = freezePreferences({ ...snapshot, ...changed });
-            listeners.forEach(notify);
+            notifyAll('local');
           }
           return { ok: true, changed: true };
         },
         subscribe(listener) {
           listeners.add(listener);
-          notify(listener);
+          try {
+            listener(snapshot, { source: 'init' });
+          } catch {
+            // One caller cannot interrupt committed Preference delivery.
+          }
           return () => listeners.delete(listener);
         },
       },
