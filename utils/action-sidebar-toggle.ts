@@ -112,6 +112,12 @@ export async function syncTabActionPopup(
   }
 }
 
+/** 瀏覽器在分頁沒有可接收訊息的 content script 時回報的錯誤 */
+function isMissingReceiverError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /receiving end does not exist/i.test(message);
+}
+
 export function registerActionSidebarToggle(options: ActionSidebarToggleOptions = {}): () => void {
   const action: ActionApiLike | undefined =
     options.action ?? (typeof chrome !== 'undefined' ? chrome?.action : undefined);
@@ -160,7 +166,10 @@ export function registerActionSidebarToggle(options: ActionSidebarToggleOptions 
     if (tabId === undefined) return;
     void Promise.resolve()
       .then(() => sendToggle(tabId))
-      .catch(() => openPopupFallback(tabId));
+      .catch((error: unknown) => {
+        // 只有分頁真的沒有 content script 才改開 popup；側欄還在載入（沒回應）時維持原樣，免得市集分頁卡在 popup
+        if (isMissingReceiverError(error)) void openPopupFallback(tabId);
+      });
   };
 
   /**

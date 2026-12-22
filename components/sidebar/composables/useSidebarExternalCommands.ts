@@ -35,7 +35,8 @@ export function useSidebarExternalCommands(options: SidebarExternalCommandsOptio
       if (canToggle()) toggleCollapse();
     }),
     listenPoeEvent('poexd-open-result-board', () => {
-      if (!selectResultBoardTab()) return;
+      // 還原前展開會把預設的收合值寫成新分頁的預設，等還原完再接受
+      if (!isReady.value || !selectResultBoardTab()) return;
       if (isCollapsed.value) toggleCollapse();
     }),
     listenPoeEvent('poexd-toggle-sidebar', requestToggle),

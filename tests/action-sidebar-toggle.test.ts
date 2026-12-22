@@ -177,7 +177,7 @@ describe('Action Sidebar Toggle', () => {
 
   it('ignores clicks without a tab id and falls back to the popup when the tab has no content script', async () => {
     const sendToggle = vi.fn(async () => {
-      throw new Error('Receiving end does not exist.');
+      throw new Error('Could not establish connection. Receiving end does not exist.');
     });
     const h = createHarness([], sendToggle);
     await flush();
@@ -191,6 +191,20 @@ describe('Action Sidebar Toggle', () => {
     expect(sendToggle).toHaveBeenCalledWith(12);
     expect(h.setPopup).toHaveBeenCalledWith({ tabId: 12, popup: DEFAULT_ACTION_POPUP });
     expect(h.openPopup).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the sidebar toggle when PoeXD is loaded but has not answered yet', async () => {
+    const sendToggle = vi.fn(async () => {
+      throw new Error('No response');
+    });
+    const h = createHarness([], sendToggle);
+    await flush();
+    h.setPopup.mockClear();
+
+    h.onClicked.emit({ id: 14, url: 'https://www.pathofexile.com/trade2/search/poe2' });
+    await flush();
+    expect(h.setPopup).not.toHaveBeenCalled();
+    expect(h.openPopup).not.toHaveBeenCalled();
   });
 
   it('does not open the popup when the sidebar toggle reaches the tab', async () => {

@@ -197,6 +197,8 @@ function createOfficialContentWatch(onChange: () => void) {
   let observer: MutationObserver | null = null;
   let rafId: number | null = null;
   let startedAt = 0;
+  /** 這頁已等滿上限仍量不到（滿寬版面），之後的重算不再重新監看 */
+  let gaveUp = false;
   const stop = () => {
     observer?.disconnect();
     observer = null;
@@ -204,16 +206,20 @@ function createOfficialContentWatch(onChange: () => void) {
     rafId = null;
   };
   const start = () => {
-    if (observer || typeof MutationObserver === 'undefined' || !document.body) return;
+    if (gaveUp || observer || typeof MutationObserver === 'undefined' || !document.body) return;
     startedAt = Date.now();
     observer = new MutationObserver(() => {
       if (rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
-        if (Date.now() - startedAt > OFFICIAL_CONTENT_WATCH_MS) return stop();
-        if (readOfficialContentWidth() === null) return;
-        stop();
-        onChange();
+        // 先量再看上限：背景分頁不跑畫格，切回來時內容多半已出現
+        if (readOfficialContentWidth() !== null) {
+          stop();
+          onChange();
+        } else if (Date.now() - startedAt > OFFICIAL_CONTENT_WATCH_MS) {
+          gaveUp = true;
+          stop();
+        }
       });
     });
     observer.observe(document.body, { childList: true, subtree: true });
