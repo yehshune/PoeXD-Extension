@@ -163,8 +163,9 @@ function resolveNaturalContentWidth({
   frameWidth,
   sidebarWidth,
 }: NaturalContentContext): NaturalContentWidth {
-  const officialWidth = readOfficialContentWidth();
-  if (!twoColumnEnabled || frameWidth === null) return { width: officialWidth, official: true };
+  if (!twoColumnEnabled || frameWidth === null) {
+    return { width: readOfficialContentWidth(), official: true };
+  }
 
   const twoColumnWidth = resolveTwoColumnMaxWidthPx(twoColumnMaxWidth);
   const pathname = window.location.pathname;
@@ -180,9 +181,10 @@ function resolveNaturalContentWidth({
       filtersCollapsed: false,
     }).active;
 
-  if (twoColumnActiveAfter(twoColumnWidth) || twoColumnActiveAfter(officialWidth)) {
-    return { width: twoColumnWidth, official: false };
-  }
+  // 雙欄成立時不必量官方寬度：拖曳寬度每個畫格都會走到這裡，省下 getComputedStyle
+  if (twoColumnActiveAfter(twoColumnWidth)) return { width: twoColumnWidth, official: false };
+  const officialWidth = readOfficialContentWidth();
+  if (twoColumnActiveAfter(officialWidth)) return { width: twoColumnWidth, official: false };
   return { width: officialWidth, official: true };
 }
 

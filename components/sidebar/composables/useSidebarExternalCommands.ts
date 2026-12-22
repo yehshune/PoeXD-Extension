@@ -21,18 +21,18 @@ export function useSidebarExternalCommands(options: SidebarExternalCommandsOptio
   const { isCollapsed, toggleCollapse, isReady, canToggle, selectResultBoardTab } = options;
   /** 還原前按了幾次切換只看奇偶：按兩次等於沒按 */
   let pendingToggle = false;
-  const requestToggle = () => {
-    if (!isReady.value) {
-      pendingToggle = !pendingToggle;
-      return;
-    }
+  const runToggle = () => {
     if (canToggle()) toggleCollapse();
+  };
+  const requestToggle = () => {
+    if (isReady.value) return runToggle();
+    pendingToggle = !pendingToggle;
   };
   const stops: Array<() => void> = [
     watch(isReady, (ready) => {
       if (!ready || !pendingToggle) return;
       pendingToggle = false;
-      if (canToggle()) toggleCollapse();
+      runToggle();
     }),
     listenPoeEvent('poexd-open-result-board', () => {
       // 還原前展開會把預設的收合值寫成新分頁的預設，等還原完再接受
