@@ -233,6 +233,8 @@ export interface Preferences {
   enableAffixSelector: boolean;
   /** 詞綴選擇器的詞綴列是否顯示詞綴標籤（記憶於標籤設定內） */
   showAffixModTags: boolean;
+  /** 在類別選單選擇物品類別時，是否同時套用到官方道具過濾 */
+  syncOfficialCategoryOnSelect: boolean;
   /** 自動收合頂部官方標頭（帳號、金幣、Logo 與語系列；單欄與雙欄模式皆可用） */
   enableAutoHideOfficialHeader: boolean;
   enableAutoTitle: boolean;
@@ -548,6 +550,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     legacyVersionedGlobal: true,
   },
   showAffixModTags: { scope: 'global', default: true, validate: isBoolean },
+  syncOfficialCategoryOnSelect: { scope: 'global', default: false, validate: isBoolean },
   enablePriceComparison: {
     scope: 'global',
     default: true,

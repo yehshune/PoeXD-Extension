@@ -104,7 +104,7 @@ describe('FilterPane + ModItem Integration Contracts', () => {
     const confirmBtn = appRoot.querySelector(
       '[data-filter-action="confirm-selected"]',
     ) as HTMLButtonElement;
-    expect(confirmBtn.textContent).toContain('(0 筆)');
+    expect(confirmBtn.textContent).toContain('套用 0 條');
 
     const modCheckbox = appRoot.querySelector(
       '.mod-row [data-slot="checkbox"]',
@@ -115,14 +115,14 @@ describe('FilterPane + ModItem Integration Contracts', () => {
     modCheckbox.click();
     await nextTick();
 
-    expect(confirmBtn.textContent).toContain('(1 筆)');
+    expect(confirmBtn.textContent).toContain('套用 1 條');
     expect(modCheckbox.getAttribute('data-state')).toBe('checked');
 
     // Deselect mod
     modCheckbox.click();
     await nextTick();
 
-    expect(confirmBtn.textContent).toContain('(0 筆)');
+    expect(confirmBtn.textContent).toContain('套用 0 條');
     expect(modCheckbox.getAttribute('data-state')).toBe('unchecked');
   });
 
@@ -132,7 +132,7 @@ describe('FilterPane + ModItem Integration Contracts', () => {
     const confirmBtn = appRoot.querySelector(
       '[data-filter-action="confirm-selected"]',
     ) as HTMLButtonElement;
-    expect(confirmBtn.textContent).toContain('(0 筆)');
+    expect(confirmBtn.textContent).toContain('套用 0 條');
 
     // Expand mod
     const nameSection = appRoot.querySelector('[data-mod-action="toggle-expand"]') as HTMLElement;
@@ -140,14 +140,14 @@ describe('FilterPane + ModItem Integration Contracts', () => {
     await nextTick();
 
     // Find first tier checkbox
-    const tierCheckboxes = appRoot.querySelectorAll('.tier-row [data-slot="checkbox"]');
+    const tierCheckboxes = appRoot.querySelectorAll('[data-mod-action="select-tier"]');
     expect(tierCheckboxes.length).toBeGreaterThan(0);
 
     const firstTierCheckbox = tierCheckboxes[0] as HTMLButtonElement;
     firstTierCheckbox.click();
     await nextTick();
 
-    expect(confirmBtn.textContent).toContain('(1 筆)');
+    expect(confirmBtn.textContent).toContain('套用 1 條');
   });
 });
 

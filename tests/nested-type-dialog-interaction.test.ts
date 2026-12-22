@@ -100,7 +100,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
         Array.from(portalRoot!.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-          (el) => el.className.includes('inset-x-[5vw]'),
+          (el) => el.dataset.sidebarDialog === 'affix',
         ) ?? null
       );
     };
@@ -235,7 +235,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
         Array.from(portalRoot!.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-          (el) => el.className.includes('inset-x-[5vw]'),
+          (el) => el.dataset.sidebarDialog === 'affix',
         ) ?? null
       );
     };
@@ -324,7 +324,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
         Array.from(portalRoot!.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-          (el) => el.className.includes('inset-x-[5vw]'),
+          (el) => el.dataset.sidebarDialog === 'affix',
         ) ?? null
       );
     };
@@ -413,7 +413,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
         Array.from(portalRoot!.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-          (el) => el.className.includes('inset-x-[5vw]'),
+          (el) => el.dataset.sidebarDialog === 'affix',
         ) ?? null
       );
     };

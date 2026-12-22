@@ -37,7 +37,7 @@ export const PAGE_GUIDE_TARGETS = {
   },
   'affix-selector': {
     scope: 'page',
-    selectors: ['.poexd-filter-select-btn', '.poexd-category-select-btn'],
+    selectors: ['.poexd-affix-table-btn', '.poexd-category-select-btn'],
     needs: 'filters',
   },
   'tier-trigger': {

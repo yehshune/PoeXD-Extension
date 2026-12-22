@@ -2,23 +2,31 @@
 import { computed } from 'vue';
 import { AlertTriangle, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import type { TargetGroupFilter } from './composables/useTargetGroupFilters';
 import type { ModGroup, SelectedModInfo } from './types';
 import { formatAffixDisplayText } from '@/utils/affix-lexicon';
 import { formatMutexConflictList } from '@/utils/mod-mutex';
 import { t, getActiveUiLocale } from '@/utils/i18n';
-import { hasAnyOfficialId, isPartialCompoundIds } from './utils';
+import { hasAnyOfficialId, isPartialCompoundIds, omitLeadingValuePlaceholder } from './utils';
 
 export interface SelectedModGroup {
   label: string;
   items: Array<[string, SelectedModInfo]>;
 }
 
-const props = defineProps<{
+const {
+  currentTypeGroups,
+  targetGroupIndex = 0,
+  targetGroupFilters = [],
+} = defineProps<{
   selectedCount: number;
   groupedSelectedMods: SelectedModGroup[];
   currentTypeGroups: ModGroup[];
   selectedConflictsByKey?: ReadonlyMap<string, readonly string[]>;
   conflictGroupCount?: number;
+  targetGroupIndex?: number;
+  /** 目標群組在官方表單上已有的條件（唯讀） */
+  targetGroupFilters?: readonly TargetGroupFilter[];
 }>();
 
 const emit = defineEmits<{
@@ -30,7 +38,7 @@ const emit = defineEmits<{
   clear: [];
 }>();
 
-const modById = computed(() => new Map(props.currentTypeGroups.map((m) => [m.id, m])));
+const modById = computed(() => new Map(currentTypeGroups.map((m) => [m.id, m])));
 
 const getDisplayTier = (modId: string, tierIndex: number) => {
   const modObj = modById.value.get(modId);
@@ -50,9 +58,9 @@ const getDisplayValues = (info: SelectedModInfo) => {
       if (minVal && maxVal) {
         parts.push(`${minVal}~${maxVal}`);
       } else if (minVal) {
-        parts.push(`≥${minVal}`);
+        parts.push(t('filterPane.selected.atLeast', { value: minVal }));
       } else if (maxVal) {
-        parts.push(`≤${maxVal}`);
+        parts.push(t('filterPane.selected.atMost', { value: maxVal }));
       }
     }
     return parts.join(', ');
@@ -60,7 +68,7 @@ const getDisplayValues = (info: SelectedModInfo) => {
   return '';
 };
 
-const getPendingModLabel = (info: SelectedModInfo) => {
+const getPendingModText = (info: SelectedModInfo) => {
   const isEnglish = getActiveUiLocale() === 'en';
   const modObj = info.id ? modById.value.get(info.id) : undefined;
 
@@ -78,6 +86,17 @@ const getPendingModLabel = (info: SelectedModInfo) => {
   );
 };
 
+const getPendingModLabel = (info: SelectedModInfo) =>
+  omitLeadingValuePlaceholder(getPendingModText(info));
+
+const existingTitle = computed(() => {
+  const count = targetGroupFilters.length;
+  if (count === 0) return t('filterPane.header.targetGroup', { index: targetGroupIndex + 1 });
+  return targetGroupIndex > 0
+    ? t('filterPane.selected.existingInGroup', { index: targetGroupIndex + 1, count })
+    : t('filterPane.selected.existing', { count });
+});
+
 const getPendingSubLines = (info: SelectedModInfo) => {
   const raw = getPendingModLabel(info);
   return raw.split('|||||').map((part, idx) => ({
@@ -90,57 +109,93 @@ const getPendingSubLines = (info: SelectedModInfo) => {
 <template>
   <!-- 右側已選展示與操作面板 -->
   <div
-    class="split-right-panel flex-[2.8] border-l border-border pl-[var(--pxd-space-xl)] flex flex-col min-h-0 bg-background"
+    class="split-right-panel flex min-h-0 min-w-0 flex-col border-l border-border bg-background pl-[var(--pxd-space-lg)] @max-[900px]/pane:border-l-0 @max-[900px]/pane:border-t @max-[900px]/pane:pl-0 @max-[900px]/pane:pt-[var(--pxd-space-sm)]"
   >
+    <!-- 彈窗會蓋住官方表單，先列出這個群組已經有的條件；非第一組時一律標明要加入哪一組 -->
+    <section
+      v-if="targetGroupFilters.length > 0 || targetGroupIndex > 0"
+      data-target-group-filters
+      class="mb-[var(--pxd-space-lg)] flex max-h-[35%] shrink-0 flex-col @max-[900px]/pane:mb-0"
+      :class="targetGroupIndex > 0 ? '' : '@max-[900px]/pane:hidden'"
+    >
+      <h3
+        class="m-0 pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-normal text-muted-foreground"
+      >
+        {{ existingTitle }}
+      </h3>
+      <ul
+        v-if="targetGroupFilters.length > 0"
+        class="pxd-scrollbar m-0 min-h-0 list-none overflow-y-auto p-0 @max-[900px]/pane:hidden"
+      >
+        <li
+          v-for="filter in targetGroupFilters"
+          :key="filter.key"
+          class="flex items-baseline justify-between gap-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] leading-[1.35] text-muted-foreground"
+        >
+          <span class="min-w-0">
+            <span v-for="(line, lineIdx) in filter.lines" :key="lineIdx" class="block">{{
+              omitLeadingValuePlaceholder(line)
+            }}</span>
+          </span>
+          <span class="shrink-0 tabular-nums">{{
+            filter.disabled ? t('filterPane.selected.existingDisabled') : filter.range
+          }}</span>
+        </li>
+      </ul>
+    </section>
+
     <div
-      class="panel-header pb-[var(--pxd-space-md)] border-b border-border mb-[var(--pxd-space-md)]"
+      class="panel-header flex items-center justify-between gap-[var(--pxd-space-sm)] border-b border-border pb-[var(--pxd-space-xs)]"
     >
       <span
-        class="panel-title text-[length:var(--pxd-font-section-title)] font-bold text-foreground tracking-[0.5px]"
+        class="panel-title text-[length:var(--pxd-font-section-title)] font-medium text-foreground tabular-nums"
         >{{ t('filterPane.selected.title', { count: selectedCount }) }}</span
       >
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        class="font-normal text-muted-foreground"
+        :disabled="selectedCount === 0"
+        :title="t('filterPane.actions.clearSelectedTitle')"
+        data-filter-action="clear-selected"
+        @click="emit('clear')"
+      >
+        {{ t('filterPane.actions.clearSelected') }}
+      </Button>
     </div>
 
     <div
       v-if="(conflictGroupCount ?? 0) > 0"
       data-selected-mutex-warning
-      class="mb-[var(--pxd-space-md)] flex items-start gap-[var(--pxd-space-xs)] rounded-[var(--radius)] border border-status-warning/30 bg-status-warning/10 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] leading-[1.35] text-status-warning"
+      :title="t('filterPane.mutex.selectedWarning')"
+      class="mt-[var(--pxd-space-sm)] flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-status-warning"
     >
-      <AlertTriangle class="mt-[1px] size-[var(--control-icon-sm,14px)] shrink-0" />
-      <span>{{ t('filterPane.mutex.selectedWarning') }}</span>
+      <AlertTriangle class="size-[var(--control-icon-sm,14px)] shrink-0" />
+      <span class="truncate">{{ t('filterPane.mutex.selectedShort') }}</span>
     </div>
 
     <div
-      class="selected-mods-list pxd-scrollbar flex-1 overflow-y-auto pr-[var(--pxd-space-xs)] mb-[var(--pxd-space-lg)] flex flex-col gap-[var(--pxd-space-sm)]"
+      class="selected-mods-list pxd-scrollbar flex-1 min-h-0 overflow-y-auto @max-[900px]/pane:max-h-[96px]"
     >
-      <div
-        v-for="group in groupedSelectedMods"
-        :key="group.label"
-        class="selected-group-section mb-[var(--pxd-space-lg)]"
-      >
+      <div v-for="group in groupedSelectedMods" :key="group.label" class="selected-group-section">
         <!-- 小區隔大類標題 -->
         <div
-          class="selected-group-header text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground py-[2px] px-[var(--pxd-space-sm)] bg-background border-b border-border mb-[var(--pxd-space-xs)]"
+          class="selected-group-header pt-[var(--pxd-space-md)] pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
         >
           {{ group.label }}
         </div>
-        <div class="selected-group-items flex flex-col gap-[var(--pxd-space-xs)]">
+        <div class="selected-group-items">
           <div
             v-for="[key, info] in group.items"
             :key="key"
-            class="selected-mod-item flex justify-between items-start bg-card border border-border rounded-[var(--radius)] py-[var(--pxd-space-sm)] px-[var(--pxd-space-md)] gap-[var(--pxd-space-md)]"
+            class="selected-mod-item flex items-start justify-between gap-[var(--pxd-space-sm)] border-b border-border/60 py-[var(--pxd-space-xs)]"
           >
             <div
               class="selected-mod-text text-[length:var(--pxd-font-secondary)] text-foreground leading-[1.35] break-all flex-1 cursor-pointer"
               @click="emit('scroll-to-mod', info.id, info.affinities[0])"
               :title="t('filterPane.selected.jumpToMod')"
             >
-              <span
-                class="selected-mod-tier bg-primary text-primary-foreground text-[length:var(--pxd-font-micro)] font-bold py-[1px] px-[4px] mr-[4px] inline-block align-middle"
-                v-if="info.selectedTierIndex !== undefined"
-              >
-                T{{ getDisplayTier(info.id, info.selectedTierIndex) }}+
-              </span>
               <span v-if="isPartialCompoundIds(info.ids)" class="selected-mod-name">
                 <span
                   v-for="(line, lineIdx) in getPendingSubLines(info)"
@@ -173,7 +228,7 @@ const getPendingSubLines = (info: SelectedModInfo) => {
               </span>
               <span
                 v-if="selectedConflictsByKey?.get(key)?.length"
-                class="mutex-conflict-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/30 shrink-0 select-none align-middle"
+                class="mutex-conflict-badge ml-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-status-warning shrink-0 select-none align-middle"
                 :title="
                   t('modItem.badge.mutexTitle', {
                     mods: formatMutexConflictList(selectedConflictsByKey.get(key)!),
@@ -184,12 +239,23 @@ const getPendingSubLines = (info: SelectedModInfo) => {
                 {{ t('modItem.badge.mutex') }}
               </span>
               <span
-                class="selected-mod-vals vals-limit-trigger inline-flex items-center px-1.5 py-[1px] rounded-[var(--radius-sm)] border border-border/70 bg-muted/50 text-muted-foreground text-[length:var(--pxd-font-caption)] ml-[var(--pxd-space-xs)] cursor-pointer transition-colors hover:bg-accent hover:text-accent-foreground hover:border-border align-middle"
-                v-if="info.mins || info.maxs"
-                @click.stop="emit('toggle-max-limit', key)"
-                :title="t('filterPane.selected.toggleMaxTitle')"
+                v-if="info.selectedTierIndex !== undefined || info.mins || info.maxs"
+                class="mt-[2px] flex flex-wrap items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
               >
-                {{ getDisplayValues(info) }}
+                <span v-if="info.selectedTierIndex !== undefined" class="selected-mod-tier">{{
+                  t('filterPane.selected.tierAtLeast', {
+                    tier: getDisplayTier(info.id, info.selectedTierIndex),
+                  })
+                }}</span>
+                <button
+                  v-if="info.mins || info.maxs"
+                  type="button"
+                  class="selected-mod-vals vals-limit-trigger appearance-none m-0 border-0 bg-transparent p-0 [font:inherit] cursor-pointer text-foreground underline decoration-dotted decoration-muted-foreground/60 underline-offset-4 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  :title="t('filterPane.selected.toggleMaxTitle')"
+                  @click.stop="emit('toggle-max-limit', key)"
+                >
+                  {{ getDisplayValues(info) }}
+                </button>
               </span>
             </div>
             <Button
@@ -208,12 +274,12 @@ const getPendingSubLines = (info: SelectedModInfo) => {
       </div>
       <div
         v-if="selectedCount === 0"
-        class="no-selected-placeholder text-muted-foreground text-center mt-[var(--pxd-space-2xl)] px-[var(--pxd-space-md)] flex flex-col gap-[var(--pxd-space-xs)]"
+        class="no-selected-placeholder text-muted-foreground flex flex-col gap-[var(--pxd-space-xs)] py-[var(--pxd-space-md)] @max-[900px]/pane:hidden"
       >
         <span class="text-[length:var(--pxd-font-secondary)]">{{
           t('filterPane.selected.empty')
         }}</span>
-        <span class="text-[length:var(--pxd-font-caption)] opacity-75 leading-relaxed">{{
+        <span class="text-[length:var(--pxd-font-caption)] leading-relaxed">{{
           t('filterPane.selected.emptyHint')
         }}</span>
       </div>
@@ -221,45 +287,31 @@ const getPendingSubLines = (info: SelectedModInfo) => {
 
     <!-- 操作按鈕區 -->
     <div
-      class="panel-actions flex flex-col gap-[var(--pxd-space-md)] pt-[var(--pxd-space-md)] border-t border-border"
+      class="panel-actions flex flex-col gap-[var(--pxd-space-sm)] border-t border-border pt-[var(--pxd-space-md)] @max-[900px]/pane:flex-row @max-[900px]/pane:justify-end @max-[900px]/pane:pt-[var(--pxd-space-sm)]"
     >
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        class="font-normal text-muted-foreground"
+        :disabled="selectedCount === 0"
+        :title="t('filterPane.actions.applyT1Title')"
+        data-filter-action="apply-t1"
+        @click="emit('apply-t1')"
+      >
+        {{ t('filterPane.actions.applyT1') }}
+      </Button>
       <Button
         type="button"
         variant="default"
         size="default"
-        class="w-full font-bold"
+        class="font-medium"
         :disabled="selectedCount === 0"
         data-filter-action="confirm-selected"
         @click="emit('confirm')"
       >
         {{ t('filterPane.actions.applyBatch', { count: selectedCount }) }}
       </Button>
-      <div class="flex w-full gap-[var(--pxd-space-sm)]">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          class="flex-1 truncate font-medium"
-          :disabled="selectedCount === 0"
-          :title="t('filterPane.actions.applyT1Title')"
-          data-filter-action="apply-t1"
-          @click="emit('apply-t1')"
-        >
-          {{ t('filterPane.actions.applyT1') }}
-        </Button>
-        <Button
-          type="button"
-          variant="destructive"
-          size="sm"
-          class="flex-1 truncate font-medium"
-          :disabled="selectedCount === 0"
-          :title="t('filterPane.actions.clearSelectedTitle')"
-          data-filter-action="clear-selected"
-          @click="emit('clear')"
-        >
-          {{ t('filterPane.actions.clearSelected') }}
-        </Button>
-      </div>
     </div>
   </div>
 </template>

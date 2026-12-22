@@ -15,6 +15,7 @@ export interface FilterAffixListContext {
   readonly isModSelected: (modId: string, affinity: string) => boolean;
   readonly isTierSelected: (idx: number, mod: ModGroup, affinity: string) => boolean;
   readonly getTierNumber: (tier: ModTier, idx: number, mod: ModGroup) => number;
+  readonly setGenerationFilter: (filter: GenerationFilter) => void;
   readonly toggleCategory: (label: string) => void;
   readonly toggleExpand: (key: string) => void;
   readonly toggleSelect: (mod: ModGroup, affinity: string) => void;

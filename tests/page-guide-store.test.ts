@@ -200,7 +200,7 @@ describe('pointAt', () => {
     const host = createFakeHost({
       requestDemo: vi.fn(async (action) => {
         if (action === 'show-filters')
-          addElement('<button class="poexd-filter-select-btn"></button>');
+          addElement('<button class="poexd-affix-table-btn"></button>');
         return true;
       }),
     });
@@ -254,7 +254,7 @@ describe('tour state machine', () => {
     ];
     const requestDemo = vi.fn(async (action: string) => {
       if (action === 'show-filters') {
-        addElement('<button class="poexd-filter-select-btn"></button>');
+        addElement('<button class="poexd-affix-table-btn"></button>');
       } else if (action === 'add-stat-filter') {
         addElement('<span class="poexd-tier-trigger"></span>');
       } else if (action === 'restore') {
@@ -665,7 +665,7 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
     let collapsed = false;
     const requestDemo = vi.fn(async (action: string) => {
       if (action === 'show-filters') {
-        addElement('<button class="poexd-filter-select-btn"></button>');
+        addElement('<button class="poexd-affix-table-btn"></button>');
       }
       return true;
     });
@@ -828,7 +828,7 @@ describe('deterministic interactive demo scripts', () => {
 
   it('plays the affix-selector demo, locks demoState, inserts demo filter, and restores snapshot on completion and cancellation', async () => {
     const preferences = await createTestPreferences({ displayLocale: 'zh-TW' });
-    const triggerBtn = addElement('<button class="poexd-filter-select-btn"></button>', {
+    const triggerBtn = addElement('<button class="poexd-affix-table-btn"></button>', {
       top: 200,
       left: 300,
       width: 100,
@@ -1111,7 +1111,7 @@ describe('deterministic interactive demo scripts', () => {
     document.documentElement.setAttribute('data-poexd-two-column-collapsed', 'true');
 
     const collapseBtn = addElement('<button class="poexd-two-col-collapse-btn"></button>');
-    const affixBtn = addElement('<button class="poexd-filter-select-btn"></button>');
+    const affixBtn = addElement('<button class="poexd-affix-table-btn"></button>');
     const syncVisibility = () => {
       if (twoColCollapsed) {
         document.documentElement.setAttribute('data-poexd-two-column-collapsed', 'true');
@@ -1180,7 +1180,7 @@ describe('deterministic interactive demo scripts', () => {
     const sidebarRoot = document.createElement('div');
     document.body.appendChild(sidebarRoot);
 
-    const triggerBtn = addElement('<button class="poexd-filter-select-btn"></button>');
+    const triggerBtn = addElement('<button class="poexd-affix-table-btn"></button>');
     visible(triggerBtn, { top: 200, left: 20, width: 32, height: 32 });
 
     const affixDialog = document.createElement('div');

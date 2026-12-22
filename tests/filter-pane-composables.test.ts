@@ -262,6 +262,8 @@ describe('useItemTypeSelector', () => {
     const mapping = getTradeMapping('poe1');
     const openChanges: boolean[] = [];
     const syncedTypes: string[] = [];
+    const syncOnSelect = shallowRef(false);
+    const onSyncSelectedType = vi.fn(() => selectedType.value);
 
     const statCatEvents: Array<Record<string, unknown>> = [];
     const offStatCat = listenPoeEvent('poexd-update-stat-category', (detail) => {
@@ -280,7 +282,9 @@ describe('useItemTypeSelector', () => {
         getPopoverPanel: () => null,
         getDialogPanel: () => null,
         onOpenChange: (open) => openChanges.push(open),
+        syncOfficialOnTypeSelect: syncOnSelect,
         onSyncOfficialCategory: (type) => syncedTypes.push(type),
+        onSyncSelectedType,
       }),
     );
 
@@ -288,6 +292,17 @@ describe('useItemTypeSelector', () => {
     await result.selectTypeOption('helmet');
     expect(selectedType.value).toBe('helmet');
     expect(result.recentTypeOptions.value.map((o) => o.key)).toEqual(['helmet']);
+    expect(onSyncSelectedType).not.toHaveBeenCalled();
+
+    // 勾選同步後，親手選擇類別會在類別更新後套用；導覽示範不動官方表單
+    syncOnSelect.value = true;
+    affixDemoMode.value = true;
+    await result.selectTypeOption('body-armour');
+    expect(onSyncSelectedType).not.toHaveBeenCalled();
+    affixDemoMode.value = false;
+    await result.selectTypeOption('helmet');
+    expect(onSyncSelectedType).toHaveReturnedWith('helmet');
+    syncOnSelect.value = false;
 
     // External trigger opens centered dialog
     setTierCategorySelectionTarget({
@@ -303,7 +318,7 @@ describe('useItemTypeSelector', () => {
     expect(result.isTypePopoverOpen.value).toBe(false);
     expect(openChanges).toContain(true);
 
-    result.setSyncOfficialOnTypeSelect(true);
+    syncOnSelect.value = true;
     await result.selectTypeOption('boots');
     expect(statCatEvents).toHaveLength(1);
     expect(statCatEvents[0]).toMatchObject({ groupIndex: 0, filterIndex: 1, category: 'boots' });

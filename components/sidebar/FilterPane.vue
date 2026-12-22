@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import {
   computed,
-  onMounted,
-  onUnmounted,
   onWatcherCleanup,
   readonly,
   shallowReadonly,
@@ -27,6 +25,8 @@ import { useModSelection } from './composables/useModSelection';
 import { useFilterData } from './composables/useFilterData';
 import { useFilterNavigation } from './composables/useFilterNavigation';
 import { useStatFilterDispatcher } from './composables/useStatFilterDispatcher';
+import { useAffixPickerPreferences } from './composables/useAffixPickerPreferences';
+import { useTargetGroupFilters } from './composables/useTargetGroupFilters';
 import { useOfficialCategorySync } from './composables/useOfficialCategorySync';
 import { useItemTypeSelector } from './composables/useItemTypeSelector';
 import { getTradeMapping } from './mapping-registry';
@@ -50,7 +50,6 @@ import {
   formatMutexModLabel,
   type SelectedMutexInput,
 } from '@/utils/mod-mutex';
-import { DEFAULT_PREFERENCES, getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
 import { t } from '@/utils/i18n';
 
@@ -95,6 +94,8 @@ const {
   getTypeName,
 } = useFilterData(version, selectedType);
 
+const { preferences, setPreference } = useAffixPickerPreferences(version);
+
 const { syncableOfficialCategory, syncOfficialCategory, syncOfficialCategoryForType } =
   useOfficialCategorySync({
     version,
@@ -112,13 +113,11 @@ const {
   isTypeDialogOpen,
   typeSearchQuery,
   poexdSelectingTarget,
-  syncOfficialOnTypeSelect,
   activeContainerSubtypes,
   groupedAvailableTypes,
   dialogActiveCategory,
   recentTypeOptions,
   setTypeSearchQuery,
-  setSyncOfficialOnTypeSelect,
   setSelectDialogOpen,
   handleTypePopoverOpenChange,
   closeSelectDropdown,
@@ -135,7 +134,9 @@ const {
   getPopoverPanel: () => typePopoverPanelRef.value,
   getDialogPanel: () => typeDialogPanelRef.value,
   onOpenChange: (open) => emit('type-dialog-open-changed', open),
+  syncOfficialOnTypeSelect: () => preferences.value.syncOfficialCategoryOnSelect,
   onSyncOfficialCategory: syncOfficialCategoryForType,
+  onSyncSelectedType: syncOfficialCategory,
 });
 
 const {
@@ -194,6 +195,12 @@ const { addStatFilter, addTierFilter, dispatchBatchSelection } = useStatFilterDi
   selectedType,
   currentTypeGroups,
   knownStats,
+});
+
+const { targetGroupFilters } = useTargetGroupFilters({
+  version,
+  isOpen: () => isOpen,
+  targetGroupIndex: () => targetGroupIndex,
 });
 
 const expandedKeys = shallowRef<Set<string>>(new Set());
@@ -300,45 +307,6 @@ const shouldShowNavDivider = (index: number): boolean => {
   if (!prev || !curr) return false;
   return getAffinityNavTier(prev.affinity) !== getAffinityNavTier(curr.affinity);
 };
-
-let unsubscribePreferences = () => {};
-let preferencesModule: PreferencesModule | null = null;
-let pendingShowAffixModTags: boolean | null = null;
-let isUnmounted = false;
-const showAffixModTags = shallowRef<boolean>(DEFAULT_PREFERENCES.showAffixModTags);
-
-const setShowAffixModTags = (show: boolean) => {
-  showAffixModTags.value = show;
-  if (preferencesModule) {
-    pendingShowAffixModTags = null;
-    void preferencesModule.update({ showAffixModTags: show });
-  } else {
-    // getPreferences 尚未完成時暫存使用者最新切換，待載入後立即補寫，避免被舊 snapshot 覆蓋
-    pendingShowAffixModTags = show;
-  }
-};
-
-onMounted(() => {
-  void getPreferences(version).then((outcome) => {
-    if (isUnmounted || !outcome.ok) return;
-    preferencesModule = outcome.value;
-    const queued = pendingShowAffixModTags;
-    unsubscribePreferences = outcome.value.subscribe((snapshot) => {
-      if (pendingShowAffixModTags !== null) return;
-      showAffixModTags.value = snapshot.showAffixModTags;
-    });
-    if (queued !== null) {
-      void outcome.value.update({ showAffixModTags: queued }).finally(() => {
-        if (pendingShowAffixModTags === queued) pendingShowAffixModTags = null;
-      });
-    }
-  });
-});
-
-onUnmounted(() => {
-  isUnmounted = true;
-  unsubscribePreferences();
-});
 
 watch(
   [() => isOpen, loading],
@@ -466,10 +434,13 @@ provideFilterAffixListContext({
   conflictsByModId,
   selectedTagSet,
   excludedTagSet,
-  showModTags: readonly(showAffixModTags),
+  showModTags: computed(() => preferences.value.showAffixModTags),
   isModSelected,
   isTierSelected: isModTierSelected,
   getTierNumber: resolveModTierNumber,
+  setGenerationFilter: (filter) => {
+    generationFilter.value = filter;
+  },
   toggleCategory,
   toggleExpand,
   toggleSelect: toggleModSelection,
@@ -485,7 +456,7 @@ provideFilterAffixListContext({
   <div
     class="filter-pane-container absolute top-[var(--pxd-pane-padding)] left-[var(--pxd-pane-padding)] right-[var(--pxd-pane-padding)] bottom-[var(--pxd-pane-padding)] flex flex-col"
   >
-    <div class="tab-pane flex flex-col h-full box-border">
+    <div class="tab-pane @container/pane flex flex-col h-full box-border">
       <!-- 載入中狀態 -->
       <div
         v-if="loading"
@@ -501,11 +472,11 @@ provideFilterAffixListContext({
 
       <div
         v-else
-        class="pane-content split-layout flex flex-row flex-nowrap flex-1 gap-[var(--pxd-space-xl)] min-h-0 w-full"
+        class="pane-content split-layout grid flex-1 min-h-0 w-full gap-[var(--pxd-space-md)] grid-rows-[minmax(0,1fr)] grid-cols-[auto_minmax(0,1fr)_calc(280px*var(--pxd-ui-scale,1))] @max-[900px]/pane:grid-cols-[auto_minmax(0,1fr)] @max-[900px]/pane:grid-rows-[minmax(0,1fr)_auto]"
       >
         <!-- 內嵌一體化左側快速跳轉導覽列 -->
         <div
-          class="modal-nav-anchors-inline pxd-scrollbar w-[var(--pxd-filter-nav-width)] shrink-0 flex flex-col gap-[2px] bg-background border-r border-border pt-[var(--pxd-space-sm)] pr-[var(--pxd-space-xs)] pb-[var(--pxd-space-sm)] pl-0 overflow-y-auto min-h-0 box-border"
+          class="modal-nav-anchors-inline pxd-scrollbar col-start-1 row-start-1 w-[var(--pxd-filter-nav-width)] shrink-0 flex flex-col gap-[2px] bg-background border-r border-border pt-[var(--pxd-space-sm)] pr-[var(--pxd-space-xs)] pb-[var(--pxd-space-sm)] pl-0 overflow-y-auto min-h-0 box-border"
           ref="navAnchorsRef"
           v-if="groupedAffixes.length > 0"
         >
@@ -516,10 +487,10 @@ provideFilterAffixListContext({
               aria-hidden="true"
             />
             <div
-              class="anchor-btn-inline shrink-0 flex items-center justify-center gap-1 min-h-[var(--control-height-sm,28px)] border border-transparent border-l-[3px] py-[var(--pxd-space-xs)] px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-center cursor-pointer break-all whitespace-normal leading-[1.2] rounded-[var(--radius)] transition-colors select-none box-border"
+              class="anchor-btn-inline shrink-0 flex items-center justify-between gap-1 min-h-[var(--control-height-sm,28px)] border-0 border-l-2 py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-left cursor-pointer break-all whitespace-normal leading-[1.2] transition-colors select-none box-border"
               :class="
                 currentActiveCategory === cat.label
-                  ? 'active bg-primary/12 text-foreground border-l-primary font-semibold'
+                  ? 'active bg-muted text-foreground border-l-primary'
                   : 'bg-transparent text-muted-foreground border-l-transparent hover:bg-accent hover:text-accent-foreground'
               "
               @click="scrollToCategory(cat.label)"
@@ -528,7 +499,7 @@ provideFilterAffixListContext({
               <span class="anchor-text-inline">{{ cat.label }}</span>
               <span
                 v-if="selectedCountByAffinity[cat.affinity]"
-                class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-primary/20 text-primary text-[length:var(--pxd-font-micro)] font-bold tabular-nums leading-none shrink-0"
+                class="shrink-0 text-primary text-[length:var(--pxd-font-micro)] tabular-nums leading-none"
               >
                 {{ selectedCountByAffinity[cat.affinity] }}
               </span>
@@ -537,55 +508,16 @@ provideFilterAffixListContext({
         </div>
 
         <!-- 左側主要區域 (包含 controls-row 與 mods-scroll-container) -->
-        <div class="split-left-main flex-[7.2] flex flex-col min-h-0">
-          <!-- 容器型類別子類快切列（如星團珠寶：巨型／中型／小型） -->
-          <div
-            v-if="activeContainerSubtypes && !headerPortalTarget"
-            data-slot="subtype-quick-switch"
-            class="flex flex-wrap items-center gap-[var(--pxd-space-xs)] mb-[var(--pxd-space-xs)]"
-          >
-            <span
-              class="text-[length:var(--pxd-font-caption)] text-muted-foreground whitespace-nowrap select-none"
+        <div class="split-left-main col-start-2 row-start-1 flex min-w-0 flex-col min-h-0">
+          <!-- 工具列：掛載於 Sidebar 時整列移到彈窗標題列；單獨掛載時留在清單上方 -->
+          <Teleport :to="headerPortalTarget || 'body'" :disabled="!headerPortalTarget">
+            <div
+              class="controls-row flex min-w-0 flex-1 flex-wrap items-center gap-[var(--pxd-space-sm)]"
+              :class="headerPortalTarget ? '' : 'mb-[var(--pxd-row-gap)] flex-none'"
             >
-              {{ activeContainerSubtypes.parentLabel }}
-            </span>
-            <ToggleGroup
-              :model-value="selectedType"
-              type="single"
-              variant="outline"
-              size="sm"
-              class="shrink-0"
-              @update:model-value="handleContainerSubtypeChange"
-            >
-              <ToggleGroupItem
-                v-for="opt in activeContainerSubtypes.options"
-                :key="opt.key"
-                :value="opt.key"
-                :title="opt.fullLabel"
-                :data-subtype-key="opt.key"
-                class="select-none data-[state=on]:font-bold"
-              >
-                {{ opt.label }}
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </div>
-
-          <div
-            class="controls-row flex flex-wrap gap-[var(--pxd-space-sm)] mb-[var(--pxd-row-gap)] items-center"
-          >
-            <!-- 物品類別選擇器（掛載於 Sidebar 時 Teleport 至頂部標題列；單獨掛載時留在控制列內） -->
-            <Teleport :to="headerPortalTarget || 'body'" :disabled="!headerPortalTarget">
               <div
-                class="control-item item-type custom-select-container flex items-center gap-[var(--pxd-space-sm)] min-w-0 select-none"
-                :class="headerPortalTarget ? 'flex-1' : 'flex-[1_1_104px] relative w-full'"
+                class="control-item item-type custom-select-container flex min-w-0 items-center gap-[var(--pxd-space-sm)] select-none"
               >
-                <span
-                  v-if="headerPortalTarget"
-                  class="text-muted-foreground/60 text-[length:var(--pxd-font-body)] select-none shrink-0"
-                  aria-hidden="true"
-                >
-                  /
-                </span>
                 <Popover :open="isTypePopoverOpen" @update:open="handleTypePopoverOpenChange">
                   <PopoverTrigger as-child>
                     <Button
@@ -593,10 +525,7 @@ provideFilterAffixListContext({
                       variant="outline"
                       size="sm"
                       data-filter-action="open-type-dialog"
-                      class="justify-between font-normal"
-                      :class="
-                        headerPortalTarget ? 'min-w-[110px] max-w-[190px] shrink-0' : 'w-full'
-                      "
+                      class="min-w-[110px] max-w-[190px] shrink-0 justify-between font-normal"
                     >
                       <span class="truncate text-left flex-1">{{ getTypeName(selectedType) }}</span>
                       <ChevronDown
@@ -620,6 +549,24 @@ provideFilterAffixListContext({
                     @interact-outside="preventIfAffixDemo"
                     @escape-key-down="preventIfAffixDemo"
                   >
+                    <!-- 記住的選項：之後在這裡選類別時，一併改官方表單 -->
+                    <div
+                      class="flex shrink-0 items-center gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
+                    >
+                      <Checkbox
+                        id="pxd-affix-type-sync-official"
+                        data-filter-action="toggle-sync-official-category"
+                        :model-value="preferences.syncOfficialCategoryOnSelect"
+                        @update:model-value="
+                          (val) => setPreference({ syncOfficialCategoryOnSelect: val === true })
+                        "
+                      />
+                      <label
+                        for="pxd-affix-type-sync-official"
+                        class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] text-muted-foreground hover:text-foreground"
+                        >{{ t('filterPane.dialog.syncOfficialCategory') }}</label
+                      >
+                    </div>
                     <ItemTypeSelectorPanel
                       ref="typePopoverPanelRef"
                       :search-query="typeSearchQuery"
@@ -632,9 +579,32 @@ provideFilterAffixListContext({
                   </PopoverContent>
                 </Popover>
 
+                <!-- 只同步這一次：類別與官方表單不同時才出現 -->
+                <Button
+                  v-if="syncableOfficialCategory"
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  data-filter-action="sync-official-category"
+                  class="shrink-0 text-muted-foreground"
+                  :title="
+                    t('filterPane.header.syncCategoryTitle', {
+                      category: syncableOfficialCategory.label,
+                    })
+                  "
+                  :aria-label="
+                    t('filterPane.header.syncCategoryTitle', {
+                      category: syncableOfficialCategory.label,
+                    })
+                  "
+                  @click="syncOfficialCategory"
+                >
+                  <ArrowUpRight class="size-[var(--control-icon-sm,14px)]" />
+                </Button>
+
                 <!-- 容器型類別子類快切列：掛載於 Sidebar 時緊貼類別選擇器放在標題列 -->
                 <div
-                  v-if="headerPortalTarget && activeContainerSubtypes"
+                  v-if="activeContainerSubtypes"
                   data-slot="subtype-quick-switch"
                   class="flex min-w-0 shrink items-center gap-[var(--pxd-space-xs)]"
                 >
@@ -663,210 +633,150 @@ provideFilterAffixListContext({
                     </ToggleGroupItem>
                   </ToggleGroup>
                 </div>
-
-                <Button
-                  v-if="headerPortalTarget && syncableOfficialCategory"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  data-filter-action="sync-official-category"
-                  class="shrink-0 font-normal text-muted-foreground hover:text-foreground gap-1"
-                  :title="
-                    t('filterPane.header.syncCategoryTitle', {
-                      category: syncableOfficialCategory.label,
-                    })
-                  "
-                  @click="syncOfficialCategory"
-                >
-                  <ArrowUpRight class="size-[var(--control-icon-sm,14px)] shrink-0" />
-                  <span class="truncate">{{
-                    t('filterPane.header.syncCategory', {
-                      category: syncableOfficialCategory.label,
-                    })
-                  }}</span>
-                </Button>
-
-                <span
-                  v-if="headerPortalTarget && targetGroupIndex > 0"
-                  class="ml-auto inline-flex items-center px-2 py-0.5 rounded-[var(--radius-sm)] bg-muted border border-border text-[length:var(--pxd-font-caption)] text-muted-foreground font-medium shrink-0 select-none"
-                >
-                  {{ t('filterPane.header.targetGroup', { index: targetGroupIndex + 1 }) }}
-                </span>
               </div>
-            </Teleport>
 
-            <!-- 關鍵字搜尋輸入框 (帶有一鍵清空打叉按鈕) -->
-            <div
-              class="control-item item-search relative flex flex-[2.2_1_175px] min-w-0 w-full items-center"
-            >
-              <Input
-                ref="searchInputRef"
-                v-model="searchQuery"
-                type="text"
-                size="sm"
-                data-filter-search
-                :placeholder="t('filterPane.search.placeholder')"
-                class="w-full pr-7"
-              />
-              <Button
-                v-if="searchQuery"
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                class="absolute right-1 top-1/2 -translate-y-1/2"
-                :title="t('filterPane.search.clearTitle')"
-                @click="clearSearchQuery"
+              <!-- 關鍵字搜尋輸入框 (帶有一鍵清空打叉按鈕) -->
+              <div
+                class="control-item item-search relative flex flex-[2.2_1_175px] min-w-0 w-full items-center"
               >
-                <X />
-              </Button>
-            </div>
-
-            <!-- 物品等級區間篩選輸入框 (下限 ~ 上限，帶有一鍵清空打叉按鈕) -->
-            <div
-              class="control-item item-level flex shrink-0 items-center gap-[var(--pxd-space-xs)]"
-              :title="t('filterPane.itemLevel.title')"
-            >
-              <span
-                class="text-[length:var(--pxd-font-caption)] text-muted-foreground whitespace-nowrap select-none"
-              >
-                {{ t('filterPane.itemLevel.label') }}
-              </span>
-              <div class="flex items-center gap-[var(--pxd-space-xs)]">
                 <Input
-                  id="filter-pane-item-level-min"
-                  v-model="itemLevelMin"
-                  type="number"
-                  min="1"
-                  max="100"
-                  step="1"
+                  ref="searchInputRef"
+                  v-model="searchQuery"
+                  type="text"
                   size="sm"
-                  :aria-label="t('filterPane.itemLevel.minAria')"
-                  :placeholder="t('filterPane.itemLevel.minPlaceholder')"
-                  class="w-[50px] text-center [appearance:textfield] [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none"
-                  :class="
-                    isInvalidItemLevelRange
-                      ? 'border-destructive/70 focus-visible:ring-destructive'
-                      : ''
-                  "
-                />
-                <span
-                  class="text-[length:var(--pxd-font-caption)] text-muted-foreground select-none"
-                >
-                  ~
-                </span>
-                <Input
-                  id="filter-pane-item-level-max"
-                  v-model="itemLevelMax"
-                  type="number"
-                  min="1"
-                  max="100"
-                  step="1"
-                  size="sm"
-                  :aria-label="t('filterPane.itemLevel.maxAria')"
-                  :placeholder="t('filterPane.itemLevel.maxPlaceholder')"
-                  class="w-[50px] text-center [appearance:textfield] [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none"
-                  :class="
-                    isInvalidItemLevelRange
-                      ? 'border-destructive/70 focus-visible:ring-destructive'
-                      : ''
-                  "
+                  data-filter-search
+                  :placeholder="t('filterPane.search.placeholder')"
+                  class="w-full pr-7"
                 />
                 <Button
-                  v-if="hasItemLevelFilter"
+                  v-if="searchQuery"
                   type="button"
                   variant="ghost"
                   size="icon-sm"
-                  :title="t('filterPane.itemLevel.clearTitle')"
-                  @click="clearItemLevelFilter"
+                  class="absolute right-1 top-1/2 -translate-y-1/2"
+                  :title="t('filterPane.search.clearTitle')"
+                  @click="clearSearchQuery"
                 >
                   <X />
                 </Button>
               </div>
+
+              <!-- 物品等級區間篩選輸入框 (下限 ~ 上限，帶有一鍵清空打叉按鈕) -->
+              <div
+                class="control-item item-level flex shrink-0 items-center gap-[var(--pxd-space-xs)]"
+                :title="t('filterPane.itemLevel.title')"
+              >
+                <span
+                  class="text-[length:var(--pxd-font-caption)] text-muted-foreground whitespace-nowrap select-none"
+                >
+                  {{ t('filterPane.itemLevel.label') }}
+                </span>
+                <div class="flex items-center gap-[var(--pxd-space-xs)]">
+                  <Input
+                    id="filter-pane-item-level-min"
+                    v-model="itemLevelMin"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    size="sm"
+                    :aria-label="t('filterPane.itemLevel.minAria')"
+                    :placeholder="t('filterPane.itemLevel.minPlaceholder')"
+                    class="w-[50px] text-center [appearance:textfield] [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none"
+                    :class="
+                      isInvalidItemLevelRange
+                        ? 'border-destructive/70 focus-visible:ring-destructive'
+                        : ''
+                    "
+                  />
+                  <span
+                    class="text-[length:var(--pxd-font-caption)] text-muted-foreground select-none"
+                  >
+                    ~
+                  </span>
+                  <Input
+                    id="filter-pane-item-level-max"
+                    v-model="itemLevelMax"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    size="sm"
+                    :aria-label="t('filterPane.itemLevel.maxAria')"
+                    :placeholder="t('filterPane.itemLevel.maxPlaceholder')"
+                    class="w-[50px] text-center [appearance:textfield] [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none"
+                    :class="
+                      isInvalidItemLevelRange
+                        ? 'border-destructive/70 focus-visible:ring-destructive'
+                        : ''
+                    "
+                  />
+                  <Button
+                    v-if="hasItemLevelFilter"
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    :title="t('filterPane.itemLevel.clearTitle')"
+                    @click="clearItemLevelFilter"
+                  >
+                    <X />
+                  </Button>
+                </div>
+              </div>
+
+              <!-- 詞綴標籤篩選與顯示設定 Popover -->
+              <AffixTagFilterControl
+                :available-tag-groups="availableTagGroups"
+                :selected-tags="selectedTags"
+                :excluded-tags="excludedTags"
+                :tag-match-mode="tagMatchMode"
+                :show-mod-tags="preferences.showAffixModTags"
+                @toggle-tag="toggleTagFilter"
+                @toggle-exclude-tag="toggleExcludeTagFilter"
+                @clear-tags="clearTagFilter"
+                @update:tag-match-mode="(mode) => (tagMatchMode = mode)"
+                @update:show-mod-tags="(show) => setPreference({ showAffixModTags: show })"
+              />
+
+              <!-- 右側輔助操作：搜尋時顯示全選符合；一律提供全部收合／全部展開 -->
+              <div class="ml-auto flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
+                <Button
+                  v-if="canSelectAllFiltered"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="font-normal"
+                  :title="t('filterPane.actions.selectAllTitle')"
+                  @click="selectAllCurrent"
+                >
+                  {{ t('filterPane.actions.selectAllFiltered', { count: filteredModTotalCount }) }}
+                </Button>
+                <Button
+                  v-if="!isEmpty"
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-filter-action="toggle-all-categories"
+                  class="font-normal gap-1"
+                  :title="
+                    hasAnyExpandedCategory
+                      ? t('filterPane.actions.collapseAllTitle')
+                      : t('filterPane.actions.expandAllTitle')
+                  "
+                  @click="toggleAllCategories"
+                >
+                  <ChevronsDownUp
+                    v-if="hasAnyExpandedCategory"
+                    class="size-[var(--control-icon-sm,14px)] shrink-0"
+                  />
+                  <ChevronsUpDown v-else class="size-[var(--control-icon-sm,14px)] shrink-0" />
+                  <span>{{
+                    hasAnyExpandedCategory ? t('common.collapseAll') : t('common.expandAll')
+                  }}</span>
+                </Button>
+              </div>
             </div>
-
-            <!-- 前/後綴快速篩選 ToggleGroup -->
-            <ToggleGroup
-              v-model="generationFilter"
-              type="single"
-              variant="outline"
-              size="sm"
-              class="shrink-0"
-            >
-              <ToggleGroupItem
-                value="all"
-                :title="t('filterPane.generation.allTitle')"
-                class="select-none data-[state=on]:font-bold"
-              >
-                {{ t('filterPane.generation.all') }}
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="prefix"
-                :title="t('filterPane.generation.prefixTitle')"
-                class="select-none data-[state=on]:font-bold"
-              >
-                {{ t('filterPane.generation.prefix') }}
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="suffix"
-                :title="t('filterPane.generation.suffixTitle')"
-                class="select-none data-[state=on]:font-bold"
-              >
-                {{ t('filterPane.generation.suffix') }}
-              </ToggleGroupItem>
-            </ToggleGroup>
-
-            <!-- 詞綴標籤篩選與顯示設定 Popover -->
-            <AffixTagFilterControl
-              :available-tag-groups="availableTagGroups"
-              :selected-tags="selectedTags"
-              :excluded-tags="excludedTags"
-              :tag-match-mode="tagMatchMode"
-              :show-mod-tags="showAffixModTags"
-              @toggle-tag="toggleTagFilter"
-              @toggle-exclude-tag="toggleExcludeTagFilter"
-              @clear-tags="clearTagFilter"
-              @update:tag-match-mode="(mode) => (tagMatchMode = mode)"
-              @update:show-mod-tags="setShowAffixModTags"
-            />
-
-            <!-- 右側輔助操作：搜尋時顯示全選符合；一律提供全部收合／全部展開 -->
-            <div class="ml-auto flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
-              <Button
-                v-if="canSelectAllFiltered"
-                type="button"
-                variant="outline"
-                size="sm"
-                class="font-normal"
-                :title="t('filterPane.actions.selectAllTitle')"
-                @click="selectAllCurrent"
-              >
-                {{ t('filterPane.actions.selectAllFiltered', { count: filteredModTotalCount }) }}
-              </Button>
-              <Button
-                v-if="!isEmpty"
-                type="button"
-                variant="outline"
-                size="sm"
-                data-filter-action="toggle-all-categories"
-                class="font-normal gap-1"
-                :title="
-                  hasAnyExpandedCategory
-                    ? t('filterPane.actions.collapseAllTitle')
-                    : t('filterPane.actions.expandAllTitle')
-                "
-                @click="toggleAllCategories"
-              >
-                <ChevronsDownUp
-                  v-if="hasAnyExpandedCategory"
-                  class="size-[var(--control-icon-sm,14px)] shrink-0"
-                />
-                <ChevronsUpDown v-else class="size-[var(--control-icon-sm,14px)] shrink-0" />
-                <span>{{
-                  hasAnyExpandedCategory ? t('common.collapseAll') : t('common.expandAll')
-                }}</span>
-              </Button>
-            </div>
-          </div>
+          </Teleport>
 
           <!-- 已選／已排除詞綴標籤膠囊列（僅在有篩選標籤時顯示） -->
           <AffixActiveTagChips
@@ -907,6 +817,9 @@ provideFilterAffixListContext({
         </div>
 
         <FilterSelectedPanel
+          class="col-start-3 row-start-1 @max-[900px]/pane:col-span-2 @max-[900px]/pane:col-start-1 @max-[900px]/pane:row-start-2"
+          :target-group-index="targetGroupIndex"
+          :target-group-filters="targetGroupFilters"
           :selected-count="selectedModsMap.size"
           :grouped-selected-mods="groupedSelectedMods"
           :current-type-groups="currentTypeGroups"
@@ -960,8 +873,10 @@ provideFilterAffixListContext({
               <Checkbox
                 id="pxd-tier-type-sync-official"
                 data-test="tier-type-sync-official"
-                :model-value="syncOfficialOnTypeSelect"
-                @update:model-value="(val) => setSyncOfficialOnTypeSelect(val === true)"
+                :model-value="preferences.syncOfficialCategoryOnSelect"
+                @update:model-value="
+                  (val) => setPreference({ syncOfficialCategoryOnSelect: val === true })
+                "
               />
               <label
                 for="pxd-tier-type-sync-official"

@@ -13,7 +13,7 @@ const filterPaneSource = readFileSync('components/sidebar/FilterPane.vue', 'utf8
 const sampleMod: ModGroup = {
   id: 'mod_life_normal',
   officialId: 'explicit.stat_life',
-  key: 'maximum_life',
+  key: '# to maximum life',
   displayKey: '最大生命',
   displayTemplate: '+# 最大生命',
   details: 'Lv.1\nLv.2',
@@ -76,10 +76,8 @@ describe('ModItem Controls (Static Contracts)', () => {
     const modItemMatches = affixSectionSource.match(/<ModItem[\s\S]*?\/>/g);
     expect(modItemMatches).toBeTruthy();
     expect(modItemMatches!.length).toBe(2);
-    expect(
-      modItemMatches!.some((chunk) => chunk.includes('class="[&:last-child]:border-b-0"')),
-    ).toBe(true);
-    expect(modItemMatches!.some((chunk) => chunk.includes('class="mb-[2px]"'))).toBe(true);
+    // 組內外的列都不帶額外間距，勾選框與欄位才會對齊
+    expect(modItemMatches!.every((chunk) => !chunk.includes('class='))).toBe(true);
   });
 
   it('uses shadcn Checkbox and Button with Lucide ArrowRight in ModItem.vue', () => {
@@ -100,6 +98,12 @@ describe('ModItem Controls (Static Contracts)', () => {
     expect(modItemSource).not.toMatch(/font-size:\s*calc\(/);
     expect(modItemSource).not.toContain('mr-1.5');
     expect(modItemSource).not.toContain('ml-1.5');
+  });
+
+  it('derives the row height from the scale- and density-aware control height', () => {
+    expect(modItemSource).toMatch(
+      /mod-name-section[^"]*py-\[calc\(\(var\(--control-height-default,32px\)-1px-var\(--pxd-font-body\)\*1\.25\)\/2\)\]/,
+    );
   });
 
   it('ensures .mod-row is a pure layout container without click bindings and delegates selection to .mod-select-zone', () => {
@@ -310,11 +314,11 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
   it('F. dispatches add-filter EXACTLY ONCE on main add button click without expand or select', async () => {
     const { host, emitted } = await mountModItem();
     const addBtn = host.querySelector(
-      '.mod-row button[title="立即加入此屬性"]',
+      '.mod-row button[title="加入此詞綴並關閉選擇器"]',
     ) as HTMLButtonElement;
     expect(addBtn).toBeTruthy();
     expect(addBtn.getAttribute('data-slot')).toBe('button');
-    expect(addBtn.getAttribute('aria-label')).toBe('立即加入此屬性');
+    expect(addBtn.getAttribute('aria-label')).toBe('加入此詞綴並關閉選擇器');
     expect(addBtn.className).toContain('mod-add-now');
     expect(addBtn.querySelector('svg')).toBeTruthy();
 
@@ -339,16 +343,21 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     expect(tiersList?.querySelectorAll('.tier-row').length).toBe(2);
   });
 
-  it('H. sets tier checkbox data-state based on isTierSelected(idx)', async () => {
+  it('H. lists T1 first and marks the in-range tiers with a single threshold', async () => {
     const { host } = await mountModItem({
       isExpanded: true,
-      isTierSelected: (idx: number) => idx === 1,
+      isTierSelected: () => true,
     });
 
-    const tierCheckboxes = host.querySelectorAll('.tier-row [data-slot="checkbox"]');
-    expect(tierCheckboxes.length).toBe(2);
-    expect(tierCheckboxes[0].getAttribute('data-state')).toBe('unchecked');
-    expect(tierCheckboxes[1].getAttribute('data-state')).toBe('checked');
+    const rows = Array.from(host.querySelectorAll<HTMLElement>('.tier-row'));
+    expect(rows.map((row) => row.querySelector('.tier-rank')?.textContent?.trim())).toEqual([
+      'T1',
+      'T2',
+    ]);
+    expect(rows.map((row) => row.dataset.tierInRange)).toEqual(['true', 'true']);
+    expect(rows.map((row) => row.dataset.tierThreshold)).toEqual([undefined, 'true']);
+    expect(rows[1].textContent).toContain('至少此階');
+    expect(host.querySelector('.tier-row [data-slot="checkbox"]')).toBeNull();
   });
 
   it('H1. renders tier content as layout section without duplicate inner action buttons', async () => {
@@ -364,26 +373,20 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     expect(innerButtons.length).toBe(0);
   });
 
-  it('I. dispatches toggle-tier-select EXACTLY ONCE on Tier Checkbox click without bubbling double trigger', async () => {
+  it('I. dispatches toggle-tier-select EXACTLY ONCE from the keyboard-focusable tier button', async () => {
     const { host, emitted } = await mountModItem({
       isExpanded: true,
       isTierSelected: (_idx: number) => false,
     });
 
-    // Checkbox is direct child of tier-row without wrapper div
-    expect(host.querySelector('.tier-row > [data-slot="checkbox"]')).toBeTruthy();
+    const tierButton = host.querySelector<HTMLButtonElement>('[data-mod-action="select-tier"]')!;
+    expect(tierButton.getAttribute('aria-pressed')).toBe('false');
+    expect(tierButton.getAttribute('aria-label')).toContain('至少 T1');
 
-    const firstTierCheckbox = host.querySelector(
-      '.tier-row [data-slot="checkbox"]',
-    ) as HTMLButtonElement;
-    expect(firstTierCheckbox).toBeTruthy();
-    expect(firstTierCheckbox.getAttribute('aria-label')).toBe('選取此階級');
-
-    firstTierCheckbox.click();
+    tierButton.click();
     await nextTick();
 
-    expect(emitted['toggle-tier-select'].length).toBe(1);
-    expect(emitted['toggle-tier-select'][0]).toEqual([sampleMod, sampleMod.tiers![0], 0, 'normal']);
+    expect(emitted['toggle-tier-select']).toEqual([[sampleMod, sampleMod.tiers![1], 1, 'normal']]);
   });
 
   it('J. dispatches toggle-tier-select EXACTLY ONCE on tier-row padding / layout click', async () => {
@@ -399,7 +402,7 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     await nextTick();
 
     expect(emitted['toggle-tier-select'].length).toBe(1);
-    expect(emitted['toggle-tier-select'][0]).toEqual([sampleMod, sampleMod.tiers![0], 0, 'normal']);
+    expect(emitted['toggle-tier-select'][0]).toEqual([sampleMod, sampleMod.tiers![1], 1, 'normal']);
   });
 
   it('J2. dispatches toggle-tier-select EXACTLY ONCE on tier text click', async () => {
@@ -415,7 +418,7 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     await nextTick();
 
     expect(emitted['toggle-tier-select'].length).toBe(1);
-    expect(emitted['toggle-tier-select'][0]).toEqual([sampleMod, sampleMod.tiers![0], 0, 'normal']);
+    expect(emitted['toggle-tier-select'][0]).toEqual([sampleMod, sampleMod.tiers![1], 1, 'normal']);
   });
 
   it('K. dispatches add-tier-filter EXACTLY ONCE on Tier add button click without toggle-tier-select', async () => {
@@ -425,11 +428,11 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     });
 
     const tierAddBtn = host.querySelector(
-      '.tier-row button[title="立即加入並帶入此階級數值"]',
+      '.tier-row button[title="以此階級數值加入，並關閉選擇器"]',
     ) as HTMLButtonElement;
     expect(tierAddBtn).toBeTruthy();
     expect(tierAddBtn.getAttribute('data-slot')).toBe('button');
-    expect(tierAddBtn.getAttribute('aria-label')).toBe('立即加入並帶入此階級數值');
+    expect(tierAddBtn.getAttribute('aria-label')).toBe('以此階級數值加入，並關閉選擇器');
     expect(tierAddBtn.className).toContain('h-full');
     expect(tierAddBtn.querySelector('svg')).toBeTruthy();
 
@@ -437,7 +440,7 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     await nextTick();
 
     expect(emitted['add-tier-filter'].length).toBe(1);
-    expect(emitted['add-tier-filter'][0]).toEqual([sampleMod, sampleMod.tiers![0], 'normal']);
+    expect(emitted['add-tier-filter'][0]).toEqual([sampleMod, sampleMod.tiers![1], 'normal']);
     expect(emitted['toggle-tier-select'].length).toBe(0);
   });
 
@@ -527,7 +530,7 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
 
     const modName = host.querySelector('.mod-name');
     expect(modName).not.toBeNull();
-    expect(modName!.textContent).toBe('#% 更少持續時間\n效果持續時間免疫點燃\n使用時移除燃燒狀態');
+    expect(modName!.textContent).toBe('更少持續時間\n效果持續時間免疫點燃\n使用時移除燃燒狀態');
     expect(modName!.querySelectorAll('mark.mod-search-highlight')).toHaveLength(0);
   });
 
@@ -605,13 +608,12 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     await nextTick();
     expect(emitted['toggle-select'].length).toBe(0);
 
-    // 7. 無官方 ID 時 Tier Checkbox 應為 disabled 且點擊不觸發 toggle-tier-select
-    const tierCheckbox = host.querySelector(
-      '.tier-row [data-slot="checkbox"]',
-    ) as HTMLButtonElement;
-    expect(tierCheckbox).toBeTruthy();
-    expect(tierCheckbox.disabled || tierCheckbox.getAttribute('disabled') !== null).toBe(true);
-    expect(tierCheckbox.getAttribute('title')).toContain('此詞綴無官方ID，不支援批次套用');
+    // 7. 無官方 ID 時階級不可選，點擊不觸發 toggle-tier-select
+    const tierButton = host.querySelector<HTMLButtonElement>('[data-mod-action="select-tier"]')!;
+    expect(tierButton.disabled).toBe(true);
+    expect(host.querySelector('.tier-row')?.getAttribute('title')).toContain(
+      '此詞綴無官方ID，不支援批次套用',
+    );
 
     const tierRow = host.querySelector('.tier-row') as HTMLElement;
     tierRow.click();
@@ -619,25 +621,20 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     expect(emitted['toggle-tier-select'].length).toBe(0);
   });
 
-  it('hides tier summary on mod row, shows T-rank labels and tier hint when expanded, and high-contrast action buttons', async () => {
+  it('hides tier summary on mod row, shows the best tier values, and high-contrast action buttons', async () => {
     const { host } = await mountModItem({ isExpanded: true });
 
     expect(host.querySelector('.mod-tier-summary')).toBeNull();
     expect(host.querySelector('.mod-row')?.textContent).not.toContain('Lv.');
 
-    const hint = host.querySelector('.mod-tier-hint');
-    expect(hint?.textContent?.trim()).toBe('勾選階級 = 至少此階（含以上）');
-
-    const ranks = Array.from(host.querySelectorAll('.tier-rank')).map((el) =>
-      el.textContent?.trim(),
-    );
-    expect(ranks).toEqual(['T2', 'T1']);
+    expect(host.querySelector('.mod-best-tier')?.textContent?.trim()).toBe('20');
+    expect(host.querySelector('.mod-best-tier')?.getAttribute('title')).toBe('T1 的數值，共 2 階');
 
     const tierActionBtn = host.querySelector('.tier-action-zone button') as HTMLButtonElement;
     expect(tierActionBtn.className).toContain('text-accent-foreground');
   });
 
-  it('renders an always-visible compact add icon button that is dimmed at rest and highlighted on row hover', async () => {
+  it('reveals the add icon button on row hover or keyboard focus without shifting the row', async () => {
     const { host, emitted } = await mountModItem({ isExpanded: false });
 
     const trailing = host.querySelector('.mod-row-trailing') as HTMLElement;
@@ -646,13 +643,14 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     expect(trailing.contains(addBtn)).toBe(true);
     expect(host.querySelector('.mod-action-zone')).toBeNull();
 
-    // 常駐顯示，不靠 invisible / hidden 切換，避免 hover 時與標籤互換或位移
+    // 只切換透明度：仍可用鍵盤聚焦，出現時也不推擠其他欄位
     expect(addBtn.className).not.toMatch(/(^|\s)(invisible|hidden)(\s|$)/);
-    expect(addBtn.className).toContain('text-muted-foreground/50');
-    expect(addBtn.className).toContain('group-hover/mod-row:text-accent-foreground');
+    expect(addBtn.className).toContain('opacity-0');
+    expect(addBtn.className).toContain('group-hover/mod-row:opacity-100');
+    expect(addBtn.className).toContain('focus-visible:opacity-100');
     expect(addBtn.textContent?.trim()).toBe('');
-    expect(addBtn.getAttribute('aria-label')).toBe('立即加入此屬性');
-    expect(addBtn.getAttribute('title')).toBe('立即加入此屬性');
+    expect(addBtn.getAttribute('aria-label')).toBe('加入此詞綴並關閉選擇器');
+    expect(addBtn.getAttribute('title')).toBe('加入此詞綴並關閉選擇器');
 
     addBtn.click();
     await nextTick();
@@ -665,7 +663,7 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     const OVERFLOW_WIDTH = 24;
     const taggedMod: ModGroup = {
       ...sampleMod,
-      tags: ['fire', 'cold', 'lightning', 'elemental'],
+      tags: ['fire', 'cold', 'lightning', 'speed'],
     };
 
     /** happy-dom 沒有版面與真實 ResizeObserver：依元素角色回傳寬度並在 observe 時送出初始觀測 */
@@ -749,7 +747,7 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     });
   });
 
-  it('locks higher tiers above itemLevelMax with disabled checkbox and lock indicator', async () => {
+  it('locks higher tiers above itemLevelMax with a disabled button and lock indicator', async () => {
     const { host, emitted } = await mountModItem({
       isExpanded: true,
       itemLevelMax: 1,
@@ -761,29 +759,24 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     const tierRows = host.querySelectorAll('.tier-row');
     expect(tierRows.length).toBe(2);
 
-    // Tier Lv.1 (index 0) is within itemLevelMax=1 -> enabled and checked
-    const enabledRow = tierRows[0] as HTMLElement;
-    const enabledCheckbox = enabledRow.querySelector('[data-slot="checkbox"]') as HTMLButtonElement;
-    expect(enabledRow.getAttribute('data-item-level-locked')).toBeNull();
-    expect(enabledCheckbox.disabled || enabledCheckbox.getAttribute('disabled') !== null).toBe(
-      false,
-    );
-    expect(enabledCheckbox.getAttribute('data-state')).toBe('checked');
-    expect(enabledRow.querySelector('.tier-action-zone button')).toBeTruthy();
-
-    // Tier Lv.2 (index 1) exceeds itemLevelMax=1 -> locked, disabled, unchecked, no add button, lock icon shown
-    const lockedRow = tierRows[1] as HTMLElement;
-    const lockedCheckbox = lockedRow.querySelector('[data-slot="checkbox"]') as HTMLButtonElement;
-    expect(lockedRow.getAttribute('data-item-level-locked')).toBe('true');
+    // T1（Lv.2）超出物等上限：鎖定、不可選、不提供加入
+    const [lockedRow, enabledRow] = Array.from(tierRows) as HTMLElement[];
+    const lockedButton = lockedRow.querySelector<HTMLButtonElement>('button')!;
+    expect(lockedRow.dataset.itemLevelLocked).toBe('true');
+    expect(lockedRow.dataset.tierInRange).toBeUndefined();
     expect(lockedRow.getAttribute('title')).toBe('需要物品等級 Lv.2（超出目前篩選上限 1）');
-    expect(lockedCheckbox.disabled || lockedCheckbox.getAttribute('disabled') !== null).toBe(true);
-    expect(lockedCheckbox.getAttribute('data-state')).toBe('unchecked');
+    expect(lockedButton.disabled).toBe(true);
     expect(lockedRow.querySelector('.tier-action-zone')).toBeNull();
     expect(lockedRow.querySelector('[data-tier-lock-icon="item-level"]')).toBeTruthy();
 
-    // Clicking locked row or checkbox must not emit toggle-tier-select
+    // T2（Lv.1）在上限內：可選；列上的最高階數值也只取可用的階級
+    expect(enabledRow.dataset.itemLevelLocked).toBeUndefined();
+    expect(enabledRow.dataset.tierThreshold).toBe('true');
+    expect(enabledRow.querySelector('.tier-action-zone button')).toBeTruthy();
+    expect(host.querySelector('.mod-best-tier')?.textContent?.trim()).toBe('10');
+
     lockedRow.click();
-    lockedCheckbox.click();
+    lockedButton.click();
     await nextTick();
     expect(emitted['toggle-tier-select'].length).toBe(0);
   });

@@ -173,6 +173,9 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     vi.restoreAllMocks();
   });
 
+  const generationToggle = (generation: 'prefix' | 'suffix') =>
+    appRoot.querySelector<HTMLButtonElement>(`[data-generation-toggle="${generation}"]`);
+
   it('A. binds searchQuery to shadcn Input and filters affix list', async () => {
     await mountFilterPane();
 
@@ -266,78 +269,36 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     expect(selectSpy).toHaveBeenCalled();
   });
 
-  it('D. defaults generation filter to "all" with checked toggle item', async () => {
+  it('D. shows both columns by default, with affix counts in the column titles', async () => {
     await mountFilterPane();
 
-    const toggleGroup = appRoot.querySelector('[data-slot="toggle-group"]');
-    expect(toggleGroup).toBeTruthy();
-
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    expect(items.length).toBe(3);
-
-    const [allItem, prefixItem, suffixItem] = Array.from(items) as HTMLElement[];
-    expect(allItem.getAttribute('data-state')).toBe('on');
-    expect(allItem.getAttribute('value')).toBe('all');
-    expect(allItem.textContent?.trim()).toBe('全部');
-
-    expect(prefixItem.getAttribute('data-state')).toBe('off');
-    expect(suffixItem.getAttribute('data-state')).toBe('off');
-
-    // Both prefixes and suffixes visible
+    expect(generationToggle('prefix')?.textContent).toContain('前綴 1');
+    expect(generationToggle('suffix')?.textContent).toContain('後綴 1');
+    expect(generationToggle('prefix')?.getAttribute('aria-pressed')).toBe('false');
     expect(appRoot.textContent).toContain('最大生命');
     expect(appRoot.textContent).toContain('火焰抗性');
   });
 
-  it('E. filters to prefixes only when clicking "前綴" ToggleGroupItem', async () => {
-    await mountFilterPane();
+  it.each([
+    ['prefix', '最大生命', '火焰抗性'],
+    ['suffix', '火焰抗性', '最大生命'],
+  ] as const)(
+    'E. shows only the %s column after clicking its title, and both after clicking again',
+    async (generation, shown, hidden) => {
+      await mountFilterPane();
 
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    const [allItem, prefixItem, suffixItem] = Array.from(items) as HTMLElement[];
+      generationToggle(generation)!.click();
+      await nextTick();
+      expect(generationToggle(generation)?.getAttribute('aria-pressed')).toBe('true');
+      expect(appRoot.textContent).toContain(shown);
+      expect(appRoot.textContent).not.toContain(hidden);
 
-    prefixItem.click();
-    await nextTick();
-
-    expect(prefixItem.getAttribute('data-state')).toBe('on');
-    expect(allItem.getAttribute('data-state')).toBe('off');
-    expect(suffixItem.getAttribute('data-state')).toBe('off');
-
-    // Max life (prefix) exists, fire res (suffix) should not appear
-    expect(appRoot.textContent).toContain('最大生命');
-    expect(appRoot.textContent).not.toContain('火焰抗性');
-  });
-
-  it('F. filters to suffixes only when clicking "後綴" ToggleGroupItem', async () => {
-    await mountFilterPane();
-
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    const [allItem, prefixItem, suffixItem] = Array.from(items) as HTMLElement[];
-
-    suffixItem.click();
-    await nextTick();
-
-    expect(suffixItem.getAttribute('data-state')).toBe('on');
-    expect(allItem.getAttribute('data-state')).toBe('off');
-    expect(prefixItem.getAttribute('data-state')).toBe('off');
-
-    // Fire res (suffix) exists, max life (prefix) should not appear
-    expect(appRoot.textContent).toContain('火焰抗性');
-    expect(appRoot.textContent).not.toContain('最大生命');
-  });
-
-  it('G. prevents deselecting when clicking already checked ToggleGroupItem', async () => {
-    await mountFilterPane();
-
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    const [allItem] = Array.from(items) as HTMLElement[];
-
-    expect(allItem.getAttribute('data-state')).toBe('on');
-
-    // Click again
-    allItem.click();
-    await nextTick();
-
-    expect(allItem.getAttribute('data-state')).toBe('on');
-  });
+      generationToggle(generation)!.click();
+      await nextTick();
+      expect(appRoot.textContent).toContain(shown);
+      expect(appRoot.textContent).toContain(hidden);
+    },
+  );
 
   it('H. shows 全選符合 Button only while searching and selects all filtered mods on click', async () => {
     await mountFilterPane();
@@ -361,7 +322,7 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     const confirmBtn = appRoot.querySelector(
       '[data-filter-action="confirm-selected"]',
     ) as HTMLButtonElement;
-    expect(confirmBtn.textContent).toContain('(0 筆)');
+    expect(confirmBtn.textContent).toContain('套用 0 條');
     expect(confirmBtn.disabled).toBe(true);
     expect(appRoot.querySelector('.no-selected-placeholder')?.textContent).toContain(
       '尚未選擇任何詞綴',
@@ -371,7 +332,7 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     selectAllBtn.click();
     await nextTick();
 
-    expect(confirmBtn.textContent).toContain('(1 筆)');
+    expect(confirmBtn.textContent).toContain('套用 1 條');
     expect(confirmBtn.disabled).toBe(false);
     expect(appRoot.querySelectorAll('.selected-mod-item').length).toBe(1);
   });
@@ -397,12 +358,12 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
 
     selectAllBtn.click();
     await nextTick();
-    expect(confirmBtn.textContent).toContain('(1 筆)');
+    expect(confirmBtn.textContent).toContain('套用 1 條');
     expect(confirmBtn.disabled).toBe(false);
 
     clearAllBtn.click();
     await nextTick();
-    expect(confirmBtn.textContent).toContain('(0 筆)');
+    expect(confirmBtn.textContent).toContain('套用 0 條');
     expect(confirmBtn.disabled).toBe(true);
     expect(appRoot.querySelector('.no-selected-placeholder')?.textContent).toContain(
       '尚未選擇任何詞綴',
@@ -551,18 +512,12 @@ describe('FilterPane Category Group Header Presentation & Contract', () => {
     }
 
     // Switch to prefix-only mode -> full-width single column block capped at 2 columns
-    const prefixToggle = Array.from(
-      appRoot.querySelectorAll<HTMLButtonElement>('[data-slot="toggle-group-item"]'),
-    ).find((el) => el.textContent?.trim() === '前綴');
-    expect(prefixToggle).toBeTruthy();
-    prefixToggle!.click();
+    appRoot.querySelector<HTMLElement>('[data-generation-toggle="prefix"]')!.click();
     await nextTick();
 
-    const fullWidthList = appRoot.querySelector(
-      '.category-single-column .mods-list-grid',
-    ) as HTMLElement;
-    expect(fullWidthList).toBeTruthy();
-    expect(fullWidthList.className).toContain('@[572px]:grid-cols-2');
+    const fullWidthList = appRoot.querySelector('.category-single-column .mods-list-grid');
+    expect(fullWidthList?.className).toContain('@[572px]:grid-cols-2');
+    expect(appRoot.querySelector('.column-title')?.textContent?.match(/T1 數值/g)).toHaveLength(2);
   });
 });
 
@@ -697,18 +652,15 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
     let tierRows = appRoot.querySelectorAll('.tier-row');
     expect(tierRows.length).toBe(3);
-    expect(tierRows[0].textContent).toContain('Lv.1');
+    expect(tierRows[0].textContent).toContain('Lv.73');
     expect(tierRows[1].textContent).toContain('Lv.44');
-    expect(tierRows[2].textContent).toContain('Lv.73');
-    expect(tierRows[2].getAttribute('data-item-level-locked')).toBe('true');
-    const lockedTierCheckbox = tierRows[2].querySelector(
-      '[data-slot="checkbox"]',
-    ) as HTMLButtonElement;
-    expect(lockedTierCheckbox.disabled).toBe(true);
-    expect(tierRows[2].querySelector('[data-tier-lock-icon="item-level"]')).toBeTruthy();
+    expect(tierRows[2].textContent).toContain('Lv.1');
+    expect(tierRows[0].getAttribute('data-item-level-locked')).toBe('true');
+    expect(tierRows[0].querySelector('button')!.disabled).toBe(true);
+    expect(tierRows[0].querySelector('[data-tier-lock-icon="item-level"]')).toBeTruthy();
 
     // Clicking locked tier Lv.73 does not select it
-    (tierRows[2] as HTMLElement).click();
+    (tierRows[0] as HTMLElement).click();
     await nextTick();
     expect(appRoot.querySelector('.selected-mod-tier')).toBeNull();
 
@@ -721,23 +673,18 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
     tierRows = appRoot.querySelectorAll('.tier-row');
     expect(tierRows.length).toBe(2);
-    expect(tierRows[0].textContent).toContain('Lv.44');
-    expect(tierRows[0].getAttribute('data-item-level-locked')).toBeNull();
-    expect(tierRows[1].textContent).toContain('Lv.73');
-    expect(tierRows[1].getAttribute('data-item-level-locked')).toBe('true');
+    expect(tierRows[0].textContent).toContain('Lv.73');
+    expect(tierRows[0].getAttribute('data-item-level-locked')).toBe('true');
+    expect(tierRows[1].textContent).toContain('Lv.44');
+    expect(tierRows[1].getAttribute('data-item-level-locked')).toBeNull();
 
-    // Clicking the eligible tier Lv.44 selects canonical index 1 (T2+ out of 3 tiers), while locked Lv.73 stays unchecked
-    const tierCheckbox = tierRows[0].querySelector('[data-slot="checkbox"]') as HTMLButtonElement;
-    tierCheckbox.click();
+    // Clicking the eligible tier Lv.44 selects canonical index 1 (T2 out of 3 tiers), while locked Lv.73 stays out
+    tierRows[1].querySelector('button')!.click();
     await nextTick();
-    expect(tierCheckbox.getAttribute('data-state')).toBe('checked');
-    expect(
-      (tierRows[1].querySelector('[data-slot="checkbox"]') as HTMLButtonElement).getAttribute(
-        'data-state',
-      ),
-    ).toBe('unchecked');
-    expect(appRoot.querySelector('.selected-mod-tier')?.textContent?.trim()).toBe('T2+');
-    expect(appRoot.querySelector('.selected-mod-vals')?.textContent).toContain('≥40');
+    expect(tierRows[1].getAttribute('data-tier-threshold')).toBe('true');
+    expect(tierRows[0].getAttribute('data-tier-in-range')).toBeNull();
+    expect(appRoot.querySelector('.selected-mod-tier')?.textContent?.trim()).toBe('T2 以上');
+    expect(appRoot.querySelector('.selected-mod-vals')?.textContent).toContain('至少 40');
 
     // Apply T1 respects max ilvl cap (picks T2+ Lv.44, not locked T1 Lv.73)
     const applyT1Btn = appRoot.querySelector(
@@ -745,8 +692,8 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     ) as HTMLButtonElement;
     applyT1Btn.click();
     await nextTick();
-    expect(appRoot.querySelector('.selected-mod-tier')?.textContent?.trim()).toBe('T2+');
-    expect(appRoot.querySelector('.selected-mod-vals')?.textContent).toContain('≥40');
+    expect(appRoot.querySelector('.selected-mod-tier')?.textContent?.trim()).toBe('T2 以上');
+    expect(appRoot.querySelector('.selected-mod-vals')?.textContent).toContain('至少 40');
 
     // Enter min 75 (with empty max): shows mods/tiers requiring >= 75 (混沌抗性 Lv.80)
     maxInput.value = '';
@@ -766,7 +713,7 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     applyT1Btn.click();
     await nextTick();
 
-    expect(appRoot.textContent).toContain('≥26');
+    expect(appRoot.textContent).toContain('至少 26');
 
     // Enter min 90: shows empty state when no mod can roll
     minInput.value = '90';
@@ -788,7 +735,7 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     expect(scrollArea.textContent).toContain('混沌抗性');
     const restoredTierRows = appRoot.querySelectorAll('.tier-row');
     expect(restoredTierRows.length).toBe(3);
-    expect(restoredTierRows[2].getAttribute('data-item-level-locked')).toBeNull();
+    expect(restoredTierRows[0].getAttribute('data-item-level-locked')).toBeNull();
   });
 
   it('ignores negative item level input without hiding affixes', async () => {
@@ -874,12 +821,11 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
     const scrollArea = appRoot.querySelector('.mods-scroll-container') as HTMLElement;
     expect(appRoot.querySelector('.group-count')?.textContent?.trim()).toBe('3');
-    expect(scrollArea.textContent).toContain('固定詞 (1)');
+    expect(scrollArea.textContent).toContain('固定詞 1');
     expect(scrollArea.textContent).toContain('移動速度');
 
     // Switch to prefix only -> other mod should not appear
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    (items[1] as HTMLElement).click();
+    appRoot.querySelector<HTMLElement>('[data-generation-toggle="prefix"]')!.click();
     await nextTick();
 
     expect(scrollArea.textContent).not.toContain('移動速度');

@@ -783,6 +783,18 @@
   border-color: color-mix(in oklab, var(--pxd-mod-tag-color, var(--foreground)) 35%, var(--border));
 }
 
+/* 詞綴列上的標籤只是輔助資訊：平時為無框灰字，篩選中才上色 */
+.pxd-mod-tag-chip.is-plain:not([data-active='true'], [data-excluded='true']) {
+  color: var(--muted-foreground);
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.pxd-mod-tag-chip.is-plain:not([data-active='true'], [data-excluded='true']):hover {
+  color: var(--pxd-mod-tag-color, var(--foreground));
+  border-color: var(--border);
+}
+
 .pxd-mod-tag-chip[data-active='true'] {
   font-weight: 500;
   background-color: color-mix(in oklab, var(--pxd-mod-tag-color, var(--primary)) 16%, var(--card));

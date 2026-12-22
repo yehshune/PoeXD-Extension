@@ -118,7 +118,7 @@ describe('Sidebar Affix Selector Modal (Static & Stacking Contracts)', () => {
   it('enforces portalRoot + Dialog primitive as stacking SSOT without custom business z-index ladders', () => {
     // Affix Dialog retains inset placement and geometry without custom z-index
     expect(sidebarSource).toContain('placement="inset"');
-    expect(sidebarSource).toContain('inset-x-[5vw]');
+    expect(sidebarSource).toContain('inset-x-4');
     expect(sidebarSource).toContain('inset-y-[5vh]');
     expect(sidebarSource).not.toContain('z-[999999998]');
     expect(sidebarSource).not.toContain('z-[999999999]');
@@ -304,7 +304,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
   const getAffixContent = (): HTMLElement | null => {
     return (
       Array.from(portalRoot.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-        (el) => el.className.includes('inset-x-[5vw]'),
+        (el) => el.dataset.sidebarDialog === 'affix',
       ) ?? null
     );
   };
@@ -438,7 +438,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
     expect(content).toBeTruthy();
     expect(overlay).toBeTruthy();
     expect(content!.getAttribute('data-state')).toBe('open');
-    expect(content!.className).toContain('inset-x-[5vw]');
+    expect(content!.className).toContain('inset-x-4');
     expect(content!.className).toContain('inset-y-[5vh]');
     expect(content!.className).not.toContain('-translate-x-1/2');
     expect(content!.className).not.toContain('-translate-y-1/2');

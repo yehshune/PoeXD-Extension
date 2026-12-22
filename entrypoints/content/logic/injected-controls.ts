@@ -17,6 +17,12 @@ import { TWO_COLUMN_HIDE_HEADER_ATTR } from '@/utils/two-column-dom-contract';
  */
 const TYPE_FILTERS_TITLES = ['Type Filters', '類別過濾', '类型过滤器'] as const;
 
+/** 「詞綴表」按鈕寬度與右側間距；官方控制項讓出同樣寬度，兩者維持在同一列 */
+const AFFIX_TABLE_BUTTON_SPEC = { widthPx: 76, heightPx: 30, gapPx: 4, fontPx: 13 } as const;
+
+/** 官方「新增數值過濾」控制項：在群組內容最後一列（`.filter-padded`），既有詞綴列不含此控制項 */
+const ADD_STAT_FILTER_SELECTOR = '.filter-group-body .filter-padded .filter-select-mutate';
+
 export interface InjectedControlsOptions {
   version: PoeVersion;
 }
@@ -80,6 +86,25 @@ export function injectCustomStyles(): void {
     .poexd-filter-select-btn svg {
       width: ${HOST_FILTER_SELECT_BUTTON_SPEC.iconSizePx}px !important;
       height: ${HOST_FILTER_SELECT_BUTTON_SPEC.iconSizePx}px !important;
+    }
+
+    /* 與「新增屬性組合」旁的「常用」一致：沿用官網 .btn 樣式，僅固定嵌入排版幾何 */
+    .poexd-affix-table-btn {
+      float: left !important;
+      width: ${AFFIX_TABLE_BUTTON_SPEC.widthPx}px !important;
+      min-width: 0 !important;
+      height: ${AFFIX_TABLE_BUTTON_SPEC.heightPx}px !important;
+      margin: 0 ${AFFIX_TABLE_BUTTON_SPEC.gapPx}px 0 0 !important;
+      padding: 0 !important;
+      font-size: ${AFFIX_TABLE_BUTTON_SPEC.fontPx}px !important;
+      box-sizing: border-box !important;
+      border-radius: 0 !important;
+      text-align: center !important;
+      white-space: nowrap !important;
+      cursor: pointer !important;
+    }
+    .poexd-affix-table-btn + .filter-select-mutate {
+      width: calc(100% - ${AFFIX_TABLE_BUTTON_SPEC.widthPx + AFFIX_TABLE_BUTTON_SPEC.gapPx}px) !important;
     }
 
     .poexd-tier-trigger-slot {
@@ -263,13 +288,11 @@ export function updatePureBackgroundClass(enable: boolean): void {
   }
 }
 
-type FilterGroupButtonMode = 'affix' | 'mercenary' | 'mercenary-condition';
+type MercenaryButtonMode = 'mercenary' | 'mercenary-condition';
 
 const MERCENARY_GROUP_TYPE = 'mercenary';
 /** 可以放傭兵技能的一般條件群組（weight 需逐條填權重，不提供）。 */
 const MERCENARY_CONDITION_GROUP_TYPES: ReadonlySet<string> = new Set(['and', 'not', 'count', 'if']);
-const FILTER_ICON_PATH =
-  'M4.25 5.61C6.27 8.2 10 13 10 13v6c0 .55.45 1 1 1h2c.55 0 1-.45 1-1v-6s3.72-4.8 5.74-7.39A.998.998 0 0 0 19 4H5c-.78 0-1.23.89-.75 1.61z';
 const MERCENARY_ICON_PATH =
   'M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z';
 
@@ -298,10 +321,10 @@ export function isMercenaryConditionGroup(group: Element): boolean {
   return MERCENARY_CONDITION_GROUP_TYPES.has(group.getAttribute('data-poexd-group-type') ?? '');
 }
 
-function filterGroupButtonTitle(mode: FilterGroupButtonMode): string {
-  if (mode === 'mercenary') return t('injectedControls.selectMercenaryGroupTitle');
-  if (mode === 'mercenary-condition') return t('mercenaryPicker.groupTitle');
-  return t('injectedControls.selectAffixGroupTitle');
+function mercenaryButtonTitle(mode: MercenaryButtonMode): string {
+  return mode === 'mercenary'
+    ? t('injectedControls.selectMercenaryGroupTitle')
+    : t('mercenaryPicker.groupTitle');
 }
 
 function resolveFilterGroupIndex(button: HTMLButtonElement, fallbackIndex: number): number {
@@ -312,8 +335,8 @@ function resolveFilterGroupIndex(button: HTMLButtonElement, fallbackIndex: numbe
   return currentIndex >= 0 ? currentIndex : fallbackIndex;
 }
 
-function createFilterGroupButton(
-  mode: FilterGroupButtonMode,
+function createMercenaryGroupButton(
+  mode: MercenaryButtonMode,
   fallbackGroupIndex: number,
 ): HTMLButtonElement {
   const button = document.createElement('button');
@@ -323,30 +346,79 @@ function createFilterGroupButton(
       ? 'btn poexd-inline-btn poexd-filter-select-btn poexd-mercenary-condition-btn'
       : 'btn poexd-inline-btn poexd-filter-select-btn';
   button.dataset.poexdMode = mode;
-  button.title = filterGroupButtonTitle(mode);
+  button.title = mercenaryButtonTitle(mode);
   button.replaceChildren(
     createSvgIcon({
       attrs: { viewBox: '0 0 24 24', style: 'fill: currentColor; pointer-events: none;' },
-      paths: [mode === 'affix' ? FILTER_ICON_PATH : MERCENARY_ICON_PATH],
+      paths: [MERCENARY_ICON_PATH],
     }),
   );
   button.addEventListener('click', (e) => {
     e.stopPropagation();
     const groupIndex = resolveFilterGroupIndex(button, fallbackGroupIndex);
-    if (mode === 'mercenary') {
-      dispatchPoeEvent('poexd-open-mercenary-picker', { groupIndex });
-    } else if (mode === 'mercenary-condition') {
-      dispatchPoeEvent('poexd-open-mercenary-picker', { groupIndex, condition: true });
-    } else {
-      dispatchPoeEvent('poexd-open-affix-modal', { groupIndex });
-    }
+    dispatchPoeEvent(
+      'poexd-open-mercenary-picker',
+      mode === 'mercenary-condition' ? { groupIndex, condition: true } : { groupIndex },
+    );
   });
   return button;
 }
 
+function labelAffixTableButton(button: HTMLElement): void {
+  button.title = t('injectedControls.selectAffixGroupTitle');
+  button.textContent = t('injectedControls.affixTable');
+}
+
+function createAffixTableButton(fallbackGroupIndex: number): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn poexd-affix-table-btn';
+  labelAffixTableButton(button);
+  button.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dispatchPoeEvent('poexd-open-affix-modal', {
+      groupIndex: resolveFilterGroupIndex(button, fallbackGroupIndex),
+    });
+  });
+  return button;
+}
+
+/** 詞綴表按鈕緊貼在官方「新增數值過濾」左側；傭兵群組不提供 */
+function syncAffixTableButton(group: Element, index: number, wanted: boolean): void {
+  const control = group.querySelector(ADD_STAT_FILTER_SELECTOR);
+  let isInPlace = false;
+  group.querySelectorAll('.poexd-affix-table-btn').forEach((button) => {
+    if (wanted && control && button.nextElementSibling === control) isInPlace = true;
+    else button.remove();
+  });
+  if (wanted && control && !isInPlace) {
+    control.insertAdjacentElement('beforebegin', createAffixTableButton(index));
+  }
+}
+
+/** 傭兵技能按鈕維持在群組標題列、刪除鈕左側 */
+function syncMercenaryButton(
+  group: Element,
+  index: number,
+  mode: MercenaryButtonMode,
+  wanted: boolean,
+): void {
+  const existing = group.querySelector(`.poexd-filter-select-btn[data-poexd-mode="${mode}"]`);
+  if (!wanted) {
+    existing?.remove();
+    return;
+  }
+  const removeBtn = group.querySelector('.filter-group-header .filter .remove-btn');
+  const container = removeBtn?.closest('.input-group-btn');
+  if (existing || !removeBtn || !container) return;
+  container.insertBefore(createMercenaryGroupButton(mode, index), removeBtn);
+}
+
 export function cleanFilterGroupButtons(): void {
   document
-    .querySelectorAll<HTMLElement>('.poexd-filter-select-btn, .poexd-category-select-btn')
+    .querySelectorAll<HTMLElement>(
+      '.poexd-filter-select-btn, .poexd-affix-table-btn, .poexd-category-select-btn',
+    )
     .forEach((btn) => {
       btn.remove();
     });
@@ -360,40 +432,18 @@ export function createInjectedControls(options: InjectedControlsOptions): Inject
       return;
     }
 
-    const misplacedFilterBtn = document.querySelector('.poexd-filter-select-btn');
-    if (
-      misplacedFilterBtn &&
-      misplacedFilterBtn.closest('.filter-body') &&
-      !misplacedFilterBtn.closest('.filter-group-header')
-    ) {
-      misplacedFilterBtn.remove();
-    }
-
     const groups = document.querySelectorAll('.search-advanced-pane.brown .filter-group');
     groups.forEach((group, index) => {
-      const header = group.querySelector('.filter-group-header .filter');
-      if (!header) return;
-      const mode: FilterGroupButtonMode =
-        options.version === 'poe1' && isMercenaryFilterGroup(group) ? 'mercenary' : 'affix';
-      const removeBtn = header.querySelector('.remove-btn');
-      const container = removeBtn?.closest('.input-group-btn');
-
-      const wantsCondition =
-        options.version === 'poe1' && mode === 'affix' && isMercenaryConditionGroup(group);
-      const conditionBtn = header.querySelector<HTMLElement>('.poexd-mercenary-condition-btn');
-      if (conditionBtn && !wantsCondition) conditionBtn.remove();
-
-      const existing = header.querySelector<HTMLElement>(
-        '.poexd-filter-select-btn:not(.poexd-mercenary-condition-btn)',
+      const isPoe1 = options.version === 'poe1';
+      const isMercenary = isPoe1 && isMercenaryFilterGroup(group);
+      syncAffixTableButton(group, index, !isMercenary);
+      syncMercenaryButton(group, index, 'mercenary', isMercenary);
+      syncMercenaryButton(
+        group,
+        index,
+        'mercenary-condition',
+        isPoe1 && !isMercenary && isMercenaryConditionGroup(group),
       );
-      if (existing && existing.dataset.poexdMode !== mode) existing.remove();
-      if (!container || !removeBtn) return;
-      if (!existing || existing.dataset.poexdMode !== mode) {
-        container.insertBefore(createFilterGroupButton(mode, index), removeBtn);
-      }
-      if (wantsCondition && !conditionBtn) {
-        container.insertBefore(createFilterGroupButton('mercenary-condition', index), removeBtn);
-      }
     });
 
     let categoryGroup: Element | null = null;
@@ -434,11 +484,12 @@ export function createInjectedControls(options: InjectedControlsOptions): Inject
 
   const updateInjectedControlsLocale = (): void => {
     document.querySelectorAll<HTMLElement>('.poexd-filter-select-btn').forEach((btn) => {
-      const mode = btn.dataset.poexdMode;
-      btn.title = filterGroupButtonTitle(
-        mode === 'mercenary' || mode === 'mercenary-condition' ? mode : 'affix',
+      btn.title = mercenaryButtonTitle(
+        btn.dataset.poexdMode === 'mercenary' ? 'mercenary' : 'mercenary-condition',
       );
     });
+
+    document.querySelectorAll<HTMLElement>('.poexd-affix-table-btn').forEach(labelAffixTableButton);
 
     document.querySelectorAll<HTMLElement>('.poexd-category-select-btn').forEach((btn) => {
       btn.title = t('injectedControls.selectAffixTitle');

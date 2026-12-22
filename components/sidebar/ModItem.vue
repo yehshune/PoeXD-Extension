@@ -3,7 +3,7 @@ import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import type { ModGroup, ModTier } from './types';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import { ArrowRight, Lock, Search } from '@lucide/vue';
+import { ArrowRight, ChevronRight, Lock, Search } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import { formatAffixDisplayText } from '@/utils/affix-lexicon';
 import {
@@ -11,12 +11,15 @@ import {
   formatMatchedModTagsKey,
   getModTagLabel,
   getModTagTone,
+  omitImpliedModTags,
   orderDisplayModTags,
 } from '@/utils/mod-tag-catalog';
 import { formatMutexConflictList } from '@/utils/mod-mutex';
 import {
+  formatTierValueLines,
   getFirstOfficialId,
   hasAnyOfficialId,
+  omitLeadingValuePlaceholder,
   isPartialCompoundIds,
   isTierLockedByItemLevelMax,
 } from './utils';
@@ -113,26 +116,32 @@ const highlightRegex = computed(() => compileHighlightRegex(effectiveSearchQuery
 
 const isPartialIds = computed(() => isPartialCompoundIds(mod.ids));
 
+/** 數值已在右側獨立一欄，名稱不重複顯示句首的 `#` */
+const affixName = computed(() => omitLeadingValuePlaceholder(mod.displayTemplate || mod.key));
+
 const modNameSegments = computed(() =>
-  isPartialIds.value
-    ? []
-    : splitHighlightSegments(mod.displayTemplate || mod.key, highlightRegex.value),
+  isPartialIds.value ? [] : splitHighlightSegments(affixName.value, highlightRegex.value),
 );
 
 const modSubLines = computed(() => {
   if (!isPartialIds.value) return [];
-  const raw = mod.displayTemplate || mod.key;
+  const raw = affixName.value;
   return raw.split('|||||').map((part, idx) => ({
     segments: splitHighlightSegments(part.trim(), highlightRegex.value),
     hasId: Boolean(mod.ids?.[idx]),
   }));
 });
 
-const tierHighlightSegments = computed(() =>
+/** 階級資料由弱到強排列；畫面上最高階在最上面，index 保留原始位置供選取使用 */
+const tierRows = computed(() =>
   isExpanded && mod.tiers
-    ? mod.tiers.map((tier) =>
-        splitHighlightSegments(tier.displayKey || tier.key, highlightRegex.value),
-      )
+    ? mod.tiers
+        .map((tier, index) => ({
+          tier,
+          index,
+          segments: splitHighlightSegments(tier.displayKey || tier.key, highlightRegex.value),
+        }))
+        .reverse()
     : [],
 );
 
@@ -154,6 +163,27 @@ const isTierRowSelected = (tier: ModTier, idx: number) => {
   if (isTierItemLevelLocked(tier)) return false;
   return affixContext.isTierSelected(idx, mod, affinity);
 };
+
+/** 目前選定的最低門檻：在範圍內，且弱一階不在範圍內 */
+const isTierThreshold = (tier: ModTier, idx: number) =>
+  isTierRowSelected(tier, idx) &&
+  (idx === 0 || !affixContext.isTierSelected(idx - 1, mod, affinity));
+
+/** 物品等級上限內最高階的數值，不展開就能比較詞綴 */
+const bestTier = computed(() => {
+  const index = mod.tiers?.findLastIndex((tier) => !isTierItemLevelLocked(tier)) ?? -1;
+  if (index === -1) return null;
+  const tier = mod.tiers[index];
+  const lines = formatTierValueLines(mod.key, tier);
+  if (!lines.some(Boolean)) return null;
+  return {
+    lines,
+    title: t('modItem.bestTierTitle', {
+      tier: affixContext.getTierNumber(tier, index, mod),
+      count: mod.tiers.length,
+    }),
+  };
+});
 
 const getTierSelectTitle = (tier: ModTier) => {
   if (isTierItemLevelLocked(tier)) {
@@ -208,6 +238,14 @@ const relevantSelectedTagsKey = computed(() =>
 const relevantExcludedTagsKey = computed(() =>
   formatMatchedModTagsKey(allDisplayTags.value, excludedTagSet.value),
 );
+/** 內容不變時沿用同一個陣列，避免切換不相干的標籤也觸發重新量測 */
+const inlineDisplayTags = computed<string[]>((previous) => {
+  const tags = omitImpliedModTags(
+    allDisplayTags.value,
+    (tag) => isTagActive(tag) || isTagExcluded(tag),
+  );
+  return previous?.join() === tags.join() ? previous : tags;
+});
 const isTagActive = (tag: string) => selectedTagSet.value.has(tag);
 const isTagExcluded = (tag: string) => excludedTagSet.value.has(tag);
 const handleTagClick = (event: MouseEvent, tag: string) => {
@@ -301,7 +339,7 @@ watch(
   () =>
     [
       showInlineTags.value,
-      allDisplayTags.value,
+      inlineDisplayTags.value,
       relevantSelectedTagsKey.value,
       relevantExcludedTagsKey.value,
     ] as const,
@@ -321,7 +359,7 @@ watch(
 const hiddenTagsTitle = computed(() => {
   const count = hiddenTagCount.value;
   if (count <= 0) return '';
-  const labels = allDisplayTags.value.slice(-count).map((tag) => getModTagLabel(tag));
+  const labels = inlineDisplayTags.value.slice(-count).map((tag) => getModTagLabel(tag));
   return t('modItem.hiddenTagsTitle', {
     count,
     tags: labels.join(t('common.listSeparator')),
@@ -331,17 +369,16 @@ const hiddenTagsTitle = computed(() => {
 const hasMutexConflict = computed(
   () => Array.isArray(mutexConflictLabels) && mutexConflictLabels.length > 0,
 );
-const mutexConflictTitle = computed(() => {
-  if (!hasMutexConflict.value) return '';
-  return t('modItem.badge.mutexTitle', {
-    mods: formatMutexConflictList(mutexConflictLabels!),
-  });
+const selectTitle = computed(() => {
+  if (!hasOfficialId.value) return t('modItem.select.unsupported');
+  if (!hasMutexConflict.value) return t('modItem.select.title');
+  return t('modItem.badge.mutexTitle', { mods: formatMutexConflictList(mutexConflictLabels!) });
 });
 </script>
 
 <template>
   <div
-    class="mod-item-container border-b border-border bg-transparent"
+    class="mod-item-container border-b border-border/60 bg-transparent"
     :id="'mod_container_' + mod.id"
     :data-mod-id="mod.id"
     :data-mod-official-id="primaryOfficialId"
@@ -350,27 +387,26 @@ const mutexConflictTitle = computed(() => {
     <div
       class="mod-row group/mod-row relative flex items-stretch justify-between p-0 box-border transition-colors duration-100"
       :data-mutex-conflict="hasMutexConflict ? 'true' : undefined"
-      :class="[
+      :class="
         demoHighlighted
           ? 'bg-accent'
           : isSelected
             ? 'bg-muted hover:bg-accent'
-            : 'bg-transparent hover:bg-accent',
-        hasMutexConflict && !isSelected ? 'opacity-70 hover:opacity-100' : '',
-      ]"
+            : 'bg-transparent hover:bg-accent'
+      "
     >
       <!-- 左側選取區 -->
       <div
-        class="mod-select-zone flex items-center justify-center py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] border-r border-border/40 shrink-0"
+        class="mod-select-zone flex items-center justify-center py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] shrink-0"
         :class="hasOfficialId ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'"
-        :title="hasOfficialId ? t('modItem.select.title') : t('modItem.select.unsupported')"
+        :title="selectTitle"
         @click="handleToggleSelect"
       >
         <Checkbox
           :model-value="isSelected"
           :disabled="!hasOfficialId"
           :aria-label="hasOfficialId ? t('modItem.select.aria') : t('modItem.select.unsupported')"
-          :title="hasOfficialId ? t('modItem.select.title') : t('modItem.select.unsupported')"
+          :title="selectTitle"
           @click.stop
           @update:model-value="handleToggleSelect"
         />
@@ -383,18 +419,21 @@ const mutexConflictTitle = computed(() => {
         :class="isExpanded ? 'flex-wrap' : ''"
         @click.stop="handleToggleExpand"
       >
+        <!-- 單行列高（含底線）等於 --control-height-default，隨介面縮放與密度變動；多行詞綴沿用同樣的上下留白 -->
         <button
           type="button"
-          class="mod-content-action mod-name-section appearance-none box-border border-0 bg-transparent m-0 p-0 [font:inherit] text-inherit cursor-pointer flex flex-[0_1_auto] items-center min-w-0 text-left gap-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)] pr-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          class="mod-content-action mod-name-section appearance-none box-border border-0 bg-transparent m-0 p-0 [font:inherit] text-inherit cursor-pointer flex flex-[0_1_auto] items-center min-w-0 text-left gap-[var(--pxd-space-sm)] py-[calc((var(--control-height-default,32px)-1px-var(--pxd-font-body)*1.25)/2)] pl-[var(--pxd-space-sm)] pr-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           data-mod-action="toggle-expand"
           :aria-expanded="isExpanded"
           @click.stop="handleToggleExpand"
         >
           <span
-            class="expand-arrow text-arrow text-[length:var(--pxd-font-micro)] text-muted-foreground group-hover/mod-row:text-accent-foreground transition-transform duration-150 shrink-0"
+            class="expand-arrow inline-flex text-muted-foreground group-hover/mod-row:text-accent-foreground transition-transform duration-150 shrink-0"
             :class="isExpanded ? 'rotate-90' : ''"
-            >▶</span
+            aria-hidden="true"
           >
+            <ChevronRight class="size-[var(--control-icon-sm,14px)]" />
+          </span>
           <span
             v-if="isPartialIds"
             class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground break-all leading-[1.25]"
@@ -440,31 +479,23 @@ const mutexConflictTitle = computed(() => {
           >
             {{ t('modItem.badge.noOfficialId') }}
           </span>
-          <span
-            v-if="hasMutexConflict"
-            class="mutex-conflict-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/30 shrink-0 select-none align-middle"
-            :title="mutexConflictTitle"
-            data-badge="mutex-conflict"
-          >
-            {{ t('modItem.badge.mutex') }}
-          </span>
         </button>
 
         <!-- 未展開時在同行剩餘空間顯示放得下的標籤；w-0 哨兵確保連第一顆放不下也不會半截裁切，tabindex=-1 避免鍵盤聚焦到被裁切隱藏的按鈕 -->
         <div
           v-if="showInlineTags"
           ref="inlineTagsRef"
-          class="mod-tags-inline flex flex-[1_1_0%] min-w-0 h-[calc(var(--pxd-font-micro)+7px)] overflow-hidden flex-wrap justify-end items-start content-start gap-y-2"
+          class="mod-tags-inline flex @max-[700px]:hidden flex-[1_1_0%] min-w-0 h-[calc(var(--pxd-font-micro)+7px)] overflow-hidden flex-wrap justify-end items-start content-start gap-y-2"
           data-mod-tags
           data-mod-tags-inline
         >
           <span class="w-0 h-[calc(var(--pxd-font-micro)+7px)] shrink-0" aria-hidden="true" />
           <button
-            v-for="tag in allDisplayTags"
+            v-for="tag in inlineDisplayTags"
             :key="tag"
             type="button"
             tabindex="-1"
-            class="pxd-mod-tag-chip ml-1 inline-flex h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
+            class="pxd-mod-tag-chip is-plain ml-1 inline-flex h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
             :data-mod-tag="tag"
             :data-mod-tag-tone="getModTagTone(tag)"
             :data-active="isTagActive(tag) ? 'true' : undefined"
@@ -482,7 +513,7 @@ const mutexConflictTitle = computed(() => {
           v-if="showInlineTags && hiddenTagCount > 0"
           ref="overflowChipRef"
           type="button"
-          class="pxd-mod-tag-chip mod-tags-overflow ml-1 inline-flex h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none tabular-nums transition-colors select-none cursor-pointer"
+          class="pxd-mod-tag-chip is-plain mod-tags-overflow ml-1 inline-flex @max-[700px]:hidden h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none tabular-nums transition-colors select-none cursor-pointer"
           data-mod-tags-overflow
           :aria-label="hiddenTagsTitle"
           :title="hiddenTagsTitle"
@@ -502,7 +533,7 @@ const mutexConflictTitle = computed(() => {
             v-for="tag in allDisplayTags"
             :key="tag"
             type="button"
-            class="pxd-mod-tag-chip inline-flex h-[calc(var(--pxd-font-micro)+7px)] items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
+            class="pxd-mod-tag-chip is-plain inline-flex h-[calc(var(--pxd-font-micro)+7px)] items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
             :data-mod-tag="tag"
             :data-mod-tag-tone="getModTagTone(tag)"
             :data-active="isTagActive(tag) ? 'true' : undefined"
@@ -517,19 +548,25 @@ const mutexConflictTitle = computed(() => {
         </div>
       </div>
 
-      <!-- 右側常駐精簡加入按鈕：平時淡色、列 hover 時高亮；不與標籤互換或疊放，標籤隨時可點且不位移 -->
-      <div class="mod-row-trailing flex shrink-0 items-center pr-[var(--pxd-space-xs)]">
+      <!-- 最高階數值：固定欄寬，與欄位標題對齊 -->
+      <div
+        class="mod-best-tier flex w-[7em] shrink-0 flex-col justify-center py-[var(--pxd-space-xs)] text-right text-[length:var(--pxd-font-secondary)] leading-[1.35] tabular-nums text-foreground group-hover/mod-row:text-accent-foreground"
+        :title="bestTier?.title"
+      >
+        <span v-for="(line, lineIdx) in bestTier?.lines" :key="lineIdx" class="min-h-[1.35em]">{{
+          line
+        }}</span>
+      </div>
+
+      <!-- 平時留白，讓數值不與其他內容相鄰；滑到該列或鍵盤聚焦時顯示「加入並關閉」 -->
+      <div class="mod-row-trailing relative w-[var(--control-height-default,32px)] shrink-0">
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           data-mod-action="add-now"
-          class="mod-add-now shrink-0 hover:bg-primary/15 hover:text-primary"
-          :class="
-            demoHighlighted
-              ? 'text-accent-foreground'
-              : 'text-muted-foreground/50 group-hover/mod-row:text-accent-foreground'
-          "
+          class="mod-add-now absolute right-0 top-1/2 -translate-y-1/2 text-accent-foreground hover:bg-primary/15 hover:text-primary group-hover/mod-row:opacity-100 focus-visible:opacity-100"
+          :class="demoHighlighted ? 'opacity-100' : 'opacity-0'"
           :aria-label="
             hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
           "
@@ -547,66 +584,71 @@ const mutexConflictTitle = computed(() => {
     <!-- 展開的 Tier 清單 -->
     <div
       v-if="isExpanded"
-      class="mod-tiers-list py-[var(--pxd-space-xs)] pl-[var(--pxd-space-md)] ml-[var(--pxd-space-lg)] border-l-2 border-border bg-transparent"
+      class="mod-tiers-list pb-[var(--pxd-space-sm)] pl-[calc(var(--checkbox-size,18px)+var(--pxd-space-sm)*2)] bg-transparent"
     >
+      <!-- 點一階就是「至少此階」：門檻以上以同一條主色邊線連起來 -->
       <div
-        v-if="mod.tiers && mod.tiers.length > 1"
-        class="mod-tier-hint px-[var(--pxd-space-sm)] pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground select-none"
-      >
-        {{ t('modItem.tierHint') }}
-      </div>
-      <div
-        v-for="(tier, idx) in mod.tiers"
-        :key="idx"
-        class="tier-row group/tier-row relative flex items-center justify-between gap-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] transition-colors duration-100"
+        v-for="{ tier, index, segments } in tierRows"
+        :key="index"
+        class="tier-row group/tier-row relative flex min-h-[var(--control-height-sm,28px)] items-stretch justify-between gap-[var(--pxd-space-sm)] border-l-2 pr-[var(--pxd-space-sm)] transition-colors duration-100"
         :data-item-level-locked="isTierItemLevelLocked(tier) ? 'true' : undefined"
-        :title="isTierItemLevelLocked(tier) ? getTierSelectTitle(tier) : undefined"
+        :data-tier-in-range="isTierRowSelected(tier, index) ? 'true' : undefined"
+        :data-tier-threshold="isTierThreshold(tier, index) ? 'true' : undefined"
+        :title="getTierSelectTitle(tier)"
         :class="[
           isTierSelectable(tier) ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
-          isTierRowSelected(tier, idx)
-            ? 'bg-muted hover:bg-accent'
+          isTierRowSelected(tier, index) ? 'border-l-primary' : 'border-l-border',
+          isTierThreshold(tier, index)
+            ? 'bg-primary/15 hover:bg-accent'
             : 'bg-transparent hover:bg-accent',
         ]"
-        @click="handleToggleTierSelect(tier, idx)"
+        @click="handleToggleTierSelect(tier, index)"
       >
-        <!-- Checkbox 勾選框 -->
-        <Checkbox
-          :model-value="isTierRowSelected(tier, idx)"
+        <!-- 不另外綁 click：滑鼠與鍵盤觸發都冒泡到 .tier-row，只處理一次 -->
+        <button
+          type="button"
+          class="tier-content-section appearance-none m-0 border-0 bg-transparent p-0 [font:inherit] text-inherit text-left flex min-w-0 flex-1 cursor-[inherit] items-center py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          data-mod-action="select-tier"
           :disabled="!isTierSelectable(tier)"
+          :aria-pressed="isTierThreshold(tier, index)"
           :aria-label="
-            isTierSelectable(tier) ? t('modItem.selectTier.aria') : getTierSelectTitle(tier)
+            isTierSelectable(tier)
+              ? `${t('modItem.selectTier.aria', { tier: resolveTierNumber(tier, index) })} ${formatAffixDisplayText(tier.displayKey || tier.key)}`
+              : getTierSelectTitle(tier)
           "
-          :title="getTierSelectTitle(tier)"
-          @click.stop
-          @update:model-value="handleToggleTierSelect(tier, idx)"
-        />
-        <div class="tier-content-section flex items-center flex-1 min-w-0 self-stretch">
+        >
           <span
-            class="tier-rank inline-flex items-center min-w-[26px] pr-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] tabular-nums shrink-0"
+            class="tier-rank inline-flex items-center min-w-[30px] pr-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] tabular-nums shrink-0"
             :class="
-              resolveTierNumber(tier, idx) === 1
-                ? 'text-primary font-bold group-hover/tier-row:text-accent-foreground'
+              isTierRowSelected(tier, index)
+                ? 'text-primary group-hover/tier-row:text-accent-foreground'
                 : 'text-muted-foreground group-hover/tier-row:text-accent-foreground'
             "
-            >T{{ resolveTierNumber(tier, idx) }}</span
+            >T{{ resolveTierNumber(tier, index) }}</span
           >
           <span
-            class="tier-level text-[length:var(--pxd-font-caption)] text-primary group-hover/tier-row:text-accent-foreground w-[var(--pxd-mod-tier-level-width)] shrink-0"
+            class="tier-level text-[length:var(--pxd-font-caption)] tabular-nums text-muted-foreground group-hover/tier-row:text-accent-foreground w-[var(--pxd-mod-tier-level-width)] shrink-0"
             >Lv.{{ tier.level }}</span
           >
           <span
-            class="tier-desc text-[length:var(--pxd-font-secondary)] text-muted-foreground group-hover/tier-row:text-accent-foreground flex-1 break-all whitespace-pre-line leading-[1.2]"
-            ><template v-for="(segment, segIdx) in tierHighlightSegments[idx]" :key="segIdx"
+            class="tier-desc text-[length:var(--pxd-font-secondary)] group-hover/tier-row:text-accent-foreground flex-1 break-all whitespace-pre-line leading-[1.25]"
+            :class="isTierRowSelected(tier, index) ? 'text-foreground' : 'text-muted-foreground'"
+            ><template v-for="(segment, segIdx) in segments" :key="segIdx"
               ><mark v-if="segment.highlighted" class="mod-search-highlight">{{
                 segment.text
               }}</mark
               ><template v-else>{{ segment.text }}</template></template
             ></span
           >
-        </div>
+          <span
+            v-if="isTierThreshold(tier, index)"
+            class="tier-threshold-label shrink-0 pl-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-primary group-hover/tier-row:text-accent-foreground"
+            >{{ t('modItem.tierThreshold') }}</span
+          >
+        </button>
         <div
           v-if="!isTierItemLevelLocked(tier)"
-          class="tier-action-zone invisible flex shrink-0 items-center group-hover/tier-row:visible"
+          class="tier-action-zone hidden shrink-0 items-center group-hover/tier-row:flex group-has-[:focus-visible]/tier-row:flex"
         >
           <Button
             type="button"

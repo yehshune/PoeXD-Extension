@@ -58,6 +58,7 @@ export function provideStubFilterAffixListContext(
     isModSelected: () => false,
     isTierSelected: () => false,
     getTierNumber: (_tier, idx, mod) => Math.max(1, (mod.tiers?.length ?? 1) - idx),
+    setGenerationFilter: () => {},
     toggleCategory: () => {},
     toggleExpand: () => {},
     toggleSelect: () => {},

@@ -215,7 +215,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
     ) as HTMLButtonElement;
 
     expect(confirmBtn.disabled).toBe(true);
-    expect(confirmBtn.textContent).toContain('(0 筆)');
+    expect(confirmBtn.textContent).toContain('套用 0 條');
     expect(applyT1Btn.disabled).toBe(true);
     expect(clearBtn.disabled).toBe(true);
   });
@@ -243,7 +243,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
     ) as HTMLButtonElement;
 
     expect(confirmBtn.disabled).toBe(false);
-    expect(confirmBtn.textContent).toContain('(1 筆)');
+    expect(confirmBtn.textContent).toContain('套用 1 條');
     expect(applyT1Btn.disabled).toBe(false);
     expect(clearBtn.disabled).toBe(false);
   });
@@ -274,7 +274,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
       '[data-filter-action="confirm-selected"]',
     ) as HTMLButtonElement;
     expect(confirmBtn.disabled).toBe(true);
-    expect(confirmBtn.textContent).toContain('(0 筆)');
+    expect(confirmBtn.textContent).toContain('套用 0 條');
   });
 
   it('D. removes only the targeted item when multiple items are selected', async () => {
@@ -298,7 +298,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
     const confirmBtn = appRoot.querySelector(
       '[data-filter-action="confirm-selected"]',
     ) as HTMLButtonElement;
-    expect(confirmBtn.textContent).toContain('(1 筆)');
+    expect(confirmBtn.textContent).toContain('套用 1 條');
     expect(confirmBtn.disabled).toBe(false);
   });
 
@@ -343,7 +343,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
 
     const tierBadge = appRoot.querySelector('.selected-mod-tier');
     expect(tierBadge).toBeTruthy();
-    expect(tierBadge?.textContent).toContain('T1+');
+    expect(tierBadge?.textContent).toContain('T1 以上');
   });
 
   it('G. toggles min/max limit on .vals-limit-trigger click', async () => {
@@ -354,13 +354,13 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
     expandBtn.click();
     await nextTick();
 
-    const tierCheckboxes = appRoot.querySelectorAll('.tier-row [data-slot="checkbox"]');
-    (tierCheckboxes[0] as HTMLButtonElement).click();
+    const tierCheckboxes = appRoot.querySelectorAll('[data-mod-action="select-tier"]');
+    (tierCheckboxes[tierCheckboxes.length - 1] as HTMLButtonElement).click();
     await nextTick();
 
     const valsTrigger = appRoot.querySelector('.vals-limit-trigger') as HTMLElement;
     expect(valsTrigger).toBeTruthy();
-    expect(valsTrigger.textContent).toContain('≥10');
+    expect(valsTrigger.textContent).toContain('至少 10');
 
     // Toggle max limit on
     valsTrigger.click();
@@ -373,7 +373,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
     updatedTrigger.click();
     await nextTick();
 
-    expect(appRoot.querySelector('.vals-limit-trigger')?.textContent).toContain('≥10');
+    expect(appRoot.querySelector('.vals-limit-trigger')?.textContent).toContain('至少 10');
   });
 
   it('H. does not dispatch poexd-close-affix-modal when clicking disabled confirm button with 0 selection', async () => {
@@ -695,7 +695,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
       '.tier-row .tier-action-zone button',
     ) as HTMLButtonElement;
     expect(tierAddBtn).toBeTruthy();
-    expect(tierAddBtn.textContent?.trim()).toContain('立即加入');
+    expect(tierAddBtn.textContent?.trim()).toContain('加入並關閉');
 
     tierAddBtn.click();
     await nextTick();
@@ -885,9 +885,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
     const selectedName = appRoot.querySelector('.selected-mod-name') as HTMLElement;
     expect(selectedName).toBeTruthy();
     expect(selectedName.classList.contains('whitespace-pre-line')).toBe(true);
-    expect(selectedName.textContent).toBe(
-      '#% 更少持續時間\n效果持續時間免疫點燃\n使用時移除燃燒狀態',
-    );
+    expect(selectedName.textContent).toBe('更少持續時間\n效果持續時間免疫點燃\n使用時移除燃燒狀態');
   });
 
   it('T. useAffixFilter does not falsely match escaped \\n when searching for "\\" or "n"', async () => {

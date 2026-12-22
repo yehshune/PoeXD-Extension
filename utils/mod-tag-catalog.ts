@@ -154,6 +154,23 @@ export function orderDisplayModTags(tags: readonly string[] | undefined): string
   });
 }
 
+/** 上層標籤 → 已足以代表它的具體標籤 */
+const SPECIFIC_TAGS_BY_GENERIC: ReadonlyMap<string, readonly string[]> = new Map([
+  ['defences', ['armour', 'evasion', 'energy_shield']],
+  ['elemental', ['fire', 'cold', 'lightning']],
+]);
+
+/** 未展開列只留具體標籤；已有「護甲」時不再重複「防禦」，但正在篩選的標籤一律保留 */
+export function omitImpliedModTags(
+  tags: readonly string[],
+  isFiltering: (tag: string) => boolean,
+): string[] {
+  return tags.filter((tag) => {
+    const specifics = SPECIFIC_TAGS_BY_GENERIC.get(tag);
+    return !specifics || isFiltering(tag) || !specifics.some((s) => tags.includes(s));
+  });
+}
+
 /** 取得詞綴標籤的語意色鍵（交由 CSS `[data-mod-tag-tone]` 套用主題文字色） */
 export function getModTagTone(tag: string): ModTagTone | undefined {
   return MOD_TAG_TONES[tag];

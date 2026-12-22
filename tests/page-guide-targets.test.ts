@@ -33,7 +33,7 @@ describe('findPageGuideElement', () => {
 
   it('skips elements clipped away by a collapsed container', () => {
     document.body.innerHTML = `
-      <div id="panel" style="overflow: hidden"><button class="poexd-filter-select-btn" id="btn"></button></div>
+      <div id="panel" style="overflow: hidden"><button class="poexd-affix-table-btn" id="btn"></button></div>
     `;
     const button = document.getElementById('btn')!;
     button.getBoundingClientRect = () =>
@@ -48,7 +48,7 @@ describe('findPageGuideElement', () => {
     document.body.innerHTML = `
       <div id="trade" style="overflow: hidden">
         <div class="search-advanced" style="overflow-y: auto; overflow-x: hidden">
-          <button class="poexd-filter-select-btn" id="btn"></button>
+          <button class="poexd-affix-table-btn" id="btn"></button>
         </div>
       </div>
     `;
@@ -71,7 +71,7 @@ describe('findPageGuideElement', () => {
     document.body.innerHTML = `
       <div class="search-advanced" style="overflow-y: auto">
         <div class="collapsed-group" style="overflow: hidden">
-          <button class="poexd-filter-select-btn" id="btn"></button>
+          <button class="poexd-affix-table-btn" id="btn"></button>
         </div>
       </div>
     `;

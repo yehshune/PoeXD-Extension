@@ -35,6 +35,8 @@ interface AffixColumn {
   listClass?: string;
   isFullWidth?: boolean;
   title?: string;
+  /** 可單獨檢視的欄位（前綴／後綴）；點標題切換只看這一欄 */
+  generation?: 'prefix' | 'suffix';
   mods?: ModGroup[];
   segments?: ColumnRenderSegment[];
 }
@@ -49,9 +51,22 @@ const TWO_COLUMN_ROW = 'category-columns flex flex-row flex-wrap gap-[var(--pxd-
 const SINGLE_COLUMN_ROW = 'category-single-column w-full';
 const LEFT_COLUMN = 'column-left flex-1 min-w-[280px]';
 const RIGHT_COLUMN = 'column-right flex-1 min-w-[280px]';
-const SPLIT_MODS_LIST = 'mods-list-grid grid grid-cols-1 gap-[var(--pxd-space-sm)] items-start';
+const SPLIT_MODS_LIST = 'mods-list-grid grid grid-cols-1 items-start';
 const FULL_WIDTH_MODS_LIST =
-  'mods-list-grid grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-sm)] items-start';
+  'mods-list-grid grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)] items-start';
+
+const toggleGeneration = (generation: 'prefix' | 'suffix') => {
+  affixList.setGenerationFilter(
+    affixList.generationFilter.value === generation ? 'all' : generation,
+  );
+};
+
+const generationToggleLabel = (generation: 'prefix' | 'suffix'): string => {
+  if (affixList.generationFilter.value === generation) return t('filterPane.column.showBoth');
+  return generation === 'prefix'
+    ? t('filterPane.column.onlyPrefixes')
+    : t('filterPane.column.onlySuffixes');
+};
 
 /**
  * 排版規則：
@@ -64,6 +79,7 @@ const layoutRows = computed<AffixRow[]>(() => {
   const keepAligned = affixList.generationFilter.value === 'all';
   const prefixColumn = (className: string, listClass: string): AffixColumn => ({
     key: 'prefixes',
+    generation: 'prefix',
     className,
     listClass,
     isFullWidth: listClass === FULL_WIDTH_MODS_LIST,
@@ -73,6 +89,7 @@ const layoutRows = computed<AffixRow[]>(() => {
   });
   const suffixColumn = (className: string, listClass: string): AffixColumn => ({
     key: 'suffixes',
+    generation: 'suffix',
     className,
     listClass,
     isFullWidth: listClass === FULL_WIDTH_MODS_LIST,
@@ -180,11 +197,47 @@ const layoutRows = computed<AffixRow[]>(() => {
           <!-- 佔位欄：單側命中時維持左前綴／右後綴的對齊 -->
           <div v-if="!column.mods" :class="column.className" aria-hidden="true" />
           <div v-else :class="column.className">
+            <!-- 欄位標題：數值欄寬與 ModItem 對齊；清單排成兩欄時，右欄也有自己的標題 -->
             <div
-              v-if="column.title"
-              class="column-title text-[length:var(--pxd-font-secondary)] font-medium text-muted-foreground py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] mb-[var(--pxd-space-sm)] bg-transparent border-b border-border"
+              class="column-title grid grid-cols-1 gap-x-[var(--pxd-space-lg)] text-[length:var(--pxd-font-secondary)] text-muted-foreground"
+              :class="column.isFullWidth ? '@[572px]:grid-cols-2' : ''"
             >
-              {{ column.title }}
+              <div
+                v-for="half in column.isFullWidth ? 2 : 1"
+                :key="half"
+                class="min-w-0 items-center border-b border-border py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)]"
+                :class="half === 1 ? 'flex' : 'hidden @[572px]:flex'"
+                :aria-hidden="half === 2 ? 'true' : undefined"
+              >
+                <button
+                  v-if="half === 1 && column.generation"
+                  type="button"
+                  class="group/title appearance-none m-0 border-0 bg-transparent p-0 [font:inherit] text-inherit cursor-pointer flex min-w-0 flex-1 items-baseline gap-[var(--pxd-space-sm)] text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  :data-generation-toggle="column.generation"
+                  :aria-pressed="affixList.generationFilter.value === column.generation"
+                  @click="toggleGeneration(column.generation)"
+                >
+                  <span class="shrink-0 tabular-nums">{{ column.title }}</span>
+                  <span
+                    class="truncate text-[length:var(--pxd-font-caption)] group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
+                    :class="
+                      affixList.generationFilter.value === column.generation
+                        ? 'text-primary'
+                        : 'opacity-0'
+                    "
+                    >{{ generationToggleLabel(column.generation) }}</span
+                  >
+                </button>
+                <span v-else class="min-w-0 flex-1 truncate tabular-nums">{{
+                  half === 1 ? column.title : ''
+                }}</span>
+                <span class="w-[7em] shrink-0 text-right">{{
+                  affixList.itemLevelMax.value === null
+                    ? t('filterPane.column.t1Values')
+                    : t('filterPane.column.bestTier')
+                }}</span>
+                <span class="w-[var(--control-height-default,32px)] shrink-0" aria-hidden="true" />
+              </div>
             </div>
             <div :class="column.listClass">
               <template v-for="segment in column.segments" :key="segment.key">
@@ -192,15 +245,13 @@ const layoutRows = computed<AffixRow[]>(() => {
                   v-if="segment.kind === 'cluster'"
                   data-mutex-cluster
                   :data-mutex-family="segment.family"
-                  class="mutex-cluster rounded-[var(--radius)] border border-border/80 border-l-2 border-l-status-warning/60 bg-muted/20 overflow-hidden"
+                  class="mutex-cluster relative mb-[var(--pxd-space-sm)] after:absolute after:pointer-events-none after:inset-y-0 after:left-0 after:w-0.5 after:bg-muted-foreground/50"
                   :class="column.isFullWidth ? 'col-span-full' : ''"
                 >
                   <div
-                    class="mutex-cluster-header flex items-center justify-between px-[var(--pxd-space-sm)] py-[2px] text-[length:var(--pxd-font-micro)] text-muted-foreground bg-muted/40 border-b border-border/60 select-none"
+                    class="mutex-cluster-header px-[var(--pxd-space-sm)] pt-[var(--pxd-space-sm)] pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground select-none"
                   >
-                    <span>{{
-                      t('filterPane.mutex.clusterHeader', { count: segment.mods.length })
-                    }}</span>
+                    {{ t('filterPane.mutex.clusterHeader', { count: segment.mods.length }) }}
                   </div>
                   <div
                     :class="
@@ -213,7 +264,6 @@ const layoutRows = computed<AffixRow[]>(() => {
                       v-for="mod in segment.mods"
                       :key="mod.id"
                       v-memo="modMemoDeps(mod)"
-                      class="[&:last-child]:border-b-0"
                       :mod="mod"
                       :affinity="category.affinity"
                       :is-expanded="affixList.expandedKeys.value.has(mod.id)"
@@ -227,7 +277,6 @@ const layoutRows = computed<AffixRow[]>(() => {
                 <ModItem
                   v-else
                   v-memo="modMemoDeps(segment.mod)"
-                  class="mb-[2px]"
                   :mod="segment.mod"
                   :affinity="category.affinity"
                   :is-expanded="affixList.expandedKeys.value.has(segment.mod.id)"

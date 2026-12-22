@@ -724,7 +724,7 @@ onUnmounted(() => {
             :inert="affixDemoMode || undefined"
             :overlay-class="affixDemoMode ? 'pointer-events-none' : undefined"
             :class="[
-              'inset-x-[5vw] inset-y-[5vh] flex h-auto max-h-none w-auto max-w-none flex-col gap-0 p-0',
+              'inset-x-4 inset-y-[5vh] mx-auto flex h-auto max-h-none w-auto max-w-[calc(1360px*var(--pxd-ui-scale,1))] flex-col gap-0 p-0',
               affixDemoMode ? 'pointer-events-none select-none' : '',
             ]"
             :overlay-mousedown="handleOverlayMousedown"
@@ -736,16 +736,12 @@ onUnmounted(() => {
             @close-auto-focus="(e) => e.preventDefault()"
           >
             <DialogHeader
-              class="h-[var(--pxd-sidebar-affix-dialog-header-height)] shrink-0 flex-row items-center justify-start gap-0 border-b border-border bg-background px-[var(--pxd-pane-padding)] py-0 text-left"
+              class="min-h-[var(--pxd-sidebar-affix-dialog-header-height)] shrink-0 flex-row items-center justify-start gap-0 border-b border-border bg-background px-[var(--pxd-pane-padding)] py-[var(--pxd-space-sm)] text-left"
             >
-              <DialogTitle
-                class="text-[length:var(--pxd-font-body)] font-bold tracking-[0.5px] shrink-0"
-              >
-                {{ t('affixSelector.dialog.title') }}
-              </DialogTitle>
+              <DialogTitle class="sr-only">{{ t('affixSelector.dialog.title') }}</DialogTitle>
               <div
                 ref="affixHeaderSlotRef"
-                class="flex items-center gap-[var(--pxd-space-sm)] min-w-0 flex-1 ml-[var(--pxd-space-sm)] pr-[calc(var(--control-height-sm,28px)+var(--pxd-space-xl))]"
+                class="flex items-center gap-[var(--pxd-space-sm)] min-w-0 flex-1 pr-[calc(var(--control-height-sm,28px)+var(--pxd-space-md))]"
               />
               <DialogDescription class="sr-only">
                 {{ t('affixSelector.dialog.description') }}

@@ -62,7 +62,12 @@ export interface UseItemTypeSelectorOptions {
   getPopoverPanel: () => ItemTypeSelectorPanelHandle | null;
   getDialogPanel: () => ItemTypeSelectorPanelHandle | null;
   onOpenChange?: (isOpen: boolean) => void;
+  /** 選擇類別時是否同時套用到官方道具過濾（使用者偏好） */
+  syncOfficialOnTypeSelect?: MaybeRefOrGetter<boolean>;
+  /** 從 T 階選單選擇類別後，將該類別套用到官方道具過濾 */
   onSyncOfficialCategory?: (type: string) => void;
+  /** 在選擇器內親手選擇類別後，將目前類別套用到官方道具過濾 */
+  onSyncSelectedType?: () => void;
 }
 
 const getShortNameWithoutEnglish = (fullName: string) => {
@@ -86,7 +91,9 @@ export function useItemTypeSelector({
   getPopoverPanel,
   getDialogPanel,
   onOpenChange,
+  syncOfficialOnTypeSelect = false,
   onSyncOfficialCategory,
+  onSyncSelectedType,
 }: UseItemTypeSelectorOptions) {
   const isSelectDropdownOpen = shallowRef(false);
   const typeSearchQuery = shallowRef('');
@@ -94,8 +101,6 @@ export function useItemTypeSelector({
   const poexdSelectingTarget = shallowRef<TierCategorySelectionTarget | null>(null);
   const forceCenteredTypeDialog = shallowRef(false);
   const recentTypes = shallowRef<string[]>([]);
-  // T 階按鈕開啟「選擇物品類別」時，是否同時將選取結果套用到官方道具類別過濾（工作階段內保留勾選狀態）
-  const syncOfficialOnTypeSelect = shallowRef(false);
 
   const useCenteredTypeDialog = computed(
     () => forceCenteredTypeDialog.value || Boolean(poexdSelectingTarget.value) || !toValue(isOpen),
@@ -109,10 +114,6 @@ export function useItemTypeSelector({
 
   const setTypeSearchQuery = (val: string) => {
     typeSearchQuery.value = val;
-  };
-
-  const setSyncOfficialOnTypeSelect = (checked: boolean) => {
-    syncOfficialOnTypeSelect.value = checked;
   };
 
   const recordRecentType = (type: string) => {
@@ -308,7 +309,7 @@ export function useItemTypeSelector({
       });
 
       // 2. 若使用者勾選「同時套用到官方道具過濾」，一併同步官方類別下拉選單
-      if (syncOfficialOnTypeSelect.value) {
+      if (toValue(syncOfficialOnTypeSelect)) {
         onSyncOfficialCategory?.(type);
       }
 
@@ -319,6 +320,7 @@ export function useItemTypeSelector({
     } else {
       recordRecentType(type);
       selectedType.value = type;
+      if (toValue(syncOfficialOnTypeSelect) && !toValue(affixDemoMode)) onSyncSelectedType?.();
     }
   };
 
@@ -355,13 +357,11 @@ export function useItemTypeSelector({
     isTypeDialogOpen,
     typeSearchQuery: readonly(typeSearchQuery),
     poexdSelectingTarget: readonly(poexdSelectingTarget),
-    syncOfficialOnTypeSelect: readonly(syncOfficialOnTypeSelect),
     activeContainerSubtypes,
     groupedAvailableTypes,
     dialogActiveCategory,
     recentTypeOptions,
     setTypeSearchQuery,
-    setSyncOfficialOnTypeSelect,
     setSelectDialogOpen,
     handleTypePopoverOpenChange,
     closeSelectDropdown,

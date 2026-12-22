@@ -154,7 +154,7 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
 
       // FilterPane anchors: uses Theme semantic tokens with mutually-exclusive active/inactive classes
       expect(filterPaneSource).toMatch(
-        /currentActiveCategory === cat\.label\s*\?\s*['"]active bg-primary\/12 text-foreground border-l-primary font-semibold['"]\s*:\s*['"]bg-transparent text-muted-foreground border-l-transparent hover:bg-accent hover:text-accent-foreground['"]/,
+        /currentActiveCategory === cat\.label\s*\?\s*['"]active bg-muted text-foreground border-l-primary['"]\s*:\s*['"]bg-transparent text-muted-foreground border-l-transparent hover:bg-accent hover:text-accent-foreground['"]/,
       );
       const staticAnchorClassMatch = filterPaneSource.match(/class="anchor-btn-inline[^"]*"/);
       expect(staticAnchorClassMatch).toBeTruthy();

@@ -316,7 +316,8 @@ describe('Seam 2: In-Page Tier Dropdown (`TierDropdownHost.vue`) & Search Form I
       const group = document.createElement('div');
       group.className = 'filter-group';
       group.innerHTML =
-        '<div class="filter-group-header"><div class="filter"><span class="input-group-btn"><button class="btn remove-btn"></button></span></div></div>';
+        '<div class="filter-group-header"><div class="filter"><span class="input-group-btn"><button class="btn remove-btn"></button></span></div></div>' +
+        '<div class="filter-group-body"><div class="filter filter-padded"><span class="filter-body"><div class="multiselect filter-select filter-select-mutate"></div></span></div></div>';
       return group;
     };
 
@@ -338,7 +339,7 @@ describe('Seam 2: In-Page Tier Dropdown (`TierDropdownHost.vue`) & Search Form I
     });
 
     try {
-      g1.querySelector<HTMLButtonElement>('.poexd-filter-select-btn')!.click();
+      g1.querySelector<HTMLButtonElement>('.poexd-affix-table-btn')!.click();
       expect(received).toEqual([0]);
     } finally {
       stopListen();

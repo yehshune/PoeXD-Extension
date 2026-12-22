@@ -159,7 +159,7 @@ export function usePageGuideDemoRunner(options: UsePageGuideDemoRunnerOptions) {
     const alive = () => run === activeDemoRun && stepToken === getRunToken();
     setDemoPlaying(true);
     try {
-      const triggerBtn = bridge.queryPage('.poexd-filter-select-btn, .poexd-category-select-btn');
+      const triggerBtn = bridge.queryPage('.poexd-affix-table-btn, .poexd-category-select-btn');
       if (!triggerBtn) return;
 
       // 雙欄模式下按鈕可能位於左欄捲動區外；立即捲動到視線中央再量取游標座標（含重播）

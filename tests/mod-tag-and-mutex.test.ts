@@ -498,9 +498,13 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
     await nextTick();
     expect(spellEl.querySelector('[data-mod-tags]')).not.toBeNull();
 
-    // 3. fire 顯示互斥徽章，但仍可自由勾選（不鎖死）
+    // 3. 同組其他列不掛徽章、不變淡，只在組上說明一次；仍可自由勾選
+    expect(clusters[0].textContent).toContain('同組 2 條，物品上只會出現一條');
     const fireEl = mountHost.querySelector('[data-mod-id="fire_1_normal"]')!;
-    expect(fireEl.querySelector('[data-badge="mutex-conflict"]')).not.toBeNull();
+    expect(fireEl.querySelector('[data-badge="mutex-conflict"]')).toBeNull();
+    expect(fireEl.querySelector('.mod-select-zone')?.getAttribute('title')).toContain(
+      '增加 #% 法術傷害',
+    );
     (fireEl.querySelector('.mod-select-zone') as HTMLElement).click();
     expect(onToggleSelect).toHaveBeenCalledTimes(1);
 
@@ -669,7 +673,9 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
     trackMountedApp(app, mountHost);
     await nextTick();
 
-    expect(mountHost.querySelector('[data-selected-mutex-warning]')).not.toBeNull();
+    const warning = mountHost.querySelector('[data-selected-mutex-warning]');
+    expect(warning?.textContent?.trim()).toBe('有互斥詞綴，無法同時出現');
+    expect(warning?.getAttribute('title')).toContain('不影響套用');
     expect(mountHost.querySelectorAll('[data-badge="selected-mutex-conflict"]')).toHaveLength(2);
     const confirmBtn = mountHost.querySelector(
       '[data-filter-action="confirm-selected"]',

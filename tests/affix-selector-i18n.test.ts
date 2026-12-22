@@ -130,16 +130,25 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     vi.restoreAllMocks();
   });
 
+  /** 展開狀態以顯示名稱記錄，切換語言後會收合，先重新展開 */
+  const expandAll = async () => {
+    if (appRoot.querySelector('[data-generation-toggle]')) return;
+    appRoot
+      .querySelector<HTMLButtonElement>('[data-filter-action="toggle-all-categories"]')!
+      .click();
+    await nextTick();
+  };
+
+  const columnTitles = () =>
+    Array.from(appRoot.querySelectorAll('[data-generation-toggle] > span:first-child')).map((el) =>
+      el.textContent?.trim(),
+    );
+
   it('reactively switches UI text in FilterPane between zh-TW, zh-CN, and en', async () => {
     setActiveDisplayLocale('zh-TW');
     await mountFilterPane();
 
-    // Check generation toggle items in zh-TW
-    const genButtons = appRoot.querySelectorAll('[role="group"] button, .controls-row button');
-    const genTexts = Array.from(genButtons).map((b) => b.textContent?.trim());
-    expect(genTexts).toContain('全部');
-    expect(genTexts).toContain('前綴');
-    expect(genTexts).toContain('後綴');
+    expect(columnTitles()).toEqual(['前綴 2', '後綴 1']);
 
     // Check search placeholder & item level label/placeholders
     const searchInput = appRoot.querySelector<HTMLInputElement>('.item-search input');
@@ -158,12 +167,9 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     // Now reactively switch to en
     setActiveDisplayLocale('en');
     await nextTick();
+    await expandAll();
 
-    const enGenButtons = appRoot.querySelectorAll('[role="group"] button, .controls-row button');
-    const enGenTexts = Array.from(enGenButtons).map((b) => b.textContent?.trim());
-    expect(enGenTexts).toContain('All');
-    expect(enGenTexts).toContain('Prefix');
-    expect(enGenTexts).toContain('Suffix');
+    expect(columnTitles()).toEqual(['Prefixes 2', 'Suffixes 1']);
     expect(searchInput?.placeholder).toBe('Search affixes');
     expect(itemLevelLabel?.textContent?.trim()).toBe('iLvl');
     expect(itemLevelMinInput?.placeholder).toBe('Min');
@@ -172,12 +178,9 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     // Switch to zh-CN
     setActiveDisplayLocale('zh-CN');
     await nextTick();
+    await expandAll();
 
-    const cnGenButtons = appRoot.querySelectorAll('[role="group"] button, .controls-row button');
-    const cnGenTexts = Array.from(cnGenButtons).map((b) => b.textContent?.trim());
-    expect(cnGenTexts).toContain('全部');
-    expect(cnGenTexts).toContain('前缀');
-    expect(cnGenTexts).toContain('后缀');
+    expect(columnTitles()).toEqual(['前缀 2', '后缀 1']);
     expect(searchInput?.placeholder).toBe('搜索词缀');
     expect(itemLevelLabel?.textContent?.trim()).toBe('物等');
     expect(itemLevelMinInput?.placeholder).toBe('下限');
@@ -218,15 +221,15 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     await nextTick();
 
     const addBtn = modHost.querySelector<HTMLButtonElement>('[data-mod-action="add-now"]');
-    expect(addBtn?.getAttribute('aria-label')).toBe('立即加入此屬性');
-    expect(addBtn?.getAttribute('title')).toBe('立即加入此屬性');
+    expect(addBtn?.getAttribute('aria-label')).toBe('加入此詞綴並關閉選擇器');
+    expect(addBtn?.getAttribute('title')).toBe('加入此詞綴並關閉選擇器');
 
     // Switch to en
     setActiveDisplayLocale('en');
     await nextTick();
 
-    expect(addBtn?.getAttribute('aria-label')).toBe('Add this stat immediately');
-    expect(addBtn?.getAttribute('title')).toBe('Add this stat immediately');
+    expect(addBtn?.getAttribute('aria-label')).toBe('Add this affix and close');
+    expect(addBtn?.getAttribute('title')).toBe('Add this affix and close');
 
     modApp.unmount();
     modHost.remove();
@@ -316,20 +319,20 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     // Verify pending item label in zh-TW
     const pendingName = appRoot.querySelector('.selected-mod-name');
     expect(pendingName).toBeTruthy();
-    expect(pendingName?.textContent?.trim()).toBe('+# 最大生命');
+    expect(pendingName?.textContent?.trim()).toBe('最大生命');
 
     // Switch to en
     setActiveDisplayLocale('en');
     await nextTick();
 
     const pendingNameEn = appRoot.querySelector('.selected-mod-name');
-    expect(pendingNameEn?.textContent?.trim()).toBe('# to maximum life');
+    expect(pendingNameEn?.textContent?.trim()).toBe('maximum life');
 
     // Switch back to zh-TW
     setActiveDisplayLocale('zh-TW');
     await nextTick();
 
     const pendingNameTw = appRoot.querySelector('.selected-mod-name');
-    expect(pendingNameTw?.textContent?.trim()).toBe('+# 最大生命');
+    expect(pendingNameTw?.textContent?.trim()).toBe('最大生命');
   });
 });
