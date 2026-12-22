@@ -49,8 +49,11 @@ function createHarness(
 
   const setPopup = vi.fn(async (_details: { tabId?: number; popup: string }) => {});
 
+  const openPopup = vi.fn(async () => {});
+
   const action: ActionApiLike = {
     setPopup,
+    openPopup,
     onClicked,
   };
 
@@ -73,6 +76,7 @@ function createHarness(
   return {
     tabMap,
     setPopup,
+    openPopup,
     sendToggle,
     onClicked,
     onCreated,
@@ -171,11 +175,13 @@ describe('Action Sidebar Toggle', () => {
     expect(sendToggle).toHaveBeenNthCalledWith(2, 11);
   });
 
-  it('ignores clicks without a tab id and handles unavailable content scripts silently', async () => {
+  it('ignores clicks without a tab id and falls back to the popup when the tab has no content script', async () => {
     const sendToggle = vi.fn(async () => {
-      throw new Error('Receiving end does not exist.');
+      throw new Error('Could not establish connection. Receiving end does not exist.');
     });
     const h = createHarness([], sendToggle);
+    await flush();
+    h.setPopup.mockClear();
 
     h.onClicked.emit({ url: 'https://www.pathofexile.com/trade2/search/poe2' });
     expect(sendToggle).not.toHaveBeenCalled();
@@ -183,6 +189,34 @@ describe('Action Sidebar Toggle', () => {
     h.onClicked.emit({ id: 12, url: 'https://www.pathofexile.com/trade2/search/poe2' });
     await flush();
     expect(sendToggle).toHaveBeenCalledWith(12);
+    expect(h.setPopup).toHaveBeenCalledWith({ tabId: 12, popup: DEFAULT_ACTION_POPUP });
+    expect(h.openPopup).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the sidebar toggle when PoeXD is loaded but has not answered yet', async () => {
+    const sendToggle = vi.fn(async () => {
+      throw new Error('No response');
+    });
+    const h = createHarness([], sendToggle);
+    await flush();
+    h.setPopup.mockClear();
+
+    h.onClicked.emit({ id: 14, url: 'https://www.pathofexile.com/trade2/search/poe2' });
+    await flush();
+    expect(h.setPopup).not.toHaveBeenCalled();
+    expect(h.openPopup).not.toHaveBeenCalled();
+  });
+
+  it('does not open the popup when the sidebar toggle reaches the tab', async () => {
+    const h = createHarness([]);
+    await flush();
+    h.setPopup.mockClear();
+
+    h.onClicked.emit({ id: 13, url: 'https://www.pathofexile.com/trade2/search/poe2' });
+    await flush();
+    expect(h.sendToggle).toHaveBeenCalledWith(13);
+    expect(h.setPopup).not.toHaveBeenCalled();
+    expect(h.openPopup).not.toHaveBeenCalled();
   });
 
   it('does not toggle sidebar when clicked on non-trade tab and restores popup', async () => {

@@ -94,4 +94,48 @@ describe('PoB build cross-tab collapse isolation', () => {
     expect(tab.builds.value[0].collapsed).toBe(false);
     tab.dispose();
   });
+
+  it('keeps the collapsed rollback when another sync starts before the rollback finishes', async () => {
+    const base = createMemoryPobStorage();
+    let failWrites = false;
+    const gate: { held: Array<() => void> | null } = { held: null };
+    const flakyStorage: PobBuildStorage = {
+      get: async (keys) => {
+        const held = gate.held;
+        if (held) await new Promise<void>((resolve) => held.push(resolve));
+        return base.get(keys);
+      },
+      set: async (values) => {
+        if (failWrites) {
+          // 寫入失敗後的回復同步會先卡在讀取本機
+          gate.held = [];
+          throw new Error('quota exceeded');
+        }
+        return base.set(values);
+      },
+      onChanged: base.onChanged,
+    };
+
+    let nextId = 0;
+    const tab = makeTab(flakyStorage, () => `build-${++nextId}`);
+    await tab.importCode(toPobCode(pobBuildXml()));
+    expect(tab.builds.value[0].collapsed).toBe(false);
+
+    failWrites = true;
+    tab.toggleCollapsed('build-1');
+    await flushPromises();
+    expect(gate.held?.length).toBe(1);
+
+    // 回復同步還在讀本機時，其他分頁改了 storage，觸發一次較新的同步
+    await base.set({ ...base.data });
+    await flushPromises();
+    expect(gate.held?.length).toBe(2);
+    const pending = gate.held ?? [];
+    gate.held = null;
+    pending.forEach((release) => release());
+    await flushPromises();
+
+    expect(tab.builds.value[0].collapsed).toBe(false);
+    tab.dispose();
+  });
 });

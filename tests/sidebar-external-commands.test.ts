@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { effectScope, shallowRef } from 'vue';
+import { effectScope, nextTick, shallowRef } from 'vue';
 import { useSidebarExternalCommands } from '@/components/sidebar/composables/useSidebarExternalCommands';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 
@@ -17,8 +17,9 @@ vi.mock('@/utils/extension-protocol', () => ({
   },
 }));
 
-function setup({ collapsed = true, guideIdle = true, boardVisible = true } = {}) {
+function setup({ collapsed = true, guideIdle = true, boardVisible = true, ready = true } = {}) {
   const isCollapsed = shallowRef(collapsed);
+  const isReady = shallowRef(ready);
   const toggleCollapse = vi.fn(() => {
     isCollapsed.value = !isCollapsed.value;
   });
@@ -28,11 +29,12 @@ function setup({ collapsed = true, guideIdle = true, boardVisible = true } = {})
     useSidebarExternalCommands({
       isCollapsed,
       toggleCollapse,
+      isReady,
       canToggle: () => guideIdle,
       selectResultBoardTab,
     }),
   );
-  return { isCollapsed, toggleCollapse, selectResultBoardTab, stop: () => scope.stop() };
+  return { isCollapsed, isReady, toggleCollapse, selectResultBoardTab, stop: () => scope.stop() };
 }
 
 describe('useSidebarExternalCommands', () => {
@@ -62,6 +64,26 @@ describe('useSidebarExternalCommands', () => {
     expect(isCollapsed.value).toBe(true);
     stop();
     expect(toggleMessageListeners.size).toBe(0);
+  });
+
+  it('runs a toolbar press that arrives before the sidebar restores its state once it is ready', async () => {
+    const { isCollapsed, isReady, stop } = setup({ collapsed: true, ready: false });
+    toggleMessageListeners.forEach((cb) => cb());
+    expect(isCollapsed.value).toBe(true);
+    isReady.value = true;
+    await nextTick();
+    expect(isCollapsed.value).toBe(false);
+    stop();
+  });
+
+  it('drops two presses made before the sidebar is ready, since they cancel out', async () => {
+    const { toggleCollapse, isReady, stop } = setup({ ready: false });
+    toggleMessageListeners.forEach((cb) => cb());
+    dispatchPoeEvent('poexd-toggle-sidebar');
+    isReady.value = true;
+    await nextTick();
+    expect(toggleCollapse).not.toHaveBeenCalled();
+    stop();
   });
 
   it('opens the result board and expands only when the board tab is available', () => {

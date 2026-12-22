@@ -12,6 +12,8 @@ export interface ActionTabLike {
 
 export interface ActionApiLike {
   setPopup(details: { tabId?: number; popup: string }): Promise<void> | void;
+  /** Chrome 127+／Firefox 才有；開啟目前分頁設定的 popup */
+  openPopup?(): Promise<void> | void;
   onClicked: {
     addListener(callback: (tab: ActionTabLike) => void): void;
     removeListener?(callback: (tab: ActionTabLike) => void): void;
@@ -110,6 +112,12 @@ export async function syncTabActionPopup(
   }
 }
 
+/** 瀏覽器在分頁沒有可接收訊息的 content script 時回報的錯誤 */
+function isMissingReceiverError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /receiving end does not exist/i.test(message);
+}
+
 export function registerActionSidebarToggle(options: ActionSidebarToggleOptions = {}): () => void {
   const action: ActionApiLike | undefined =
     options.action ?? (typeof chrome !== 'undefined' ? chrome?.action : undefined);
@@ -154,10 +162,27 @@ export function registerActionSidebarToggle(options: ActionSidebarToggleOptions 
       void syncTabActionPopup(tab?.id, url, action);
       return;
     }
-    if (tab?.id === undefined) return;
-    void Promise.resolve(sendToggle(tab.id)).catch(() => {
-      // 分頁尚未注入 content script（例如驗證頁或剛重新整理）時安全忽略
-    });
+    const tabId = tab?.id;
+    if (tabId === undefined) return;
+    void Promise.resolve()
+      .then(() => sendToggle(tabId))
+      .catch((error: unknown) => {
+        // 只有分頁真的沒有 content script 才改開 popup；側欄還在載入（沒回應）時維持原樣，免得市集分頁卡在 popup
+        if (isMissingReceiverError(error)) void openPopupFallback(tabId);
+      });
+  };
+
+  /**
+   * 分頁沒有可接收的 content script（擴充剛更新、分頁還沒重新整理或在驗證頁）：
+   * 改回快速入口 popup 並嘗試直接打開，點了才不會毫無反應；分頁重新載入後會再依網址同步回來。
+   */
+  const openPopupFallback = async (tabId: number) => {
+    try {
+      await action.setPopup({ tabId, popup: DEFAULT_ACTION_POPUP });
+      await action.openPopup?.();
+    } catch {
+      // openPopup 需要使用者手勢或瀏覽器不支援時，至少下次點擊會開 popup
+    }
   };
 
   const handleTabCreated = (tab: ActionTabLike) => {
