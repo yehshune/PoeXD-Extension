@@ -731,4 +731,33 @@ describe('useSidebarPreferencesSync', () => {
     expect(set).not.toHaveBeenCalled();
     unmount();
   });
+
+  it('resolves the LiveSearch Primary Page active tab against module switches without writing the shared active tab', async () => {
+    const keys = createVersionedStorageKeys('poe1');
+    const storageData: Record<string, unknown> = { [keys.activeTab]: 'pob-build' };
+    const { set } = stubCollapseStorage(storageData);
+    const outcome = await createPreferencesModule('poe1', createInMemoryPreferencesStorage());
+    if (!outcome.ok) throw new Error('preferences unavailable');
+    await outcome.value.update({ sidebarModuleBookmarks: false });
+    prefModuleHolder.loader = async () => outcome;
+
+    const { result, unmount } = withSetup(() =>
+      useSidebarPreferencesSync({
+        version: 'poe1',
+        alwaysPinned: true,
+        onCollapsedTabTopChange: vi.fn(),
+      }),
+    );
+    await flushPromises();
+    expect(result.activeTab.value).toBe('history');
+
+    // 在主控台關掉目前分頁的模組：畫面改顯示其他分頁，但不改一般市集分頁要繼承的 activeTab
+    await outcome.value.update({ sidebarModuleHistory: false });
+    await flushPromises();
+    expect(result.activeTab.value).not.toBe('history');
+    expect(result.isTabVisible(result.activeTab.value)).toBe(true);
+    expect(set).not.toHaveBeenCalled();
+    expect(storageData[keys.activeTab]).toBe('pob-build');
+    unmount();
+  });
 });

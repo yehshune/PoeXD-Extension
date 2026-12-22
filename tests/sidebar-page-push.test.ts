@@ -107,6 +107,7 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
     document.getElementById('poexd-layout-style')?.remove();
     document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
     document.body.innerHTML = '';
+    window.history.pushState({}, '', '/');
   });
 
   const createMockCtx = () => {
@@ -319,6 +320,7 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
   });
 
   it('follows two-column max-width preference (full vs capped) and reacts when two-column toggles', async () => {
+    window.history.pushState({}, '', '/trade/search/Standard');
     const { content } = mountLegacyTradeFrame(2560, '1520px');
     const prefs = createMockPreferences({
       sidebarPosition: 'left',
@@ -343,5 +345,44 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
     document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
     prefs.emit({ enableTwoColumnLayout: false });
     expect(content.style.getPropertyValue('margin-left')).toBe('0px');
+  });
+
+  it('settles on one push when the official-width push would let two-column turn on but the two-column push would not', async () => {
+    window.history.pushState({}, '', '/trade/search/Standard');
+    // 1380px：以官方 900px 推 304px 後剩 1076px（雙欄會開），以雙欄滿寬推 380px 後剩 1000px（雙欄不開）
+    const { content } = mountLegacyTradeFrame(1380, '900px');
+    const prefs = createMockPreferences({
+      sidebarPosition: 'left',
+      sidebarWidth: 380,
+      enableTwoColumnLayout: true,
+      twoColumnMaxWidth: 'full',
+    });
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
+    if (stop) cleanups.push(stop);
+    expect(content.style.getPropertyValue('margin-left')).toBe('380px');
+
+    // 雙欄控制器的開關不再回頭改變推頁量
+    document.documentElement.setAttribute(TWO_COLUMN_ATTR, 'active');
+    await Promise.resolve();
+    expect(content.style.getPropertyValue('margin-left')).toBe('380px');
+    document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
+    await Promise.resolve();
+    expect(content.style.getPropertyValue('margin-left')).toBe('380px');
+  });
+
+  it('recomputes the push once the official trade content renders after the sidebar mounts', async () => {
+    const { content, wrapper, trade } = mountLegacyTradeFrame(1920, '1520px');
+    trade.remove();
+    const prefs = createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 300 });
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
+    if (stop) cleanups.push(stop);
+
+    // 量不到內容寬度時先推滿
+    expect(content.style.getPropertyValue('margin-left')).toBe('300px');
+
+    wrapper.appendChild(trade);
+    await vi.waitFor(() => {
+      expect(content.style.getPropertyValue('margin-left')).toBe('224px');
+    });
   });
 });

@@ -90,9 +90,10 @@ export function useSidebarPreferencesSync({
   const visiblePaneTabs = computed(() => resolveVisiblePaneTabs(modulePrefs.value));
   const isTabVisible = (id: string) => (visiblePaneTabs.value as readonly string[]).includes(id);
 
-  // 監聽並記憶用戶選取的導航分頁 (區分版本)；初次 hydration 不回寫 storage
+  // 監聽並記憶用戶選取的導航分頁 (區分版本)；初次 hydration 不回寫 storage。
+  // 主控台不顯示一般分頁，它的 activeTab 不寫回，免得蓋掉一般市集分頁要繼承的選擇
   watch(activeTab, (newVal) => {
-    if (!sidebarStateReady.value) return;
+    if (alwaysPinned || !sidebarStateReady.value) return;
     if (newVal === lastPersistedActiveTab) return;
     lastPersistedActiveTab = newVal;
     chrome.storage.local.set({ [activeTabKey]: newVal });
@@ -184,6 +185,7 @@ export function useSidebarPreferencesSync({
     if (alwaysPinned) {
       isCollapsed.value = false;
       dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
+      activeTab.value = resolveActivePaneTab(activeTab.value, modulePrefs.value);
     } else {
       const storedCollapsed = readStorageValue(data, collapsedKey, 'isCollapsed', true);
       const resolvedCollapsed = resolveInitialSidebarCollapsed({

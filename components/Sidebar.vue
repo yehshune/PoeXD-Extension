@@ -344,7 +344,8 @@ const {
 useSidebarExternalCommands({
   isCollapsed,
   toggleCollapse,
-  canToggle: () => sidebarStateReady.value && pageGuide.state.mode === 'idle',
+  isReady: sidebarStateReady,
+  canToggle: () => pageGuide.state.mode === 'idle',
   selectResultBoardTab: () => {
     if (!isTabVisible('result-board')) return false;
     setActiveTab('result-board');
