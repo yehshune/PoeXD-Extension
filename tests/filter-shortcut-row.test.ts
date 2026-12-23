@@ -17,7 +17,9 @@ const sampleEntries: FilterShortcutViewEntry[] = [
     iconUrl: null,
     status: 'on',
     hasRememberedValue: true,
-    badge: '80+',
+    chipText: 'iLv 80+',
+    valueText: '80+',
+    conditionText: 'Item Level 80+',
     tooltip: 'Item Level: ≥ 80',
     options: [
       { value: 75, label: '75' },
@@ -36,7 +38,9 @@ const sampleEntries: FilterShortcutViewEntry[] = [
     iconUrl: 'https://web.poecdn.com/image/Art/2DItems/Currency/CurrencyVaal.png',
     status: 'off',
     hasRememberedValue: true,
-    badge: 'Yes',
+    chipText: 'Corrupted',
+    valueText: null,
+    conditionText: 'Corrupted',
     tooltip: 'Corrupted: Yes',
     options: [
       { value: 'true', label: 'Yes' },
@@ -55,7 +59,9 @@ const sampleEntries: FilterShortcutViewEntry[] = [
     iconUrl: null,
     status: 'disabled',
     hasRememberedValue: false,
-    badge: null,
+    chipText: 'Links',
+    valueText: null,
+    conditionText: 'Links',
     tooltip: 'Links (unavailable)',
     options: [],
     activeNumeric: null,
@@ -78,6 +84,7 @@ function mountRow(props: {
   entries: FilterShortcutViewEntry[];
   hasAnyOn: boolean;
   openPopoverKey?: string | null;
+  iconOnly?: boolean;
   onToggle?: (key: string) => void;
   onOpenPopover?: (key: string) => void;
   onClosePopover?: () => void;
@@ -85,7 +92,7 @@ function mountRow(props: {
   onPickOption?: (key: string, value: string) => void;
   onClearOne?: (key: string) => void;
   onClearAll?: () => void;
-  onOpenSettings?: () => void;
+  onStartEditing?: () => void;
 }) {
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -105,12 +112,12 @@ function mountRow(props: {
 }
 
 describe('FilterShortcutRow component wiring', () => {
-  it('renders inline expanding keys without chevron arrows, delays hover popover (cancelled on click/leave), and wires toggle/clear/gear actions', async () => {
+  it('shows the applied condition on each button, delays hover popover (cancelled on click/leave), and wires toggle/clear/edit actions', async () => {
     vi.useFakeTimers();
     const onToggle = vi.fn();
     const onOpenPopover = vi.fn();
     const onClearAll = vi.fn();
-    const onOpenSettings = vi.fn();
+    const onStartEditing = vi.fn();
 
     const root = mountRow({
       entries: sampleEntries,
@@ -118,21 +125,14 @@ describe('FilterShortcutRow component wiring', () => {
       onToggle,
       onOpenPopover,
       onClearAll,
-      onOpenSettings,
+      onStartEditing,
     });
 
     const items = root.querySelectorAll<HTMLElement>('[data-shortcut-key]');
     expect(items).toHaveLength(3);
-    expect(root.querySelector('[data-fs-part="chevron"]')).toBeNull();
     expect(items[0].dataset.status).toBe('on');
-    expect(items[0].querySelector('[data-fs-part="value"]')?.textContent?.trim()).toBe('80+');
-    // Iconless key uses inline badge; icon key with <=3 char badge uses bottom-right corner badge
-    expect(items[0].querySelector<HTMLElement>('[data-fs-part="value"]')?.dataset.fsBadgeMode).toBe(
-      'inline',
-    );
-    expect(items[1].querySelector<HTMLElement>('[data-fs-part="value"]')?.dataset.fsBadgeMode).toBe(
-      'corner',
-    );
+    expect(items[0].textContent?.trim()).toBe('iLv 80+');
+    expect(items[1].textContent?.trim()).toBe('Corrupted');
     expect(items[1].dataset.status).toBe('off');
     expect(items[1].dataset.remembered).toBe('true');
     expect(items[2].dataset.status).toBe('disabled');
@@ -165,8 +165,8 @@ describe('FilterShortcutRow component wiring', () => {
     root.querySelector<HTMLButtonElement>('[data-testid="shortcut-clear-all"]')!.click();
     expect(onClearAll).toHaveBeenCalledTimes(1);
 
-    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-open-settings"]')!.click();
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-start-editing"]')!.click();
+    expect(onStartEditing).toHaveBeenCalledTimes(1);
     await nextTick();
   });
 
@@ -199,7 +199,9 @@ describe('FilterShortcutRow component wiring', () => {
     await nextTick();
     await new Promise((resolve) => setTimeout(resolve, 0));
     await nextTick();
-    expect(root.querySelector('[data-testid="shortcut-clear-all"]')).toBeNull();
+    expect(
+      root.querySelector<HTMLButtonElement>('[data-testid="shortcut-clear-all"]')!.disabled,
+    ).toBe(true);
 
     // Clicking quick number 75 while target defaults to 'min' sets { min: 75 }
     root.querySelector<HTMLButtonElement>('[data-shortcut-option="75"]')!.click();
@@ -218,13 +220,59 @@ describe('FilterShortcutRow component wiring', () => {
     maxInput.value = '84';
     maxInput.dispatchEvent(new Event('input'));
     await nextTick();
-    root
-      .querySelector<HTMLFormElement>('[data-testid="shortcut-manual-form"]')!
-      .dispatchEvent(new Event('submit', { cancelable: true }));
-    expect(onSetNumeric).toHaveBeenCalledWith('misc_filters.ilvl', { min: 78, max: 84 });
+    expect(onSetNumeric).toHaveBeenLastCalledWith('misc_filters.ilvl', { min: 78, max: 84 });
+
+    // 「剛好」同時寫入最小與最大
+    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-target-exact"]')!.click();
+    expect(onSetNumeric).toHaveBeenLastCalledWith('misc_filters.ilvl', { min: 78, max: 78 });
+    root.querySelector<HTMLButtonElement>('[data-shortcut-option="80"]')!.click();
+    expect(onSetNumeric).toHaveBeenLastCalledWith('misc_filters.ilvl', { min: 80, max: 80 });
 
     root.querySelector<HTMLButtonElement>('[data-testid="shortcut-popover-clear"]')!.click();
     expect(onClearOne).toHaveBeenCalledWith('misc_filters.ilvl');
+  });
+
+  it('shows only the icon and number in icons-only mode, with the condition in the menu title', async () => {
+    const icon = 'https://web.poecdn.com/image/x.png';
+    const [ilvl, corrupted, links] = sampleEntries;
+    const root = mountRow({
+      entries: [
+        { ...ilvl, iconUrl: icon },
+        { ...corrupted, conditionText: 'Not Corrupted' },
+        links,
+      ],
+      hasAnyOn: true,
+      iconOnly: true,
+      openPopoverKey: 'misc_filters.corrupted',
+    });
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const buttons = [...root.querySelectorAll('[data-fs-part="body"]')];
+    expect(buttons.map((el) => el.textContent?.trim())).toEqual(['80+', '', 'Links']);
+    expect(buttons[1].getAttribute('aria-label')).toBe('Not Corrupted');
+    // 關閉中：標題要說明這是點擊後才會套用的條件
+    const title = root.querySelector('[data-testid="filter-shortcut-popover"] header')?.textContent;
+    expect(title).toContain('Not Corrupted');
+    expect(title).not.toBe('Not Corrupted');
+  });
+
+  it('offers Any, Yes and No in one row for a boolean filter', async () => {
+    const onPickOption = vi.fn();
+    const onClearOne = vi.fn();
+    const root = mountRow({
+      entries: sampleEntries,
+      hasAnyOn: true,
+      openPopoverKey: 'misc_filters.corrupted',
+      onPickOption,
+      onClearOne,
+    });
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    root.querySelector<HTMLButtonElement>('[data-shortcut-option="false"]')!.click();
+    expect(onPickOption).toHaveBeenCalledWith('misc_filters.corrupted', 'false');
+    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-option-any"]')!.click();
+    expect(onClearOne).toHaveBeenCalledWith('misc_filters.corrupted');
   });
 
   it('opens the popover from the keyboard, moves focus into it, and returns focus on Escape', async () => {

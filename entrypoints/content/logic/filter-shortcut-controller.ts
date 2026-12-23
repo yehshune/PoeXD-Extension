@@ -27,9 +27,13 @@ import {
 } from '@/utils/filter-shortcut-catalog';
 import { resolveShortcutIcon } from '@/utils/filter-shortcut-icons';
 import {
+  formatShortcutChipLabel,
+  getShortcutShortLabel,
+  type ShortcutChipLabel,
+} from '@/utils/filter-shortcut-label';
+import {
   expandNumericRange,
   filterShortcutKey,
-  formatShortcutBadge,
   getShortcutDefaultValue,
   isFilterShortcutNumericValue,
   isFilterShortcutRange,
@@ -48,7 +52,8 @@ export interface FilterShortcutListOption {
   readonly label: string;
 }
 
-export interface FilterShortcutViewEntry {
+/** `chipText` 等標籤：目前的值，沒有時是按下去會套用的值 */
+export interface FilterShortcutViewEntry extends ShortcutChipLabel {
   readonly key: string;
   readonly definition: FilterShortcutDefinition;
   readonly kind: FilterFieldKind;
@@ -58,7 +63,6 @@ export interface FilterShortcutViewEntry {
   readonly iconUrl: string | null;
   readonly status: ShortcutStatus;
   readonly hasRememberedValue: boolean;
-  readonly badge: string | null;
   readonly tooltip: string;
   readonly options: readonly FilterShortcutListOption[];
   /** 數值欄位目前顯示中的 `{ min?, max? }`（on 讀表單、off 讀記憶值） */
@@ -256,7 +260,7 @@ function resolveShortcutLabels(def: FilterShortcutDefinition, version: PoeVersio
     key: filterShortcutKey(def),
     groupLabel: getCatalogGroupLabel(def.group, version),
     fieldLabel,
-    shortLabel: def.shortName?.trim() || fieldLabel,
+    shortLabel: getShortcutShortLabel(def, version),
     iconUrl: resolveShortcutIcon(def.field, def.icon, version)?.url ?? null,
   };
 }
@@ -272,37 +276,14 @@ function buildUnavailableEntry(
     kind: resolveFilterShortcutKind(def, undefined),
     status: 'disabled',
     hasRememberedValue: false,
-    badge: null,
+    chipText: labels.shortLabel,
+    valueText: null,
+    conditionText: null,
     tooltip: `${labels.fieldLabel} (${t('filterShortcuts.unavailable')})`,
     options: [],
     activeNumeric: null,
     activeOption: null,
   };
-}
-
-function formatShortcutValueBadge(
-  kind: FilterFieldKind,
-  value: StoredShortcutValue,
-  fieldId: string,
-  version: PoeVersion,
-  yesNo: YesNoLabels,
-): string {
-  if (kind === 'numeric' && isFilterShortcutNumericValue(value)) {
-    return formatShortcutBadge({ kind: 'numeric', value });
-  }
-  if (kind === 'boolean') {
-    return formatShortcutBadge({
-      kind: 'boolean',
-      value: value === 'true' ? 'true' : 'false',
-      yesLabel: yesNo.yes,
-      noLabel: yesNo.no,
-    });
-  }
-  return formatShortcutBadge({
-    kind: 'option',
-    value: String(value),
-    optionLabel: getCatalogOptionLabel(String(value), fieldId, version),
-  });
 }
 
 interface ShortcutDisplayState {
@@ -331,10 +312,12 @@ function buildAvailableEntry(
     kind,
     status: state.status,
     hasRememberedValue: state.hasRememberedValue,
-    badge:
-      displayValue === null
-        ? null
-        : formatShortcutValueBadge(kind, displayValue, def.field, version, yesNo),
+    ...formatShortcutChipLabel(
+      def,
+      kind,
+      displayValue ?? getShortcutDefaultValue(def, kind),
+      version,
+    ),
     tooltip: fullText ? `${labels.fieldLabel}: ${fullText}` : labels.fieldLabel,
     options: buildOptionsForShortcut(def, catalogField, version, yesNo.yes, yesNo.no),
     activeNumeric:
@@ -350,6 +333,7 @@ export function createFilterShortcutController(
   const getCatalog = deps.getCatalog ?? (() => getFilterShortcutCatalog(version));
 
   const rememberedValues = new Map<string, StoredShortcutValue>();
+  const lastDefaults = new Map<string, string>();
   let latestSnapshot: Record<string, unknown> = { filters: {} };
   let disposed = false;
   let stopPrefs: (() => void) | null = null;
@@ -369,6 +353,10 @@ export function createFilterShortcutController(
       kind,
       readRawFieldValue(latestSnapshot, def.group, def.field),
     );
+    // 改了點擊預設後，按鈕要套用新預設，不再沿用舊的記憶值
+    const defaults = JSON.stringify(getShortcutDefaultValue(def, kind));
+    if (lastDefaults.has(key) && lastDefaults.get(key) !== defaults) rememberedValues.delete(key);
+    lastDefaults.set(key, defaults);
     if (formValue !== null) rememberedValues.set(key, formValue);
     const status: ShortcutStatus =
       formValue !== null && !isGroupDisabled(latestSnapshot, def.group) ? 'on' : 'off';

@@ -6,16 +6,14 @@
  *   Reka `ConfigProvider` 傳送所有 Popover／Select，完整繼承 PoeXD Theme × Scale × Density。
  * - 僅於一般 Trade 搜尋頁（`isTradeSearchFormUrl`）、非 LiveSearch Primary Page、且
  *   `enableFilterShortcuts` 總開關開啟時顯示於市集根元素 `.search-panel > .controls` 正上方。
- * - 單欄模式下官方「隱藏篩選」（`.search-advanced-hidden`）時一併隱藏。
+ * - 單欄固定在底端時，官方搜尋按鈕列一起固定在它下方，改完條件不必捲動就能搜尋。
+ * - 單欄官方「隱藏篩選」（`.search-advanced-hidden`）時照常顯示但不固定，看結果時仍能微調條件。
  */
 import { createApp, defineComponent, h, shallowRef, type App, type VNode } from 'vue';
-import { ConfigProvider } from 'reka-ui';
-import FilterShortcutConfigurator from '@/components/filter-shortcuts/FilterShortcutConfigurator.vue';
 import FilterShortcutHostApp from '@/components/filter-shortcuts/FilterShortcutHostApp.vue';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { getFilterShortcutCatalog } from '@/utils/filter-shortcut-catalog';
 import {
-  getDefaultFilterShortcuts,
   normalizeFilterShortcutList,
   resolveFilterShortcutStickyEdge,
   type FilterShortcutDefinition,
@@ -26,7 +24,7 @@ import type { Preferences, PreferencesModule } from '@/utils/preferences';
 import type { PoeVersion } from '@/utils/trade-context';
 import { isTradeSearchFormUrl } from '@/utils/trade-search-identity';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
-import type { ActiveFiltersBarController } from './active-filters-bar';
+import { ACTIVE_FILTERS_ONLY_ATTR, type ActiveFiltersBarController } from './active-filters-bar';
 import { createPoeEventCriteriaOverlayChannel } from './criteria-overlay-manager';
 import { createFilterShortcutController } from './filter-shortcut-controller';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
@@ -40,10 +38,14 @@ import {
 import { queryTradeRoot, TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 export const FILTER_SHORTCUT_HOST_TAG = 'poexd-filter-shortcut-bar';
-export const FILTER_SHORTCUT_DIALOG_HOST_TAG = 'poexd-filter-shortcut-dialog';
+export const FILTER_SHORTCUT_FLOATING_HOST_TAG = 'poexd-filter-shortcut-floating';
 export const FILTER_SHORTCUT_HOST_STYLE_ID = 'poexd-filter-shortcut-host-style';
 /** 固定顯示時標在橫條宿主上，值為貼住的邊緣（top／bottom） */
 export const FILTER_SHORTCUT_STICKY_ATTR = 'data-poexd-sticky';
+/** 單欄固定顯示時標在 <html>，讓官方搜尋按鈕列一起貼住畫面底端；值為快捷列貼住的邊緣 */
+export const FILTER_SHORTCUT_DOCK_ATTR = 'data-poexd-filter-shortcut-dock';
+/** 官方搜尋按鈕列高度；快捷列貼底時要停在它上方 */
+const CONTROLS_HEIGHT_VAR = '--poexd-search-controls-height';
 
 const SEARCH_CONTROLS_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel > .controls`;
 const SEARCH_NAME_BAR_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel > .search-bar:not(.search-advanced)`;
@@ -77,7 +79,7 @@ const SHADOW_HOST_CSS = `
     top: 0 !important;
   }
   :host([${FILTER_SHORTCUT_STICKY_ATTR}="bottom"]) {
-    bottom: 0 !important;
+    bottom: var(${CONTROLS_HEIGHT_VAR}, 0px) !important;
   }
 `;
 
@@ -104,6 +106,17 @@ function ensureHostPageStyle(doc: Document): void {
   style.textContent = `
     html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${FILTER_SHORTCUT_HOST_TAG} {
       display: none !important;
+    }
+    /* 層級與快捷列相同：蓋過捲到下方的官方輸入框（2），低於官方下拉選單（5） */
+    html[${FILTER_SHORTCUT_DOCK_ATTR}] ${SEARCH_CONTROLS_SELECTOR} {
+      position: sticky !important;
+      bottom: 0 !important;
+      z-index: 3 !important;
+      background: oklch(0.11 0.005 250) !important;
+    }
+    /* 只看已填屬性會讓篩選區變短；保留高度，底部的按鈕才不會從游標下移走 */
+    html[${FILTER_SHORTCUT_DOCK_ATTR}="bottom"][${ACTIVE_FILTERS_ONLY_ATTR}="true"] ${SEARCH_ADVANCED_SELECTOR} {
+      min-height: 100vh !important;
     }
   `;
   (doc.head || doc.documentElement)?.appendChild(style);
@@ -183,22 +196,25 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
 
   let disposed = false;
   let mounted: MountedOverlay | null = null;
-  let dialogMounted: MountedOverlay | null = null;
+  let floatingMounted: MountedOverlay | null = null;
   const floatingPortalRoot = shallowRef<HTMLElement | null>(null);
   let mountPending = false;
-  let dialogMountPending = false;
+  let floatingMountPending = false;
   let observer: MutationObserver | null = null;
   let advancedClassObserver: MutationObserver | null = null;
   let observedAdvancedEl: Element | null = null;
   let layoutObserver: MutationObserver | null = null;
   let stopHistoryListeners: (() => void) | null = null;
+  let controlsResizeObserver: ResizeObserver | null = null;
+  let observedControlsEl: HTMLElement | null = null;
 
   const openPopoverKey = shallowRef<string | null>(null);
-  const settingsOpen = shallowRef(false);
+  const editing = shallowRef(false);
   const initialPrefs = preferences.read();
   const enabled = shallowRef(initialPrefs.enableFilterShortcuts);
   const barPositionRef = shallowRef<FilterShortcutsPosition>(initialPrefs.filterShortcutsPosition);
   const barStickyRef = shallowRef(initialPrefs.filterShortcutsSticky);
+  const iconOnlyRef = shallowRef(initialPrefs.filterShortcutsIconOnly);
   const shortcutsRef = shallowRef<readonly FilterShortcutDefinition[]>(
     normalizeFilterShortcutList(initialPrefs.filterShortcuts),
   );
@@ -217,23 +233,31 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
 
   const isTwoColumnActive = () => doc.documentElement?.getAttribute(TWO_COLUMN_ATTR) === 'active';
 
-  /** 單欄時跟隨官方「隱藏篩選」一併隱藏；雙欄會強制展開篩選區，故不受影響 */
+  /** 單欄的官方「隱藏篩選」；雙欄會強制展開篩選區，故不受影響 */
   const isOfficialFiltersHidden = () =>
     !isTwoColumnActive() &&
     Boolean(
       doc.querySelector(SEARCH_ADVANCED_SELECTOR)?.classList.contains(SEARCH_ADVANCED_HIDDEN_CLASS),
     );
 
-  const isBarVisible = () =>
-    enabled.value && isTradeSearchFormUrl(getHref()) && !isOfficialFiltersHidden();
+  const isBarVisible = () => enabled.value && isTradeSearchFormUrl(getHref());
+
+  /** 篩選區收合時橫條緊鄰搜尋按鈕列，不需要固定 */
+  const getStickyEdge = () =>
+    isOfficialFiltersHidden()
+      ? null
+      : resolveFilterShortcutStickyEdge(barPositionRef.value, barStickyRef.value);
 
   /**
-   * 單一顯示原則：只有當「橫條在上方」或「雙欄實際生效」時（點擊只看已填不會造成按鈕向上飛出游標），
-   * 才將「只看已填」整合進橫條最左側並隱藏藍區原按鈕；單欄且橫條在下方時退回藍區頂部。
+   * 單一顯示原則：橫條位置不受篩選區高度影響時（在上方、固定顯示或雙欄），才將「只看已填」整合進橫條
+   * 並隱藏藍區原按鈕；單欄、橫條在下方又不固定時按鈕會隨篩選區縮短而移走，退回藍區頂部。
    */
   const syncActiveFiltersPlacement = (barVisible: boolean) => {
     const integrate = Boolean(
-      activeFiltersBar && barVisible && (barPositionRef.value === 'top' || isTwoColumnActive()),
+      activeFiltersBar &&
+      barVisible &&
+      !isOfficialFiltersHidden() &&
+      (barPositionRef.value === 'top' || isTwoColumnActive() || getStickyEdge()),
     );
     showActiveFiltersInBarRef.value = integrate;
     activeFiltersBar?.setInlineToggleHidden(integrate);
@@ -253,40 +277,14 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     void preferences.update({ filterShortcuts: next });
   };
 
-  const renderConfigurator = (portalRoot: HTMLElement) =>
-    h(ConfigProvider, { teleportTo: portalRoot, scrollBody: false }, () =>
-      h(FilterShortcutConfigurator, {
-        open: settingsOpen.value,
-        gameVersion: version,
-        shortcuts: shortcutsRef.value,
-        barPosition: barPositionRef.value,
-        barSticky: barStickyRef.value,
-        onUpdate: updateShortcuts,
-        onUpdatePosition: (nextPosition: FilterShortcutsPosition) => {
-          barPositionRef.value = nextPosition;
-          void preferences.update({ filterShortcutsPosition: nextPosition });
-          anchorHost();
-        },
-        onUpdateSticky: (nextSticky: boolean) => {
-          barStickyRef.value = nextSticky;
-          void preferences.update({ filterShortcutsSticky: nextSticky });
-          anchorHost();
-        },
-        onRestoreDefaults: () => updateShortcuts(getDefaultFilterShortcuts(version)),
-        onClose: () => {
-          settingsOpen.value = false;
-        },
-      }),
-    );
-
-  const ensureDialogMounted = async () => {
-    if (disposed || dialogMounted || dialogMountPending) return;
-    dialogMountPending = true;
+  const ensureFloatingMounted = async () => {
+    if (disposed || floatingMounted || floatingMountPending) return;
+    floatingMountPending = true;
     try {
       const overlay = await mountShadowOverlay(
         ctx,
         doc,
-        FILTER_SHORTCUT_DIALOG_HOST_TAG,
+        FILTER_SHORTCUT_FLOATING_HOST_TAG,
         (container, shadow, host) => {
           initializeOverlayContainer(container, shadow, FLOATING_HOST_CSS);
           applyOverlayAppearance(host, latestAppearance, latestAppearance.fontSizeScale ?? 1);
@@ -294,7 +292,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
             doc,
             container,
             'poexd-portal-root pointer-events-auto',
-            renderConfigurator,
+            () => h('div'),
           );
           floatingPortalRoot.value = portalRoot;
           return { app, host };
@@ -304,10 +302,46 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
         overlay?.remove();
         return;
       }
-      dialogMounted = overlay;
+      floatingMounted = overlay;
     } finally {
-      dialogMountPending = false;
+      floatingMountPending = false;
     }
+  };
+
+  const syncControlsHeight = () => {
+    if (!observedControlsEl) return;
+    doc.documentElement.style.setProperty(
+      CONTROLS_HEIGHT_VAR,
+      `${observedControlsEl.offsetHeight}px`,
+    );
+  };
+
+  const releaseDock = () => {
+    controlsResizeObserver?.disconnect();
+    controlsResizeObserver = null;
+    observedControlsEl = null;
+    doc.documentElement.removeAttribute(FILTER_SHORTCUT_DOCK_ATTR);
+    doc.documentElement.style.removeProperty(CONTROLS_HEIGHT_VAR);
+  };
+
+  /** 單欄固定顯示時讓官方搜尋按鈕列一起貼底；雙欄的按鈕列本來就在不捲動的外框裡。 */
+  const syncDock = (barVisible: boolean) => {
+    const edge = barVisible && !isTwoColumnActive() ? getStickyEdge() : null;
+    const controlsEl = edge ? doc.querySelector<HTMLElement>(SEARCH_CONTROLS_SELECTOR) : null;
+    if (!edge || !controlsEl) {
+      releaseDock();
+      return;
+    }
+    if (doc.documentElement.getAttribute(FILTER_SHORTCUT_DOCK_ATTR) !== edge) {
+      doc.documentElement.setAttribute(FILTER_SHORTCUT_DOCK_ATTR, edge);
+    }
+    if (observedControlsEl === controlsEl) return;
+    controlsResizeObserver?.disconnect();
+    observedControlsEl = controlsEl;
+    syncControlsHeight();
+    if (typeof ResizeObserver === 'undefined') return;
+    controlsResizeObserver = new ResizeObserver(syncControlsHeight);
+    controlsResizeObserver.observe(controlsEl);
   };
 
   const anchorHost = () => {
@@ -315,13 +349,14 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     syncActiveFiltersPlacement(Boolean(mounted && visible));
     if (!mounted) return;
     mounted.host.hidden = !visible;
+    syncDock(visible);
     if (!visible) {
       openPopoverKey.value = null;
-      settingsOpen.value = false;
+      editing.value = false;
       return;
     }
     placeBarHost(doc, mounted.host, barPositionRef.value);
-    const stickyEdge = resolveFilterShortcutStickyEdge(barPositionRef.value, barStickyRef.value);
+    const stickyEdge = getStickyEdge();
     if (stickyEdge) mounted.host.setAttribute(FILTER_SHORTCUT_STICKY_ATTR, stickyEdge);
     else mounted.host.removeAttribute(FILTER_SHORTCUT_STICKY_ATTR);
   };
@@ -331,33 +366,52 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
       activeFiltersBar?.toggle();
     },
     onToggle: async (key: string) => {
-      settingsOpen.value = false;
       const result = await controller.toggle(key);
       // 完成一鍵切換時收合懸停選單，減少遮擋；僅於無預設值需手動挑選時維持開啟
       openPopoverKey.value = result.openPopover ? key : null;
     },
     onOpenPopover: (key: string) => {
-      if (!settingsOpen.value) openPopoverKey.value = key;
+      openPopoverKey.value = key;
     },
     onClosePopover: () => {
       openPopoverKey.value = null;
     },
     onSetNumeric: (key: string, value: FilterShortcutNumericValue | null) =>
       controller.setNumericValue(key, value),
-    onPickOption: (key: string, value: string) => controller.pickOption(key, value),
+    onPickOption: (key: string, value: string) => {
+      openPopoverKey.value = null;
+      return controller.pickOption(key, value);
+    },
     onClearOne: (key: string) => controller.clearOne(key),
     onClearAll: async () => {
       openPopoverKey.value = null;
       await controller.clearAll();
     },
-    onOpenSettings: () => {
+    onStartEditing: () => {
       openPopoverKey.value = null;
-      settingsOpen.value = !settingsOpen.value;
-      if (!settingsOpen.value) return;
+      editing.value = true;
       if (getFilterShortcutCatalog(version).source === 'fallback') {
         dispatchPoeEvent('poexd-request-live-trade-data');
       }
-      void ensureDialogMounted();
+      void ensureFloatingMounted();
+    },
+    onStopEditing: () => {
+      editing.value = false;
+    },
+    onUpdateShortcuts: updateShortcuts,
+    onUpdatePosition: (nextPosition: FilterShortcutsPosition) => {
+      barPositionRef.value = nextPosition;
+      void preferences.update({ filterShortcutsPosition: nextPosition });
+      anchorHost();
+    },
+    onUpdateIconOnly: (nextIconOnly: boolean) => {
+      iconOnlyRef.value = nextIconOnly;
+      void preferences.update({ filterShortcutsIconOnly: nextIconOnly });
+    },
+    onUpdateSticky: (nextSticky: boolean) => {
+      barStickyRef.value = nextSticky;
+      void preferences.update({ filterShortcutsSticky: nextSticky });
+      anchorHost();
     },
   };
 
@@ -368,8 +422,12 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
       entries: controller.entries.value,
       hasAnyOn: controller.hasAnyOn.value,
       openPopoverKey: openPopoverKey.value,
-      settingsOpen: settingsOpen.value,
+      editing: editing.value,
+      gameVersion: version,
+      shortcuts: shortcutsRef.value,
       barPosition: barPositionRef.value,
+      barSticky: barStickyRef.value,
+      iconOnly: iconOnlyRef.value,
       showActiveFiltersToggle: showActiveFiltersInBarRef.value,
       activeFiltersOnly: activeFiltersOnlyRef.value,
       activeFiltersCount: activeFiltersCountRef.value,
@@ -401,8 +459,8 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
       }
       mounted = overlay;
       anchorHost();
-      // 同步掛載頂層浮動宿主，讓懸停 Popover 與設定彈窗共用最高層級（2147483646）
-      void ensureDialogMounted();
+      // 同步掛載頂層浮動宿主，供選值與編輯彈窗傳送（2147483646）
+      void ensureFloatingMounted();
     } finally {
       mountPending = false;
     }
@@ -438,12 +496,13 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     enabled.value = snapshot.enableFilterShortcuts;
     barPositionRef.value = snapshot.filterShortcutsPosition;
     barStickyRef.value = snapshot.filterShortcutsSticky;
+    iconOnlyRef.value = snapshot.filterShortcutsIconOnly;
     shortcutsRef.value = normalizeFilterShortcutList(snapshot.filterShortcuts);
     if (mounted) {
       applyOverlayAppearance(mounted.host, snapshot, snapshot.fontSizeScale ?? 1);
     }
-    if (dialogMounted) {
-      applyOverlayAppearance(dialogMounted.host, snapshot, snapshot.fontSizeScale ?? 1);
+    if (floatingMounted) {
+      applyOverlayAppearance(floatingMounted.host, snapshot, snapshot.fontSizeScale ?? 1);
     }
     controller.refreshView();
     sync();
@@ -504,10 +563,11 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
       stopHistoryListeners?.();
       stopHistoryListeners = null;
       openPopoverKey.value = null;
-      settingsOpen.value = false;
+      editing.value = false;
+      releaseDock();
       floatingPortalRoot.value = null;
-      dialogMounted?.remove();
-      dialogMounted = null;
+      floatingMounted?.remove();
+      floatingMounted = null;
       mounted?.remove();
       mounted = null;
       controller.dispose();

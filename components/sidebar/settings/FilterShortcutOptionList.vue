@@ -16,14 +16,12 @@ const {
   officialOptions,
   modelValue,
   defaultOption = null,
-  hint = '',
 } = defineProps<{
   gameVersion: PoeVersion;
   fieldId: string;
   officialOptions: readonly string[];
   modelValue: readonly string[];
   defaultOption?: string | null;
-  hint?: string;
 }>();
 
 const emit = defineEmits<{
@@ -105,7 +103,7 @@ useSortableTrashList({
   <div class="pxd-shortcut-option-list flex flex-col gap-[var(--pxd-space-md)]">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
-        {{ hint || t('filterShortcuts.editor.optionsLabel') }}
+        {{ t('filterShortcuts.editor.onHoverOptionHint') }}
       </span>
       <div class="flex shrink-0 items-center gap-1">
         <Button
@@ -142,17 +140,13 @@ useSortableTrashList({
       />
     </div>
 
-    <ScrollArea class="border border-border bg-card/50" viewport-class="max-h-[280px]">
-      <div class="divide-y divide-border/50">
-        <div
-          v-if="visibleActiveOptions.length > 0"
-          ref="selectedListRef"
-          class="divide-y divide-border/50"
-        >
+    <ScrollArea viewport-class="max-h-[min(280px,40vh)]">
+      <div>
+        <div v-if="visibleActiveOptions.length > 0" ref="selectedListRef">
           <div
             v-for="optId in visibleActiveOptions"
             :key="optId"
-            class="pxd-shortcut-option-row group flex min-h-9 items-center gap-2 px-3 py-1.5 transition-colors hover:bg-accent/50"
+            class="pxd-shortcut-option-row group flex min-h-9 items-center gap-2 py-1.5 transition-colors hover:bg-accent/50"
             :class="[
               canDrag ? 'cursor-grab active:cursor-grabbing' : '',
               defaultOption === optId ? 'bg-primary/10' : '',
@@ -197,7 +191,7 @@ useSortableTrashList({
         <div
           v-for="optId in visibleUnselectedOptions"
           :key="optId"
-          class="group flex min-h-9 items-center gap-2 px-3 py-1.5 opacity-70 transition-colors hover:bg-accent/50 hover:opacity-100"
+          class="group flex min-h-9 items-center gap-2 py-1.5 opacity-70 transition-colors hover:bg-accent/50 hover:opacity-100"
         >
           <span class="size-4 shrink-0" aria-hidden="true" />
           <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">

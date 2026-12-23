@@ -56,7 +56,7 @@ export interface FilterShortcutDefinition {
   defaultMax?: number;
   /** 選項／布林欄位專用（選填）：一鍵點擊直接套用的預設選項 id；布林設為 `null` 代表點擊改為展開選單 */
   defaultOption?: string | null;
-  /** 使用者自訂簡稱（無圖示時顯示於按鈕上） */
+  /** 使用者自訂按鈕文字；省略時用內建短名或官方欄位名稱 */
   shortName?: string;
   /** 圖示 id；`null` 代表刻意不顯示圖示；省略代表依預設解析順序決定 */
   icon?: string | null;
@@ -65,8 +65,6 @@ export interface FilterShortcutDefinition {
 export const FILTER_SHORTCUT_MAX_RANGE_VALUES = 60;
 export const FILTER_SHORTCUT_MAX_SHORT_NAME_LENGTH = 24;
 export const FILTER_SHORTCUT_MAX_ICON_ID_LENGTH = 100;
-/** 有圖示的快捷鍵在此字數以內（如 `是`、`否`、`80+`、`20+`）改以右下角微角標呈現，避免撐開橫條 */
-export const FILTER_SHORTCUT_CORNER_BADGE_MAX_CHARS = 3;
 const BADGE_OPTION_MAX_CHARS = 10;
 
 export type FilterShortcutRangeResult =
@@ -228,7 +226,6 @@ export function formatCompactNumber(value: number): string {
 
 export type FormatShortcutBadgeInput =
   | { kind: 'numeric'; value: FilterShortcutNumericValue }
-  | { kind: 'boolean'; value: 'true' | 'false'; yesLabel: string; noLabel: string }
   | { kind: 'option'; value: string; optionLabel: string };
 
 /** 格式化快捷按鈕上的精簡數值讀數（完整說明顯示於 tooltip）。 */
@@ -244,9 +241,6 @@ export function formatShortcutBadge(input: FormatShortcutBadgeInput): string {
     if (hasMin) return `${formatCompactNumber(min)}+`;
     if (hasMax) return `≤${formatCompactNumber(max)}`;
     return '';
-  }
-  if (input.kind === 'boolean') {
-    return input.value === 'true' ? input.yesLabel : input.noLabel;
   }
   const label = input.optionLabel.trim() || input.value;
   if (label.length <= BADGE_OPTION_MAX_CHARS) return label;
@@ -305,6 +299,28 @@ interface NumericFieldPreset {
   readonly defaultMin?: number;
   readonly defaultMax?: number;
 }
+
+/** 新增清單最前面列出的常用欄位（依此順序） */
+export const COMMON_FILTER_SHORTCUT_FIELDS: readonly string[] = Object.freeze([
+  'rarity',
+  'ilvl',
+  'quality',
+  'corrupted',
+  'identified',
+  'fractured_item',
+  'desecrated',
+  'crafted',
+  'mirrored',
+  'links',
+  'rune_sockets',
+  'gem_level',
+  'gem_sockets',
+  'dps',
+  'pdps',
+  'lvl',
+  'map_tier',
+  'waystone_tier',
+]);
 
 /** 從欄位目錄新增數值 Shortcut 時的起始範圍與一鍵預設 */
 const NUMERIC_FIELD_PRESETS: Readonly<Record<string, NumericFieldPreset>> = Object.freeze({

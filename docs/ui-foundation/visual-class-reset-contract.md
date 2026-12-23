@@ -128,11 +128,11 @@ PoeXD 介面由三個互不越權的維度正交驅動：
 8. **Result Mod Ranges** (`[data-poexd-result-mod-ranges]`)：於官方搜尋結果列常駐展開 `.item-mod > .lc.l .d` 數值範圍，以對齊官方暗黑底色之 `oklch()` 漸層／實心遮罩避免長詞綴文字重疊，不隨 PoeXD 側邊欄主題變色。
 9. **Result Mod Hover Guide** (`[data-poexd-result-mod-hover-guide]`)：懸停官方搜尋結果列 `.item-mod` 時繪製柔和暖金 `oklch()` 橫帶與左側 `3px` 暖金指示線輔助跨欄對齊，不隨 PoeXD 側邊欄主題變色。
 10. **Result Board Official Quick Filters** (`.poexd-board-quick-filters`, `.poexd-board-split-btn`, `.poexd-board-filter-btn`, `.poexd-board-filter-menu-btn`, `.poexd-board-filter-badge`, `.poexd-result-status-bar`, `.poexd-board-sync-banner`)：位於官方 `.row.row-total` 結果數旁的「二次篩選／賣家數量」快速按鈕（賣家數量採左側開關＋右側門檻展開的分割按鈕）與純 CSS 過濾還原橫條（與「擴充排序中」共用 `.poexd-result-status-bar` 一列，排序在左、篩選在右），不隨 PoeXD 側邊欄主題變色，統一採用固定方角 (`0px`)、`FontinSmallcaps` / `Verdana` 與官方暗黑／暖金 `oklch()` 色階融入官方結果列（按鈕開啟的浮動篩選面板屬於 Shadow DOM UI，完全遵守 Theme × Scale × Density 合約；位於結果列上方、捲動時固定在頂端的賣家數量排行列 `poexd-result-board-seller-strip` 也是 Shadow DOM UI，但緊貼官方結果，配色固定用 `ledger` 官方暗金，只跟隨 Scale × Density，層級低於官方詞綴選單的 5。排行列顯示時由它提供載入、清除與恢復，不再同時顯示 `.poexd-board-sync-banner`）。
-11. **Filter Shortcut Bar** (`poexd-filter-shortcut-bar` Shadow Host 內的 `.pxd-fs-row`, `.pxd-fs-key`, `.pxd-fs-corner-badge`, `.pxd-fs-value`, `.pxd-fs-tool-btn`)：嵌入官方 `#trade .search-panel`（搜尋名稱列之下或 `.controls` 之上）的快捷篩選工作條，按鈕列刻意模擬官方控制列，不隨 PoeXD 側邊欄主題變色、不隨 UI Scale／Density 縮放，採固定方角 (`0px`) 與官方暗黑／暖金 `oklch()` 色階（滑鼠移入或鍵盤聚焦開啟的選值彈窗 `FilterShortcutPopover` 與設定對話框 `poexd-filter-shortcut-dialog` 屬於 Shadow DOM UI，完全遵守 Theme × Scale × Density 合約）。
+11. **Filter Shortcut Bar** (`poexd-filter-shortcut-bar` Shadow Host 內的 `.pxd-fs-*`，樣式集中在 `components/filter-shortcuts/filter-shortcut-bar.css`)：嵌入官方 `#trade .search-panel`（搜尋名稱列之下或 `.controls` 之上）的快捷篩選工作條，平時的快捷列與就地編輯列共用同一份樣式。按鈕列刻意模擬官方控制列，不隨 PoeXD 側邊欄主題變色、不隨 UI Scale／Density 縮放，採固定方角 (`0px`) 與官方暗黑／暖金 `oklch()` 色階；啟用前後文字與字重不變，寬度不得跳動。選值彈窗 `FilterShortcutPopover` 與編輯列開出的面板都傳送到 `poexd-filter-shortcut-floating`，屬於 Shadow DOM UI，完全遵守 Theme × Scale × Density 合約。
 
 **市集頁面內嵌控件的層級上限**：上述嵌在官方頁面文件流裡的控件，`z-index` 一律低於官方下拉選單（multiselect 展開層 `z-index: 5`），讓官方選單往下展開時能蓋過它們；不需要層級的控件不設 `z-index`（`auto`），不建立堆疊層級。目前的例外與數值：
 
-- 快捷篩選列 Shadow Host 平時 `z-index: auto`；開啟「固定顯示」（`data-poexd-sticky`）時為 `position: sticky; z-index: 3`，高於官方數值輸入框與按鈕（`z-index: 2`），仍低於官方下拉選單。
+- 快捷篩選列 Shadow Host 平時 `z-index: auto`；開啟「固定顯示」（`data-poexd-sticky`）時為 `position: sticky; z-index: 3`，高於官方數值輸入框與按鈕（`z-index: 2`），仍低於官方下拉選單。單欄且篩選區展開時，官方 `.controls` 以同一層級一起貼在畫面底端（`<html data-poexd-filter-shortcut-dock>`），快捷列停在它上方；篩選區收合時兩者都不固定。
 - 詞綴快速篩選按鈕 `z-index: 1`，只為蓋過所在結果列。
 - 需要浮在頁面最上層的選單與彈窗（例如快捷篩選的選值彈窗）一律傳送到 PoeXD 頂層浮動層，不靠提高內嵌控件的層級。
 

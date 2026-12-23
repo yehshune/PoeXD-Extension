@@ -1,0 +1,253 @@
+/* 快捷列與就地編輯列共用樣式：刻意模擬官方控制列，不隨側邊欄主題、Scale、Density 變化 */
+.pxd-fs-row {
+  /* 工具按鈕依橫條寬度決定是否顯示文字 */
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 8px;
+  border-top: 1px solid oklch(0.88 0.012 80 / 0.14);
+  border-bottom: 1px solid oklch(0.88 0.012 80 / 0.1);
+  border-radius: 0;
+  background: oklch(0.115 0.005 70);
+  box-sizing: border-box;
+  font-family:
+    FontinSmallCaps, 'Segoe UI', 'Microsoft JhengHei UI', 'Microsoft JhengHei', 'PingFang TC',
+    system-ui, sans-serif;
+  font-size: 12px;
+}
+
+.pxd-fs-row-editing {
+  background: oklch(0.15 0.012 74);
+}
+
+.pxd-fs-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pxd-fs-item {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.pxd-fs-key,
+.pxd-fs-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: oklch(0.74 0.012 80);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pxd-fs-key {
+  gap: 4px;
+  padding: 0 8px 0 6px;
+  border-color: oklch(0.88 0.012 80 / 0.14);
+  background: oklch(0.165 0.006 70);
+}
+
+.pxd-fs-key:hover:not(:disabled),
+.pxd-fs-key-open:not(:disabled) {
+  background: oklch(0.225 0.009 72);
+  color: oklch(0.95 0.016 80);
+}
+
+.pxd-fs-key:active:not(:disabled),
+.pxd-fs-tool-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pxd-fs-key:focus-visible,
+.pxd-fs-key-body:focus-visible,
+.pxd-fs-remove:focus-visible,
+.pxd-fs-tool-btn:focus-visible {
+  outline: 1px solid oklch(0.76 0.085 78);
+  outline-offset: -2px;
+}
+
+/* 啟用前後字重相同，寬度才不會跳動 */
+.pxd-fs-key-on,
+.pxd-fs-key-on:hover:not(:disabled) {
+  border-color: oklch(0.74 0.08 78 / 0.72);
+  background: oklch(0.235 0.032 76);
+  color: oklch(0.96 0.022 84);
+}
+
+.pxd-fs-key-on:hover:not(:disabled) {
+  background: oklch(0.275 0.036 76);
+}
+
+.pxd-fs-key:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pxd-fs-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  opacity: 0.65;
+}
+
+.pxd-fs-key:hover .pxd-fs-icon,
+.pxd-fs-key-on .pxd-fs-icon,
+.pxd-fs-row-editing .pxd-fs-icon {
+  opacity: 1;
+}
+
+.pxd-fs-key-compact:not(.pxd-fs-key-editable),
+.pxd-fs-key-compact .pxd-fs-key-body {
+  min-width: 34px;
+  padding: 0 6px;
+}
+
+.pxd-fs-key-compact .pxd-fs-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.pxd-fs-label {
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.pxd-fs-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.pxd-fs-tool-btn {
+  gap: 4px;
+  min-width: 28px;
+  padding: 0 6px;
+}
+
+.pxd-fs-tool-btn:hover:not(:disabled) {
+  background: oklch(0.225 0.009 72);
+  color: oklch(0.95 0.016 80);
+}
+
+.pxd-fs-tool-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pxd-fs-tool-active {
+  color: oklch(0.84 0.09 80);
+}
+
+.pxd-fs-tool-primary,
+.pxd-fs-tool-primary:hover:not(:disabled) {
+  padding: 0 12px;
+  background: oklch(0.36 0.07 76);
+  color: oklch(0.97 0.02 84);
+}
+
+.pxd-fs-action-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+@container (max-width: 899px) {
+  .pxd-fs-tool-text {
+    display: none;
+  }
+}
+
+/* 就地編輯：外框是可拖曳的整顆按鈕，裡面分成「編輯」與「移除」 */
+.pxd-fs-key-editable {
+  gap: 0;
+  padding: 0;
+  color: oklch(0.86 0.014 80);
+  cursor: grab;
+}
+
+.pxd-fs-key-editable:active {
+  cursor: grabbing;
+}
+
+.pxd-fs-key-editable.pxd-fs-key-open {
+  border-color: oklch(0.74 0.08 78 / 0.72);
+}
+
+.pxd-fs-key-body,
+.pxd-fs-remove {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: inherit;
+}
+
+.pxd-fs-key-body {
+  gap: 4px;
+  padding: 0 4px 0 6px;
+}
+
+.pxd-fs-remove {
+  justify-content: center;
+  width: 24px;
+  padding: 0;
+  color: oklch(0.68 0.012 80);
+  cursor: pointer;
+}
+
+.pxd-fs-remove:hover {
+  color: oklch(0.75 0.14 25);
+}
+
+.pxd-fs-add {
+  padding: 0 8px;
+  border-style: dashed;
+}
+
+.pxd-fs-item[data-dnd-placeholder] {
+  opacity: 0.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pxd-fs-key,
+  .pxd-fs-tool-btn {
+    transition: none;
+  }
+
+  .pxd-fs-key:active:not(:disabled),
+  .pxd-fs-tool-btn:active:not(:disabled) {
+    transform: none;
+  }
+}

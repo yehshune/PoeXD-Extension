@@ -176,7 +176,7 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
     ]);
     expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
       status: 'on',
-      badge: '80+',
+      chipText: expect.stringContaining('80+'),
       activeNumeric: { min: 80 },
     });
 
@@ -221,7 +221,7 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
     await controller.setNumericValue(ilvlKey, { min: 75, max: 82 });
     expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
       status: 'on',
-      badge: '75–82',
+      chipText: expect.stringContaining('75–82'),
       activeNumeric: { min: 75, max: 82 },
     });
 
@@ -232,7 +232,7 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
     await controller.syncFromForm();
     expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
       status: 'on',
-      badge: '84',
+      chipText: expect.stringContaining('84'),
       activeNumeric: { min: 84, max: 84 },
     });
 
@@ -262,7 +262,7 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
     expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
       status: 'off',
       hasRememberedValue: true,
-      badge: '78+',
+      chipText: expect.stringContaining('78+'),
     });
 
     await controller.toggle(ilvlKey);
@@ -270,6 +270,28 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
       [{ kind: 'setPropertyFilterGroupDisabled', group: 'type_filters', disable: false }],
     ]);
     expect(controller.entries.value.find((e) => e.key === ilvlKey)?.status).toBe('on');
+  });
+
+  it('shows and applies the new default after the default is edited, not the remembered value', async () => {
+    const { controller, channel, prefs } = await setup();
+    const ilvlKey = filterShortcutKey({ group: 'type_filters', field: 'ilvl' });
+    await controller.setNumericValue(ilvlKey, { min: 78 });
+    await controller.toggle(ilvlKey);
+    expect(controller.entries.value.find((e) => e.key === ilvlKey)?.chipText).toContain('78+');
+
+    prefs.setShortcuts(
+      getDefaultFilterShortcuts('poe2').map((item) =>
+        item.field === 'ilvl' ? { ...item, defaultMin: 82 } : item,
+      ),
+    );
+    expect(controller.entries.value.find((e) => e.key === ilvlKey)?.chipText).toContain('82+');
+    await controller.toggle(ilvlKey);
+    expect(channel.commits.at(-1)).toContainEqual({
+      kind: 'setPropertyFilter',
+      group: 'type_filters',
+      index: 'ilvl',
+      value: { min: 82 },
+    });
   });
 
   it('clearOne clears only the targeted field and resets its remembered value', async () => {
@@ -292,7 +314,7 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
     expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
       status: 'off',
       hasRememberedValue: false,
-      badge: null,
+      chipText: expect.stringContaining('80+'),
       activeNumeric: null,
     });
     expect(controller.entries.value.find((e) => e.key === corruptedKey)?.status).toBe('on');

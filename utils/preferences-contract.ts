@@ -271,6 +271,7 @@ export interface Preferences {
   filterShortcutsPosition: FilterShortcutsPosition;
   /** 快捷篩選列固定顯示：單欄捲動時貼住畫面頂端（停在上方）或底端（停在下方） */
   filterShortcutsSticky: boolean;
+  filterShortcutsIconOnly: boolean;
   fontSizeScale: number;
   historyClickAction: SearchEntryClickAction;
   hotkeyClear: string;
@@ -518,6 +519,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isOneOf(FILTER_SHORTCUTS_POSITIONS),
   },
   filterShortcutsSticky: { scope: 'global', default: true, validate: isBoolean },
+  filterShortcutsIconOnly: { scope: 'global', default: false, validate: isBoolean },
   enableFilterTilde: {
     scope: 'global',
     default: true,
