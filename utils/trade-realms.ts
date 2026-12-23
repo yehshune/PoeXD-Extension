@@ -13,7 +13,6 @@ import type { DisplayLocalePreference, SupportedLocale } from './preferences-con
 import type { PoeVersion } from './trade-context';
 import {
   isPoe2LocalePathPrefix,
-  POE2_LOCALE_PATH_PREFIXES,
   POE2_ONLY_EXACT_HOSTS,
   POE2_ONLY_WILDCARD_DOMAINS,
 } from './trade-route-boundary';
@@ -68,20 +67,6 @@ export const TRADE_REALMS: readonly TradeRealm[] = [
 ];
 
 export const DEFAULT_TRADE_ORIGIN = 'https://www.pathofexile.com';
-
-/**
- * WXT content script / tabs.query 使用的 match pattern（頁面路徑 `/trade*` 同時涵蓋 `/trade2*`）。
- * 需與 `wxt.config.ts` 的 host_permissions 保持一致。
- */
-export const TRADE_PAGE_MATCH_PATTERNS: readonly string[] = [
-  '*://*.pathofexile.com/trade*',
-  '*://*.pathofexile2.com/trade*',
-  ...POE2_LOCALE_PATH_PREFIXES.map((lang) => `*://*.pathofexile2.com/${lang}/trade*`),
-  '*://*.pathofexile.tw/trade*',
-  '*://poe.game.qq.com/trade*',
-  '*://poe.kakaogames.com/trade*',
-  '*://poe2.kakaogames.com/trade*',
-];
 
 function matchesDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);

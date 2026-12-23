@@ -1,3 +1,4 @@
+import { takeEarlyTradeRequests } from '@/utils/early-trade-requests';
 import { parseTradeHistoryUrl } from '@/utils/market-analytics/trade-history-url';
 import {
   serializePoeFetchResponse,
@@ -137,6 +138,80 @@ function readXhrJson(xhr: XMLHttpRequest): unknown {
   }
 }
 
+interface ObservedTradeResponse {
+  url: string;
+  body?: BodyInit | null;
+  response: Response;
+}
+
+/** 把一筆官方回應轉成事件送給 content script，不改動回應 */
+async function observeTradeResponse(
+  bridge: MainWorldBridge,
+  { url, body, response }: ObservedTradeResponse,
+) {
+  const isResultFetch = isOfficialTradeFetchEndpoint(url);
+  const historyRequest = readTradeHistoryRequest(url);
+  if (isResultFetch && response.ok === false) {
+    bridge.dispatchEvent(
+      'poexd-fetch-failed',
+      serializeFetchFailure({ url, status: response.status }),
+    );
+  } else if (isResultFetch) {
+    try {
+      const clone = response.clone();
+      const data = await clone.json();
+      bridge.dispatchEvent('poexd-fetch-response', serializePoeFetchResponse({ url, data }));
+    } catch (e) {
+      console.error('[PoeXD Inject] 攔截 fetch 解析錯誤:', e);
+    }
+  } else if (isOfficialTradeWhisperEndpoint(url)) {
+    await dispatchWhisperOutcome(bridge, response);
+  } else if (historyRequest) {
+    await dispatchTradeHistoryResponse(bridge, historyRequest, response);
+  } else if (isOfficialTradeSearchEndpoint(url)) {
+    try {
+      const clone = response.clone();
+      const data = await clone.json();
+      const searchId = data.id;
+      dispatchSearchSummary(bridge, data);
+      const store = getVueStore();
+      const query = store && store.state ? store.state.query || store.state.persistent : null;
+      const queryJson = query ? JSON.stringify({ query }) : body ? String(body) : '';
+      if (searchId && queryJson) {
+        bridge.dispatchEvent(
+          'poexd-search-query-observed',
+          serializePoeSearchQueryObserved({ searchId, queryJson, source: 'search-response' }),
+        );
+      }
+    } catch (e) {
+      console.error('[PoeXD Inject] 攔截 search response 錯誤:', e);
+    }
+    bridge.dispatchEvent('poexd-search-triggered');
+  }
+}
+
+/** 補送攔截器就緒前的請求；依送出順序處理，搜尋摘要才會先於它的首批結果 */
+async function replayEarlyTradeRequests(bridge: MainWorldBridge, win: Window) {
+  const requests = takeEarlyTradeRequests(win).map((request) => {
+    const kind = isOfficialTradeSearchEndpoint(request.url)
+      ? 'search'
+      : isOfficialTradeFetchEndpoint(request.url)
+        ? 'fetch'
+        : null;
+    return { ...request, end: kind && trackTradeRequest(kind) };
+  });
+  for (const { url, body, response: pending, end } of requests) {
+    const response = await pending;
+    try {
+      if (response) await observeTradeResponse(bridge, { url, body, response });
+    } catch (error) {
+      console.error('[PoeXD Inject] 補送較早的官方回應失敗:', error);
+    } finally {
+      end?.(response?.ok ? 'ok' : 'failed');
+    }
+  }
+}
+
 export function installFetchInterceptor(bridge: MainWorldBridge, win: Window = window) {
   const originalFetch = win.fetch;
   if (!originalFetch) return;
@@ -162,7 +237,6 @@ export function installFetchInterceptor(bridge: MainWorldBridge, win: Window = w
 
     const isResultFetch = isOfficialTradeFetchEndpoint(url);
     const isWhisper = isOfficialTradeWhisperEndpoint(url);
-    const historyRequest = readTradeHistoryRequest(url);
     const endTradeRequest =
       isSearch || isResultFetch ? trackTradeRequest(isSearch ? 'search' : 'fetch') : null;
 
@@ -218,47 +292,7 @@ export function installFetchInterceptor(bridge: MainWorldBridge, win: Window = w
 
     try {
       if (url) {
-        if (isResultFetch && response.ok === false) {
-          bridge.dispatchEvent(
-            'poexd-fetch-failed',
-            serializeFetchFailure({ url, status: response.status }),
-          );
-        } else if (isResultFetch) {
-          try {
-            const clone = response.clone();
-            const data = await clone.json();
-            bridge.dispatchEvent('poexd-fetch-response', serializePoeFetchResponse({ url, data }));
-          } catch (e) {
-            console.error('[PoeXD Inject] 攔截 fetch 解析錯誤:', e);
-          }
-        } else if (isWhisper) {
-          await dispatchWhisperOutcome(bridge, response);
-        } else if (historyRequest) {
-          await dispatchTradeHistoryResponse(bridge, historyRequest, response);
-        } else if (isSearch) {
-          try {
-            const clone = response.clone();
-            const data = await clone.json();
-            const searchId = data.id;
-            dispatchSearchSummary(bridge, data);
-            const store = getVueStore();
-            const query = store && store.state ? store.state.query || store.state.persistent : null;
-            const queryJson = query
-              ? JSON.stringify({ query })
-              : args[1] && (args[1] as RequestInit).body
-                ? String((args[1] as RequestInit).body)
-                : '';
-            if (searchId && queryJson) {
-              bridge.dispatchEvent(
-                'poexd-search-query-observed',
-                serializePoeSearchQueryObserved({ searchId, queryJson, source: 'search-response' }),
-              );
-            }
-          } catch (e) {
-            console.error('[PoeXD Inject] 攔截 search response 錯誤:', e);
-          }
-          bridge.dispatchEvent('poexd-search-triggered');
-        }
+        await observeTradeResponse(bridge, { url, body: args[1]?.body, response });
 
         // 官網初始化資料載入完畢後送出屬性列表；序列化很貴，等官方搜尋與首批結果處理完、主執行緒閒置時再送
         if (url.includes('/api/trade/data') || url.includes('/api/trade2/data')) {
@@ -426,5 +460,6 @@ export function initNetworkObserver(bridge: MainWorldBridge, win: Window = windo
     setConsoleSearchGuardActive(Boolean(payload?.active));
   });
   installFetchInterceptor(bridge, win);
+  void replayEarlyTradeRequests(bridge, win);
   installXhrInterceptor(bridge, win);
 }

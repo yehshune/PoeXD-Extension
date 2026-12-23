@@ -18,13 +18,13 @@ import {
   isSupportedTradeHost,
   resolveTradeOrigin,
   resolveTradeRealmId,
-  TRADE_PAGE_MATCH_PATTERNS,
 } from '@/utils/trade-realms';
 import {
   isTradePagePath,
   POE2_SPA_SITE_MATCH_PATTERNS,
   POE2_SPA_TRADE_EXCLUDE_PATTERNS,
   splitPoe2LocalePrefix,
+  TRADE_PAGE_MATCH_PATTERNS,
 } from '@/utils/trade-route-boundary';
 import { MARKET_TRANSLATION_MATCH_PATTERNS } from '@/utils/market-translation-protocol';
 import { resolveActionPopupForUrl } from '@/utils/action-sidebar-toggle';

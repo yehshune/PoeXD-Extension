@@ -225,6 +225,7 @@ How the "Chinese Trade Site" feature works:
 - Only display text is changed. Request URLs, request bodies, search ids and every value sent to the official API stay identical to the English page. No user data leaves the browser, and downloaded official dictionaries are parsed purely as data (no eval) and cached locally.
 - Result rows are translated by replacing the text of existing DOM text nodes and title attributes; no HTML is injected.
 - When the feature is off, the wrapper passes every request and response through unchanged.
+- On the official trade pages, a small MAIN world content script (`trade-early-requests.js`) wraps window.fetch at document start and keeps an in-memory copy of the first few official search / fetch / history responses until the main interceptor is ready, then stops recording. It does not change requests or responses and sends nothing anywhere.
 - On pobb.in, a lightweight content script exits immediately unless Chinese Trade Site and its pobb.in sub-toggle are enabled; when enabled, it requests bundled official translation JSON from the background worker and replaces item/gem/passive text nodes only.
 
 How SPA route-boundary navigation works on PoE 2 domains:

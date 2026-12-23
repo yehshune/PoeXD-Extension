@@ -56,6 +56,20 @@ export function splitPoe2LocalePrefix(pathname: string): {
   };
 }
 
+/**
+ * WXT content script / tabs.query 使用的 match pattern（頁面路徑 `/trade*` 同時涵蓋 `/trade2*`）。
+ * 需與 `wxt.config.ts` 的 host_permissions 保持一致。
+ */
+export const TRADE_PAGE_MATCH_PATTERNS: readonly string[] = [
+  '*://*.pathofexile.com/trade*',
+  '*://*.pathofexile2.com/trade*',
+  ...POE2_LOCALE_PATH_PREFIXES.map((lang) => `*://*.pathofexile2.com/${lang}/trade*`),
+  '*://*.pathofexile.tw/trade*',
+  '*://poe.game.qq.com/trade*',
+  '*://poe.kakaogames.com/trade*',
+  '*://poe2.kakaogames.com/trade*',
+];
+
 /** PoE 2 專屬 SPA 網域的整站 match pattern，供非市集頁監看跨入市集邊界 */
 export const POE2_SPA_SITE_MATCH_PATTERNS: readonly string[] = [
   ...POE2_ONLY_WILDCARD_DOMAINS.map((domain) => `*://*.${domain}/*`),

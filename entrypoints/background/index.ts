@@ -25,7 +25,7 @@ import type { SaleLedgerCoordinator } from '@/utils/market-analytics/sale-ledger
 import { registerPobShareBackgroundHandlers } from '@/utils/pob-share-fetch';
 import { createPinnedItemStore } from '@/utils/pinned-items';
 import { LiveSearchCoordinator } from '@/utils/live-search-coordinator';
-import { TRADE_PAGE_MATCH_PATTERNS } from '@/utils/trade-realms';
+import { TRADE_PAGE_MATCH_PATTERNS } from '@/utils/trade-route-boundary';
 import { registerMarketTranslationBackgroundHandlers } from '@/utils/market-translation-live';
 import { createMarketLiveCache } from '@/utils/market-live-cache';
 import { registerDataUpdateBackgroundHandlers } from '@/utils/data-update-background';
