@@ -4,6 +4,7 @@
  * 顯示已取得筆數（載入新批次時以克制的數值強調、增量徽記 `+N` 與 2px 底部進度條回饋變化）、
  * 可切換預設筆數（10 / 20 / 30 / 50 / 全部）的分割載入鈕、載入中停止鈕與停止原因。
  */
+import type { ContinuationState } from '@/entrypoints/content/logic/result-board-continuation';
 import { computed, onUnmounted, shallowRef, watch } from 'vue';
 import { Check, ChevronDown, Loader2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -23,22 +24,32 @@ import {
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
 import type { LoaderState } from '@/utils/result-board/board-loader';
+import { MAX_LISTED_RESULTS } from '@/utils/result-board/next-batch';
 import { stopMessage } from './result-board-format';
 
-const { retrievedCount, listedCount, hasSearchId, canLoadMore, loaderState, loadPreset } =
-  defineProps<{
-    retrievedCount: number;
-    listedCount?: number;
-    hasSearchId: boolean;
-    canLoadMore: boolean;
-    loaderState: LoaderState;
-    loadPreset: BoardLoadPreset;
-  }>();
+const {
+  retrievedCount,
+  listedCount,
+  hasSearchId,
+  canLoadMore,
+  loaderState,
+  loadPreset,
+  continuation = { available: false, running: false },
+} = defineProps<{
+  retrievedCount: number;
+  listedCount?: number;
+  hasSearchId: boolean;
+  canLoadMore: boolean;
+  loaderState: LoaderState;
+  loadPreset: BoardLoadPreset;
+  continuation?: ContinuationState;
+}>();
 
 const emit = defineEmits<{
   load: [preset: BoardLoadPreset];
   selectPreset: [preset: BoardLoadPreset];
   stop: [];
+  continue: [];
 }>();
 
 const isLoadMenuOpen = shallowRef(false);
@@ -177,6 +188,21 @@ const showStopReason = computed(
           </DropdownMenu>
         </div>
       </template>
+      <Button
+        v-else-if="continuation.available"
+        variant="secondary"
+        size="sm"
+        class="shrink-0"
+        :disabled="continuation.running"
+        :title="t('resultBoard.nextBatch.hint', { max: MAX_LISTED_RESULTS })"
+        data-board-next-batch
+        @click="emit('continue')"
+      >
+        <Loader2 v-if="continuation.running" class="animate-spin" />
+        {{
+          t(continuation.running ? 'resultBoard.nextBatch.running' : 'resultBoard.nextBatch.action')
+        }}
+      </Button>
       <span
         v-else-if="showCompleteLabel"
         class="shrink-0 text-[length:var(--pxd-font-micro)] text-muted-foreground"

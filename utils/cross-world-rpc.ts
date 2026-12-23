@@ -1,5 +1,6 @@
 import { parseCriteriaOverlayOps, type CriteriaOverlayOp } from './criteria-overlay';
 import { dispatchPoeEvent, listenPoeEvent } from './event-contracts';
+import { RESULT_LIST_RPC_CODECS, type ResultListRpcMethodMap } from './result-list-rpc';
 import { SIMILAR_SEARCH_RPC_CODECS, type SimilarSearchRpcMethodMap } from './similar-search-rpc';
 import { STAT_FILTER_RPC_CODECS, type StatFilterRpcMethodMap } from './stat-filter-rpc';
 
@@ -71,7 +72,8 @@ export interface PageGuideDemoRequest {
   action: PageGuideDemoAction;
 }
 
-export interface RpcMethodMap extends SimilarSearchRpcMethodMap, StatFilterRpcMethodMap {
+export interface RpcMethodMap
+  extends ResultListRpcMethodMap, SimilarSearchRpcMethodMap, StatFilterRpcMethodMap {
   'livesearch.ensure-container': {
     request: LiveSearchEnsureContainerRequest;
     response: { localId: string };
@@ -351,6 +353,7 @@ const RPC_METHOD_CODECS: { [M in RpcMethod]: MethodCodec<M> } = {
     validateResponse: validateNullResponse,
   },
 
+  ...RESULT_LIST_RPC_CODECS,
   ...SIMILAR_SEARCH_RPC_CODECS,
   ...STAT_FILTER_RPC_CODECS,
 };

@@ -1,0 +1,375 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ResultBoardContinuation,
+  type ContinuationPort,
+} from '@/entrypoints/content/logic/result-board-continuation';
+import { NextBatchButtonController } from '@/entrypoints/content/logic/result-board-next-batch-button';
+import type { HostVuexStore } from '@/entrypoints/main-world/host-types';
+import {
+  appendResultList,
+  readResultList,
+} from '@/entrypoints/main-world/official-result-list-adapter';
+import { createResultBoardWorkspace } from '@/components/sidebar/result-board-workspace/workspace';
+import { createFakeResultBoardWorkspaceHost } from '@/components/sidebar/result-board-workspace/fake-host';
+import { buildOfficialFilterSyncPayload } from '@/utils/result-board/board-load-preset';
+import { listedResultCount, ResultBoardSession } from '@/utils/result-board/board-session';
+import {
+  buildNextBatchQuery,
+  MAX_LISTED_RESULTS,
+  readPriceDirection,
+  resolvePriceBound,
+  stepPastPrice,
+} from '@/utils/result-board/next-batch';
+import { RESULT_LIST_RPC_CODECS } from '@/utils/result-list-rpc';
+import type { TradeResultEntry } from '@/utils/trade-result-cache';
+
+const rates = { primary: 'divine', rates: { divine: 1, exalted: 0.01, aug: 0.0001 } };
+const ids = (from: number, count: number) =>
+  Array.from({ length: count }, (_, index) => `id-${from + index}`);
+
+describe('next batch planning', () => {
+  const bound = (prices: { amount: number; currency: string }[], query = {}, direction = 'asc') =>
+    resolvePriceBound({
+      query,
+      direction: direction as 'asc' | 'desc',
+      prices,
+      version: 'poe2',
+      rates,
+    });
+
+  it('only continues a search sorted by price alone', () => {
+    expect(readPriceDirection({ price: 'asc' })).toBe('asc');
+    expect(readPriceDirection({ price: 'desc' })).toBe('desc');
+    expect(readPriceDirection({ indexed: 'desc' })).toBeUndefined();
+    expect(readPriceDirection({ price: 'asc', ilvl: 'desc' })).toBeUndefined();
+  });
+
+  it('uses a nearby base-currency price as is, and otherwise converts with a margin', () => {
+    expect(
+      bound([
+        { amount: 5, currency: 'exalted' },
+        { amount: 900, currency: 'aug' },
+      ]),
+    ).toEqual({ amount: 5, exact: true });
+    expect(bound([{ amount: 200, currency: 'aug' }])).toEqual({ amount: 1.8, exact: false });
+    expect(bound([{ amount: 90, currency: 'aug' }], {}, 'desc')).toEqual({
+      amount: 1,
+      exact: false,
+    });
+    expect(bound([{ amount: 3, currency: 'unknown' }])).toBeUndefined();
+  });
+
+  it('counts in the currency the search is limited to', () => {
+    const query = { filters: { trade_filters: { filters: { price: { option: 'aug' } } } } };
+    expect(bound([{ amount: 7, currency: 'aug' }], query)).toEqual({ amount: 7, exact: true });
+  });
+
+  it('keeps the other conditions and the opposite price limit', () => {
+    const query = {
+      stats: [{ type: 'and' }],
+      filters: {
+        type_filters: { filters: { category: { option: 'armour' } } },
+        trade_filters: { filters: { price: { max: 50 }, sale_type: { option: 'any' } } },
+      },
+    };
+    expect(buildNextBatchQuery(query, { amount: 10, exact: true }, 'asc')).toEqual({
+      stats: [{ type: 'and' }],
+      filters: {
+        type_filters: { filters: { category: { option: 'armour' } } },
+        trade_filters: {
+          filters: { price: { min: 10, max: 50 }, sale_type: { option: 'any' } },
+        },
+      },
+    });
+    expect(buildNextBatchQuery(query, { amount: 60, exact: true }, 'asc')).toBeUndefined();
+  });
+
+  it('does not switch on conditions of a disabled group', () => {
+    const query = {
+      filters: { trade_filters: { disabled: true, filters: { price: { max: 1 }, indexed: {} } } },
+    };
+    expect(buildNextBatchQuery(query, { amount: 10, exact: true }, 'asc')).toEqual({
+      filters: { trade_filters: { filters: { price: { min: 10 } } } },
+    });
+  });
+
+  it('steps past a price in the sort direction', () => {
+    expect(stepPastPrice({ amount: 5, exact: true }, 'asc').amount).toBeGreaterThan(5);
+    expect(stepPastPrice({ amount: 5, exact: true }, 'desc').amount).toBeLessThan(5);
+  });
+});
+
+describe('ResultBoardContinuation', () => {
+  function setup(
+    options: { sort?: Record<string, unknown>; batches?: string[][]; currency?: string } = {},
+  ) {
+    const listed = ids(0, 100);
+    const entries = listed.map(
+      (id): TradeResultEntry =>
+        ({
+          id,
+          sourceSearchId: 'S',
+          receivedAt: 1,
+          item: { typeLine: 'Ring', frameType: 2 },
+          listing: {
+            price: { type: '~b/o', amount: 5, currency: options.currency ?? 'exalted' },
+            account: { name: 'A' },
+          },
+        }) as unknown as TradeResultEntry,
+    );
+    const session = new ResultBoardSession(
+      () => entries,
+      () => 0,
+    );
+    const isComplete = () =>
+      session.getState().ledger.entries.length >= (listedResultCount(session.getState()) ?? 0);
+    const batches = [...(options.batches ?? [])];
+    const port = {
+      read: vi.fn(async () => ({
+        localId: 'search_1',
+        searchId: 'S',
+        league: 'L',
+        query: {},
+        sort: options.sort ?? { price: 'asc' },
+        resultIds: listed,
+      })),
+      append: vi.fn(async ({ resultIds }: { resultIds: string[] }) => resultIds.length),
+      search: vi.fn(async () => {
+        const result = batches.shift() ?? [];
+        return { ok: true as const, data: { id: 'N', result, total: 10000, inexact: true } };
+      }),
+    } satisfies ContinuationPort;
+    const continuation = new ResultBoardContinuation(session, isComplete, port);
+    session.setSummary({ searchId: 'S', total: 10000, resultCount: 100, inexact: true });
+    session.observeFetch('S');
+    return { session, port, continuation };
+  }
+
+  it('appends unseen results and keeps the same search', async () => {
+    const { session, port, continuation } = setup({ batches: [ids(90, 100)] });
+    await continuation.refresh();
+    expect(continuation.getState()).toEqual({ available: true, running: false });
+    const { startedAt } = session.getState();
+    await expect(continuation.run({ version: 'poe2' })).resolves.toEqual({
+      kind: 'added',
+      count: 90,
+      skippedTies: false,
+    });
+    expect(port.search.mock.calls[0]).toEqual([
+      'poe2',
+      'L',
+      {
+        query: { filters: { trade_filters: { filters: { price: { min: 5 } } } } },
+        sort: { price: 'asc' },
+      },
+    ]);
+    expect(port.append.mock.calls[0][0].resultIds).toEqual(ids(100, 90));
+    expect(listedResultCount(session.getState())).toBe(190);
+    expect(session.getState().startedAt).toBe(startedAt);
+  });
+
+  it('moves to the next price when one price fills a whole batch', async () => {
+    const { port, continuation } = setup({ batches: [ids(0, 100), ids(200, 100)] });
+    await continuation.refresh();
+    await expect(continuation.run({ version: 'poe2' })).resolves.toMatchObject({
+      kind: 'added',
+      skippedTies: true,
+    });
+    expect(port.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('searches again from a looser price when a converted price overshot the list', async () => {
+    const { port, continuation } = setup({
+      currency: 'aug',
+      batches: [ids(300, 100), ids(60, 100)],
+    });
+    await continuation.refresh();
+    await expect(continuation.run({ version: 'poe2', rates })).resolves.toEqual({
+      kind: 'added',
+      count: 60,
+      skippedTies: false,
+    });
+    const mins = (port.search.mock.calls as unknown as [string, string, { query: any }][]).map(
+      ([, , body]) => body.query.filters.trade_filters.filters.price.min,
+    );
+    expect(mins).toEqual([0.045, 0.0225]);
+    expect(port.append.mock.calls[0][0].resultIds).toEqual(ids(100, 60));
+  });
+
+  it('is not offered again once nothing follows', async () => {
+    const { continuation } = setup({ batches: [ids(50, 50)] });
+    await continuation.refresh();
+    await expect(continuation.run({ version: 'poe2' })).resolves.toEqual({ kind: 'exhausted' });
+    expect(continuation.getState().available).toBe(false);
+  });
+
+  it('stops on a rate limit without retrying and stays available', async () => {
+    const { port, continuation } = setup();
+    port.search.mockResolvedValueOnce({ ok: false, rateLimited: true, error: '429' } as never);
+    await continuation.refresh();
+    await expect(continuation.run({ version: 'poe2' })).resolves.toEqual({ kind: 'rate-limited' });
+    expect(port.search).toHaveBeenCalledTimes(1);
+    expect(port.append).not.toHaveBeenCalled();
+    expect(continuation.getState()).toEqual({ available: true, running: false });
+  });
+
+  it('drops the response when another search started meanwhile', async () => {
+    const { session, port, continuation } = setup();
+    port.search.mockImplementationOnce(async () => {
+      session.setSummary({ searchId: 'T', total: 5, resultCount: 5, inexact: false });
+      return { ok: true, data: { id: 'N', result: ids(200, 100), total: 100, inexact: false } };
+    });
+    await continuation.refresh();
+    await expect(continuation.run({ version: 'poe2' })).resolves.toEqual({
+      kind: 'search-changed',
+    });
+    expect(port.append).not.toHaveBeenCalled();
+  });
+
+  it('is unavailable for other sorts and at the listing limit', async () => {
+    const other = setup({ sort: { indexed: 'desc' } });
+    await other.continuation.refresh();
+    expect(other.continuation.getState().available).toBe(false);
+
+    const full = setup();
+    full.session.extendListed('S', MAX_LISTED_RESULTS - 100);
+    const continuation = new ResultBoardContinuation(full.session, () => true, full.port);
+    await continuation.refresh();
+    expect(continuation.getState().available).toBe(false);
+  });
+});
+
+describe('official result list adapter', () => {
+  function createStore(overrides: Record<string, unknown> = {}) {
+    const active = {
+      localId: 'search_1',
+      id: 'S',
+      type: 'search',
+      live: false,
+      league: 'L',
+      query: { stats: [] },
+      sort: { price: 'asc' },
+      results: [{ id: 'r', result: ['a', 'b'], items: {}, total: 10000 }],
+      ...overrides,
+    };
+    const store = {
+      state: { transient: { searches: [active], search: { active } } },
+      _withCommit: (run: () => void) => run(),
+      commit: vi.fn(),
+    } as unknown as HostVuexStore;
+    return { store, active };
+  }
+
+  it('reads the displayed search and appends only new ids', () => {
+    const { store, active } = createStore();
+    const list = readResultList(store);
+    expect(RESULT_LIST_RPC_CODECS['result-list.read'].validateResponse(list).ok).toBe(true);
+    const request = { localId: 'search_1', searchId: 'S', resultIds: ['b', 'c'] };
+    expect(appendResultList(request, store)).toBe(1);
+    expect(active.results[0].result).toEqual(['a', 'b', 'c']);
+  });
+
+  it('does not touch live, synthetic or replaced searches', () => {
+    expect(readResultList(createStore({ live: true }).store)).toBeUndefined();
+    expect(readResultList(createStore({ localId: 'poexd_similar_1' }).store)).toBeUndefined();
+    const { store, active } = createStore({ id: 'T' });
+    const request = { localId: 'search_1', searchId: 'S', resultIds: ['c'] };
+    expect(appendResultList(request, store)).toBeUndefined();
+    expect(active.results[0].result).toEqual(['a', 'b']);
+  });
+
+  it('rejects malformed append requests', () => {
+    const { validateRequest } = RESULT_LIST_RPC_CODECS['result-list.append'];
+    const base = { localId: 'l', searchId: 's' };
+    expect(validateRequest({ ...base, resultIds: ['a'] }).ok).toBe(true);
+    expect(validateRequest({ ...base, resultIds: [] }).ok).toBe(false);
+    expect(validateRequest({ ...base, resultIds: ['a', 'a'] }).ok).toBe(false);
+    expect(validateRequest({ ...base, resultIds: ids(0, 101) }).ok).toBe(false);
+  });
+});
+
+describe('NextBatchButtonController', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('sits after the official result list and leaves nothing behind', () => {
+    document.body.innerHTML = '<div class="results"><div class="resultset"></div></div>';
+    const onClick = vi.fn();
+    const controller = new NextBatchButtonController(document);
+    controller.update({ label: 'Next', title: 'Hint', running: false, onClick });
+    const button = document.querySelector<HTMLButtonElement>(
+      '.resultset + .poexd-next-batch button',
+    );
+    expect(button?.textContent).toBe('Next');
+    button?.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    controller.update({ label: 'Wait', title: 'Hint', running: true, onClick });
+    expect(button?.disabled).toBe(true);
+    controller.update(null);
+    expect(document.querySelector('.poexd-next-batch')).toBeNull();
+  });
+});
+
+describe('next batch in the workspace', () => {
+  it('offers the button, reports the result and loads the user-chosen amount', async () => {
+    const host = createFakeResultBoardWorkspaceHost({ storedPrefs: { loadPreset: 20 } });
+    const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
+    workspace.surfaces.attachSidebar();
+    host.setContinuation({ available: true, running: false });
+    await vi.waitFor(() =>
+      expect(host.state.nextBatchButtons.at(-1)).toMatchObject({ running: false }),
+    );
+
+    host.state.nextBatchButtons.at(-1)?.onClick();
+    await vi.waitFor(() => expect(host.state.loads).toEqual([{ batches: 2 }]));
+    expect(host.state.continuations).toBe(1);
+    expect(host.state.toasts.at(-1)).toEqual({
+      message: 'resultBoard.nextBatch.added',
+      tone: 'success',
+      params: { count: 100 },
+    });
+
+    host.setSimilarBatchActive(true);
+    await vi.waitFor(() => expect(host.state.nextBatchButtons.at(-1)).toBeNull());
+    workspace.dispose();
+  });
+
+  it('does not load anything when the next batch fails', async () => {
+    const host = createFakeResultBoardWorkspaceHost({
+      continuationOutcome: { kind: 'rate-limited' },
+    });
+    const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
+    host.setContinuation({ available: true, running: false });
+    await workspace.loading.continueResults();
+    expect(host.state.toasts.at(-1)?.message).toBe('resultBoard.load.stop.rateLimited');
+    expect(host.state.loads).toEqual([]);
+    workspace.dispose();
+  });
+
+  it('turns the filter banner load button into the next batch once everything is loaded', () => {
+    const onContinue = vi.fn();
+    const build = (canLoadMore: boolean) =>
+      buildOfficialFilterSyncPayload({
+        matchedIds: new Set(),
+        totalCount: 100,
+        isDirect: true,
+        hasSecondary: true,
+        hasSeller: false,
+        running: false,
+        canLoadMore,
+        hasSearchId: true,
+        preset: 10,
+        listedCount: 100,
+        onReset: vi.fn(),
+        onClearSecondary: vi.fn(),
+        onLoad: vi.fn(),
+        onStop: vi.fn(),
+        onSelectPreset: vi.fn(),
+        nextBatch: { available: true, running: false, onContinue },
+      }).loadAction;
+    expect(build(true)?.onLoad).not.toBe(onContinue);
+    expect(build(false)).toMatchObject({ canLoadMore: true, onLoad: onContinue });
+  });
+});

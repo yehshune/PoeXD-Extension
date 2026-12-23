@@ -9,6 +9,7 @@ import { initCriteriaOverlayAdapter } from './main-world/criteria-overlay-adapte
 import { initPageGuideDemoAdapter } from './main-world/page-guide-demo-adapter';
 import { initNetworkObserver } from './main-world/network-observer';
 import { initOfficialLiveSearchAdapter } from './main-world/official-livesearch-adapter';
+import { initOfficialResultListAdapter } from './main-world/official-result-list-adapter';
 import { initOfficialSimilarSearchAdapter } from './main-world/official-similar-search-adapter';
 import { initPoeRuntimeMutation } from './main-world/poe-runtime-mutation';
 import { initPoeRuntimeReader } from './main-world/poe-runtime-reader';
@@ -54,6 +55,7 @@ export function runInterceptorBootstrap(options?: {
   initStatFilterAdapter(bridge);
   initPageGuideDemoAdapter(bridge);
   initOfficialLiveSearchAdapter(bridge);
+  initOfficialResultListAdapter(bridge);
   initOfficialSimilarSearchAdapter(bridge);
   initDomTagger(bridge);
   if (doc) {

@@ -1,4 +1,9 @@
 import type {
+  ContinuationOutcome,
+  ContinuationState,
+} from '@/entrypoints/content/logic/result-board-continuation';
+import type { NextBatchButtonView } from '@/entrypoints/content/logic/result-board-next-batch-button';
+import type {
   OfficialFilterSync,
   QuickFilterButtonStatus,
   TravelOutcome,
@@ -57,6 +62,9 @@ export interface FakeResultBoardWorkspaceHostState {
   loads: Array<'next' | 'all' | { batches: number } | 'stop'>;
   complete: boolean;
   snapshots: string[];
+  continuationOutcome: ContinuationOutcome;
+  continuations: number;
+  nextBatchButtons: Array<NextBatchButtonView | null>;
 }
 
 export interface FakeResultBoardWorkspaceHost extends ResultBoardWorkspaceHost {
@@ -68,6 +76,7 @@ export interface FakeResultBoardWorkspaceHost extends ResultBoardWorkspaceHost {
   setPinnedIds(ids: readonly string[]): void;
   setSimilarBatchActive(active: boolean): void;
   setTravelStates(states: TravelStateMap): void;
+  setContinuation(state: ContinuationState): void;
 }
 
 /**
@@ -106,6 +115,9 @@ export function createFakeResultBoardWorkspaceHost(
     loads: [],
     complete: false,
     snapshots: [],
+    continuationOutcome: { kind: 'added', count: 100, skippedTies: false },
+    continuations: 0,
+    nextBatchButtons: [],
     ...overrides,
   };
 
@@ -121,6 +133,8 @@ export function createFakeResultBoardWorkspaceHost(
   });
 
   let travelStates: TravelStateMap = {};
+  let continuation: ContinuationState = { available: false, running: false };
+  const continuationListeners = new Set<(state: ContinuationState) => void>();
   const travelListeners = new Set<(states: TravelStateMap) => void>();
   const pinnedListeners = new Set<(ids: ReadonlySet<string>) => void>();
   const similarListeners = new Set<(active: boolean) => void>();
@@ -181,6 +195,16 @@ export function createFakeResultBoardWorkspaceHost(
     loadBatches: (batches) => void state.loads.push({ batches }),
     loadAll: () => void state.loads.push('all'),
     stopLoading: () => void state.loads.push('stop'),
+    getContinuationState: () => continuation,
+    subscribeContinuation(listener) {
+      continuationListeners.add(listener);
+      return () => continuationListeners.delete(listener);
+    },
+    async continueResults() {
+      state.continuations += 1;
+      return state.continuationOutcome;
+    },
+    syncNextBatchButton: (view) => void state.nextBatchButtons.push(view),
   };
 
   let runeOverride: RuneOverrideRuntime | undefined;
@@ -267,6 +291,10 @@ export function createFakeResultBoardWorkspaceHost(
       if (state.similarBatchActive === active) return;
       state.similarBatchActive = active;
       similarListeners.forEach((listener) => listener(active));
+    },
+    setContinuation(next) {
+      continuation = next;
+      continuationListeners.forEach((listener) => listener(next));
     },
     setTravelStates(next) {
       travelStates = next;

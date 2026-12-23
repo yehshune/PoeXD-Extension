@@ -42,6 +42,7 @@ import {
   LOAD_PRESETS,
   loadPresetLabel,
 } from '@/utils/result-board/board-load-preset';
+import { MAX_LISTED_RESULTS } from '@/utils/result-board/next-batch';
 import { sumPrices, type SellerSummary } from '@/utils/result-board/board-projection';
 import { useSellerStripContext } from './quick-filter-overlay-context';
 import OfficialSellerStashRow from './OfficialSellerStashRow.vue';
@@ -290,6 +291,25 @@ const progressRatio = computed(() =>
           </DropdownMenu>
         </ConfigProvider>
       </div>
+      <Button
+        v-else-if="load.nextBatch.available"
+        variant="secondary"
+        size="sm"
+        class="shrink-0"
+        :disabled="load.nextBatch.running"
+        :title="t('resultBoard.nextBatch.hint', { max: MAX_LISTED_RESULTS })"
+        data-board-strip-next-batch
+        @click="strip.continueResults()"
+      >
+        <Loader2 v-if="load.nextBatch.running" class="animate-spin" />
+        {{
+          t(
+            load.nextBatch.running
+              ? 'resultBoard.nextBatch.running'
+              : 'resultBoard.nextBatch.action',
+          )
+        }}
+      </Button>
       <span
         v-else
         class="flex h-[var(--control-height-sm)] shrink-0 items-center tabular-nums text-muted-foreground"

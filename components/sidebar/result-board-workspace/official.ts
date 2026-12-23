@@ -22,6 +22,7 @@ import {
 import type { LoaderState } from '@/utils/result-board/board-loader';
 import { boardSearchKey, type BoardState } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
+import type { BoardContinuation } from './continuation';
 import type { ResultBoardWorkspaceHost } from './host';
 import type { BoardProjection } from './projection';
 
@@ -36,6 +37,7 @@ export interface OfficialCoordinatorInput {
   /** 目前開啟的官方快速篩選面板（由 Workspace 持有，投影是否啟用也看它） */
   openPanel: ShallowRef<QuickFilterKind | null>;
   projection: BoardProjection;
+  continuation: BoardContinuation;
   selectPreset: (preset: BoardLoadPreset) => void;
 }
 
@@ -54,6 +56,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     similarBatchActive,
     openPanel,
     projection,
+    continuation,
   } = input;
   const { board } = host;
   const store = board.filters;
@@ -131,12 +134,23 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       () => filters.value.loadPreset,
       projection.canLoadMore,
       projection.listedCount,
+      continuation.state,
       () => activeSecondaryCount.value > 0,
       sellerFilterActive,
       projection.hasPendingKeyword,
     ],
     (
-      [currentMode, view, totalCount, searchId, running, preset, canLoadMore, listedCount],
+      [
+        currentMode,
+        view,
+        totalCount,
+        searchId,
+        running,
+        preset,
+        canLoadMore,
+        listedCount,
+        nextBatch,
+      ],
       previous,
     ) => {
       if (currentMode === 'none') {
@@ -164,6 +178,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
           onReset: () => store.handleOfficialBannerReset(),
           onClearSecondary: () => store.resetSecondaryFilters(),
           onLoad: () => triggerBoardLoad(board, preset),
+          nextBatch: { ...nextBatch, onContinue: () => void continuation.run() },
           onStop: () => board.stopLoading(),
           onSelectPreset: input.selectPreset,
         }),
@@ -281,6 +296,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
         running: loader.value.running,
         canLoadMore: projection.canLoadMore.value && Boolean(state.searchId),
         preset: current.loadPreset,
+        nextBatch: continuation.state.value,
       },
     };
   });

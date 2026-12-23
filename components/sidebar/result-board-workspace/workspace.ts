@@ -25,6 +25,7 @@ import type { BoardSortMode, BoardViewProjection } from '@/utils/result-board/bo
 import { boardSearchKey } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
 import { createBoardActions } from './actions';
+import { createBoardContinuation } from './continuation';
 import type { ResultBoardWorkspaceHost } from './host';
 import { createOfficialCoordinator } from './official';
 import { createBoardPrefs } from './prefs';
@@ -97,7 +98,17 @@ export function createResultBoardWorkspace(
 
     const prefs = createBoardPrefs({ host, filters, isDisposed: () => disposed });
 
+    const continuation = createBoardContinuation({
+      host,
+      version,
+      session,
+      filters,
+      similarBatchActive,
+      projection,
+    });
+
     const official = createOfficialCoordinator({
+      continuation,
       host,
       version,
       session,
@@ -224,6 +235,7 @@ export function createResultBoardWorkspace(
     return {
       sidebarAttached,
       projection,
+      continuation,
       prefs,
       official,
       view,
@@ -240,7 +252,7 @@ export function createResultBoardWorkspace(
     };
   })!;
 
-  const { projection, prefs, official, selection, expansion, actions } = built;
+  const { projection, continuation, prefs, official, selection, expansion, actions } = built;
 
   return {
     version,
@@ -285,6 +297,7 @@ export function createResultBoardWorkspace(
       closeSellerRanking: official.closeSellerRanking,
       loadMore: official.loadMore,
       stopLoading: official.stopLoading,
+      continueResults: continuation.run,
       selectLoadPreset: official.selectLoadPreset,
       similarBatchActive: shallowReadonly(similarBatchActive),
       secondaryView: official.secondaryView,
@@ -316,6 +329,8 @@ export function createResultBoardWorkspace(
       canLoadMore: projection.canLoadMore,
       listedCount: projection.listedCount,
       selectPreset: prefs.selectPreset,
+      continuation: continuation.state,
+      continueResults: continuation.run,
       loadNext: () => board.loadNext(),
       loadBatches: (batches: number) => board.loadBatches(batches),
       loadAll: () => board.loadAll(),

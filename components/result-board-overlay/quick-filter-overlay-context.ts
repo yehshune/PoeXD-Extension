@@ -1,5 +1,6 @@
 import { inject, type InjectionKey, type Ref } from 'vue';
 import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-overlay-mount';
+import type { ContinuationState } from '@/entrypoints/content/logic/result-board-continuation';
 import type {
   QuickFilterKind,
   TravelStateMap,
@@ -82,6 +83,7 @@ export interface OfficialSellerStripLoad {
   readonly running: boolean;
   readonly canLoadMore: boolean;
   readonly preset: BoardLoadPreset;
+  readonly nextBatch: ContinuationState;
 }
 
 /** 浮動篩選面板（二次篩選／賣家門檻調整）專屬的精簡注入契約 */
@@ -124,6 +126,7 @@ export interface SellerStripContext {
   readonly portal: Readonly<Ref<HTMLElement | null>>;
   readonly loadMore: () => void;
   readonly stopLoading: () => void;
+  readonly continueResults: () => Promise<void>;
   readonly selectLoadPreset: (preset: BoardLoadPreset) => void;
   readonly clearSecondary: () => void;
   readonly closeRanking: () => void;

@@ -365,7 +365,9 @@ function resetAllFilters(): void {
           :load-preset="loadPreset"
           @load="triggerLoad"
           @select-preset="selectLoadPreset"
+          :continuation="ws.loading.continuation.value"
           @stop="ws.loading.stop"
+          @continue="ws.loading.continueResults"
         />
         <p
           v-if="readablePriceSummary"

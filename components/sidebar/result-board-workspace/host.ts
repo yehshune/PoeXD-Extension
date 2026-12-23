@@ -32,6 +32,10 @@ export type ResultBoardPort = Pick<
   | 'loadBatches'
   | 'loadAll'
   | 'stopLoading'
+  | 'getContinuationState'
+  | 'subscribeContinuation'
+  | 'continueResults'
+  | 'syncNextBatchButton'
 >;
 
 /** 看板的三項本機偏好（版本化儲存鍵） */

@@ -5,7 +5,6 @@ import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSe
 import { useRuneOverride } from '@/components/sidebar/composables/useRuneOverride';
 import { currencyDisplayOf } from '@/components/sidebar/result-board/result-board-format';
 import { useTradeModDictionary } from '@/components/sidebar/result-board/useTradeModDictionary';
-import { OFFICIAL_RESULT_CAP } from '@/entrypoints/content/logic/result-board-runtime';
 import {
   formatActiveRuneTargets,
   formatNormalizedOverrideSummary,
@@ -32,7 +31,7 @@ import {
   buildBoardEntrySearchLines,
   resolveBoardLeague,
 } from '@/utils/result-board/board-search-context';
-import type { BoardState } from '@/utils/result-board/board-session';
+import { listedResultCount, type BoardState } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
 import { translateStatLines } from '@/utils/trade-stat-dictionary';
 import type { ResultBoardWorkspaceHost } from './host';
@@ -244,10 +243,7 @@ export function createBoardProjection(input: BoardProjectionInput) {
     return session.value.summary === undefined || !board.isComplete();
   });
 
-  const listedCount = computed(() => {
-    const summary = session.value.summary;
-    return summary ? Math.min(summary.resultCount, OFFICIAL_RESULT_CAP) : undefined;
-  });
+  const listedCount = computed(() => listedResultCount(session.value));
 
   return {
     resolveLeague,

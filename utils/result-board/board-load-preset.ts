@@ -105,7 +105,10 @@ export function buildOfficialFilterSyncPayload(input: {
   onLoad: () => void;
   onStop: () => void;
   onSelectPreset: (preset: BoardLoadPreset) => void;
+  /** 已載完官方給的結果、可以再搜尋下一批時，載入鈕改為「接續下一批」 */
+  nextBatch?: { available: boolean; running: boolean; onContinue: () => void };
 }): OfficialFilterSync {
+  const continuing = !input.canLoadMore && !input.running && input.nextBatch?.available;
   return {
     matchedIds: input.matchedIds,
     totalCount: input.totalCount,
@@ -113,15 +116,29 @@ export function buildOfficialFilterSyncPayload(input: {
     onClearSecondary: input.hasSecondary ? input.onClearSecondary : undefined,
     secondaryOnly: input.isDirect && input.hasSecondary && !input.hasSeller,
     sellerRankingVisible: input.hasSeller,
-    loadAction: buildBannerLoadAction({
-      running: input.running,
-      canLoadMore: input.canLoadMore,
-      hasSearchId: input.hasSearchId,
-      preset: input.preset,
-      listedCount: input.listedCount,
-      onLoad: input.onLoad,
-      onStop: input.onStop,
-      onSelectPreset: input.onSelectPreset,
-    }),
+    loadAction: {
+      ...buildBannerLoadAction({
+        running: input.running,
+        canLoadMore: input.canLoadMore,
+        hasSearchId: input.hasSearchId,
+        preset: input.preset,
+        listedCount: input.listedCount,
+        onLoad: input.onLoad,
+        onStop: input.onStop,
+        onSelectPreset: input.onSelectPreset,
+      }),
+      ...(continuing && input.nextBatch
+        ? {
+            canLoadMore: true,
+            label: t(
+              input.nextBatch.running
+                ? 'resultBoard.nextBatch.running'
+                : 'resultBoard.nextBatch.action',
+            ),
+            onLoad: input.nextBatch.onContinue,
+            onSelectPreset: undefined,
+          }
+        : {}),
+    },
   };
 }

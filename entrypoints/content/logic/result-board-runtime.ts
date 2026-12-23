@@ -26,12 +26,20 @@ import {
 import { ResultBoardFilterStore } from '@/utils/result-board/board-filter-store';
 import { ResultBoardLoader, type BatchOutcome } from '@/utils/result-board/board-loader';
 import {
+  listedResultCount,
   ResultBoardSession,
   type BoardState,
   type CurrencyDisplay,
 } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
+import {
+  ResultBoardContinuation,
+  type ContinuationInput,
+  type ContinuationOutcome,
+  type ContinuationPort,
+  type ContinuationState,
+} from './result-board-continuation';
 import {
   ResultBoardDom,
   findLoadMoreButton,
@@ -43,6 +51,7 @@ import {
   type QuickFilterClickKind,
   type QuickFilterKind,
 } from './result-board-dom';
+import type { NextBatchButtonView } from './result-board-next-batch-button';
 import {
   ResultBoardTravel,
   TRAVEL_COOLDOWN_MS,
@@ -67,8 +76,6 @@ export {
   type TravelStateMap,
 };
 
-/** 官方一次 search 最多回傳的結果 id 數 */
-export const OFFICIAL_RESULT_CAP = 100;
 /** 官方結果列在 fetch 回應後才重繪，稍等再讀通貨圖示 */
 const CURRENCY_SCAN_DELAY_MS = 300;
 
@@ -84,6 +91,7 @@ export class ResultBoardRuntime {
   readonly session: ResultBoardSession;
   readonly filters: ResultBoardFilterStore;
   readonly loader: ResultBoardLoader;
+  private readonly continuation: ResultBoardContinuation;
   private readonly dom: ResultBoardDom;
   private readonly travelController: ResultBoardTravel;
   private readonly quickFilterClickListeners = new Set<
@@ -102,6 +110,7 @@ export class ResultBoardRuntime {
     private readonly cache: TradeResultCache = getTradeResultCache(),
     private readonly doc: Document = document,
     private readonly now: () => number = Date.now,
+    continuationPort?: ContinuationPort,
   ) {
     this.session = new ResultBoardSession(
       (searchId) => this.cache.entriesForSearch(searchId),
@@ -115,6 +124,11 @@ export class ResultBoardRuntime {
       isComplete: () => this.isComplete(),
       currentSearchId: () => this.session.getState().searchId,
     });
+    this.continuation = new ResultBoardContinuation(
+      this.session,
+      () => this.isComplete(),
+      continuationPort,
+    );
     this.dom = new ResultBoardDom({
       doc: this.doc,
       isEnabled: () => this.enabled,
@@ -137,6 +151,7 @@ export class ResultBoardRuntime {
     this.session.subscribe((state) => {
       this.travelController.syncMarks(state.marks);
       this.handleSearchChange(state);
+      if (this.enabled) void this.continuation.refresh();
     });
   }
 
@@ -151,11 +166,13 @@ export class ResultBoardRuntime {
     else this.detach();
   }
 
-  /** 已取得官方 search 回傳的全部結果（最多 100） */
+  /** 已取得官方清單列出的全部結果 */
   isComplete(): boolean {
-    const { summary, ledger } = this.session.getState();
-    const retrieved = ledger.entries.length + ledger.skippedIds.length;
-    if (summary) return retrieved >= Math.min(summary.resultCount, OFFICIAL_RESULT_CAP);
+    const state = this.session.getState();
+    const listed = listedResultCount(state);
+    if (listed !== undefined) {
+      return state.ledger.entries.length + state.ledger.skippedIds.length >= listed;
+    }
     return findLoadMoreButton(this.doc) === null;
   }
 
@@ -236,6 +253,24 @@ export class ResultBoardRuntime {
     void this.loader.loadAll();
   }
 
+  getContinuationState(): ContinuationState {
+    return this.continuation.getState();
+  }
+
+  subscribeContinuation(listener: (state: ContinuationState) => void): () => void {
+    return this.continuation.subscribe(listener);
+  }
+
+  /** 從最後一筆的價格再搜尋一次，把後面的結果接到官方清單；不能接續時回傳 undefined */
+  continueResults(input: ContinuationInput): Promise<ContinuationOutcome | undefined> {
+    return this.continuation.run(input);
+  }
+
+  /** 官方結果清單下方的「接續下一批」按鈕；null 代表收起 */
+  syncNextBatchButton(view: NextBatchButtonView | null): void {
+    this.dom.syncNextBatchButton(view);
+  }
+
   stopLoading(): void {
     this.loader.stop();
   }
@@ -303,6 +338,7 @@ export class ResultBoardRuntime {
       listenPoeEvent('poexd-results-cleared', () => {
         // 找相似批次的切換也會換掉結果清單，離開批次時要恢復原本的篩選
         if (isSimilarBatchActive()) return;
+        this.continuation.reset();
         this.filters.resetForNewSearch();
         this.syncOfficialFilter(null);
       }),
@@ -393,6 +429,7 @@ export class ResultBoardRuntime {
   }
 
   private detach(): void {
+    this.continuation.reset();
     this.loader.reset();
     this.travelController.reset();
     this.filters.setOfficialFilterMode('none');

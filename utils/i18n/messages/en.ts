@@ -2334,6 +2334,16 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.load.all': 'Load all',
   'resultBoard.load.choosePreset': 'Choose batch size',
   'resultBoard.load.stop': 'Stop',
+  'resultBoard.nextBatch.action': 'Get next batch',
+  'resultBoard.nextBatch.running': 'Getting next batch…',
+  'resultBoard.nextBatch.hint':
+    'Search again from the last price and add the following results to this list (up to {max})',
+  'resultBoard.nextBatch.added': 'Added {count} results',
+  'resultBoard.nextBatch.skippedTies':
+    'Too many items share one price, so some were skipped; added {count} results from the next price',
+  'resultBoard.nextBatch.exhausted': 'No more results',
+  'resultBoard.nextBatch.noPrice': 'The last price is unclear, so this search cannot be continued',
+  'resultBoard.nextBatch.failed': 'Could not get the next batch; try again later',
   'resultBoard.load.stop.complete': 'All results retrieved',
   'resultBoard.load.stop.noButton': 'The official Load more button is not available',
   'resultBoard.load.stop.rateLimited': 'Stopped by the official rate limit; try again later',

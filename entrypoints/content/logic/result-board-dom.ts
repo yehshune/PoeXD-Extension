@@ -8,6 +8,11 @@ import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import { readOfficialRowCurrency } from '@/utils/trade-results-root';
 
 import {
+  NEXT_BATCH_STYLES,
+  NextBatchButtonController,
+  type NextBatchButtonView,
+} from './result-board-next-batch-button';
+import {
   QUICK_FILTERS_STYLES,
   ResultBoardQuickFiltersController,
   type QuickFilterButtonStatus,
@@ -57,6 +62,7 @@ const STYLE_CONTENT = `
     display: none !important;
   }
   ${SYNC_BANNER_STYLES}
+  ${NEXT_BATCH_STYLES}
 `;
 
 export function findOfficialRow(id: string, doc: Document = document): HTMLElement | null {
@@ -274,6 +280,7 @@ export interface ResultBoardDomDeps {
 }
 
 export class ResultBoardDom {
+  private readonly nextBatch: NextBatchButtonController;
   private readonly doc: Document;
   private readonly rowLocator: OfficialRowLocator;
   private readonly quickFilters: ResultBoardQuickFiltersController;
@@ -288,6 +295,7 @@ export class ResultBoardDom {
     this.rowLocator = createOfficialRowLocator(this.doc, LOCATE_CLASS);
     this.quickFilters = new ResultBoardQuickFiltersController(this.doc, deps.onQuickFilterClick);
     this.syncBanner = new ResultBoardSyncBannerController(this.doc);
+    this.nextBatch = new NextBatchButtonController(this.doc);
   }
 
   ensureStyle(): void {
@@ -339,6 +347,12 @@ export class ResultBoardDom {
   /** 取得目前掛載在官方結果數列上的對應按鈕，供浮動篩選面板定位 */
   getQuickFilterButton(kind: QuickFilterKind): HTMLButtonElement | null {
     return this.quickFilters.getButton(kind);
+  }
+
+  /** 官方結果清單下方的「接續下一批」按鈕；null 代表收起 */
+  syncNextBatchButton(view: NextBatchButtonView | null): void {
+    if (view) this.ensureStyle();
+    this.nextBatch.update(view);
   }
 
   /** 同步暫時過濾左側官方結果列（純 CSS 隱藏未命中列＋頂部還原橫條） */
@@ -399,6 +413,7 @@ export class ResultBoardDom {
   }
 
   cleanup(): void {
+    this.nextBatch.update(null);
     this.officialFilter = null;
     this.officialFilterSuspended = false;
     this.clearOfficialFilterDom();

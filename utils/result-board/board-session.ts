@@ -63,6 +63,9 @@ export function skipInLedger(ledger: BoardLedger, ids: readonly string[]): Board
   return { ...ledger, skippedIds: [...ledger.skippedIds, ...added] };
 }
 
+/** 官方一次 search 最多回傳的結果 id 數 */
+export const OFFICIAL_RESULT_CAP = 100;
+
 export type BoardMark = 'visited' | 'sold';
 
 /** 官方結果列上的通貨顯示（官方 fetch 回應沒有通貨圖示） */
@@ -76,6 +79,8 @@ export interface BoardState {
   searchId: string;
   /** 官方 search 回應的摘要；沒觀察到時為 undefined */
   summary?: SearchResultSummary;
+  /** 「接續下一批」接到官方清單後面的筆數 */
+  appendedCount?: number;
   ledger: BoardLedger;
   hiddenAccounts: ReadonlySet<string>;
   /** 以結果 id 為 key */
@@ -87,6 +92,14 @@ export interface BoardState {
   startedAt: number;
   /** 通貨代碼 → 圖示；從官方結果列學到，換搜尋時保留 */
   currencies: Readonly<Record<string, CurrencyDisplay>>;
+}
+
+/** 官方清單列出的筆數（含接續的部分）；沒觀察到 search 回應時為 undefined */
+export function listedResultCount(
+  state: Pick<BoardState, 'summary' | 'appendedCount'>,
+): number | undefined {
+  if (!state.summary) return undefined;
+  return Math.min(state.summary.resultCount, OFFICIAL_RESULT_CAP) + (state.appendedCount ?? 0);
 }
 
 /** 一次搜尋的識別：同條件重新搜尋時 searchId 不變，需搭配開始時間 */
@@ -159,6 +172,12 @@ export class ResultBoardSession {
     if (ids.length === 0 || searchId !== this.state.searchId) return;
     const ledger = skipInLedger(this.state.ledger, ids);
     if (ledger !== this.state.ledger) this.commit({ ...this.state, ledger });
+  }
+
+  /** 官方清單接上了更多結果：仍是同一次搜尋，篩選與標記都保留 */
+  extendListed(searchId: string, count: number): void {
+    if (count <= 0 || searchId !== this.state.searchId) return;
+    this.commit({ ...this.state, appendedCount: (this.state.appendedCount ?? 0) + count });
   }
 
   /** 記下新看到的通貨圖示（已知的不覆蓋） */

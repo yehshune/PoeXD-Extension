@@ -253,6 +253,7 @@ export function mountResultBoardQuickFilterHost(
     portal: shallowReadonly(stripPortal),
     loadMore: official.loadMore,
     stopLoading: official.stopLoading,
+    continueResults: official.continueResults,
     selectLoadPreset: official.selectLoadPreset,
     clearSecondary: () => store.resetSecondaryFilters(),
     closeRanking: official.closeSellerRanking,

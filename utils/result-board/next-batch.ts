@@ -1,0 +1,133 @@
+/**
+ * 「接續下一批」的規劃（純函式，ADR-0018 補充）：官方一次 search 最多回 100 個結果 id，
+ * 要看後面的只能依價格排序、從最後一筆的價格再搜尋一次，再把沒看過的 id 接到清單後面。
+ */
+import {
+  convertPrice,
+  type CurrencyRateSnapshot,
+  type ListingPrice,
+} from '@/utils/price-comparison';
+import type { PoeVersion } from '@/utils/trade-context';
+
+/** 一次搜尋接續後最多列出的結果數（每批要 1 次 search 與最多 10 次 fetch，不讓請求無限累加） */
+export const MAX_LISTED_RESULTS = 300;
+
+export type PriceDirection = 'asc' | 'desc';
+
+export interface PriceBound {
+  amount: number;
+  /** 直接取自標價；false 代表由匯率換算，已預留誤差 */
+  exact: boolean;
+}
+
+type QueryRecord = Record<string, unknown>;
+
+/** 官方不帶 `price.option` 或帶組合選項時，價格以基準通貨等值計 */
+const EQUIVALENT_OPTIONS: ReadonlySet<string> = new Set(['chaos_divine', 'exalted_divine']);
+const BASE_CURRENCY: Readonly<Record<PoeVersion, string>> = { poe1: 'chaos', poe2: 'exalted' };
+/** 匯率來源與官方的換算不完全相同：換算出的界線往回放寬，寧可重複也不漏掉 */
+const CONVERSION_MARGIN = 0.9;
+/** 換算的界線跟已列出的結果完全不重疊時，再往回放寬的倍率（便宜通貨的匯率可能差到將近一倍） */
+const LOOSEN_CONVERTED = 0.5;
+/** 最後幾筆內有基準通貨標價時直接用它，重複的筆數有限又不必換算 */
+const EXACT_ANCHOR_WINDOW = 20;
+/** 同價物品塞滿一整批時，跨到下一個價位的倍率 */
+const STEP_EXACT = 1.001;
+const STEP_CONVERTED = 1.25;
+
+const isRecord = (value: unknown): value is QueryRecord =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const recordOf = (value: unknown): QueryRecord => (isRecord(value) ? value : {});
+const round = (value: number): number => Number(value.toPrecision(8));
+
+/** 只有單純依價格排序的搜尋可以接續 */
+export function readPriceDirection(sort: unknown): PriceDirection | undefined {
+  if (!isRecord(sort) || Object.keys(sort).length !== 1) return undefined;
+  return sort.price === 'asc' || sort.price === 'desc' ? sort.price : undefined;
+}
+
+function readPriceFilter(query: QueryRecord): QueryRecord {
+  const group = recordOf(recordOf(query.filters).trade_filters);
+  return group.disabled === true ? {} : recordOf(recordOf(group.filters).price);
+}
+
+/** 接續的價格界線；`prices` 依清單順序。看不出最後的價位時為 undefined */
+export function resolvePriceBound(input: {
+  query: QueryRecord;
+  direction: PriceDirection;
+  prices: readonly ListingPrice[];
+  version: PoeVersion;
+  rates?: CurrencyRateSnapshot;
+}): PriceBound | undefined {
+  const { query, direction, prices, version, rates } = input;
+  const option = readPriceFilter(query).option;
+  const unit =
+    typeof option === 'string' && option && !EQUIVALENT_OPTIONS.has(option)
+      ? option
+      : BASE_CURRENCY[version];
+  const exactIndex = prices.findLastIndex((price) => price.currency === unit);
+  const exact =
+    exactIndex >= 0 ? { amount: prices[exactIndex].amount, exact: true as const } : undefined;
+  if (exact && prices.length - exactIndex <= EXACT_ANCHOR_WINDOW) return exact;
+
+  const last = convertPrice(prices.at(-1), rates);
+  const unitRate = convertPrice({ amount: 1, currency: unit }, rates);
+  if (last === undefined || last <= 0 || !unitRate) return exact;
+  const amount = last / unitRate;
+  return {
+    amount: round(direction === 'asc' ? amount * CONVERSION_MARGIN : amount / CONVERSION_MARGIN),
+    exact: false,
+  };
+}
+
+/** 換算的界線可能跳過頭：往已列出的價位放寬 */
+export function loosenBound(bound: PriceBound, direction: PriceDirection): PriceBound {
+  return {
+    ...bound,
+    amount: round(
+      direction === 'asc' ? bound.amount * LOOSEN_CONVERTED : bound.amount / LOOSEN_CONVERTED,
+    ),
+  };
+}
+
+/** 跨過目前價位的下一個界線 */
+export function stepPastPrice(bound: PriceBound, direction: PriceDirection): PriceBound {
+  const factor = bound.exact ? STEP_EXACT : STEP_CONVERTED;
+  return {
+    ...bound,
+    amount: round(direction === 'asc' ? bound.amount * factor : bound.amount / factor),
+  };
+}
+
+/** 在使用者原本的條件上套用價格界線；與原本的價格範圍沒有交集時為 undefined */
+export function buildNextBatchQuery(
+  query: QueryRecord,
+  bound: PriceBound,
+  direction: PriceDirection,
+): QueryRecord | undefined {
+  const filters = recordOf(query.filters);
+  const group = recordOf(filters.trade_filters);
+  const price = readPriceFilter(query);
+  const min = typeof price.min === 'number' ? price.min : undefined;
+  const max = typeof price.max === 'number' ? price.max : undefined;
+  const nextMin = direction === 'asc' ? Math.max(bound.amount, min ?? 0) : min;
+  const nextMax = direction === 'desc' ? Math.min(bound.amount, max ?? Infinity) : max;
+  if (nextMin !== undefined && nextMax !== undefined && nextMin > nextMax) return undefined;
+  const next = {
+    ...price,
+    ...(nextMin !== undefined ? { min: nextMin } : {}),
+    ...(nextMax !== undefined ? { max: nextMax } : {}),
+  };
+  // 停用中的條件原本就不生效，啟用這一組時不能把它們一起帶進來
+  const { disabled, filters: groupFilters, ...groupRest } = group;
+  return {
+    ...query,
+    filters: {
+      ...filters,
+      trade_filters: {
+        ...groupRest,
+        filters: { ...(disabled === true ? {} : recordOf(groupFilters)), price: next },
+      },
+    },
+  };
+}
