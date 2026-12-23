@@ -39,6 +39,20 @@ describe('restoreOfficialClasses', () => {
     expect(document.getElementById('existing')?.className).toBe('filter');
   });
 
+  it.each([
+    ['官方類別還在', 'filter-padded', []],
+    ['官方類別改名', 'last', ['filter-padded']],
+  ])('%s：點擊名稱改選中的詞綴列也有下拉框，但不會被當成新增列', (_, padded, expected) => {
+    document.body.innerHTML = page('controls', 'row-total', padded);
+    const existing = document.getElementById('existing')!;
+    existing.innerHTML = `<div class="filter-select-title filter-select-mutate"></div>
+      <button class="remove-btn"></button>`;
+    restoreOfficialClasses();
+    expect(existing.className).toBe('filter');
+    expect(document.getElementById('add')?.classList.contains('filter-padded')).toBe(true);
+    expect(restored()).toEqual(expected);
+  });
+
   it('結構認不出來時不亂補', () => {
     document.body.innerHTML = `<div class="search-panel"><button class="livesearch-btn"></button></div>
       <div class="results"><div class="notice">x</div><div class="resultset"></div></div>`;

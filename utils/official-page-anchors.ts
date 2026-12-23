@@ -10,7 +10,7 @@ import { PAGE_FRAME_SELECTOR } from './trade-page-dom';
 export const FILTER_FORM_SELECTOR = '.search-advanced-items';
 /** 詞綴篩選群組 */
 export const STAT_FILTER_GROUP_SELECTOR = '.search-advanced-pane.brown .filter-group';
-/** 群組內容最後一列的「新增數值過濾」控制項；既有詞綴列不含此控制項 */
+/** 群組內容最後一列的「新增數值過濾」控制項；既有詞綴列在點擊名稱改選時也有同樣的控制項，須以列區分 */
 export const ADD_STAT_FILTER_SELECTOR = '.filter-group-body .filter-padded .filter-select-mutate';
 export const SEARCH_CONTROLS_SELECTOR = '.search-panel .controls';
 export const RESULT_ROW_SELECTOR = '.results .resultset .row[data-id]';

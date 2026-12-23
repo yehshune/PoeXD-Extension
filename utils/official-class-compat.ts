@@ -37,14 +37,15 @@ const COMPAT_RULES: readonly CompatRule[] = [
     },
   },
   {
-    // 群組最後的「新增數值過濾」列；既有詞綴列不含這個控制項
+    // 群組最後的「新增數值過濾」列；點擊名稱改選中的詞綴列也有同樣的控制項，但帶有移除鈕
     className: 'filter-padded',
     find: (doc) =>
-      Array.from(
-        doc.querySelectorAll(
-          '.filter-group-body .filter:not(.filter-padded) .filter-select-mutate',
-        ),
-      ).flatMap((control) => control.closest('.filter') ?? []),
+      Array.from(doc.querySelectorAll('.filter-group-body')).flatMap((body) => {
+        if (body.querySelector('.filter-padded')) return [];
+        return Array.from(body.querySelectorAll('.filter')).filter(
+          (row) => row.querySelector('.filter-select-mutate') && !row.querySelector('.remove-btn'),
+        );
+      }),
   },
 ];
 
