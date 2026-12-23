@@ -534,7 +534,10 @@ onUnmounted(() => {
             <div
               class="content-header relative isolate h-[var(--pxd-sidebar-header-height)] px-[var(--pxd-pane-padding)] border-b border-border flex items-center justify-between gap-[var(--pxd-space-sm)] bg-background min-w-0"
             >
-              <SeasonalHeaderEffect :visible="sidebarStateReady && !showCollapsedTab" />
+              <SeasonalHeaderEffect
+                :visible="sidebarStateReady && !showCollapsedTab"
+                :beside-pin="pageRole === 'normal'"
+              />
               <div
                 class="header-left flex items-center gap-[var(--pxd-space-sm)] min-w-0 shrink overflow-hidden"
               >
@@ -545,6 +548,7 @@ onUnmounted(() => {
                 <span
                   class="active-tab-title text-[length:var(--pxd-font-heading)] font-medium text-foreground whitespace-nowrap min-w-0 truncate"
                   :title="activeTabName"
+                  data-sidebar-header-title
                 >
                   {{ activeTabName }}
                 </span>
