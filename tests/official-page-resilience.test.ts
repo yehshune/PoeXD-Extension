@@ -242,6 +242,21 @@ describe('官方位置監看', () => {
     monitor.stop();
   });
 
+  it('複查時才消失的位置，隔一段時間再確認後也會回報', () => {
+    document.body.innerHTML = page(ROW, '');
+    const monitor = start();
+    vi.advanceTimersByTime(2000);
+    const before = monitor.health.read().map((issue) => issue.feature);
+    expect(before).toContain('result-ordering');
+
+    document.body.querySelector('.search-panel .controls')?.remove();
+    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(2000);
+    const after = monitor.health.read().map((issue) => issue.feature);
+    expect(after.length).toBeGreaterThan(before.length);
+    monitor.stop();
+  });
+
   it('官方送回結果卻沒有任何結果列時回報', () => {
     document.body.innerHTML = page('<div class="item-v2"></div>');
     const { health, handlers, stop } = start();

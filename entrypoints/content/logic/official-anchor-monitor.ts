@@ -78,7 +78,10 @@ export function startOfficialAnchorMonitor(
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       const seen = new Set(previous.map((item) => item.feature));
-      const confirmed = findMissing().filter((item) => seen.has(item.feature));
+      const missing = findMissing();
+      const confirmed = missing.filter((item) => seen.has(item.feature));
+      // 複查時才消失的位置也要隔一段時間再確認一次，不必等下一批結果
+      const appeared = missing.filter((item) => !seen.has(item.feature));
       options.health.setMissing(confirmed);
       // 結果列之後可能被官方換掉，趁還在頁面上時記下哪些功能確實生效
       options.health.reportWorking(
@@ -86,6 +89,7 @@ export function startOfficialAnchorMonitor(
         findWorkingFeatures(doc),
       );
       timer = null;
+      if (appeared.length > 0) return confirmLater(missing, CONFIRM_DELAY_MS);
       if (confirmed.length === 0) return;
       const nextDelay =
         delayMs < RECHECK_DELAY_MS ? RECHECK_DELAY_MS : Math.min(delayMs * 2, MAX_RECHECK_DELAY_MS);

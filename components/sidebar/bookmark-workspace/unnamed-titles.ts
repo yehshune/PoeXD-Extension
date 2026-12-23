@@ -34,12 +34,10 @@ export function createUnnamedBookmarkTitles(
   const stop = watch(
     [source, locale] as const,
     async ([bookmarks, currentLocale]) => {
-      if (currentLocale !== titlesLocale) {
-        titlesLocale = currentLocale;
-        titleByUrl.value = new Map();
-      }
+      // 換語言時整批重新產生，新標題到齊前沿用舊的，列表不會先閃回未命名
+      const isRelocalizing = currentLocale !== titlesLocale;
       const urls = [...new Set(bookmarks.filter(isUnnamed).map((bookmark) => bookmark.url))].filter(
-        (url) => !titleByUrl.value.has(url),
+        (url) => isRelocalizing || !titleByUrl.value.has(url),
       );
       if (urls.length === 0) return;
       let cancelled = false;
@@ -49,7 +47,9 @@ export function createUnnamedBookmarkTitles(
       const resolved = await Promise.all(
         urls.map(async (url) => [url, await deriveSearchTitleFromUrl(url)] as const),
       );
-      if (!cancelled) titleByUrl.value = new Map([...titleByUrl.value, ...resolved]);
+      if (cancelled) return;
+      titleByUrl.value = new Map([...(isRelocalizing ? [] : titleByUrl.value), ...resolved]);
+      titlesLocale = currentLocale;
     },
     { immediate: true },
   );

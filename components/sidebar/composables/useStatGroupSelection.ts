@@ -143,9 +143,11 @@ export function useStatGroupSelection({
     // 新條件依操作順序附加在群組末端，與 add 操作一一對應；不用「沒見過的 bindingId」來找，
     // 因為原本未標記的條件寫入後才拿到 bindingId，會被誤當成新條件而讓對應錯位
     const appended = adds.length > 0 ? filters.slice(-adds.length) : [];
-    appended.forEach(({ bindingId }, index) => {
+    appended.forEach(({ bindingId, statId }, index) => {
       const change = adds[index];
-      if (!bindingId || existingIds.has(bindingId) || !change) return;
+      // 某個 add 沒寫進去時末端會混進舊條件，對不上詞綴的就不記
+      if (!bindingId || existingIds.has(bindingId) || change?.op.kind !== 'add') return;
+      if (change.op.statId !== statId) return;
       nextOwners.set(bindingId, change.rowKey);
       if (change.tierIndex !== undefined) nextTiers.set(bindingId, change.tierIndex);
     });

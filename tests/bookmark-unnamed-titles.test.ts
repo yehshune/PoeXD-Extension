@@ -73,7 +73,11 @@ describe('unnamed bookmark titles', () => {
     source.value = [unnamed];
     await Promise.resolve();
     expect(derive).not.toHaveBeenCalled();
+    const previous = titles.bookmarks.value[0].name;
     setActiveDisplayLocale('en');
+    await Promise.resolve();
+    // 新標題到齊前沿用舊的，不閃回未命名
+    expect(titles.bookmarks.value[0].name).toBe(previous);
     await vi.waitFor(() => expect(derive).toHaveBeenCalledWith(unnamed.url));
   });
 });
