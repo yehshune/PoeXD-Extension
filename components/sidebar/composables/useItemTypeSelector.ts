@@ -68,6 +68,8 @@ export interface UseItemTypeSelectorOptions {
   onSyncOfficialCategory?: (type: string) => void;
   /** 在選擇器內親手選擇類別後，將目前類別套用到官方道具過濾 */
   onSyncSelectedType?: () => void;
+  /** 在選擇器內親手選了類別（官方頁帶動的切換不算） */
+  onTypePicked?: (type: string) => void;
 }
 
 const getShortNameWithoutEnglish = (fullName: string) => {
@@ -94,6 +96,7 @@ export function useItemTypeSelector({
   syncOfficialOnTypeSelect = false,
   onSyncOfficialCategory,
   onSyncSelectedType,
+  onTypePicked,
 }: UseItemTypeSelectorOptions) {
   const isSelectDropdownOpen = shallowRef(false);
   const typeSearchQuery = shallowRef('');
@@ -320,6 +323,7 @@ export function useItemTypeSelector({
     } else {
       recordRecentType(type);
       selectedType.value = type;
+      if (!toValue(affixDemoMode)) onTypePicked?.(type);
       if (toValue(syncOfficialOnTypeSelect) && !toValue(affixDemoMode)) onSyncSelectedType?.();
     }
   };

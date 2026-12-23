@@ -7,6 +7,7 @@ import { listenPoeEvent } from '@/utils/event-contracts';
 import type { StatGroupFilterEntry } from '@/utils/stat-filter-rpc';
 import { installFakeStatGroups, statEntry } from './helpers/fake-stat-groups';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 
 const LIFE = 'explicit.stat_life';
 const LIFE_KEY = '+# to maximum life';
@@ -35,6 +36,8 @@ const fireRes = rawMod({
   displayTemplate: '火焰抗性',
   generation_type: '2',
 });
+
+useOfficialCategory('body-armour');
 
 describe('詞綴選擇器：勾選與官方條件即時同步', () => {
   let host: HTMLElement;

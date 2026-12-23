@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { createApp, nextTick } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
@@ -56,6 +57,8 @@ global.fetch = vi.fn().mockImplementation(async () => ({
 }));
 
 beforeEach(() => mockModsData(sampleModsData));
+
+useOfficialCategory('body-armour');
 
 describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direct Type Dialog Interaction', () => {
   let app: any = null;

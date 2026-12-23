@@ -258,7 +258,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     const sceptreCardText = document.querySelector('.poexd-override-popover')?.textContent ?? '';
     expect(sceptreCardText).toContain('淨底子');
     expect(sceptreCardText).toContain('100');
-    expect(sceptreCardText).toContain('覆寫後');
+    expect(sceptreCardText).toContain('試算後');
     expect(sceptreCardText).toContain('115');
     expect(sceptreCardText).not.toContain('品質');
     sceptreOverride.dispatchEvent(new MouseEvent('mouseleave'));

@@ -193,7 +193,17 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     expect(helpTip?.textContent).toContain('1–30');
     expect(
       weaponPopover.querySelector('[data-value="fire_flat"] .poexd-popover-label')?.textContent,
-    ).toBe('高階沙漠符文');
+    ).toBe('沙漠符文');
+    expect(
+      weaponPopover.querySelector('[data-value="fire_flat"] .poexd-popover-meta')?.textContent,
+    ).toBe('13–16 火');
+    // 完整名稱仍留在按鈕提示；「無符文」與其他符文同組，排在最後一項
+    expect(weaponPopover.querySelector('[data-group="clean"]')).toBeNull();
+    expect(
+      weaponPopover
+        .querySelector('[data-group="manual"]')
+        ?.lastElementChild?.getAttribute('data-value'),
+    ).toBe('none');
 
     // 切到「普通」符文階級：暴風符文（1–20 電，均傷 10.5）x 2 孔 x 2.0 APS = +42 -> 總 DPS 242
     weaponPopover
@@ -382,19 +392,19 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       false,
     );
 
-    // 切換為覆寫總 DPS 排序 -> 顯示橫條、排序鈕強調並更新簡短文字
+    // 切換為試算總 DPS 排序 -> 顯示橫條、排序鈕強調並更新簡短文字
     rowTotal
       .querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_dps"]')!
       .click();
     const banner = document.querySelector(`.${SORT_BANNER_CLASS}`);
     expect(banner).not.toBeNull();
-    expect(banner?.textContent).toContain('擴充排序中：覆寫總 DPS (高 → 低)');
+    expect(banner?.textContent).toContain('擴充排序中：試算總 DPS (高 → 低)');
     expect(banner?.textContent).toContain('僅排序目前已顯示的 2 筆');
     expect(rowTotal.querySelector('.poexd-sort-btn')?.classList.contains('poexd-active')).toBe(
       true,
     );
     expect(rowTotal.querySelector('.poexd-sort-btn .poexd-btn-label')?.textContent).toBe(
-      '覆寫 DPS',
+      '試算 DPS',
     );
     expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
       'w-high',

@@ -185,16 +185,16 @@ function toolbarButtonLabel(
 function toOptionStates(
   options: readonly {
     key: string;
-    label: string;
-    meta?: string;
+    menuLabel: string;
+    menuMeta?: string;
     group?: string;
     groupLabel?: string;
   }[],
 ) {
-  return options.map(({ key, label, meta, group, groupLabel }) => ({
+  return options.map(({ key, menuLabel, menuMeta, group, groupLabel }) => ({
     key,
-    label,
-    meta,
+    label: menuLabel,
+    meta: menuMeta,
     group,
     groupLabel,
   }));

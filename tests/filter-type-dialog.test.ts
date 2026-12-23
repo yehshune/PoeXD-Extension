@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
@@ -62,6 +63,8 @@ const waitForSearchDebounce = async () => {
   }
   await flushPromises();
 };
+
+useOfficialCategory('body-armour');
 
 describe('FilterPane Item Type Selector & Dialog (Static Contracts)', () => {
   it('eliminates legacy modal classes and custom overlays', () => {
@@ -203,12 +206,8 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
   });
 
   afterEach(() => {
-    if (app) {
-      app.unmount();
-    }
-    if (host && host.parentNode) {
-      host.parentNode.removeChild(host);
-    }
+    app?.unmount();
+    host?.remove();
     clearTierCategorySelectionTarget();
     vi.useRealTimers();
     vi.restoreAllMocks();

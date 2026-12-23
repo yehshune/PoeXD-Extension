@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
@@ -79,6 +80,8 @@ global.fetch = vi.fn().mockImplementation(async () => ({
   ok: true,
   json: async () => sampleModsData,
 }));
+
+useOfficialCategory('body-armour');
 
 describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingual Search', () => {
   let host: HTMLElement;

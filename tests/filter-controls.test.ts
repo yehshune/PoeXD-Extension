@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { installFakeStatGroups } from './helpers/fake-stat-groups';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
@@ -62,6 +63,8 @@ global.fetch = vi.fn().mockImplementation(async () => ({
 }));
 
 beforeEach(() => mockModsData(sampleModsData));
+
+useOfficialCategory('body-armour');
 
 describe('FilterPane Controls Row (Static Contracts)', () => {
   it('eliminates legacy controls row classes (.gen-tab-btn, .search-wrapper, .clear-btn, .batch-actions-group, .poe-input)', () => {
@@ -779,49 +782,43 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     }
   });
 
-  it('expands affix categories when switching equipment type and applies official body-armour after initial null category', async () => {
-    let officialCategory: string | null = null;
-    const stopOfficialCategoryResponder = listenPoeEvent('poexd-request-official-category', () => {
-      dispatchPoeEvent('poexd-equipment-type-changed', { type: officialCategory });
+  it('expands affix categories when switching equipment type and follows official body-armour again after clearing it', async () => {
+    await mountFilterPane({
+      ...multiLevelModsData,
+      '+# 敏捷': [
+        {
+          id: 'stat_dex_1',
+          officialId: 'explicit.stat_dex_1',
+          displayKey: '敏捷',
+          displayTemplate: '+# 敏捷',
+          values: [['20', '30']],
+          level: '1',
+          generation_type: '2',
+          affinities: ['normal'],
+          types: ['boots'],
+        },
+      ],
     });
+    await nextTick();
 
-    try {
-      await mountFilterPane({
-        ...multiLevelModsData,
-        '+# 敏捷': [
-          {
-            id: 'stat_dex_1',
-            officialId: 'explicit.stat_dex_1',
-            displayKey: '敏捷',
-            displayTemplate: '+# 敏捷',
-            values: [['20', '30']],
-            level: '1',
-            generation_type: '2',
-            affinities: ['normal'],
-            types: ['boots'],
-          },
-        ],
-      });
-      await nextTick();
+    const scrollArea = appRoot.querySelector('.mods-scroll-container') as HTMLElement;
+    expect(scrollArea.textContent).toContain('最大生命');
 
-      const scrollArea = appRoot.querySelector('.mods-scroll-container') as HTMLElement;
-      expect(scrollArea.textContent).toContain('最大生命');
+    // 官方分類切換為 boots -> 切換至鞋子且詞綴分類維持展開
+    dispatchPoeEvent('poexd-equipment-type-changed', { type: 'boots' });
+    await nextTick();
+    expect(scrollArea.textContent).toContain('敏捷');
+    expect(scrollArea.textContent).not.toContain('最大生命');
 
-      // 官方分類切換為 boots -> 切換至鞋子且詞綴分類維持展開
-      officialCategory = 'boots';
-      dispatchPoeEvent('poexd-equipment-type-changed', { type: 'boots' });
-      await nextTick();
-      expect(scrollArea.textContent).toContain('敏捷');
-      expect(scrollArea.textContent).not.toContain('最大生命');
+    // 官方改回「任何」-> 停在鞋子，不跳回胸甲
+    dispatchPoeEvent('poexd-equipment-type-changed', { type: null });
+    await nextTick();
+    expect(scrollArea.textContent).toContain('敏捷');
 
-      // 隨後官方分類明確選擇 body-armour（即使初始曾為 null）-> 仍應切換回胸甲並展開
-      officialCategory = 'body-armour';
-      dispatchPoeEvent('poexd-equipment-type-changed', { type: 'body-armour' });
-      await nextTick();
-      expect(scrollArea.textContent).toContain('最大生命');
-      expect(scrollArea.textContent).not.toContain('敏捷');
-    } finally {
-      stopOfficialCategoryResponder();
-    }
+    // 官方再選胸甲 -> 切換到胸甲並展開
+    dispatchPoeEvent('poexd-equipment-type-changed', { type: 'body-armour' });
+    await nextTick();
+    expect(scrollArea.textContent).toContain('最大生命');
+    expect(scrollArea.textContent).not.toContain('敏捷');
   });
 });

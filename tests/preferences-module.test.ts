@@ -68,6 +68,7 @@ describe('Preferences module interface', () => {
       resultModHighlightColor: 'indigo',
       resultModHighlightStyle: 'glow',
       affixPickerMaximized: false,
+      affixPickerType: '',
       showAffixModTags: true,
       syncOfficialCategoryOnSelect: false,
       sidebarModuleBookmarks: true,

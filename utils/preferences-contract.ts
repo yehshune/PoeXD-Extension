@@ -237,6 +237,8 @@ export interface Preferences {
   showAffixModTags: boolean;
   /** 在類別選單選擇物品類別時，是否同時套用到官方道具過濾 */
   syncOfficialCategoryOnSelect: boolean;
+  /** 上次在詞綴選擇器親手選的物品類別；空字串代表從未選過（兩代遊戲的類別不同，分開記） */
+  affixPickerType: string;
   /** 自動收合頂部官方標頭（帳號、金幣、Logo 與語系列；單欄與雙欄模式皆可用） */
   enableAutoHideOfficialHeader: boolean;
   enableAutoTitle: boolean;
@@ -626,6 +628,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isOneOf(SIMILAR_WEAPON_MODE_VALUES),
   },
   similarSearchCompareDefences: { scope: 'global', default: true, validate: isBoolean },
+  affixPickerType: { scope: 'versioned', default: '', validate: isString },
   enableItemNormalizer: { scope: 'versioned', default: true, validate: isBoolean },
   priceConversionCurrency: {
     scope: 'versioned',

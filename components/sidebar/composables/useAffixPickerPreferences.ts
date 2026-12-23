@@ -9,11 +9,12 @@ import type { PoeVersion } from '@/utils/trade-context';
 
 type AffixPickerPreferences = Pick<
   Preferences,
-  'affixPickerMaximized' | 'showAffixModTags' | 'syncOfficialCategoryOnSelect'
+  'affixPickerMaximized' | 'affixPickerType' | 'showAffixModTags' | 'syncOfficialCategoryOnSelect'
 >;
 
 const pickPreferences = (source: AffixPickerPreferences): AffixPickerPreferences => ({
   affixPickerMaximized: source.affixPickerMaximized,
+  affixPickerType: source.affixPickerType,
   showAffixModTags: source.showAffixModTags,
   syncOfficialCategoryOnSelect: source.syncOfficialCategoryOnSelect,
 });
@@ -21,6 +22,8 @@ const pickPreferences = (source: AffixPickerPreferences): AffixPickerPreferences
 /** 詞綴選擇器內可直接切換、並跨工作階段記住的選項 */
 export function useAffixPickerPreferences(version: PoeVersion) {
   const preferences = shallowRef(pickPreferences(DEFAULT_PREFERENCES));
+  /** 偏好已讀取完畢（含讀取失敗）；在此之前無法判斷使用者是否選過類別 */
+  const isLoaded = shallowRef(false);
   let preferencesModule: PreferencesModule | null = null;
   // 偏好尚未載入時暫存使用者最新切換，載入後立即補寫，避免被舊 snapshot 覆蓋
   let pending: Partial<AffixPickerPreferences> = {};
@@ -45,12 +48,17 @@ export function useAffixPickerPreferences(version: PoeVersion) {
 
   onMounted(() => {
     void getPreferences(version).then((outcome) => {
-      if (isDisposed || !outcome.ok) return;
+      if (isDisposed) return;
+      if (!outcome.ok) {
+        isLoaded.value = true;
+        return;
+      }
       preferencesModule = outcome.value;
       const queued = pending;
       unsubscribe = outcome.value.subscribe((snapshot) => {
         preferences.value = { ...pickPreferences(snapshot), ...pending };
       });
+      isLoaded.value = true;
       if (Object.keys(queued).length > 0) {
         void save(outcome.value, queued).finally(() => {
           pending = {};
@@ -64,5 +72,5 @@ export function useAffixPickerPreferences(version: PoeVersion) {
     unsubscribe();
   });
 
-  return { preferences: readonly(preferences), setPreference };
+  return { preferences: readonly(preferences), isLoaded: readonly(isLoaded), setPreference };
 }

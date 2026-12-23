@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { trackMountedApp } from './helpers/vue-test';
 import { ref, computed, nextTick, defineComponent, h, createApp } from 'vue';
 import fs from 'fs';
@@ -64,6 +65,8 @@ global.fetch = vi.fn().mockImplementation(async () => ({
 }));
 
 beforeEach(() => mockModsData(sampleModsData));
+
+useOfficialCategory('body-armour');
 
 describe('useFilterNavigation Composable (Unit Contracts)', () => {
   it('A. initial state has empty currentActiveCategory', () => {

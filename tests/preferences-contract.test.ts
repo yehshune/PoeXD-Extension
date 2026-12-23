@@ -86,6 +86,7 @@ describe('Preferences Domain Contract', () => {
       resultModHighlightColor: 'indigo',
       resultModHighlightStyle: 'glow',
       affixPickerMaximized: false,
+      affixPickerType: '',
       showAffixModTags: true,
       syncOfficialCategoryOnSelect: false,
       sidebarModuleBookmarks: true,

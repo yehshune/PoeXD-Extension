@@ -20,8 +20,10 @@ import AffixItemLevelFilter from './AffixItemLevelFilter.vue';
 import AffixListActions from './AffixListActions.vue';
 import AffixPickerNav from './AffixPickerNav.vue';
 import AffixTagFilterControl from './AffixTagFilterControl.vue';
+import AffixTypeRequiredPrompt from './AffixTypeRequiredPrompt.vue';
 import FilterAffixSection from './FilterAffixSection.vue';
 import ItemTypeSelectorPanel from './ItemTypeSelectorPanel.vue';
+import SyncOfficialCategoryCheckbox from './SyncOfficialCategoryCheckbox.vue';
 import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
 import { useProgressiveAffixRender } from './composables/useProgressiveAffixRender';
 import { useAffixFilter } from './composables/useAffixFilter';
@@ -45,7 +47,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { getAffinityProfile } from '@/utils/affinity-registry';
 import { getModTagLabel } from '@/utils/mod-tag-catalog';
@@ -82,7 +83,8 @@ const getCategoryPriority = (key: string) => affinityProfile.categoryPriorities[
 const getCategoryLabel = (key: string) =>
   affinityProfile.categoryNames[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
 
-const selectedType = shallowRef('body-armour');
+/** 空字串代表尚未決定類別：官方沒選、也沒有上次的選擇 */
+const selectedType = shallowRef('');
 const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
 const typePopoverPanelRef =
   useTemplateRef<InstanceType<typeof ItemTypeSelectorPanel>>('typePopoverPanelRef');
@@ -92,7 +94,7 @@ const typeDialogPanelRef =
 const { loading, rawModsData, typeNames, availableTypes, currentTypeGroups, getTypeName } =
   useFilterData(version, selectedType);
 
-const { preferences, setPreference } = useAffixPickerPreferences(version);
+const { preferences, isLoaded, setPreference } = useAffixPickerPreferences(version);
 const maximizeLabel = computed(() =>
   preferences.value.affixPickerMaximized
     ? t('filterPane.actions.restorePanel')
@@ -108,6 +110,7 @@ const { syncableOfficialCategory, syncOfficialCategory, syncOfficialCategoryForT
     getTypeName,
     isOpen: () => isOpen,
     affixDemoMode,
+    lastPickedType: () => (isLoaded.value ? preferences.value.affixPickerType : ''),
     onTypeAutoSwitched: () => clearSearchQuery(),
   });
 
@@ -140,6 +143,7 @@ const {
   syncOfficialOnTypeSelect: () => preferences.value.syncOfficialCategoryOnSelect,
   onSyncOfficialCategory: syncOfficialCategoryForType,
   onSyncSelectedType: syncOfficialCategory,
+  onTypePicked: (type) => setPreference({ affixPickerType: type }),
 });
 
 const {
@@ -496,7 +500,7 @@ provideFilterAffixListContext({
                         class="min-w-[110px] max-w-[190px] shrink-0 justify-between font-normal"
                       >
                         <span class="truncate text-left flex-1">{{
-                          getTypeName(selectedType)
+                          selectedType ? getTypeName(selectedType) : t('common.selectItemCategory')
                         }}</span>
                         <ChevronDown
                           class="text-muted-foreground shrink-0 transition-transform duration-150"
@@ -523,19 +527,14 @@ provideFilterAffixListContext({
                       <div
                         class="flex shrink-0 items-center gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
                       >
-                        <Checkbox
+                        <SyncOfficialCategoryCheckbox
                           id="pxd-affix-type-sync-official"
                           data-filter-action="toggle-sync-official-category"
                           :model-value="preferences.syncOfficialCategoryOnSelect"
                           @update:model-value="
-                            (val) => setPreference({ syncOfficialCategoryOnSelect: val === true })
+                            (val) => setPreference({ syncOfficialCategoryOnSelect: val })
                           "
                         />
-                        <label
-                          for="pxd-affix-type-sync-official"
-                          class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] text-muted-foreground hover:text-foreground"
-                          >{{ t('filterPane.dialog.syncOfficialCategory') }}</label
-                        >
                       </div>
                       <ItemTypeSelectorPanel
                         ref="typePopoverPanelRef"
@@ -733,8 +732,13 @@ provideFilterAffixListContext({
                 :expanded="expandedCategories.has(cat.label)"
               />
 
+              <AffixTypeRequiredPrompt
+                v-if="!selectedType && isLoaded && !loading"
+                @pick="setSelectDialogOpen(true)"
+              />
+
               <SidebarFilterEmptyState
-                v-if="isEmpty"
+                v-else-if="isEmpty && selectedType"
                 class="empty-mods"
                 :message="
                   isInvalidItemLevelRange
@@ -786,19 +790,12 @@ provideFilterAffixListContext({
               class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)]"
               data-test="tier-type-sync-official-wrap"
             >
-              <Checkbox
+              <SyncOfficialCategoryCheckbox
                 id="pxd-tier-type-sync-official"
                 data-test="tier-type-sync-official"
                 :model-value="preferences.syncOfficialCategoryOnSelect"
-                @update:model-value="
-                  (val) => setPreference({ syncOfficialCategoryOnSelect: val === true })
-                "
+                @update:model-value="(val) => setPreference({ syncOfficialCategoryOnSelect: val })"
               />
-              <label
-                for="pxd-tier-type-sync-official"
-                class="cursor-pointer select-none whitespace-nowrap text-[length:var(--pxd-font-secondary)] text-muted-foreground hover:text-foreground"
-                >{{ t('filterPane.dialog.syncOfficialCategory') }}</label
-              >
             </div>
             <DialogDescription class="sr-only">{{
               t('filterPane.dialog.description')

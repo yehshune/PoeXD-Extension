@@ -399,30 +399,23 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     }
   }
 
-  const cleanGroups = groups.filter((g) => g.key === 'clean');
-  const mainGroups = groups.filter((g) => g.key !== 'clean');
-
-  const appendGroups = (list: typeof groups) => {
-    for (const group of list) {
-      const groupEl = doc.createElement('div');
-      groupEl.className = 'poexd-popover-group';
-      groupEl.setAttribute('data-group', group.key);
-      if (group.label && groups.length > 1) {
-        const groupLabelEl = doc.createElement('div');
-        groupLabelEl.className = 'poexd-popover-group-label';
-        groupLabelEl.textContent = group.label;
-        groupEl.appendChild(groupLabelEl);
-      }
-      for (const item of group.items) {
-        groupEl.appendChild(createPopoverOptionItem(doc, item));
-      }
-      popover.appendChild(groupEl);
+  for (const group of groups) {
+    const groupEl = doc.createElement('div');
+    groupEl.className = 'poexd-popover-group';
+    groupEl.setAttribute('data-group', group.key);
+    if (group.label && groups.length > 1) {
+      const groupLabelEl = doc.createElement('div');
+      groupLabelEl.className = 'poexd-popover-group-label';
+      groupLabelEl.textContent = group.label;
+      groupEl.appendChild(groupLabelEl);
     }
-  };
+    for (const item of group.items) {
+      groupEl.appendChild(createPopoverOptionItem(doc, item));
+    }
+    popover.appendChild(groupEl);
+  }
 
-  appendGroups(mainGroups);
-
-  // 行內分段控制（例如「符文階級：完美 | 高階 | 普通」、「關注防禦」）與正交勾選列置於主選項下方、純淨底上方
+  // 行內分段控制（例如「符文階級：完美 | 高階 | 普通」、「關注防禦」）與正交勾選列置於選項下方
   for (const seg of spec.segments ?? []) {
     popover.appendChild(buildSegmentedEl(seg));
   }
@@ -463,8 +456,6 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     }
     popover.appendChild(footer);
   }
-
-  appendGroups(cleanGroups);
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();

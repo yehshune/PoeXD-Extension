@@ -6,6 +6,7 @@ import AffixCategoryMenu from '@/components/sidebar/AffixCategoryMenu.vue';
 import AffixListActions from '@/components/sidebar/AffixListActions.vue';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 
 const mod = (id: string, name: string, generation: string) => ({
   id,
@@ -18,6 +19,8 @@ const mod = (id: string, name: string, generation: string) => ({
   affinities: ['normal'],
   types: ['body-armour'],
 });
+
+useOfficialCategory('body-armour');
 
 describe('詞綴選擇器：容器斷點', () => {
   let host: HTMLElement;
