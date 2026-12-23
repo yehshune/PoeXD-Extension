@@ -213,7 +213,7 @@ const closeLabel = computed(() =>
     : t('resultBoard.syncOfficial.clearSeller'),
 );
 
-const load = computed(() => sellerStripView.value?.load);
+const load = strip.sellerStripLoad;
 const loadProgress = computed(() => {
   const state = load.value;
   if (!state) return '';

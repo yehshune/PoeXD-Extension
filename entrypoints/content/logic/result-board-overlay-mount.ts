@@ -5,6 +5,7 @@ import type { App } from 'vue';
 import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
 import type { SidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
+import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { RESULT_STATUS_BAR_CLASS, SELLER_RANKING_VISIBLE_ATTR } from './result-status-bar';
 import { appendShadowHostStyle } from './shadow-host-style';
 
@@ -154,19 +155,38 @@ export function syncInlineStripHostAnchor(
   }
 }
 
-/** 結果標題列固定在頂端時（雙欄模式），讓賣家列停在它下方；回傳停止追蹤的函式 */
+/**
+ * 結果標題列固定在頂端時（雙欄模式），讓賣家列停在它下方；回傳停止追蹤的函式。
+ * 切換雙欄不一定改變標題列尺寸，官方換搜尋也可能換掉整列，所以兩者都要重新同步。
+ */
 export function trackStripStickyTop(doc: Document, hostEl: HTMLElement): () => void {
-  const row = doc.querySelector<HTMLElement>('.row.row-total');
   const win = doc.defaultView;
-  if (!row || !win?.ResizeObserver) return () => {};
+  if (!win?.ResizeObserver || !win.MutationObserver) return () => {};
+  let row: HTMLElement | null = null;
   const sync = () => {
-    const sticky = win.getComputedStyle(row).position === 'sticky';
-    hostEl.style.setProperty(STRIP_TOP_VAR, `${sticky ? row.offsetHeight : 0}px`);
+    const current = doc.querySelector<HTMLElement>('.row.row-total');
+    observeRow(current?.isConnected ? current : null);
+    const height = row && win.getComputedStyle(row).position === 'sticky' ? row.offsetHeight : 0;
+    hostEl.style.setProperty(STRIP_TOP_VAR, `${height}px`);
   };
+  const resizeObserver = new win.ResizeObserver(sync);
+  const mutationObserver = new win.MutationObserver(sync);
+  const observeRow = (next: HTMLElement | null) => {
+    if (next === row) return;
+    if (row) resizeObserver.unobserve(row);
+    row = next;
+    mutationObserver.disconnect();
+    mutationObserver.observe(doc.documentElement, { attributeFilter: [TWO_COLUMN_ATTR] });
+    if (!row) return;
+    resizeObserver.observe(row);
+    if (row.parentElement) mutationObserver.observe(row.parentElement, { childList: true });
+  };
+  mutationObserver.observe(doc.documentElement, { attributeFilter: [TWO_COLUMN_ATTR] });
   sync();
-  const observer = new win.ResizeObserver(sync);
-  observer.observe(row);
-  return () => observer.disconnect();
+  return () => {
+    resizeObserver.disconnect();
+    mutationObserver.disconnect();
+  };
 }
 
 export function initializeOverlayContainer(

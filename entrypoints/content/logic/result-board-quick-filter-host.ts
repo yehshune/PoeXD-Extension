@@ -241,6 +241,7 @@ export function mountResultBoardQuickFilterHost(
 
   const sellerStripContext: SellerStripContext = {
     sellerStripView: official.sellerStripView,
+    sellerStripLoad: official.sellerStripLoad,
     setOfficialSellerThreshold: (value: number) => store.setOfficialSellerThreshold(value),
     selectSellerAccount: workspace.sellers.select,
     togglePickedEntry: workspace.selection.togglePicked,
@@ -331,6 +332,8 @@ export function mountResultBoardQuickFilterHost(
       stopClicks();
       mounted?.remove();
       mounted = null;
+      // 先移出官方結果區並清掉「接在排行上方」的標記，狀態列才不會留著貼合樣式
+      syncInlineStripHostAnchor(doc, mountedStrip?.host, false);
       mountedStrip?.remove();
       mountedStrip = null;
     },

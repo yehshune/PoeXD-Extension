@@ -4,23 +4,8 @@
  * 與「看板篩選中」（`.poexd-board-sync-banner`）共用結果標題下方的狀態列（`result-status-bar.ts`）。
  */
 import { createSvgIcon, setTextIfChanged, type SvgIconSpec } from '@/utils/safe-dom';
-import { attachStatusSegment, detachStatusSegment } from './result-status-bar';
+import { attachStatusSegment, detachStatusSegment, STATUS_CLEAR_ICON } from './result-status-bar';
 import { SORT_BANNER_CLASS } from './result-sort-styles';
-
-const CLEAR_ICON_SVG: SvgIconSpec = {
-  attrs: {
-    width: '11',
-    height: '11',
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2.2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: ['M18 6 6 18', 'm6 6 12 12'],
-};
 
 export const BANNER_SORT_SVG: SvgIconSpec = {
   attrs: {
@@ -86,7 +71,7 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
     const clearText = doc.createElement('span');
     clearText.className = 'poexd-sort-banner-reset-short';
     const clearLabel = doc.createElement('span');
-    clearText.append(createSvgIcon(CLEAR_ICON_SVG, doc), clearLabel);
+    clearText.append(createSvgIcon(STATUS_CLEAR_ICON, doc), clearLabel);
     resetBtn.append(resetText, clearText);
     resetBtn.addEventListener('click', (e) => {
       e.preventDefault();

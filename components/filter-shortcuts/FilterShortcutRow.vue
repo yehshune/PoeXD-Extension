@@ -244,7 +244,7 @@ onUnmounted(() => {
             :aria-label="isCompact(entry) ? (entry.conditionText ?? entry.fieldLabel) : undefined"
             :aria-pressed="entry.status === 'on'"
             :aria-expanded="openPopoverKey === entry.key"
-            :title="entry.status === 'disabled' ? entry.tooltip : undefined"
+            :title="entry.unavailableReason ?? undefined"
             @click="handleItemClick(entry)"
             @focus="handleItemFocus(entry, $event)"
             @blur="handleItemLeave(entry.key)"

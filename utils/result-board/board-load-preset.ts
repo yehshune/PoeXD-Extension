@@ -95,6 +95,8 @@ export function buildOfficialFilterSyncPayload(input: {
   isDirect: boolean;
   hasSecondary: boolean;
   hasSeller: boolean;
+  /** 內嵌賣家帶實際顯示中（找相似合成批次時不顯示，橫條須保留載入與恢復按鈕） */
+  sellerStripVisible: boolean;
   running: boolean;
   canLoadMore: boolean;
   hasSearchId: boolean;
@@ -112,7 +114,7 @@ export function buildOfficialFilterSyncPayload(input: {
     onReset: input.onReset,
     onClearSecondary: input.hasSecondary ? input.onClearSecondary : undefined,
     secondaryOnly: input.isDirect && input.hasSecondary && !input.hasSeller,
-    sellerRankingVisible: input.hasSeller,
+    sellerRankingVisible: input.sellerStripVisible,
     loadAction: buildBannerLoadAction({
       running: input.running,
       canLoadMore: input.canLoadMore,
