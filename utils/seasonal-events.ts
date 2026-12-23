@@ -48,6 +48,21 @@ export function findActiveSeasonalEvent(
   return events.find((event) => event.firstDay <= today && today <= event.lastDay) ?? null;
 }
 
+/** 距離當地下一天開始的毫秒數；多等 1 秒，避免計時器提早觸發時還在前一天 */
+export function msUntilNextLocalDay(now: Date): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime() + 1000;
+}
+
+/** 今天或明天有節日特效：跨過午夜時才需要重新要求播放 */
+export function isSeasonalEventNear(
+  now: Date,
+  events: readonly SeasonalEvent[] = SEASONAL_EVENTS,
+): boolean {
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12);
+  return !!findActiveSeasonalEvent(now, events) || !!findActiveSeasonalEvent(tomorrow, events);
+}
+
 /** 今天播放特效時要顯示的祝賀文案；不是祝賀那天就回傳 null */
 export function findSeasonalGreeting(event: SeasonalEvent, now: Date): I18nKey | null {
   const greeting = event.greeting;

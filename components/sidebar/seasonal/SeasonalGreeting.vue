@@ -31,7 +31,7 @@ function measureFit() {
       element.getBoundingClientRect().left + FIT_TOLERANCE_PX;
 }
 
-// 出現時先量一次；顯示期間側邊欄被拖寬拖窄、切到標題更長的分頁、切換介面語言時重新量
+// 出現時先量一次（不等 ResizeObserver 首次回報，沒有它的環境也量得到）；顯示期間側邊欄被拖寬拖窄、切到標題更長的分頁、切換介面語言時重新量
 watch(label, measureFit, { flush: 'post' });
 useResizeObserver(() => [label.value, label.value?.parentElement, title.value], measureFit);
 </script>

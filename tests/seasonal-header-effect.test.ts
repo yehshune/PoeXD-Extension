@@ -5,6 +5,8 @@ import SeasonalHeaderEffect from '@/components/sidebar/seasonal/SeasonalHeaderEf
 import {
   findActiveSeasonalEvent,
   findSeasonalGreeting,
+  isSeasonalEventNear,
+  msUntilNextLocalDay,
   SEASONAL_EVENTS,
   type SeasonalEvent,
 } from '@/utils/seasonal-events';
@@ -36,8 +38,44 @@ describe('findActiveSeasonalEvent', () => {
   });
 });
 
+describe('換日計時', () => {
+  const event: SeasonalEvent = {
+    id: 'x',
+    effect: 'snow',
+    firstDay: '2030-01-10',
+    lastDay: '2030-01-12',
+  };
+
+  it('算到當地隔天 00:00 後 1 秒', () => {
+    expect(msUntilNextLocalDay(new Date(2030, 0, 1, 23, 59, 0))).toBe(61_000);
+  });
+
+  it('只有今天或明天有節日時才需要跨午夜重新要求', () => {
+    expect(isSeasonalEventNear(new Date(2030, 0, 8), [event])).toBe(false);
+    expect(isSeasonalEventNear(new Date(2030, 0, 9), [event])).toBe(true);
+    expect(isSeasonalEventNear(new Date(2030, 0, 12), [event])).toBe(true);
+    expect(isSeasonalEventNear(new Date(2030, 0, 13), [event])).toBe(false);
+  });
+});
+
 describe('findSeasonalGreeting', () => {
-  const winter = SEASONAL_EVENTS[0];
+  const winter: SeasonalEvent = {
+    id: 'winter-test',
+    effect: 'snow',
+    firstDay: '2026-12-20',
+    lastDay: '2027-01-03',
+    greeting: { day: '2027-01-01', message: 'sidebar.seasonal.newYearGreeting' },
+  };
+
+  it('設定的祝賀日都落在該節日的起訖日內，否則永遠不會顯示', () => {
+    for (const event of SEASONAL_EVENTS) {
+      if (!event.greeting) continue;
+      expect(event.greeting.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(event.firstDay <= event.greeting.day && event.greeting.day <= event.lastDay).toBe(
+        true,
+      );
+    }
+  });
 
   it('元旦當天才有新年祝賀，前後一天都沒有', () => {
     expect(findSeasonalGreeting(winter, new Date(2027, 0, 1, 0, 0))).toBe(
@@ -282,6 +320,19 @@ describe('SeasonalHeaderEffect', () => {
 
       await mount();
       expect(greeting()).toBeNull();
+    });
+
+    it('分頁開在前景跨過午夜進入元旦時，換日後播放並顯示祝賀', async () => {
+      vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 50));
+      stored = { seasonalEffectLastPlayback: 'winter-2026:2026-12-31' };
+      visible.value = true;
+      await mount();
+      expect(flakeCount()).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      await nextTick();
+      expect(flakeCount()).toBeGreaterThan(0);
+      expect(isGreetingShown()).toBe(true);
     });
 
     it('12/31 與 1/2 照常下雪，但沒有祝賀', async () => {
