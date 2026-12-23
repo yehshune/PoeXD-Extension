@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   COMPACT_LABELS_ATTR,
+  COMPACT_ROW_ATTR,
   QUICK_FILTER_COMPACT_WIDTH_THRESHOLD_PX,
   QUICK_FILTERS_CLASS,
   QUICK_FILTERS_STYLES,
@@ -50,11 +51,13 @@ describe('ResultBoardQuickFiltersController responsive compact icon mode', () =>
 
     const container = rowTotal.querySelector<HTMLElement>(`.${QUICK_FILTERS_CLASS}`)!;
     expect(container.getAttribute(COMPACT_LABELS_ATTR)).toBe('1');
+    expect(rowTotal.getAttribute(COMPACT_ROW_ATTR)).toBe('1');
 
     // 視窗放大至達門檻後恢復完整文字標籤
     width = QUICK_FILTER_COMPACT_WIDTH_THRESHOLD_PX;
     window.dispatchEvent(new Event('resize'));
     expect(container.hasAttribute(COMPACT_LABELS_ATTR)).toBe(false);
+    expect(rowTotal.hasAttribute(COMPACT_ROW_ATTR)).toBe(false);
 
     // 側邊欄拉寬擠壓結果區時即時切回小圖示模式
     width = 760;
@@ -116,6 +119,16 @@ describe('ResultBoardQuickFiltersController responsive compact icon mode', () =>
 
     controller.cleanup();
     expect(disconnectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears a stale compact row marker when the row is wide but the buttons were re-created', () => {
+    const rowTotal = mountRowTotal(QUICK_FILTER_COMPACT_WIDTH_THRESHOLD_PX);
+    rowTotal.setAttribute(COMPACT_ROW_ATTR, '1');
+
+    controller = new ResultBoardQuickFiltersController(document);
+    controller.ensure();
+
+    expect(rowTotal.hasAttribute(COMPACT_ROW_ATTR)).toBe(false);
   });
 
   it('keeps accessible aria-label, title with threshold, and compact CSS rules for icons and badge', () => {

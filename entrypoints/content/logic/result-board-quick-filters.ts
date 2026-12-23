@@ -29,6 +29,8 @@ export interface QuickFilterButtonStatus {
 
 export const QUICK_FILTERS_CLASS = 'poexd-board-quick-filters';
 export const COMPACT_LABELS_ATTR = 'data-poexd-compact-labels';
+/** 標在 `.row.row-total` 上：按鈕已精簡，供雙欄樣式改用同列排版（不用 `:has()`，避免大量節點重算） */
+export const COMPACT_ROW_ATTR = 'data-poexd-compact-row';
 /**
  * 右側須同時容納官方 3 顆 `.layout-btn`（約 122px）與完整文字按鈕組（約 217–238px），
  * 低於 1020px 時置中的筆數標題會開始逼近右側按鈕，切換為精簡小圖示模式避免重疊。
@@ -260,8 +262,13 @@ function applyCompactLabelState(container: HTMLElement, rowWidth: number): void 
   if (!Number.isFinite(rowWidth) || rowWidth <= 0) return;
   if (rowWidth < QUICK_FILTER_COMPACT_WIDTH_THRESHOLD_PX) {
     setAttrIfChanged(container, COMPACT_LABELS_ATTR, '1');
-  } else if (container.hasAttribute(COMPACT_LABELS_ATTR)) {
-    container.removeAttribute(COMPACT_LABELS_ATTR);
+    if (container.parentElement) setAttrIfChanged(container.parentElement, COMPACT_ROW_ATTR, '1');
+    return;
+  }
+  if (container.hasAttribute(COMPACT_LABELS_ATTR)) container.removeAttribute(COMPACT_LABELS_ATTR);
+  // 官方重繪可能只移除按鈕組而保留結果列，所以分開清除，避免窄欄標記殘留
+  if (container.parentElement?.hasAttribute(COMPACT_ROW_ATTR)) {
+    container.parentElement.removeAttribute(COMPACT_ROW_ATTR);
   }
 }
 
@@ -401,7 +408,10 @@ export class ResultBoardQuickFiltersController {
     this.disconnectRowObserver();
     this.viewportListenersCleanup?.();
     this.viewportListenersCleanup = null;
-    this.doc.querySelectorAll(`.${QUICK_FILTERS_CLASS}`).forEach((element) => element.remove());
+    this.doc.querySelectorAll(`.${QUICK_FILTERS_CLASS}`).forEach((element) => {
+      element.parentElement?.removeAttribute(COMPACT_ROW_ATTR);
+      element.remove();
+    });
   }
 
   private readonly viewportChangeHandler = () => {

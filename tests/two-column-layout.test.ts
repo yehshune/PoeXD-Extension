@@ -4,6 +4,7 @@ import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 import {
   TWO_COLUMN_ATTR,
+  TWO_COLUMN_CARDS_ATTR,
   TWO_COLUMN_NARROW_ATTR,
   TWO_COLUMN_COLLAPSED_ATTR,
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
@@ -25,6 +26,7 @@ import {
   TWO_COLUMN_MIN_CONTENT_WIDTH,
   clampTwoColumnFilterWidth,
   isTwoColumnEligiblePath,
+  resolveTwoColumnBreakpoints,
   resolveTwoColumnGeometry,
   resolveTwoColumnMaxWidthPx,
 } from '@/utils/two-column-layout';
@@ -113,6 +115,11 @@ describe('two-column-layout pure geometry', () => {
       maxFilterWidth: 1048,
     });
     expect(clampTwoColumnFilterWidth(600, 1020)).toEqual({ clamped: 468, maxFilterWidth: 468 });
+  });
+
+  it('stacks result cards when two full cards no longer fit the results column', () => {
+    expect(resolveTwoColumnBreakpoints(560, 1080).cards).toBe('side-by-side');
+    expect(resolveTwoColumnBreakpoints(560, 1079).cards).toBe('stacked');
   });
 
   it('falls back cleanly when disabled, on console role, ineligible route, or narrow container', () => {
@@ -355,8 +362,7 @@ describe('createTwoColumnLayoutController', () => {
     expect(document.documentElement.getAttribute(TWO_COLUMN_SEARCH_BAR_ATTR)).toBe('single');
     expect(document.documentElement.getAttribute(TWO_COLUMN_CONTROLS_ATTR)).toBe('single');
     expect(document.documentElement.getAttribute(TWO_COLUMN_FILTERS_ATTR)).toBe('wide');
-    // compact-two 不寫入窄欄單卡降級旗標
-    expect(document.documentElement.hasAttribute('data-poexd-two-col-results')).toBe(false);
+    expect(document.documentElement.getAttribute(TWO_COLUMN_CARDS_ATTR)).toBe('stacked');
     expect(document.documentElement.getAttribute(TWO_COLUMN_HIDE_HEADER_ATTR)).toBe('true');
     expect(document.getElementById(TWO_COLUMN_STYLE_ID)).not.toBeNull();
 
