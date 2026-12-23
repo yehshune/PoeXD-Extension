@@ -50,10 +50,12 @@ import {
   PREVIEW_META_BLOCK_CLASS,
   PREVIEW_TAG_CLASS,
 } from '../item-preview/preview-classes';
+import { useNestedMenu } from '../stat-domain/useNestedMenu';
 import TradeSearchPreviewFilterGroup, {
   type DisplayedFilterGroup,
   type DisplayedFilterItem,
 } from './TradeSearchPreviewFilterGroup.vue';
+import TradeSearchPreviewItemFields from './TradeSearchPreviewItemFields.vue';
 import TradeSearchPreviewStatGroupCard from './TradeSearchPreviewStatGroupCard.vue';
 import { formatStatTitle, useOptionalTradeSearchPreviewContext } from './search-preview-context';
 
@@ -99,7 +101,7 @@ const {
   /** 覆蓋按鈕的文字與提示；省略時為「覆蓋回書籤」 */
   overwriteLabel?: string;
   overwriteTitle?: string;
-  /** 微調時可改上架狀態；常用詞綴群組只有詞綴，不提供 */
+  /** 微調時可改上架狀態、類別與價格；常用詞綴群組只有詞綴，不提供 */
   canTuneStatus?: boolean;
   overwriteBusy?: boolean;
 }>();
@@ -110,6 +112,8 @@ const emit = defineEmits<{
   close: [];
   'open-search': [mode: 'current' | 'new-tab'];
   'set-status': [status: string];
+  /** 設定類別或價格；null 為移除 */
+  'set-filter-field': [section: string, field: string, value: Record<string, unknown> | null];
   'set-stat-group-disabled': [groupIndex: number, disabled: boolean];
   'set-stat-group-bound': [groupIndex: number, bound: 'min' | 'max', value: number | null];
   'set-stat-group-type': [groupIndex: number, type: StatGroupType];
@@ -161,6 +165,10 @@ const onOpenSearch = (mode: 'current' | 'new-tab') =>
   ctx ? ctx.onOpenSearch(mode) : emit('open-search', mode);
 const onSetStatus = (status: string) =>
   ctx ? ctx.onSetStatus(status) : emit('set-status', status);
+const onSetFilterField = (section: string, field: string, value: Record<string, unknown> | null) =>
+  ctx
+    ? ctx.onSetFilterField(section, field, value)
+    : emit('set-filter-field', section, field, value);
 const onSetStatGroupDisabled = (groupIndex: number, disabled: boolean) =>
   ctx
     ? ctx.onSetStatGroupDisabled(groupIndex, disabled)
@@ -281,9 +289,21 @@ const displayedStats = computed(() =>
   })),
 );
 
+const onStatusMenuOpenChange = useNestedMenu();
+const canTuneItem = computed(() => canTune.value && canTuneStatus.value);
+const EDITABLE_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  type_filters: ['category'],
+  trade_filters: ['price'],
+};
+/** 可以編輯時移到頂部顯示的欄位，不在下方的篩選區塊重複列出 */
+const editableFields = computed<Readonly<Record<string, readonly string[]>>>(() =>
+  canTuneItem.value ? EDITABLE_FIELDS : {},
+);
+
 const filterGroups = computed<DisplayedFilterGroup[]>(() => {
   const groupMap = new Map<string, DisplayedFilterItem[]>();
   for (const item of filters.value) {
+    if (editableFields.value[item.sectionKey]?.includes(item.fieldKey)) continue;
     const socketColors = isSocketFilterField(item.fieldKey, item.sectionKey)
       ? extractSocketFilterColors(item.value)
       : [];
@@ -441,7 +461,7 @@ const statsChevronClass = computed(
           v-if="
             previewData.meta.name ||
             previewData.meta.type ||
-            (criteria && (criteria.status || (canTune && canTuneStatus)))
+            (criteria && (criteria.status || canTuneItem))
           "
           :class="[PREVIEW_META_BLOCK_CLASS, 'flex flex-col gap-[var(--pxd-space-xs)]']"
         >
@@ -478,7 +498,7 @@ const statsChevronClass = computed(
           </div>
 
           <div
-            v-if="criteria && (criteria.status || (canTune && canTuneStatus))"
+            v-if="criteria && (criteria.status || canTuneItem)"
             class="preview-section preview-status flex items-center justify-between gap-[var(--pxd-space-md)] text-[length:var(--pxd-font-body)]"
             :class="
               previewData.meta.name || previewData.meta.type
@@ -487,12 +507,15 @@ const statsChevronClass = computed(
             "
           >
             <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-sm)]">
-              <span class="shrink-0 text-muted-foreground">{{
-                t('searchPreview.label.status')
-              }}</span>
+              <span
+                class="shrink-0 text-muted-foreground"
+                :class="canTuneItem ? 'min-w-[5em]' : ''"
+                >{{ t('searchPreview.label.status') }}</span
+              >
               <Select
-                v-if="canTune && canTuneStatus"
+                v-if="canTuneItem"
                 :model-value="criteria.status || undefined"
+                @update:open="onStatusMenuOpenChange"
                 @update:model-value="(val) => onSetStatus(String(val))"
               >
                 <SelectTrigger
@@ -529,6 +552,17 @@ const statsChevronClass = computed(
               <Plus aria-hidden="true" />
             </Button>
           </div>
+
+          <TradeSearchPreviewItemFields
+            v-if="canTuneItem && criteria"
+            :filters="filters"
+            :has-item="Boolean(criteria.item?.name || criteria.item?.type)"
+            :version="previewData.gameVersion"
+            :can-overlay="canOverlay"
+            :overlay-busy="overlayBusy"
+            @set-field="onSetFilterField"
+            @overlay="(section, field) => onOverlay({ kind: 'field', section, field })"
+          />
         </div>
 
         <div v-if="statCount > 0" class="preview-section">
@@ -634,7 +668,9 @@ const statsChevronClass = computed(
           :can-overlay="canOverlay && hasSection(group.key)"
           :overlay-busy="overlayBusy"
           @toggle="toggleSection(group.key)"
-          @overlay="onOverlay({ kind: 'section', section: group.key })"
+          @overlay="
+            onOverlay({ kind: 'section', section: group.key, except: editableFields[group.key] })
+          "
         />
 
         <div

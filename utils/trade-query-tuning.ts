@@ -35,10 +35,17 @@ function getQueryRoot(payload: Record<string, unknown>): Record<string, unknown>
   return isPlainRecord(payload.query) ? payload.query : payload;
 }
 
+function isEmptyRecord(value: unknown): boolean {
+  return isPlainRecord(value) && Object.values(value).every(isEmptyRecord);
+}
+
 function canonicalValue(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalValue).join(',')}]`;
   if (isPlainRecord(value)) {
-    const keys = Object.keys(value).sort();
+    // 空物件（清掉最後一個篩選後的 `filters: {}`）與 null（官方表單的空界線）不影響搜尋，視為不存在
+    const keys = Object.keys(value)
+      .filter((key) => value[key] !== null && !isEmptyRecord(value[key]))
+      .sort();
     return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalValue(value[k])}`).join(',')}}`;
   }
   return JSON.stringify(value);
@@ -137,6 +144,36 @@ export function setTradeQueryStatus(
   return mutateQuery(payload, (root) => {
     root.status = { option: statusOption };
   });
+}
+
+/**
+ * 設定或移除單一篩選欄位（類別、價格…）；`value` 為 null 時移除，空掉的區塊一併拿掉。
+ * 區塊原本是停用的時，裡面的條件並沒有生效也不會顯示，所以啟用時只留下這次設定的欄位。
+ */
+export function setTradeFilterField(
+  payload: Record<string, unknown>,
+  section: string,
+  field: string,
+  value: Record<string, unknown> | null,
+): Record<string, unknown> {
+  return mutateQuery(payload, (root) => {
+    const groups = activeRecord(root.filters);
+    const current = activeRecord(groups[section]);
+    const { [field]: _previous, ...rest } = activeRecord(current.filters);
+    const fields = value === null ? rest : { ...rest, [field]: value };
+    const { [section]: _section, ...otherGroups } = groups;
+    const nextGroups =
+      Object.keys(fields).length > 0
+        ? { ...groups, [section]: { ...current, filters: fields } }
+        : otherGroups;
+    if (Object.keys(nextGroups).length > 0) root.filters = nextGroups;
+    else delete root.filters;
+  });
+}
+
+/** 啟用中的物件；停用或不是物件時視為空的 */
+function activeRecord(value: unknown): Record<string, unknown> {
+  return isPlainRecord(value) && value.disabled !== true ? value : {};
 }
 
 export function setTradeStatGroupDisabled(

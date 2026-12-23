@@ -902,13 +902,13 @@ describe('PobBuildPane', () => {
     );
   });
 
-  it('沒有五連以上的裝備不顯示物品條件', async () => {
+  it('沒有五連以上的裝備只顯示價格，不顯示連結條件', async () => {
     buildsRef.value = [sampleBuild()];
     await mount();
     row(1).querySelector<HTMLElement>('[data-pob-build-search]')!.click();
     await flushAsync();
-    expect(queryBody('[data-pob-build-mods-popover]')).not.toBeNull();
-    expect(queryBody('[data-pob-build-item-filters]')).toBeNull();
+    expect(queryBody('[data-pob-build-price]')).not.toBeNull();
+    expect(queryBody('[data-pob-build-links]')).toBeNull();
   });
 
   it('有類別的稀有裝可在預覽改以類別＋防禦類型搜尋並存回', async () => {

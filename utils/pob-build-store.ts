@@ -17,6 +17,7 @@ import {
 } from './pob-entry-search';
 import { isGzipHash } from './trade-url-codec';
 import type { PoeVersion } from './trade-context';
+import { normalizeTradePrice } from './trade-price-filter';
 
 export interface PobBuildStorage {
   get(keys: readonly string[]): Promise<Record<string, unknown>>;
@@ -170,6 +171,7 @@ export function toEntrySearchSelection(value: unknown): EntrySearchSelection | u
       )
     : {};
   const { countMin } = value;
+  const price = normalizeTradePrice(value.price);
   const selection: EntrySearchSelection = {
     ...(Object.keys(stats).length > 0 ? { stats } : {}),
     ...(typeof countMin === 'number' &&
@@ -187,6 +189,7 @@ export function toEntrySearchSelection(value: unknown): EntrySearchSelection | u
     ...gemBound('gemLevel', value.gemLevel, MAX_GEM_LEVEL),
     ...gemBound('gemQuality', value.gemQuality, MAX_GEM_QUALITY),
     ...gemBound('gemSockets', value.gemSockets, MAX_GEM_SOCKETS),
+    ...(price ? { price } : {}),
   };
   return Object.keys(selection).length > 0 ? selection : undefined;
 }

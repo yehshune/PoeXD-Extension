@@ -23,6 +23,7 @@ import {
 import type { ModLineTranslator } from '@/utils/pob-mod-translator';
 import type { StatMatcher } from '@/utils/pob-stat-matcher';
 import type { PoeVersion } from '@/utils/trade-context';
+import type { TradePrice } from '@/utils/trade-price-filter';
 
 export interface ShoppingRow extends ShoppingEntry {
   done: boolean;
@@ -55,6 +56,8 @@ export interface ShoppingRow extends ShoppingEntry {
   gemQualityMin?: number;
   /** PoE 2 寶石實際帶入的插槽數下限 */
   gemSocketsMin?: number;
+  /** 帶入搜尋的直購價條件；不限時省略 */
+  price?: TradePrice;
   /** 使用者調整過這一項的搜尋條件，或存回了市集搜尋 */
   searchCustomized: boolean;
   /** 目前已儲存的條件調整（供 Popover 建立暫存草稿使用） */

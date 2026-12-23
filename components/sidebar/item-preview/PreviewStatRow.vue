@@ -13,6 +13,7 @@ import {
 import type { TierLadder, TierLadderStep } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import StatDomainMenu from '../stat-domain/StatDomainMenu.vue';
+import { blurTarget, parseNumericEvent } from './numeric-input';
 import { PREVIEW_BOUND_INPUT_CLASS, PREVIEW_STAT_ROW_CLASS } from './preview-classes';
 import StatTierSelect from './StatTierSelect.vue';
 
@@ -104,21 +105,6 @@ const textClass = computed(() => {
   return shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground';
 });
 
-function parseNumericEvent(
-  event: Event,
-  skipIncomplete: boolean,
-): { commit: boolean; value: number | null } {
-  const input = event.target as HTMLInputElement;
-  if (input.validity?.badInput) return { commit: false, value: null };
-  const raw = input.value.trim();
-  if (skipIncomplete && (raw === '-' || raw.endsWith('.'))) {
-    return { commit: false, value: null };
-  }
-  if (raw === '') return { commit: true, value: null };
-  const value = Number(raw);
-  return Number.isFinite(value) ? { commit: true, value } : { commit: false, value: null };
-}
-
 function commitBound(bound: PreviewStatBound, event: Event): void {
   const parsed = parseNumericEvent(event, false);
   if (parsed.commit) emit('commit-bound', bound, parsed.value);
@@ -160,10 +146,6 @@ function commitWeight(event: Event): void {
 function handleWeightInput(event: Event): void {
   const parsed = parseNumericEvent(event, true);
   if (parsed.commit) emit('commit-weight', parsed.value);
-}
-
-function blurTarget(event: Event): void {
-  (event.target as HTMLInputElement).blur();
 }
 </script>
 

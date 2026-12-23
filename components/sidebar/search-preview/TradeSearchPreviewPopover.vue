@@ -112,6 +112,7 @@ provideTradeSearchPreviewContext({
   },
   onOpenSearch: handleOpenSearch,
   onSetStatus: draft.setStatus,
+  onSetFilterField: draft.setFilterField,
   onSetStatGroupDisabled: draft.setStatGroupDisabled,
   onSetStatGroupBound: draft.setStatGroupBound,
   onSetStatGroupType: draft.setStatGroupType,

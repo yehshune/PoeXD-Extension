@@ -510,6 +510,17 @@ export function translateFilterGroup(groupKey: string, version: PoeVersion = 'po
   return groupKey;
 }
 
+/**
+ * 篩選欄位可選的官方選項 id：頁面自己載入的資料優先（該伺服器實際有的選項），沒有時用國際服的
+ * 清單。id 與語系無關，所以不經語系閘門；市集漢化的快取來自別的伺服器，不能拿來列選項。
+ */
+export function tradeFilterOptionIds(fieldKey: string, version: PoeVersion = 'poe1'): string[] {
+  const options =
+    pageSnapshots.value[version]?.filters?.options?.[fieldKey] ??
+    BUNDLED_FILTERS[version].en.options?.[fieldKey];
+  return Object.keys(options ?? {});
+}
+
 function lookupOptionInSource(
   source: TradeFiltersData,
   optionVal: string,

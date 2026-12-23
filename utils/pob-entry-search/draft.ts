@@ -3,6 +3,7 @@
  */
 import { isRelaxableBounds, relaxNumericBounds } from '../stat-bound-relax';
 import { statDomainOf } from '../stat-domain-order';
+import { isSameTradePrice, normalizeTradePrice } from '../trade-price-filter';
 import {
   effectiveCountMin,
   effectiveGemFilters,
@@ -40,6 +41,7 @@ export function cloneEntrySearchSelection(selection?: EntrySearchSelection): Ent
     ...('gemLevel' in selection ? { gemLevel: selection.gemLevel ?? null } : {}),
     ...('gemQuality' in selection ? { gemQuality: selection.gemQuality ?? null } : {}),
     ...('gemSockets' in selection ? { gemSockets: selection.gemSockets ?? null } : {}),
+    ...(selection.price ? { price: { ...selection.price } } : {}),
   };
 }
 
@@ -83,6 +85,7 @@ export function selectionFromRowState(
     ...(defaultGem && row.gemSocketsMin !== defaultGem.sockets
       ? { gemSockets: row.gemSocketsMin ?? null }
       : {}),
+    ...(row.price ? { price: { ...row.price } } : {}),
   };
 }
 
@@ -148,6 +151,7 @@ export function normalizeSelectionForEntry(
     }
     if (Object.keys(change).length > 0) stats[id] = change;
   }
+  const price = normalizeTradePrice(selection.price);
   const normalized: EntrySearchSelection = {
     ...(Object.keys(stats).length > 0 ? { stats } : {}),
     ...(selection.countMin !== undefined &&
@@ -172,6 +176,7 @@ export function normalizeSelectionForEntry(
       ? { searchBy: selection.searchBy }
       : {}),
     ...gemSelectionChanges(entry, selection),
+    ...(price ? { price } : {}),
   };
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
@@ -186,6 +191,7 @@ type DraftSnapshot = Pick<
   | 'gemLevelMin'
   | 'gemQualityMin'
   | 'gemSocketsMin'
+  | 'price'
 >;
 
 /** 比較兩個搜尋條件快照，判斷暫存微調是否與已儲存狀態不同。 */
@@ -193,6 +199,7 @@ export function isSelectionDraftModified(saved: DraftSnapshot, draft: DraftSnaps
   if (saved.gemLevelMin !== draft.gemLevelMin) return true;
   if (saved.gemQualityMin !== draft.gemQualityMin) return true;
   if (saved.gemSocketsMin !== draft.gemSocketsMin) return true;
+  if (!isSameTradePrice(saved.price, draft.price)) return true;
   if (Boolean(saved.pseudo) !== Boolean(draft.pseudo)) return true;
   if ((saved.searchBy ?? 'base') !== (draft.searchBy ?? 'base')) return true;
   if (saved.linksMin !== draft.linksMin) return true;

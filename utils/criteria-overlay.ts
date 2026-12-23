@@ -287,7 +287,9 @@ export type OverlayTarget =
   | { kind: 'all' }
   | { kind: 'stats' }
   | { kind: 'stat-group'; index: number }
-  | { kind: 'section'; section: string }
+  /** 整個篩選區塊；`except` 為已經另外顯示、不隨區塊疊加的欄位 */
+  | { kind: 'section'; section: string; except?: readonly string[] }
+  | { kind: 'field'; section: string; field: string }
   | { kind: 'item' }
   | { kind: 'status' };
 
@@ -301,7 +303,13 @@ function overlayTargetKeys(criteria: OverlayCriteria, target: OverlayTarget) {
     case 'stat-group':
       return [statGroupPartKey(target.index)];
     case 'section':
-      return criteria.fields.filter((f) => f.section === target.section).map(fieldPartKey);
+      return criteria.fields
+        .filter((f) => f.section === target.section && !target.except?.includes(f.field))
+        .map(fieldPartKey);
+    case 'field':
+      return criteria.fields
+        .filter((f) => f.section === target.section && f.field === target.field)
+        .map(fieldPartKey);
     case 'item':
       return ['item'];
     case 'status':

@@ -2,6 +2,7 @@
  * PoB 單筆條目搜尋解析與草稿調整的共用型別與常數。
  */
 import type { PobDefence } from '../pob-build';
+import type { TradePrice } from '../trade-price-filter';
 
 /** 防禦條件在市集 query 裡的區塊：PoE 1 是護甲過濾，PoE 2 是裝備過濾 */
 export type DefenceSection = 'armour_filters' | 'equipment_filters';
@@ -100,6 +101,8 @@ export interface EntrySearchSelection {
   gemQuality?: number | null;
   /** PoE 2 寶石的插槽數下限：數字為下限，null 為不限；省略時用 PoB 連結的輔助寶石數 */
   gemSockets?: number | null;
+  /** 直購價條件；省略為不限 */
+  price?: TradePrice;
 }
 
 /** 寶石等級與品質下限可以設定的範圍 */
@@ -187,6 +190,8 @@ export interface ResolvedEntrySearch {
   gemLevelMin?: number;
   gemQualityMin?: number;
   gemSocketsMin?: number;
+  /** 帶入搜尋的直購價條件；不限時省略 */
+  price?: TradePrice;
   /** 官方市集的 query 物件；無法搜尋時為 null */
   query: Record<string, unknown> | null;
 }
@@ -203,5 +208,7 @@ export interface SelectionRowSnapshot extends EntrySearchTarget {
   gemLevelMin?: number;
   gemQualityMin?: number;
   gemSocketsMin?: number;
+  /** 帶入搜尋的直購價條件；不限時省略 */
+  price?: TradePrice;
   searchSelection?: EntrySearchSelection;
 }
