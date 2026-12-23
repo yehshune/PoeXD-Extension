@@ -36,15 +36,15 @@ const {
   allOptionCount,
   optionByKey,
   conditions,
-  hideCloseButton = false,
+  embedded = false,
 } = defineProps<{
   open: boolean;
   options: readonly BoardModOption[];
   allOptionCount: number;
   optionByKey: ReadonlyMap<string, BoardModOption>;
   conditions: readonly BoardModCondition[];
-  /** 嵌入外層已具備關閉按鈕的浮動面板時，可隱藏重複的收合鈕 */
-  hideCloseButton?: boolean;
+  /** 嵌入已有外框與關閉鈕的浮動面板時，不再重複畫框與收合鈕 */
+  embedded?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -100,6 +100,13 @@ function optionTooltip(opt: BoardModOption): string {
 
 function hasVisibleTiers(opt: BoardModOption): boolean {
   return opt.hasTiers && opt.tierCounts[3] > 0;
+}
+
+/** 沒有物品的階級不列出；已選的階級即使變成 0 件仍保留，才看得到目前條件 */
+function visibleTierCaps(opt: BoardModOption): readonly BoardModTierCap[] {
+  return BOARD_MOD_TIER_CAPS.filter(
+    (cap) => opt.tierCounts[cap] > 0 || isTierSelected(opt.key, cap),
+  );
 }
 
 /** O(1) 查詢已啟用條件，取代模板內每列重複 `.find()` */
@@ -225,7 +232,8 @@ function resetPickerFilters(): void {
     <!-- 可收合的獨立詞條選擇器 -->
     <div
       v-if="open"
-      class="flex flex-col gap-[var(--pxd-space-xs)] rounded-md border border-border bg-card p-[var(--pxd-space-sm)]"
+      class="flex flex-col gap-[var(--pxd-space-xs)]"
+      :class="embedded ? '' : 'rounded-md border border-border bg-card p-[var(--pxd-space-sm)]'"
       data-board-mod-picker
     >
       <div class="flex items-center gap-[var(--pxd-space-xs)]">
@@ -238,7 +246,7 @@ function resetPickerFilters(): void {
             :model-value="query"
             size="sm"
             :placeholder="t('resultBoard.modFilter.searchPlaceholder')"
-            class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
+            class="w-full focus-visible:ring-0 focus-visible:outline-none! pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
             data-board-mod-picker-search
             @update:model-value="query = String($event ?? '')"
             @keydown.esc="
@@ -257,7 +265,7 @@ function resetPickerFilters(): void {
           </Button>
         </div>
         <Button
-          v-if="!hideCloseButton"
+          v-if="!embedded"
           variant="ghost"
           size="icon-sm"
           class="shrink-0 text-muted-foreground hover:text-foreground"
@@ -350,10 +358,7 @@ function resetPickerFilters(): void {
                     {{ categoryLabel(opt.category) }}
                   </span>
                   <span
-                    class="rounded-sm px-1.5 py-px text-[length:var(--pxd-font-micro)] font-medium leading-tight"
-                    :class="
-                      opt.isHybrid ? 'bg-muted text-muted-foreground' : 'bg-primary/15 text-primary'
-                    "
+                    class="text-[length:var(--pxd-font-micro)] leading-tight text-muted-foreground/70"
                     data-board-mod-kind
                   >
                     {{
@@ -388,17 +393,14 @@ function resetPickerFilters(): void {
                   {{ t('resultBoard.modFilter.anyTier') }} ({{ opt.itemCount }})
                 </button>
                 <button
-                  v-for="cap in BOARD_MOD_TIER_CAPS"
+                  v-for="cap in visibleTierCaps(opt)"
                   :key="cap"
                   type="button"
-                  :disabled="opt.tierCounts[cap] === 0"
-                  class="rounded-sm border px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] leading-tight tabular-nums transition-colors"
+                  class="cursor-pointer rounded-sm border px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] leading-tight tabular-nums transition-colors"
                   :class="
                     isTierSelected(opt.key, cap)
-                      ? 'cursor-pointer border-primary bg-primary text-primary-foreground'
-                      : opt.tierCounts[cap] === 0
-                        ? 'cursor-not-allowed border-border/50 bg-background/30 text-muted-foreground/45'
-                        : 'cursor-pointer border-border bg-background/60 text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background/60 text-muted-foreground hover:border-primary/40 hover:text-foreground'
                   "
                   :data-board-mod-tier="String(cap)"
                   @click="emit('select', opt.key, cap)"

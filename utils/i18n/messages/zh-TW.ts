@@ -2245,7 +2245,7 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.filter.instantOnly': '只看可直購',
   'resultBoard.filter.hideSold': '隱藏已售出',
   'resultBoard.filter.keyword': '搜尋物品或賣家',
-  'resultBoard.modFilter.title': '必含獨立詞綴篩選',
+  'resultBoard.modFilter.title': '必須包含的詞綴',
   'resultBoard.modFilter.searchPlaceholder': '搜尋已出現的獨立詞綴…',
   'resultBoard.modFilter.empty': '目前結果沒有可拆解的獨立詞綴資料',
   'resultBoard.modFilter.noMatch': '找不到符合的獨立詞綴',

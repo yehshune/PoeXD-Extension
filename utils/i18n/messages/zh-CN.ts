@@ -2248,7 +2248,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.filter.instantOnly': '只看可直购',
   'resultBoard.filter.hideSold': '隐藏已售出',
   'resultBoard.filter.keyword': '搜索物品或卖家',
-  'resultBoard.modFilter.title': '必含独立词缀筛选',
+  'resultBoard.modFilter.title': '必须包含的词缀',
   'resultBoard.modFilter.searchPlaceholder': '搜索已出现的独立词缀…',
   'resultBoard.modFilter.empty': '当前结果没有可拆解的独立词缀数据',
   'resultBoard.modFilter.noMatch': '找不到符合的独立词缀',

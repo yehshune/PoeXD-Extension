@@ -2375,7 +2375,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.filter.instantOnly': 'Instant buyout only',
   'resultBoard.filter.hideSold': 'Hide sold',
   'resultBoard.filter.keyword': 'Search items or sellers',
-  'resultBoard.modFilter.title': 'Required mod filter',
+  'resultBoard.modFilter.title': 'Must have these mods',
   'resultBoard.modFilter.searchPlaceholder': 'Search mods in results…',
   'resultBoard.modFilter.empty': 'No independent mod data available in current results',
   'resultBoard.modFilter.noMatch': 'No matching mods',

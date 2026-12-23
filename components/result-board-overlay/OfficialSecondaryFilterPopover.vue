@@ -157,7 +157,7 @@ onMounted(async () => {
               :model-value="keyword"
               size="sm"
               :placeholder="t('resultBoard.filter.keyword')"
-              class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
+              class="w-full focus-visible:ring-0 focus-visible:outline-none! pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
               data-board-official-keyword
               @update:model-value="keyword = String($event ?? '')"
               @keydown.esc="
@@ -189,7 +189,7 @@ onMounted(async () => {
               :model-value="priceMin"
               size="sm"
               inputmode="decimal"
-              class="w-[5.2em] tabular-nums"
+              class="w-[5.2em] tabular-nums focus-visible:ring-0 focus-visible:outline-none!"
               :placeholder="t('resultBoard.filter.priceMin')"
               data-board-official-price-min
               @update:model-value="priceMin = String($event ?? '')"
@@ -199,7 +199,7 @@ onMounted(async () => {
               :model-value="priceMax"
               size="sm"
               inputmode="decimal"
-              class="w-[5.2em] tabular-nums"
+              class="w-[5.2em] tabular-nums focus-visible:ring-0 focus-visible:outline-none!"
               :placeholder="t('resultBoard.filter.priceMax')"
               data-board-official-price-max
               @update:model-value="priceMax = String($event ?? '')"
@@ -255,7 +255,7 @@ onMounted(async () => {
 
           <Separator />
 
-          <!-- 必含獨立詞綴篩選 -->
+          <!-- 必須包含的詞綴 -->
           <div class="flex flex-col gap-[var(--pxd-space-xs)]">
             <span class="text-[length:var(--pxd-font-caption)] font-medium text-foreground">
               {{ t('resultBoard.modFilter.title') }}
@@ -264,7 +264,7 @@ onMounted(async () => {
               v-model:query="modPickerQuery"
               v-model:quick-filter="modQuickFilter"
               open
-              hide-close-button
+              embedded
               :options="modFilter.filteredOptions"
               :all-option-count="modFilter.options.length"
               :option-by-key="modFilter.optionByKey"
