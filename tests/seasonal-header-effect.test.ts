@@ -73,8 +73,6 @@ describe('SeasonalHeaderEffect', () => {
 
   const hasSnowBank = () => container.querySelector('[data-snow-bank]') !== null;
   const greeting = () => container.querySelector<HTMLElement>('[data-seasonal-greeting]');
-  /** 標題的右緣（px）；祝賀量到的左緣固定在 300 */
-  let titleEnd = 100;
 
   // 播放權是非同步讀寫擴充儲存，等它完成並重新渲染
   const settleUpdates = async () => {
@@ -129,18 +127,6 @@ describe('SeasonalHeaderEffect', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       () => ({ matches: reducedMotion }) as MediaQueryList,
     );
-    titleEnd = 100;
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      const left = this.hasAttribute('data-seasonal-greeting') ? 300 : 0;
-      return { left } as DOMRect;
-    });
-    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.hasAttribute('data-sidebar-header-title') ? titleEnd : 0;
-    });
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -247,6 +233,23 @@ describe('SeasonalHeaderEffect', () => {
   });
   describe('元旦祝賀', () => {
     const NEW_YEAR = new Date(2027, 0, 1, 10);
+    /** 標題的右緣（px）；祝賀量到的左緣固定在 300 */
+    let titleEnd = 100;
+    beforeEach(() => {
+      titleEnd = 100;
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const left = this.hasAttribute('data-seasonal-greeting') ? 300 : 0;
+        return { left } as DOMRect;
+      });
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.hasAttribute('data-sidebar-header-title') ? titleEnd : 0;
+      });
+    });
+
     const isGreetingShown = () => {
       const element = greeting();
       return !!element && !element.classList.contains('invisible');
