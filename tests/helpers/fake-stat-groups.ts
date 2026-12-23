@@ -31,8 +31,14 @@ function applyOp(filters: StatGroupFilterEntry[], op: StatFilterOp): StatGroupFi
   return [...filters, statEntry(statId, { category, modGroup, ...bounds })];
 }
 
-/** 以記憶體內的群組代替官方表單，經由真正的跨 world RPC 回應詞綴選擇器 */
-export function installFakeStatGroups(initial: StatGroupFilterEntry[][] = [[]]) {
+/**
+ * 以記憶體內的群組代替官方表單，經由真正的跨 world RPC 回應詞綴選擇器。
+ * `tagOnApply`：像官方表單寫入後重新標記一樣，給原本沒有 bindingId 的條件補上識別。
+ */
+export function installFakeStatGroups(
+  initial: StatGroupFilterEntry[][] = [[]],
+  { tagOnApply = false }: { tagOnApply?: boolean } = {},
+) {
   let groups = initial;
   let groupIds = initial.map((_, index) => `group-${index}`);
   const bridge: MainWorldBridge = setupTestMainWorldBridge('fake-stat-groups');
@@ -40,9 +46,15 @@ export function installFakeStatGroups(initial: StatGroupFilterEntry[][] = [[]]) 
   const stops = [
     bridge.handle('stat-group.read', ({ groupIndex }) => read(groupIndex)),
     bridge.handle('stat-group.apply', ({ groupIndex, ops }) => {
-      groups = groups.map((filters, index) =>
-        index === groupIndex ? ops.reduce(applyOp, filters) : filters,
-      );
+      groups = groups.map((filters, index) => {
+        if (index !== groupIndex) return filters;
+        const next = ops.reduce(applyOp, filters);
+        return tagOnApply
+          ? next.map((entry) =>
+              entry.bindingId ? entry : { ...entry, bindingId: `binding-${++bindingSeq}` },
+            )
+          : next;
+      });
       return read(groupIndex);
     }),
   ];

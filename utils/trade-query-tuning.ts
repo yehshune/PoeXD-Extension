@@ -148,7 +148,8 @@ export function setTradeQueryStatus(
 
 /**
  * 設定或移除單一篩選欄位（類別、價格…）；`value` 為 null 時移除，空掉的區塊一併拿掉。
- * 區塊原本是停用的時，裡面的條件並沒有生效也不會顯示，所以啟用時只留下這次設定的欄位。
+ * 區塊原本是停用的時，裡面的條件並沒有生效也不會顯示，所以啟用時只留下這次設定的欄位；
+ * 要移除的欄位沒有生效時不更動，停用區塊裡的其他條件照樣保留。
  */
 export function setTradeFilterField(
   payload: Record<string, unknown>,
@@ -159,7 +160,9 @@ export function setTradeFilterField(
   return mutateQuery(payload, (root) => {
     const groups = activeRecord(root.filters);
     const current = activeRecord(groups[section]);
-    const { [field]: _previous, ...rest } = activeRecord(current.filters);
+    const activeFields = activeRecord(current.filters);
+    if (value === null && !(field in activeFields)) return;
+    const { [field]: _previous, ...rest } = activeFields;
     const fields = value === null ? rest : { ...rest, [field]: value };
     const { [section]: _section, ...otherGroups } = groups;
     const nextGroups =

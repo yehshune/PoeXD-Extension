@@ -48,8 +48,12 @@ describe('詞綴選擇器：勾選與官方條件即時同步', () => {
   const targetChanges: Array<number | null> = [];
   const cleanups: Array<() => void> = [];
 
-  const mount = async (mods: Record<string, unknown[]>, initial?: StatGroupFilterEntry[][]) => {
-    official = installFakeStatGroups(initial);
+  const mount = async (
+    mods: Record<string, unknown[]>,
+    initial?: StatGroupFilterEntry[][],
+    fakeOptions?: Parameters<typeof installFakeStatGroups>[1],
+  ) => {
+    official = installFakeStatGroups(initial, fakeOptions);
     mockModsData(mods);
     officialForm = document.createElement('div');
     officialForm.className = 'search-advanced-items';
@@ -248,6 +252,41 @@ describe('詞綴選擇器：勾選與官方條件即時同步', () => {
     expect(official.group()).toHaveLength(1);
     best!.click();
     await expect.poll(() => official.group()).toEqual([]);
+  });
+
+  it('群組裡有寫入後才補上識別的條件時，點的階級仍記在新加的那一條', async () => {
+    const untagged = statEntry('explicit.stat_other', { bindingId: null, category: null });
+    await mount(
+      {
+        [LIFE_KEY]: [
+          rawMod({ id: LIFE, ids: [LIFE], level: '1', values: [['10', '19']] }),
+          rawMod({ id: LIFE, ids: [LIFE], level: '11', values: [['10', '19']] }),
+        ],
+      },
+      [[untagged]],
+      { tagOnApply: true },
+    );
+    click(row('最大生命'), '[data-mod-action="toggle-expand"]');
+    await nextTick();
+    const [best, lowest] = [...row('最大生命').querySelectorAll<HTMLElement>('.tier-row')];
+    const thresholds = () => [best, lowest].map((el) => el!.dataset.tierThreshold === 'true');
+
+    lowest!.click();
+    await expect.poll(() => official.group()).toHaveLength(2);
+    await expect.poll(thresholds).toEqual([false, true]);
+  });
+
+  it('點選後馬上換目標群組，作廢的點選不顯示錯誤也不寫入', async () => {
+    await mount({ [LIFE_KEY]: lifeTiers }, [[], []]);
+    const toasts = collect<{ tone: string }>('poexd-toast');
+
+    checkbox(row('最大生命')).click();
+    targetGroupIndex.value = 1;
+    await expect.poll(() => stateOf('最大生命')).toBe('unchecked');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(toasts).toEqual([]);
+    expect(official.group(0)).toEqual([]);
+    expect(official.group(1)).toEqual([]);
   });
 
   it('搜尋後可一次加入全部符合的詞綴，再按一次全部移除', async () => {

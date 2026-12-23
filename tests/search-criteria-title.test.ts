@@ -112,6 +112,14 @@ describe('search-criteria-title', () => {
     expect(buildSearchCriteriaTitle({ query }, 'poe2')).toBe('胸甲 · 智慧 ≥ 25 · ≤ 5 神聖石');
   });
 
+  it.each([
+    ['通貨包成物件', { max: 5, option: { option: 'divine' } }, '≤ 5 神聖石'],
+    ['無效的數值', { min: Number.NaN, max: 5 }, '≤ 5'],
+  ])('價格條件%s時仍寫成可讀的文字', (_name, price, expected) => {
+    const query = { filters: { trade_filters: { filters: { price } } } };
+    expect(buildSearchCriteriaTitle({ query }, 'poe2')).toBe(expected);
+  });
+
   it('沒有詞綴時改用其他篩選條件', () => {
     const query = {
       stats: stats(),

@@ -33,7 +33,14 @@ function setSelectedItem(name: string) {
 
 const settle = () => vi.advanceTimersByTimeAsync(2500);
 
-function install(options: { bookmarks?: unknown[]; criteria?: string; enabled?: boolean } = {}) {
+function install(
+  options: {
+    bookmarks?: unknown[];
+    criteria?: string;
+    enabled?: boolean;
+    pageLoad?: Promise<void>;
+  } = {},
+) {
   let snapshot = { enableAutoTitle: options.enabled ?? true };
   let notifyPreferences: (value: typeof snapshot) => void = () => {};
   let notifyBookmarks: () => void = () => {};
@@ -59,6 +66,7 @@ function install(options: { bookmarks?: unknown[]; criteria?: string; enabled?: 
       },
     } as any,
     deriveTitle,
+    waitForInitialPageLoad: () => options.pageLoad ?? Promise.resolve(),
   });
   return {
     deriveTitle,
@@ -93,6 +101,22 @@ describe('搜尋頁的分頁標題', () => {
     await settle();
     expect(document.title).toBe('胸甲 · 智慧 ≥ 25');
     expect(deriveTitle).toHaveBeenCalledTimes(1);
+  });
+
+  it('官方頁面完成首次載入前不解析搜尋條件，載完才換上標題', async () => {
+    let markLoaded!: () => void;
+    const pageLoad = new Promise<void>((resolve) => {
+      markLoaded = resolve;
+    });
+    const { deriveTitle } = install({ criteria: '胸甲 · 智慧 ≥ 25', pageLoad });
+    await settle();
+    expect(deriveTitle).not.toHaveBeenCalled();
+    expect(document.title).toBe(OFFICIAL_TITLE);
+
+    markLoaded();
+    await settle();
+    expect(deriveTitle).toHaveBeenCalledTimes(1);
+    expect(document.title).toBe('胸甲 · 智慧 ≥ 25');
   });
 
   it('沒有可用名稱時保留官方標題，不清成空白', async () => {

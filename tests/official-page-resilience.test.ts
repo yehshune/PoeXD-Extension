@@ -222,6 +222,44 @@ describe('官方位置監看', () => {
     first.stop();
   });
 
+  it('位置一直沒回來時，複查間隔逐次加倍到上限', () => {
+    document.body.innerHTML = page(ROW, '');
+    const monitor = start();
+    const querySpy = vi.spyOn(document, 'querySelector');
+    const checksAfter = (ms: number) => {
+      querySpy.mockClear();
+      vi.advanceTimersByTime(ms);
+      return querySpy.mock.calls.length > 0;
+    };
+    expect(checksAfter(2000)).toBe(true);
+    expect(checksAfter(5000)).toBe(true);
+    expect(checksAfter(9999)).toBe(false);
+    expect(checksAfter(1)).toBe(true);
+    vi.advanceTimersByTime(20_000);
+    expect(checksAfter(29_999)).toBe(false);
+    expect(checksAfter(1)).toBe(true);
+    // 到上限後維持同一間隔；官方恢復時最晚 30 秒內清掉提示
+    expect(checksAfter(29_999)).toBe(false);
+    expect(checksAfter(1)).toBe(true);
+    expect(monitor.health.read().map((issue) => issue.feature)).toContain('result-ordering');
+    monitor.stop();
+  });
+
+  it('複查時才消失的位置，隔一段時間再確認後也會回報', () => {
+    document.body.innerHTML = page(ROW, '');
+    const monitor = start();
+    vi.advanceTimersByTime(2000);
+    const before = monitor.health.read().map((issue) => issue.feature);
+    expect(before).toContain('result-ordering');
+
+    document.body.querySelector('.search-panel .controls')?.remove();
+    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(2000);
+    const after = monitor.health.read().map((issue) => issue.feature);
+    expect(after.length).toBeGreaterThan(before.length);
+    monitor.stop();
+  });
+
   it('官方送回結果卻沒有任何結果列時回報', () => {
     document.body.innerHTML = page('<div class="item-v2"></div>');
     const { health, handlers, stop } = start();

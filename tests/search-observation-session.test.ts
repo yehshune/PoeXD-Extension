@@ -435,6 +435,31 @@ describe('Search Observation Session interface', () => {
     );
   });
 
+  it('names the record after the item the new official dropdown shows beside its empty input', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, changed: true });
+    const searchLeft = {
+      querySelector: (selector: string) =>
+        selector === '.multiselect__single'
+          ? { textContent: ' Headhunter ' }
+          : selector === 'input'
+            ? { value: '' }
+            : null,
+    };
+    installPage('https://www.pathofexile.com/trade/search/Standard', {
+      '.search-panel .search-bar .search-left': searchLeft,
+    });
+    await connect({ execute });
+
+    emitQuery('named');
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    expect(execute.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        type: 'record-history',
+        entry: expect.objectContaining({ name: 'Headhunter' }),
+      }),
+    );
+  });
+
   it('rejects arbitrary external icon in forged poexd-fetch-response and retains legitimate PoE CDN icon', async () => {
     const execute = vi.fn().mockResolvedValue({ ok: true, changed: true });
     installPage('https://www.pathofexile.com/trade/search/Standard');
@@ -500,7 +525,7 @@ async function connect(
   return cleanup;
 }
 
-function installPage(initialUrl: string) {
+function installPage(initialUrl: string, elements: Record<string, unknown> = {}) {
   const eventTarget = new EventTarget() as EventTarget & { location: Record<string, string> };
   const title = { innerText: '' };
   let failedEventType = '';
@@ -515,7 +540,9 @@ function installPage(initialUrl: string) {
   setLocation(initialUrl);
   vi.stubGlobal('window', eventTarget);
   vi.stubGlobal('document', {
-    querySelector: vi.fn((selector: string) => (selector === 'title' ? title : null)),
+    querySelector: vi.fn((selector: string) =>
+      selector === 'title' ? title : (elements[selector] ?? null),
+    ),
   });
   vi.stubGlobal(
     'CustomEvent',
