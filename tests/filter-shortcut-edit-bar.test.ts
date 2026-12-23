@@ -74,6 +74,23 @@ const typeInto = async (id: string, value: string) => {
 };
 
 describe('FilterShortcutEditBar', () => {
+  it('keeps a just-added common field in place so a double click adds only one', async () => {
+    const { shortcuts } = await mountEditBar([ILVL]);
+    byTestId('shortcut-add-btn')!.click();
+    await flush();
+    const commonButtons = () => [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-field-group="common"] button'),
+    ];
+    const before = commonButtons().map((button) => button.dataset.testid);
+    commonButtons()[0].click();
+    await flush();
+    expect(commonButtons().map((button) => button.dataset.testid)).toEqual(before);
+    expect(commonButtons()[0].disabled).toBe(true);
+    commonButtons()[0].click();
+    await flush();
+    expect(shortcuts.value).toHaveLength(2);
+  });
+
   it('removes a shortcut from its button and restores it with undo', async () => {
     const { shortcuts } = await mountEditBar();
     expect(byTestId('shortcut-undo')).toBeNull();
@@ -81,11 +98,13 @@ describe('FilterShortcutEditBar', () => {
     chip('type_filters.ilvl', 'remove').click();
     await flush();
     expect(shortcuts.value).toEqual([CORRUPTED]);
+    expect(document.activeElement).toBe(byTestId('shortcut-done'));
 
     byTestId('shortcut-undo')!.click();
     await flush();
     expect(shortcuts.value).toEqual([ILVL, CORRUPTED]);
     expect(byTestId('shortcut-undo')).toBeNull();
+    expect(document.activeElement).toBe(byTestId('shortcut-done'));
   });
 
   it('edits a numeric shortcut in its panel and rejects invalid input without saving it', async () => {

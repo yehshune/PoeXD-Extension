@@ -17,7 +17,7 @@ const sampleEntries: FilterShortcutViewEntry[] = [
     iconUrl: null,
     status: 'on',
     hasRememberedValue: true,
-    chipText: 'iLv 80+',
+    chipText: 'iLv',
     valueText: '80+',
     conditionText: 'Item Level 80+',
     tooltip: 'Item Level: ≥ 80',
@@ -131,7 +131,8 @@ describe('FilterShortcutRow component wiring', () => {
     const items = root.querySelectorAll<HTMLElement>('[data-shortcut-key]');
     expect(items).toHaveLength(3);
     expect(items[0].dataset.status).toBe('on');
-    expect(items[0].textContent?.trim()).toBe('iLv 80+');
+    expect(items[0].querySelector('.pxd-fs-label')?.textContent).toBe('iLv');
+    expect(items[0].querySelector('.pxd-fs-value')?.textContent).toBe('80+');
     expect(items[1].textContent?.trim()).toBe('Corrupted');
     expect(items[1].dataset.status).toBe('off');
     expect(items[1].dataset.remembered).toBe('true');
@@ -307,6 +308,92 @@ describe('FilterShortcutRow component wiring', () => {
     await nextTick();
     expect(onClosePopover).toHaveBeenCalled();
     expect(document.activeElement).toBe(body);
+  });
+
+  it('keeps the menu open while typing even when the pointer crosses the buttons', async () => {
+    const onOpenPopover = vi.fn();
+    const onClosePopover = vi.fn();
+    const root = mountRow({
+      entries: sampleEntries,
+      hasAnyOn: true,
+      openPopoverKey: 'misc_filters.ilvl',
+      onOpenPopover,
+      onClosePopover,
+    });
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const input = root.querySelector<HTMLInputElement>('[data-testid="shortcut-manual-min"]')!;
+    input.focus();
+    vi.useFakeTimers();
+    const items = root.querySelectorAll<HTMLElement>('[data-shortcut-key]');
+    for (const item of [items[0], items[1]]) {
+      item.dispatchEvent(new MouseEvent('mouseenter'));
+      vi.advanceTimersByTime(50);
+      item.dispatchEvent(new MouseEvent('mouseleave'));
+    }
+    vi.advanceTimersByTime(500);
+    expect(onClosePopover).not.toHaveBeenCalled();
+    expect(onOpenPopover).not.toHaveBeenCalled();
+  });
+
+  it('waits before switching menus when the pointer crosses a button on another line', async () => {
+    const onOpenPopover = vi.fn();
+    const onClosePopover = vi.fn();
+    const root = mountRow({
+      entries: sampleEntries,
+      hasAnyOn: true,
+      openPopoverKey: 'misc_filters.corrupted',
+      onOpenPopover,
+      onClosePopover,
+    });
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    vi.useFakeTimers();
+    const [firstLine, secondLine] = root.querySelectorAll<HTMLElement>('[data-shortcut-key]');
+    vi.spyOn(firstLine, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 80, 28));
+    vi.spyOn(secondLine, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 32, 80, 28));
+
+    // 路過後進到選單：維持原選單
+    secondLine.dispatchEvent(new MouseEvent('mouseleave'));
+    firstLine.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(60);
+    firstLine.dispatchEvent(new MouseEvent('mouseleave'));
+    root
+      .querySelector('[data-testid="filter-shortcut-popover"]')!
+      .dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(500);
+    expect(onOpenPopover).not.toHaveBeenCalled();
+    expect(onClosePopover).not.toHaveBeenCalled();
+
+    // 停留才切換
+    firstLine.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(200);
+    expect(onOpenPopover).toHaveBeenCalledExactlyOnceWith('misc_filters.ilvl');
+
+    // 路過後離開整列：收合原選單
+    firstLine.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(200);
+    expect(onClosePopover).toHaveBeenCalledOnce();
+  });
+
+  it('returns focus to the button after picking an option', async () => {
+    const root = mountRow({
+      entries: sampleEntries,
+      hasAnyOn: true,
+      openPopoverKey: 'misc_filters.corrupted',
+    });
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const body = root.querySelector('[data-shortcut-key="misc_filters.corrupted"] button');
+    for (const selector of [
+      '[data-shortcut-option="false"]',
+      '[data-testid="shortcut-option-any"]',
+    ]) {
+      const option = root.querySelector<HTMLButtonElement>(selector)!;
+      option.focus();
+      option.click();
+      expect(document.activeElement).toBe(body);
+    }
   });
 
   it('does not open a disabled shortcut from the keyboard', () => {

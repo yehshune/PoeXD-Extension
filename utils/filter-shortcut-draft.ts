@@ -130,12 +130,13 @@ function buildNumericFields(draft: FilterShortcutDraft): DraftResult<NumericDraf
   if (min.value !== undefined && max.value !== undefined && min.value > max.value) {
     return { ok: false, error: { code: 'invalid-default-range' } };
   }
-  const numeric = parseShortcutValuesText(draft.valuesText);
-  if (!numeric.ok) return numeric;
+  // 留空表示選單只有輸入框、不列數字
+  const numeric = draft.valuesText.trim() ? parseShortcutValuesText(draft.valuesText) : null;
+  if (numeric && !numeric.ok) return numeric;
   return {
     ok: true,
     value: {
-      values: numeric.value,
+      ...(numeric ? { values: numeric.value } : {}),
       ...(min.value !== undefined ? { defaultMin: min.value } : {}),
       ...(max.value !== undefined ? { defaultMax: max.value } : {}),
     },

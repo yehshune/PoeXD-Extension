@@ -40,6 +40,8 @@ interface FieldGroup {
 }
 
 const COMMON_GROUP_ID = 'common';
+/** 打開面板前就已加入的欄位；之後加入的留在原位，連點才不會誤加遞補上來的下一項 */
+const initiallyAddedKeys = new Set(existing.map((item) => filterShortcutKey(item)));
 
 const toFieldItem = (field: FilterCatalogField) => {
   const key = catalogFieldKey(field.group, field.field);
@@ -52,7 +54,7 @@ const toFieldItem = (field: FilterCatalogField) => {
   };
 };
 
-/** 尚未加入的常用欄位排在最前面；搜尋時只列符合的官方群組，避免同一欄位出現兩次。 */
+/** 打開面板時尚未加入的常用欄位排在最前面；搜尋時只列符合的官方群組，避免同一欄位出現兩次。 */
 const commonGroup = computed<FieldGroup>(() => {
   const fields = catalog.value.groups.flatMap((group) => group.fields);
   return {
@@ -61,7 +63,7 @@ const commonGroup = computed<FieldGroup>(() => {
     fields: COMMON_FILTER_SHORTCUT_FIELDS.flatMap((id) => {
       const field = fields.find((candidate) => candidate.field === id);
       return field ? [toFieldItem(field)] : [];
-    }).filter((item) => !item.added),
+    }).filter((item) => !initiallyAddedKeys.has(item.key)),
   };
 });
 

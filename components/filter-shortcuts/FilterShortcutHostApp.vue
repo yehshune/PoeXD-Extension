@@ -5,6 +5,7 @@
  * 確保所有懸停面板完整繼承 PoeXD Theme × Scale × Density，並與官方頁面樣式隔離。
  * 按「編輯」時快捷列換成同位置的 `FilterShortcutEditBar` 就地編輯。
  */
+import { nextTick, useTemplateRef } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
 import type {
@@ -62,11 +63,22 @@ const emit = defineEmits<{
   updateIconOnly: [iconOnly: boolean];
   toggleActiveFilters: [];
 }>();
+
+const rootRef = useTemplateRef<HTMLElement>('rootRef');
+
+/** 「完成」按鈕隨編輯列消失，把焦點接回「編輯」按鈕 */
+const handleDone = async () => {
+  emit('stopEditing');
+  await nextTick();
+  rootRef.value
+    ?.querySelector<HTMLElement>('[data-testid="shortcut-start-editing"]')
+    ?.focus({ preventScroll: true });
+};
 </script>
 
 <template>
   <ConfigProvider :teleport-to="portal ?? undefined" :scroll-body="false">
-    <div class="relative w-full">
+    <div ref="rootRef" class="relative w-full">
       <FilterShortcutEditBar
         v-if="editing"
         :game-version="gameVersion"
@@ -78,7 +90,7 @@ const emit = defineEmits<{
         @update-position="emit('updatePosition', $event)"
         @update-sticky="emit('updateSticky', $event)"
         @update-icon-only="emit('updateIconOnly', $event)"
-        @done="emit('stopEditing')"
+        @done="handleDone"
       />
       <FilterShortcutRow
         v-else

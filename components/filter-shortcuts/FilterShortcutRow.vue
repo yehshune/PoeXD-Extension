@@ -3,7 +3,7 @@
  * PoeXD 官方搜尋列停靠式快捷篩選工作條（Host-Native PoE Controls Exception）：
  * - 維持官方暗曜石與暖金風格，不隨側邊欄主題切色。
  * - 「僅圖示」時只留圖示與數值，完整條件寫在選單標題；沒有圖示的項目照常顯示文字。
- * - 按鈕文字直接寫出按下去會套用的條件（`chipText`），啟用前後文字相同，寬度不跳動。
+ * - 按鈕文字直接寫出按下去會套用的條件（`chipText` 加 `valueText`），啟用前後文字相同，寬度不跳動。
  * - 懸停選單交由 Reka `Popover` 自動避障翻轉，游標移出按鈕與彈窗 140ms 後自然收合。
  * - 鍵盤：Tab 聚焦（focus-visible）即開啟選單，↑／↓ 把焦點移進選單，Esc 關閉並把焦點還給按鈕。
  */
@@ -73,8 +73,6 @@ const activeFiltersLabel = computed(() =>
 );
 
 const isCompact = (entry: FilterShortcutViewEntry) => iconOnly && entry.iconUrl !== null;
-const getChipLabel = (entry: FilterShortcutViewEntry) =>
-  isCompact(entry) ? entry.valueText : entry.chipText;
 
 /** 關閉時標明是「點擊後」才會套用，避免和選單裡選中的「不限」互相矛盾 */
 const getPopoverTitle = (entry: FilterShortcutViewEntry) => {
@@ -84,12 +82,38 @@ const getPopoverTitle = (entry: FilterShortcutViewEntry) => {
     : t('filterShortcuts.clickApplies', { condition: entry.conditionText });
 };
 
+interface PopoverHandle {
+  focusFirstControl: () => Promise<void>;
+  isTyping: () => boolean;
+}
+
+const rowRef = useTemplateRef<HTMLElement>('rowRef');
+const popoverHandles = new Map<string, PopoverHandle>();
+
+/** 正在選單裡輸入數值時，滑鼠路過按鈕不該打斷輸入 */
+const isTypingInPopover = () =>
+  openPopoverKey !== null && Boolean(popoverHandles.get(openPopoverKey)?.isTyping());
+
+const findItem = (key: string) =>
+  rowRef.value?.querySelector<HTMLElement>(`[data-shortcut-key="${CSS.escape(key)}"]`);
+
+/** 按鈕換行時，從一排移到選單會先經過另一排的按鈕 */
+const isInOpenItemLine = (key: string) => {
+  const openItem = openPopoverKey === null ? null : findItem(openPopoverKey);
+  const item = findItem(key);
+  return (
+    !openItem ||
+    !item ||
+    Math.abs(openItem.getBoundingClientRect().top - item.getBoundingClientRect().top) < 1
+  );
+};
+
 const handleItemEnter = (entry: FilterShortcutViewEntry) => {
   cancelCloseTimer();
   cancelOpenTimer();
   if (entry.status === 'disabled') return;
-  // 已有選單展開時立即切換至鄰近按鈕；從靜止滑入時稍候再展開，避免快速連點閃爍
-  if (openPopoverKey !== null) {
+  // 已有選單展開時立即切換至同一排的按鈕；其餘情況停留片刻才展開，避免快速連點閃爍或路過時換掉選單
+  if (openPopoverKey !== null && !isTypingInPopover() && isInOpenItemLine(entry.key)) {
     emit('openPopover', entry.key);
     return;
   }
@@ -102,6 +126,7 @@ const handleItemEnter = (entry: FilterShortcutViewEntry) => {
 const handleItemLeave = (key: string) => {
   cancelOpenTimer();
   cancelCloseTimer();
+  if (isTypingInPopover()) return;
   closeTimer = setTimeout(() => {
     closeTimer = null;
     if (openPopoverKey === key) {
@@ -110,18 +135,14 @@ const handleItemLeave = (key: string) => {
   }, HOVER_CLOSE_DELAY_MS);
 };
 
+/** 滑鼠可能只是路過而沒有切換，離開時要收合的是當下展開的選單，不一定是這顆按鈕的 */
+const handleItemMouseLeave = (key: string) => handleItemLeave(openPopoverKey ?? key);
+
 const handleItemClick = (entry: FilterShortcutViewEntry) => {
   cancelOpenTimer();
   cancelCloseTimer();
   emit('toggle', entry.key);
 };
-
-interface PopoverHandle {
-  focusFirstControl: () => Promise<void>;
-}
-
-const rowRef = useTemplateRef<HTMLElement>('rowRef');
-const popoverHandles = new Map<string, PopoverHandle>();
 
 const setPopoverHandle = (key: string, handle: unknown) => {
   if (handle) popoverHandles.set(key, handle as PopoverHandle);
@@ -132,10 +153,7 @@ const setPopoverHandle = (key: string, handle: unknown) => {
 let returningFocusKey: string | null = null;
 
 const handleItemFocus = (entry: FilterShortcutViewEntry, event: FocusEvent) => {
-  if (returningFocusKey === entry.key) {
-    returningFocusKey = null;
-    return;
-  }
+  if (returningFocusKey === entry.key) return;
   const target = event.target as HTMLElement | null;
   if (target?.matches(':focus-visible') && entry.status !== 'disabled') {
     cancelOpenTimer();
@@ -153,14 +171,23 @@ const handleArrowOpen = async (entry: FilterShortcutViewEntry) => {
   await popoverHandles.get(entry.key)?.focusFirstControl();
 };
 
-const handlePopoverEscape = (key: string) => {
+const returnFocusToButton = (key: string) => {
+  returningFocusKey = key;
+  findItem(key)?.querySelector<HTMLElement>('[data-fs-part="body"]')?.focus();
+  returningFocusKey = null;
+};
+
+/** 在選單內按 Esc、選完或送出：關閉並把焦點還給按鈕，鍵盤才能接著移到下一顆 */
+const handlePopoverFinish = (key: string) => {
   cancelOpenTimer();
   cancelCloseTimer();
   emit('closePopover');
-  returningFocusKey = key;
-  rowRef.value
-    ?.querySelector<HTMLElement>(`[data-shortcut-key="${CSS.escape(key)}"] [data-fs-part="body"]`)
-    ?.focus();
+  returnFocusToButton(key);
+};
+
+const handlePickOption = (key: string, value: string) => {
+  emit('pickOption', key, value);
+  returnFocusToButton(key);
 };
 
 onUnmounted(() => {
@@ -187,7 +214,7 @@ onUnmounted(() => {
         :data-status="entry.status"
         :data-remembered="entry.hasRememberedValue ? 'true' : 'false'"
         @mouseenter="handleItemEnter(entry)"
-        @mouseleave="handleItemLeave(entry.key)"
+        @mouseleave="handleItemMouseLeave(entry.key)"
       >
         <FilterShortcutPopover
           :ref="(handle) => setPopoverHandle(entry.key, handle)"
@@ -196,12 +223,13 @@ onUnmounted(() => {
           :bar-position="barPosition"
           :title="getPopoverTitle(entry)"
           @set-numeric="emit('setNumeric', entry.key, $event)"
-          @pick-option="emit('pickOption', entry.key, $event)"
+          @pick-option="handlePickOption(entry.key, $event)"
           @clear="emit('clearOne', entry.key)"
           @close="emit('closePopover')"
           @content-enter="cancelCloseTimer"
           @content-leave="handleItemLeave(entry.key)"
-          @escape="handlePopoverEscape(entry.key)"
+          @finish="handlePopoverFinish(entry.key)"
+          @escape="handlePopoverFinish(entry.key)"
         >
           <button
             type="button"
@@ -224,7 +252,8 @@ onUnmounted(() => {
             @keydown.up.prevent="handleArrowOpen(entry)"
           >
             <img v-if="entry.iconUrl" :src="entry.iconUrl" alt="" class="pxd-fs-icon" />
-            <span v-if="getChipLabel(entry)" class="pxd-fs-label">{{ getChipLabel(entry) }}</span>
+            <span v-if="!isCompact(entry)" class="pxd-fs-label">{{ entry.chipText }}</span>
+            <span v-if="entry.valueText" class="pxd-fs-value">{{ entry.valueText }}</span>
           </button>
         </FilterShortcutPopover>
       </div>

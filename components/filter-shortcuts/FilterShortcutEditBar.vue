@@ -83,7 +83,8 @@ const chips = computed(() =>
       item,
       key: filterShortcutKey(item),
       name: getCatalogFieldLabel(item.field, gameVersion),
-      text: compact ? label.valueText : label.chipText,
+      text: compact ? null : label.chipText,
+      valueText: label.valueText,
       condition: label.conditionText ?? getCatalogFieldLabel(item.field, gameVersion),
       compact,
       iconUrl,
@@ -106,12 +107,18 @@ const handleChange = (key: string, definition: FilterShortcutDefinition) => {
   commit(shortcuts.map((item) => (filterShortcutKey(item) === key ? definition : item)));
 };
 
+/** 被按下的按鈕隨即消失，把焦點接回編輯列，Esc 與 Tab 才能繼續用 */
+const focusDone = () => {
+  void nextTick(() => doneRef.value?.focus({ preventScroll: true }));
+};
+
 const handleRemove = (key: string, name: string) => {
   openPanel.value = null;
   commit(
     shortcuts.filter((item) => filterShortcutKey(item) !== key),
     t('filterShortcuts.edit.removed', { name }),
   );
+  focusDone();
 };
 
 const handleAdd = (field: FilterCatalogField) => {
@@ -125,7 +132,9 @@ const handleReset = () => {
 };
 
 const handleUndo = () => {
-  if (undoState.value) commit(undoState.value.shortcuts);
+  if (!undoState.value) return;
+  commit(undoState.value.shortcuts);
+  focusDone();
 };
 
 const handleMove = (key: string, offset: -1 | 1) => {
@@ -229,6 +238,7 @@ useSortableTrashList({
                   draggable="false"
                 />
                 <span v-if="chip.text" class="pxd-fs-label">{{ chip.text }}</span>
+                <span v-if="chip.valueText" class="pxd-fs-value">{{ chip.valueText }}</span>
               </button>
             </PopoverTrigger>
             <PopoverContent

@@ -31,6 +31,7 @@ const OPTION_SHORT_NAME_KEYS: Readonly<Record<string, I18nKey>> = {
 };
 
 const COMPLETED_PREFIX = '已';
+const INCOMPLETE_PREFIX = '未';
 
 type LabelledShortcut = Pick<FilterShortcutDefinition, 'field' | 'shortName'>;
 
@@ -44,11 +45,15 @@ export function getShortcutShortLabel(def: LabelledShortcut, version: PoeVersion
   return key ? t(key) : getCatalogFieldLabel(def.field, version);
 }
 
-/** 中文「已汙染」的否定是「未汙染」，其餘名稱（例如「瓦爾寶石」）用「非…」。 */
+/** 中文「已汙染」與「未汙染」互為否定，其餘名稱（例如「瓦爾寶石」）用「非…」。 */
 function negateLabel(label: string): string {
-  return label.startsWith(COMPLETED_PREFIX)
-    ? t('filterShortcuts.chip.notDone', { name: label.slice(COMPLETED_PREFIX.length) })
-    : t('filterShortcuts.chip.not', { name: label });
+  if (label.startsWith(COMPLETED_PREFIX)) {
+    return t('filterShortcuts.chip.notDone', { name: label.slice(COMPLETED_PREFIX.length) });
+  }
+  if (label.startsWith(INCOMPLETE_PREFIX)) {
+    return `${COMPLETED_PREFIX}${label.slice(INCOMPLETE_PREFIX.length)}`;
+  }
+  return t('filterShortcuts.chip.not', { name: label });
 }
 
 function formatOptionLabel(field: string, value: string, version: PoeVersion): string {
@@ -61,7 +66,7 @@ function formatOptionLabel(field: string, value: string, version: PoeVersion): s
 }
 
 export interface ShortcutChipLabel {
-  /** 按鈕文字，例如 `物等 80+` */
+  /** 按鈕文字，例如 `物等`、`未汙染`；數值另外放在 `valueText`，名稱太長被截斷時數值仍看得到 */
   readonly chipText: string;
   /** 只有數值條件才有，例如 `80+`；「僅圖示」時仍要顯示，否則看不出設了多少 */
   readonly valueText: string | null;
@@ -81,7 +86,7 @@ export function formatShortcutChipLabel(
   if (isFilterShortcutNumericValue(value)) {
     const valueText = formatShortcutBadge({ kind: 'numeric', value });
     return {
-      chipText: `${label} ${valueText}`,
+      chipText: label,
       valueText,
       conditionText: `${fieldLabel} ${valueText}`,
     };

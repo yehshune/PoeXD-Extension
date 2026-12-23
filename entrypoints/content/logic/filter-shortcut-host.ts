@@ -129,8 +129,9 @@ function ensureHostPageStyle(doc: Document): void {
       border-block-width: 0 !important;
       background: oklch(0.11 0.005 250) !important;
     }
+    /* 間距由快捷列自己提供，名稱列捲走後固定在頂端的按鈕才不會貼邊 */
     ${NAME_BAR_ABOVE} {
-      padding-bottom: 8px !important;
+      padding-bottom: 0 !important;
     }
     /* 單欄收合篩選區時上下都是搜尋列，沒有要分隔的內容 */
     html:not([${TWO_COLUMN_ATTR}="active"]) .${SEARCH_ADVANCED_HIDDEN_CLASS} + ${FILTER_SHORTCUT_HOST_TAG},

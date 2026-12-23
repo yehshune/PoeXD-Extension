@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { formatShortcutChipLabel, getShortcutShortLabel } from '@/utils/filter-shortcut-label';
 import { setActiveDisplayLocale } from '@/utils/i18n';
 
+/** 按鈕上實際顯示的名稱加數值 */
+const shownText = (label: ReturnType<typeof formatShortcutChipLabel>) =>
+  [label.chipText, label.valueText].filter(Boolean).join(' ');
 const formatShortcutChipText = (...args: Parameters<typeof formatShortcutChipLabel>) =>
-  formatShortcutChipLabel(...args).chipText;
+  shownText(formatShortcutChipLabel(...args));
 
 describe('formatShortcutChipLabel', () => {
   beforeEach(() => setActiveDisplayLocale('zh-TW'));
@@ -22,7 +25,8 @@ describe('formatShortcutChipLabel', () => {
     ).toBe('階 稀有');
   });
 
-  it('negates 已… names with 未 and other names with 非', () => {
+  it('negates 已… and 未… names with each other and other names with 非', () => {
+    expect(formatShortcutChipText({ field: 'veiled' }, 'boolean', 'false', 'poe2')).toBe('已揭露');
     expect(formatShortcutChipText({ field: 'corrupted' }, 'boolean', 'true', 'poe2')).toBe(
       '已汙染',
     );

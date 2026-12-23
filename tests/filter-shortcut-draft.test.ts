@@ -131,6 +131,12 @@ describe('buildFilterShortcutFromDraft', () => {
     });
   });
 
+  it('accepts a blank menu, leaving only the min and max inputs', () => {
+    expect(
+      buildFilterShortcutFromDraft(numericDraft({ valuesText: ' ', defaultMinText: '82' })),
+    ).toEqual({ ok: true, value: { group: 'misc_filters', field: 'ilvl', defaultMin: 82 } });
+  });
+
   it('stores option values only when the official list was trimmed or reordered', () => {
     expect(buildFilterShortcutFromDraft(optionDraft())).toEqual({
       ok: true,

@@ -36,6 +36,8 @@ const emit = defineEmits<{
   pickOption: [value: string];
   clear: [];
   close: [];
+  /** 使用者在選單內完成操作（與點外面關閉不同，焦點要還給按鈕） */
+  finish: [];
   contentEnter: [];
   contentLeave: [];
   escape: [];
@@ -49,8 +51,6 @@ const focusFirstControl = async () => {
   const content = headerRef.value?.parentElement;
   content?.querySelector<HTMLElement>('input, button:not([disabled])')?.focus();
 };
-
-defineExpose({ focusFirstControl });
 
 const inferDefaultTarget = (): NumericPickTarget => {
   const { defaultMin, defaultMax } = entry.definition;
@@ -70,6 +70,9 @@ const maxText = shallowRef(
   entry.activeNumeric?.max !== undefined ? String(entry.activeNumeric.max) : '',
 );
 const isTyping = shallowRef(false);
+
+defineExpose({ focusFirstControl, isTyping: () => isTyping.value });
+
 const pickTarget = shallowRef<NumericPickTarget>(inferDefaultTarget());
 
 watch(
@@ -178,7 +181,7 @@ const isOptionSelected = (value: number | string) =>
 
 const handlePickAny = () => {
   emit('clear');
-  emit('close');
+  emit('finish');
 };
 
 const isUnset = computed(() => entry.status !== 'on');
@@ -247,7 +250,7 @@ const handleOpenChange = (nextOpen: boolean) => {
         <form
           class="flex items-center gap-[var(--pxd-space-sm)]"
           data-testid="shortcut-manual-form"
-          @submit.prevent="emit('close')"
+          @submit.prevent="emit('finish')"
         >
           <Input
             :model-value="minText"
