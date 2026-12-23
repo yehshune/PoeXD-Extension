@@ -2,13 +2,12 @@
  * 找相似面板（ADR-0020）的 shadow host：
  * - 預設貼靠側邊欄外側上緣（收合時貼靠對應側視窗上緣邊角），不遮擋中央結果區。
  * - 支援透過標題列自由拖曳並限制在視窗範圍內，拖離後可一鍵貼回側邊欄旁。
- * - 樣式與主題跟提示框（toast-host.ts）同一套做法。
+ * - 樣式跟提示框（toast-host.ts）同一套做法；配色固定用預設主題，不隨使用者主題變色。
  */
 import { computed, createApp, h, shallowRef, watch, type App } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import SimilarSearchPanel from '@/components/similar-search/SimilarSearchPanel.vue';
-import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
-import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
+import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
 import { LAYOUT_TOKENS, syncUiRuntimeTokens } from '@/lib/tokens';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
@@ -29,8 +28,6 @@ export const SIMILAR_PANEL_HOST_TAG = 'poexd-similar-search-panel';
 export type SimilarSidebarPosition = 'left' | 'right';
 
 export interface SimilarPanelAppearance {
-  theme?: unknown;
-  themeCustomOverrides?: unknown;
   fontSizeScale?: number;
   densityScale?: number;
   sidebarPosition?: SimilarSidebarPosition;
@@ -240,11 +237,7 @@ export function mountSimilarSearchPanelHost(input: {
     }
     scheduleLayoutSync();
     if (!mounted) return;
-    applyThemeToHost(
-      mounted.host,
-      appearance.theme ?? DEFAULT_THEME_ID,
-      appearance.themeCustomOverrides as ThemeOverridesInput,
-    );
+    applyFixedPageTheme(mounted.host);
     syncUiRuntimeTokens(mounted.host, {
       scale: scale.value,
       density: appearance.densityScale ?? 1,

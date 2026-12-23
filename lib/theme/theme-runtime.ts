@@ -1,7 +1,9 @@
 import {
   CUSTOM_THEME_ID,
+  DEFAULT_THEME_ID,
   THEME_ATTRIBUTE,
   THEME_COLOR_SCHEME_ATTRIBUTE,
+  THEME_FIXED_ATTRIBUTE,
   THEME_PRESETS,
   isLightColor,
   isPresetThemeId,
@@ -167,6 +169,16 @@ export function applyThemeToHost(
   });
   registerThemeHost(host);
   syncPageThemeBridge(host);
+}
+
+/**
+ * 嵌在官方頁面裡的浮動介面固定用預設主題，與官方暗金配色一致，不隨使用者主題變色。
+ * 不登記為主題 host：否則其他跟隨主題的頁內元件會改讀到這裡的固定配色。
+ */
+export function applyFixedPageTheme(host: HTMLElement | null | undefined): void {
+  if (!host) return;
+  host.setAttribute(THEME_FIXED_ATTRIBUTE, '');
+  host.setAttribute(THEME_ATTRIBUTE, DEFAULT_THEME_ID);
 }
 
 /** 直接從偏好快照讀取 theme 與自訂槽位並套用到 host */

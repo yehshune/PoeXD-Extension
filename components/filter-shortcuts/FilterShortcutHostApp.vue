@@ -2,7 +2,7 @@
 /**
  * 快捷篩選列的薄殼宿主 SFC：
  * 承載 Reka `ConfigProvider`（將 Popover 傳送至 Shadow DOM 內的 `portalRoot`），
- * 確保所有懸停面板完整繼承 PoeXD Theme × Scale × Density，並與官方頁面樣式隔離。
+ * 確保所有懸停面板使用固定的頁內配色並跟隨 PoeXD Scale × Density，並與官方頁面樣式隔離。
  * 按「編輯」時快捷列換成同位置的 `FilterShortcutEditBar` 就地編輯。
  */
 import { nextTick, useTemplateRef } from 'vue';

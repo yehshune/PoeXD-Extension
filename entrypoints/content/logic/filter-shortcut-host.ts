@@ -3,7 +3,7 @@
  * - 以 WXT `createShadowRootUi`（透過 `mountShadowOverlay`）掛載，確保 Vue scoped CSS 與
  *   Tailwind token 在 `cssInjectionMode: 'ui'` 下正確注入並與官網樣式隔離。
  * - 於 Shadow DOM 內建立獨立 `poexd-portal-root` 並交由 `FilterShortcutHostApp` 內的
- *   Reka `ConfigProvider` 傳送所有 Popover／Select，完整繼承 PoeXD Theme × Scale × Density。
+ *   Reka `ConfigProvider` 傳送所有 Popover／Select，使用固定的頁內配色並跟隨 Scale × Density。
  * - 僅於一般 Trade 搜尋頁（`isTradeSearchFormUrl`）、非 LiveSearch Primary Page、且
  *   `enableFilterShortcuts` 總開關開啟時顯示於市集根元素 `.search-panel > .controls` 正上方。
  * - 單欄固定在底端時，官方搜尋按鈕列一起固定在它下方，改完條件不必捲動就能搜尋。

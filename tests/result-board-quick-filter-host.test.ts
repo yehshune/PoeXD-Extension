@@ -141,6 +141,14 @@ describe('result-board-quick-filter-host', () => {
     document.body.innerHTML = '';
   });
 
+  it('keeps the default theme on the page overlays when the user picks another theme', () => {
+    const preferences = { theme: 'warm-parchment', fontSizeScale: 1, densityScale: 1 };
+    host.syncAppearance(preferences);
+    for (const tag of [RESULT_BOARD_QUICK_FILTER_HOST_TAG, RESULT_BOARD_SELLER_STRIP_HOST_TAG]) {
+      expect(document.querySelector(tag)?.getAttribute('data-poexd-theme')).toBe('ledger');
+    }
+  });
+
   it('toggles seller count filter directly with one click, adjusts threshold (min 2) via chevron menu, and restores on banner reset', async () => {
     deliverResults(cache, [
       { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },

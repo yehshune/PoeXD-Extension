@@ -18,6 +18,9 @@ export const THEME_IDS = [...PRESET_THEME_IDS, 'custom'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export const DEFAULT_THEME_ID: ThemeId = 'ledger';
+
+/** 標在配色固定、不跟隨使用者主題的 host 上；Page Theme Bridge 不以它為來源 */
+export const THEME_FIXED_ATTRIBUTE = 'data-poexd-theme-fixed';
 export const CUSTOM_THEME_ID = 'custom' satisfies ThemeId;
 
 export const THEME_ATTRIBUTE = 'data-poexd-theme';

@@ -166,12 +166,7 @@ export function mountResultBoardQuickFilterHost(
   const applyAppearance = () => {
     scale.value = appearance.fontSizeScale ?? 1;
     applyOverlayAppearance(mounted?.host, appearance, scale.value);
-    // 賣家列緊貼官方結果，配色固定用官方暗金，只跟隨字級與密度
-    applyOverlayAppearance(
-      mountedStrip?.host,
-      { densityScale: appearance.densityScale },
-      scale.value,
-    );
+    applyOverlayAppearance(mountedStrip?.host, appearance, scale.value);
   };
 
   const syncInlineStripAnchor = (visible: boolean) => {

@@ -1,9 +1,8 @@
 /**
- * 官方結果數列快速篩選浮動面板與內嵌賣家帶的 Shadow DOM 掛載、主題同步、幾何定位與 DOM 錨定模組。
+ * 官方結果數列快速篩選浮動面板與內嵌賣家帶的 Shadow DOM 掛載、外觀套用、幾何定位與 DOM 錨定模組。
  */
 import type { App } from 'vue';
-import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
-import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
+import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
 import type { SidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
 import { RESULT_STATUS_BAR_CLASS, SELLER_RANKING_VISIBLE_ATTR } from './result-status-bar';
@@ -13,8 +12,6 @@ export const RESULT_BOARD_QUICK_FILTER_HOST_TAG = 'poexd-result-board-quick-filt
 export const RESULT_BOARD_SELLER_STRIP_HOST_TAG = 'poexd-result-board-seller-strip';
 
 export interface ResultBoardQuickFilterAppearance {
-  theme?: unknown;
-  themeCustomOverrides?: unknown;
   fontSizeScale?: number;
   densityScale?: number;
 }
@@ -115,18 +112,14 @@ export function readAnchorRectFromElement(
   };
 }
 
-/** 將 PoeXD 主題與 Scale／Density token 同步套用至指定 Shadow Host */
+/** 套用固定的頁內配色，並讓 Scale／Density token 跟隨使用者設定 */
 export function applyOverlayAppearance(
   hostEl: HTMLElement | undefined,
   appearance: ResultBoardQuickFilterAppearance,
   scale: number,
 ): void {
   if (!hostEl) return;
-  applyThemeToHost(
-    hostEl,
-    appearance.theme ?? DEFAULT_THEME_ID,
-    appearance.themeCustomOverrides as ThemeOverridesInput,
-  );
+  applyFixedPageTheme(hostEl);
   syncUiRuntimeTokens(hostEl, {
     scale,
     density: appearance.densityScale ?? 1,

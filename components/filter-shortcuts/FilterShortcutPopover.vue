@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 快捷篩選滑鼠移入展開的選值彈窗：
- * - Reka `Popover` 自動處理翻轉與防裁切，傳送到浮動 Shadow Host，完整繼承 PoeXD Theme × Scale × Density。
+ * - Reka `Popover` 自動處理翻轉與防裁切，傳送到浮動 Shadow Host，使用固定的頁內配色並跟隨 Scale × Density。
  * - 數值：點數字填進目前選中的輸入框（最小／最大），「剛好」同時寫入兩者；數字格永遠貼近觸發按鈕那一側。
  * - 是／否：一列「不限｜是｜否」；選項：單欄清單，第一項是「不限」。
  */

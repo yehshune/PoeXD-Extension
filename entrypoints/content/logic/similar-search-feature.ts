@@ -37,8 +37,6 @@ export interface InstallSimilarSearchInput {
 }
 
 const appearanceOf = (snapshot: Readonly<Preferences>): SimilarPanelAppearance => ({
-  theme: snapshot.theme,
-  themeCustomOverrides: snapshot.themeCustomOverrides,
   fontSizeScale: snapshot.fontSizeScale,
   densityScale: snapshot.densityScale,
   sidebarPosition: snapshot.sidebarPosition,
