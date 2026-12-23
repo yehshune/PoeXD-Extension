@@ -3,6 +3,7 @@
  */
 import { t } from './i18n';
 import type { PoeVersion } from './trade-context';
+import { PRICE_FIELD, PRICE_SECTION, tradePriceOfFilterValue } from './trade-price-filter';
 import { translateFilterKey } from './trade-label-resolver';
 import {
   formatFilterValue,
@@ -42,7 +43,7 @@ interface StatCondition {
 }
 
 const isPresent = (value: unknown): value is number | string =>
-  value !== undefined && value !== null && String(value).trim() !== '';
+  typeof value === 'number' ? Number.isFinite(value) : typeof value === 'string' && value.trim() !== '';
 
 function formatRange(min: unknown, max: unknown, unit = ''): string {
   if (isPresent(min) && isPresent(max)) return `${min}–${max}${unit}`;
@@ -90,14 +91,14 @@ export function formatPriceCondition(
   filters: readonly ExtractedFilterItem[],
   version: PoeVersion,
 ): string {
-  const price = filters.find(
-    ({ sectionKey, fieldKey }) => sectionKey === 'trade_filters' && fieldKey === 'price',
-  )?.value;
+  const price = tradePriceOfFilterValue(
+    filters.find(
+      ({ sectionKey, fieldKey }) => sectionKey === PRICE_SECTION && fieldKey === PRICE_FIELD,
+    )?.value,
+  );
   const range = formatRange(price?.min, price?.max);
   if (!range) return '';
-  const currency = isPresent(price.option)
-    ? formatFilterValue(String(price.option), 'price', version)
-    : '';
+  const currency = price?.currency ? formatFilterValue(price.currency, 'price', version) : '';
   return [range, currency].filter(Boolean).join(' ');
 }
 

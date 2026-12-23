@@ -3,6 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computed, shallowRef } from 'vue';
 import { createUnnamedBookmarkTitles } from '@/components/sidebar/bookmark-workspace/unnamed-titles';
 import type { Bookmark } from '@/components/sidebar/bookmark-types';
+import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
+import { deriveSearchTitleFromUrl } from '@/utils/search-criteria-title';
+
+vi.mock('@/utils/search-criteria-title', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/search-criteria-title')>();
+  return { ...actual, deriveSearchTitleFromUrl: vi.fn(actual.deriveSearchTitleFromUrl) };
+});
 
 const urlOf = (query: unknown) =>
   `https://www.pathofexile.com/trade/search/Standard/${gzipSync(
@@ -20,7 +27,10 @@ const bookmark = (id: string, name: string, url: string): Bookmark => ({
 
 describe('unnamed bookmark titles', () => {
   let stop: (() => void) | undefined;
-  afterEach(() => stop?.());
+  afterEach(() => {
+    stop?.();
+    resetI18nStateForTests();
+  });
 
   it('titles unnamed bookmarks by criteria and leaves named ones untouched', async () => {
     const named = bookmark('named', '我的腰帶', urlOf({ name: 'Mageblood' }));
@@ -46,5 +56,24 @@ describe('unnamed bookmark titles', () => {
 
     source.value = [{ ...unnamed, name: '自訂名稱' }];
     expect(titles.bookmarks.value[0].name).toBe('自訂名稱');
+  });
+
+  it('換顯示語言時重新產生標題', async () => {
+    const unnamed = bookmark('unnamed', '未命名網頁', urlOf({ name: 'Headhunter' }));
+    const source = shallowRef<readonly Bookmark[]>([unnamed]);
+    const titles = createUnnamedBookmarkTitles(
+      computed(() => source.value),
+      'poe1',
+    );
+    stop = titles.stop;
+    await vi.waitFor(() => expect(titles.bookmarks.value[0].name).not.toBe('未命名網頁'));
+    const derive = vi.mocked(deriveSearchTitleFromUrl);
+    derive.mockClear();
+
+    source.value = [unnamed];
+    await Promise.resolve();
+    expect(derive).not.toHaveBeenCalled();
+    setActiveDisplayLocale('en');
+    await vi.waitFor(() => expect(derive).toHaveBeenCalledWith(unnamed.url));
   });
 });

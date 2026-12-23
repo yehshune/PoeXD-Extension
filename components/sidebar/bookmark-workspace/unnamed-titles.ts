@@ -1,4 +1,5 @@
 import { computed, onWatcherCleanup, shallowRef, watch, type ComputedRef } from 'vue';
+import { getActiveDisplayLocaleRef } from '@/utils/i18n';
 import { deriveSearchTitleFromUrl } from '@/utils/search-criteria-title';
 import { isGenericTradePageTitle } from '@/utils/trade-url-codec';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -6,13 +7,15 @@ import type { Bookmark } from '../bookmark-types';
 
 /**
  * 沒有名稱的書籤改用搜尋條件當標題。只影響顯示，不寫回儲存；使用者改名後就用使用者的名稱。
- * 未命名以外的書籤維持同一個物件，讓列表不必重繪。
+ * 未命名以外的書籤維持同一個物件，讓列表不必重繪。換顯示語言時重新產生標題。
  */
 export function createUnnamedBookmarkTitles(
   source: ComputedRef<readonly Bookmark[]>,
   version: PoeVersion,
 ) {
   const titleByUrl = shallowRef<ReadonlyMap<string, string>>(new Map());
+  const locale = getActiveDisplayLocaleRef();
+  let titlesLocale = locale.value;
   const titledCache = new WeakMap<Bookmark, Bookmark>();
 
   const isUnnamed = (bookmark: Bookmark) => isGenericTradePageTitle(bookmark.name, version);
@@ -29,8 +32,12 @@ export function createUnnamedBookmarkTitles(
   };
 
   const stop = watch(
-    source,
-    async (bookmarks) => {
+    [source, locale] as const,
+    async ([bookmarks, currentLocale]) => {
+      if (currentLocale !== titlesLocale) {
+        titlesLocale = currentLocale;
+        titleByUrl.value = new Map();
+      }
       const urls = [...new Set(bookmarks.filter(isUnnamed).map((bookmark) => bookmark.url))].filter(
         (url) => !titleByUrl.value.has(url),
       );
