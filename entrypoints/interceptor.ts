@@ -16,6 +16,7 @@ import {
   createPinyinTableReceiver,
   installSmartSearchDropdownTakeover,
 } from './main-world/smart-search-dropdown-takeover';
+import { initStatFilterAdapter } from './main-world/stat-filter-adapter';
 import { initTradeRequestIdle } from './main-world/trade-request-idle';
 
 export function runInterceptorBootstrap(options?: {
@@ -50,6 +51,7 @@ export function runInterceptorBootstrap(options?: {
   initPoeRuntimeReader(bridge);
   initPoeRuntimeMutation(bridge);
   initCriteriaOverlayAdapter(bridge);
+  initStatFilterAdapter(bridge);
   initPageGuideDemoAdapter(bridge);
   initOfficialLiveSearchAdapter(bridge);
   initOfficialSimilarSearchAdapter(bridge);

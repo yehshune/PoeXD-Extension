@@ -425,8 +425,10 @@ export function placeAffixDemoBubble(
   bubbleSize: GuideSize,
   viewport: GuideSize,
 ): GuideBubblePosition {
-  // 置於右側「待套用清單」中段空白區，避免擋住底部的套用按鈕
-  const rightEdge = spotlight ? spotlight.left + spotlight.width : viewport.width;
+  // 面板右邊放得下就放在面板外，避免擋住示範中的清單；放不下才疊在面板右側
+  const panelRight = spotlight ? spotlight.left + spotlight.width : viewport.width;
+  const fitsBeside = viewport.width - panelRight >= bubbleSize.width + 28;
+  const rightEdge = fitsBeside ? panelRight + bubbleSize.width + 40 : panelRight;
   const topAnchor = spotlight
     ? spotlight.top + Math.round((spotlight.height - bubbleSize.height) * 0.45)
     : Math.round((viewport.height - bubbleSize.height) * 0.45);

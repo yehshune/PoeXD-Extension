@@ -12,6 +12,12 @@ import type { TradePageRole } from '@/utils/live-search-contract';
 import type { LiveSearchConsoleHandles } from './live-search-primary-session';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
 import { applyThemeFromPreferences } from '@/lib/theme/theme-runtime';
+import {
+  keepTargetGroupInView,
+  markTargetGroup,
+  measureAffixPanelPlacement,
+  returnFocusToTargetGroup,
+} from './affix-panel-layout';
 import { appendShadowHostStyle } from './shadow-host-style';
 import { collapsedTabTopCss } from '@/utils/collapsed-tab-position';
 import {
@@ -440,6 +446,17 @@ export async function mountSidebarLayout(
         height: var(--poexd-host-height, 100%) !important;
         pointer-events: var(--poexd-host-pointer-events, auto) !important;
       }
+      /* 面板排不下前後綴兩欄時才提供放大按鈕，標題列多留一顆按鈕的位置 */
+      :host([data-affix-can-maximize]) {
+        --poexd-affix-header-buttons: 2;
+      }
+      :host(:not([data-affix-can-maximize])) [data-filter-action='toggle-maximize'] {
+        display: none !important;
+      }
+      /* 詞綴選擇器停靠時暫時占用側邊欄的位置 */
+      :host([data-affix-panel='dock']) #poexd-app-root {
+        visibility: hidden !important;
+      }
     `;
 
   const ui = await createShadowRootUi(ctx, {
@@ -510,6 +527,11 @@ export async function mountSidebarLayout(
     initialPreferences.twoColumnMaxWidth ?? TWO_COLUMN_DEFAULT_MAX_WIDTH;
   let collapsedTop = initialPreferences.collapsedTabTop;
   let isModalActive = false;
+  /** 詞綴選擇器面板的目標群組；沒開啟時為 null */
+  let affixPanelGroup: number | null = null;
+  /** 面板停靠時推開頁面的寬度 */
+  let affixDockWidth = 0;
+  let affixPanelMaximized = initialPreferences.affixPickerMaximized ?? false;
   let currentScale = initialPreferences.fontSizeScale ?? 1;
   let currentDensity = initialPreferences.densityScale ?? 1;
 
@@ -579,15 +601,14 @@ export async function mountSidebarLayout(
     } else {
       officialContentWatch.stop();
     }
-    const state: PageLayoutState = {
-      collapsed: currentCollapsed,
-      pinned: currentPinned,
-      position: currentPosition,
-      width: effectiveWidth,
+    const metrics = resolvePageLayoutMetrics({
+      collapsed: currentCollapsed && affixDockWidth === 0,
+      pinned: currentPinned || affixDockWidth > 0,
+      position: affixDockWidth > 0 ? 'left' : currentPosition,
+      width: affixDockWidth || effectiveWidth,
       frameWidth,
-      naturalContentWidth: natural.width,
-    };
-    const metrics = resolvePageLayoutMetrics(state);
+      naturalContentWidth: affixDockWidth > 0 ? null : natural.width,
+    });
     syncLayoutInsetAttrs(layoutStyle, metrics.viewportInsetLeft, metrics.viewportInsetRight);
     syncToastHostInsets(metrics.viewportInsetLeft, metrics.viewportInsetRight);
 
@@ -602,9 +623,40 @@ export async function mountSidebarLayout(
     // 避免官方重建頁面容器讓 inline 消失後套到預留版面時的過期寬度
     if (!isResizing) writeLayoutCss(metrics);
   };
+  /** 先還原成沒有面板的版面再量測，面板自己推頁的結果才不會影響判斷 */
+  const updateAffixPanel = () => {
+    affixDockWidth = 0;
+    updatePageLayout();
+    if (affixPanelGroup === null) {
+      wrapper.removeAttribute('data-affix-panel');
+      wrapper.removeAttribute('data-affix-can-maximize');
+      return;
+    }
+    const placement = measureAffixPanelPlacement({
+      scale: currentScale,
+      maximized: affixPanelMaximized,
+      reservedSidebar:
+        currentPinned && !currentCollapsed
+          ? { width: resolveEffectiveWidth(), position: currentPosition }
+          : null,
+    });
+    wrapper.setAttribute('data-affix-panel', placement.mode);
+    wrapper.toggleAttribute('data-affix-can-maximize', placement.canMaximize);
+    wrapper.style.setProperty('--poexd-affix-panel-left', `${placement.left}px`);
+    wrapper.style.setProperty('--poexd-affix-panel-width', `${placement.width}px`);
+    if (placement.mode !== 'dock') return;
+    affixDockWidth = placement.width;
+    updatePageLayout();
+    // 側邊欄已隱藏，外框縮成面板大小才不會擋住頁面；共用對話框開著時維持滿版
+    if (isModalActive) return;
+    wrapper.style.setProperty('--poexd-host-width', `${placement.width}px`);
+    wrapper.style.setProperty('--poexd-host-left', '0px');
+    wrapper.style.setProperty('--poexd-host-right', 'auto');
+  };
   const updateLayout = () => {
     updateWrapper();
-    updatePageLayout();
+    if (affixPanelGroup === null) updatePageLayout();
+    else keepTargetGroupInView(affixPanelGroup, updateAffixPanel);
   };
 
   applyThemeFromPreferences(wrapper, initialPreferences);
@@ -621,7 +673,7 @@ export async function mountSidebarLayout(
         if (resolveEffectiveWidth() !== appliedTokenSidebarWidth) {
           syncUiScalingVariables({});
         }
-      } else if (currentPinned && !currentCollapsed) {
+      } else if (affixPanelGroup === null && currentPinned && !currentCollapsed) {
         updatePageLayout();
       }
     });
@@ -630,7 +682,10 @@ export async function mountSidebarLayout(
   const twoColumnObserver =
     typeof MutationObserver !== 'undefined' && document.documentElement
       ? new MutationObserver(() => {
-          if (currentPinned && !currentCollapsed) updatePageLayout();
+          // 雙欄切換晚視窗縮放一步，面板要依重排後的官方條件重新定位
+          if (affixPanelGroup !== null) {
+            if (!isModalActive) keepTargetGroupInView(affixPanelGroup, updateAffixPanel);
+          } else if (currentPinned && !currentCollapsed) updatePageLayout();
         })
       : null;
   twoColumnObserver?.observe(document.documentElement, {
@@ -650,6 +705,7 @@ export async function mountSidebarLayout(
     () => officialContentWatch.stop(),
     preferences.subscribe((snapshot) => {
       applyThemeFromPreferences(wrapper, snapshot);
+      affixPanelMaximized = snapshot.affixPickerMaximized ?? false;
       currentPosition = snapshot.sidebarPosition;
       currentPinned = resolvePinned(snapshot);
       currentTwoColumnEnabled = Boolean(snapshot.enableTwoColumnLayout);
@@ -658,6 +714,16 @@ export async function mountSidebarLayout(
       collapsedTop = snapshot.collapsedTabTop;
       syncUiScalingVariables(snapshot);
       updateLayout();
+    }),
+    listenPoeEvent('poexd-affix-panel-changed', (detail) => {
+      const groupIndex = detail?.groupIndex ?? affixPanelGroup ?? 0;
+      const isSwitching = detail !== null && affixPanelGroup !== null;
+      affixPanelGroup = detail?.groupIndex ?? null;
+      markTargetGroup(affixPanelGroup);
+      if (affixPanelGroup === null) returnFocusToTargetGroup(groupIndex, wrapper);
+      if (isSwitching) return;
+      updateWrapper();
+      keepTargetGroupInView(groupIndex, updateAffixPanel);
     }),
     listenPoeEvent('poexd-sidebar-collapsed-changed', (detail) => {
       currentCollapsed = detail;
@@ -693,7 +759,8 @@ export async function mountSidebarLayout(
         return;
       }
 
-      updateWrapper();
+      if (affixPanelGroup === null) updateWrapper();
+      else updateLayout();
     }),
   ];
 

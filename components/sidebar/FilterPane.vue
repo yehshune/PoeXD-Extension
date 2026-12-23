@@ -9,24 +9,31 @@ import {
   watch,
   type ShallowRef,
 } from 'vue';
-import { ArrowUpRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, X } from '@lucide/vue';
-import { filterModGroupsByItemLevel } from './utils';
+import {
+  ArrowUpRight,
+  ChevronDown,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Maximize2,
+  Minimize2,
+  X,
+} from '@lucide/vue';
+import { hasAnyOfficialId } from './utils';
 import type { ModGroup, ModTier } from './types';
-import { provideFilterAffixListContext } from './filter-affix-context';
+import { provideFilterAffixListContext, type ExistingNote } from './filter-affix-context';
 import AffixActiveTagChips from './AffixActiveTagChips.vue';
+import AffixPickerNav from './AffixPickerNav.vue';
 import AffixTagFilterControl from './AffixTagFilterControl.vue';
 import FilterAffixSection from './FilterAffixSection.vue';
-import FilterSelectedPanel from './FilterSelectedPanel.vue';
 import ItemTypeSelectorPanel from './ItemTypeSelectorPanel.vue';
 import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
 import { useProgressiveAffixRender } from './composables/useProgressiveAffixRender';
 import { useAffixFilter } from './composables/useAffixFilter';
-import { useModSelection } from './composables/useModSelection';
 import { useFilterData } from './composables/useFilterData';
 import { useFilterNavigation } from './composables/useFilterNavigation';
-import { useStatFilterDispatcher } from './composables/useStatFilterDispatcher';
+import { useSearchBoxFallback } from './composables/useSearchBoxFallback';
+import { useStatGroupSelection } from './composables/useStatGroupSelection';
 import { useAffixPickerPreferences } from './composables/useAffixPickerPreferences';
-import { useTargetGroupFilters } from './composables/useTargetGroupFilters';
 import { useOfficialCategorySync } from './composables/useOfficialCategorySync';
 import { useItemTypeSelector } from './composables/useItemTypeSelector';
 import { getTradeMapping } from './mapping-registry';
@@ -43,7 +50,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { getAffinityNavTier, getAffinityProfile } from '@/utils/affinity-registry';
+import { getAffinityProfile } from '@/utils/affinity-registry';
 import { getModTagLabel } from '@/utils/mod-tag-catalog';
 import {
   computeSelectedMutexConflicts,
@@ -84,17 +91,15 @@ const typePopoverPanelRef =
 const typeDialogPanelRef =
   useTemplateRef<InstanceType<typeof ItemTypeSelectorPanel>>('typeDialogPanelRef');
 
-const {
-  loading,
-  rawModsData,
-  knownStats,
-  typeNames,
-  availableTypes,
-  currentTypeGroups,
-  getTypeName,
-} = useFilterData(version, selectedType);
+const { loading, rawModsData, typeNames, availableTypes, currentTypeGroups, getTypeName } =
+  useFilterData(version, selectedType);
 
 const { preferences, setPreference } = useAffixPickerPreferences(version);
+const maximizeLabel = computed(() =>
+  preferences.value.affixPickerMaximized
+    ? t('filterPane.actions.restorePanel')
+    : t('filterPane.actions.maximizePanel'),
+);
 
 const { syncableOfficialCategory, syncOfficialCategory, syncOfficialCategoryForType } =
   useOfficialCategorySync({
@@ -158,7 +163,6 @@ const {
   availableTagGroups,
   groupedAffixes,
   isEmpty,
-  filteredModTotalCount,
   canSelectAllFiltered,
   expandedCategories,
   expandCategory,
@@ -173,35 +177,48 @@ const {
   getCategoryPriority,
 });
 
-const {
-  selectedModsMap,
-  selectedCountByAffinity,
-  groupedSelectedMods,
-  isModSelected,
-  isTierSelected,
-  toggleModSelection,
-  toggleTierSelection,
-  removeSelection: removeSingleSelection,
-  selectAllFromCategories,
-  toggleMaxLimit: toggleModMaxLimit,
-  clearAllSelection,
-  consumeBatchSelection,
-  applyT1ToSelected,
-} = useModSelection({ getCategoryLabel });
-
-const { addStatFilter, addTierFilter, dispatchBatchSelection } = useStatFilterDispatcher({
-  version,
+const statGroup = useStatGroupSelection({
+  isOpen: () => isOpen,
   targetGroupIndex: () => targetGroupIndex,
   selectedType,
   currentTypeGroups,
-  knownStats,
 });
 
-const { targetGroupFilters } = useTargetGroupFilters({
+const { fillSearchBox } = useSearchBoxFallback({
   version,
-  isOpen: () => isOpen,
   targetGroupIndex: () => targetGroupIndex,
+  selectedType,
 });
+
+const selectedCountByAffinity = computed(() => {
+  const counts: Record<string, number> = {};
+  statGroup.selections.value.forEach(({ row }) => {
+    counts[row.affinity] = (counts[row.affinity] ?? 0) + 1;
+  });
+  return counts;
+});
+
+/** 同一條加了多次，或目標群組另有別的類別加入的同詞綴時，在列上標示 */
+const getExistingNote = (modId: string, affinity: string): ExistingNote | null => {
+  const count = statGroup.getCount(modId, affinity);
+  const others = statGroup.getOthers(modId, affinity);
+  const texts = [
+    ...(count > 1 ? [t('modItem.existing.added', { count })] : []),
+    ...(others ? [t('modItem.existing.others', { count: others.count })] : []),
+  ];
+  if (texts.length === 0) return null;
+  const categories = others?.categories.map((category) =>
+    category ? getTypeName(category) : t('modItem.existing.unknownCategory'),
+  );
+  return {
+    text: texts.join(t('common.listSeparator')),
+    title: categories
+      ? t('modItem.existing.othersTitle', {
+          categories: categories.join(t('common.listSeparator')),
+        })
+      : t('modItem.existing.addedTitle'),
+  };
+};
 
 const expandedKeys = shallowRef<Set<string>>(new Set());
 const toggleExpand = (key: string) => {
@@ -239,33 +256,24 @@ const getFilteredTierNumber = (mod: ModGroup, idx: number): number => {
 
 // 透過 FilterAffixListContext 注入給 ModItem 的穩定函式參考
 const isModTierSelected = (idx: number, mod: ModGroup, affinity: string): boolean =>
-  isTierSelected(mod.id, resolveCanonicalTierIndex(mod, idx), affinity);
+  statGroup.isTierSelected(mod.id, resolveCanonicalTierIndex(mod, idx), affinity);
 
 const resolveModTierNumber = (_tier: ModTier, idx: number, mod: ModGroup): number =>
   getFilteredTierNumber(mod, idx);
 
-const handleToggleTierSelection = (mod: ModGroup, tier: ModTier, idx: number, affinity: string) => {
-  toggleTierSelection(mod, tier, resolveCanonicalTierIndex(mod, idx), affinity);
-};
-
-const selectAllCurrent = () => {
-  selectAllFromCategories(groupedAffixes.value);
-};
-
-const handleApplyT1ToSelected = () => {
-  applyT1ToSelected(
-    filterModGroupsByItemLevel(currentTypeGroups.value, itemLevelRange.value),
-    resolveCanonicalTierIndex,
-  );
-};
-
-const confirmBatchSelection = () => {
-  dispatchBatchSelection(consumeBatchSelection());
-};
-
-const toggleMaxLimit = (key: string) => {
-  toggleModMaxLimit(key, currentTypeGroups.value);
-};
+const filteredItems = computed(() =>
+  groupedAffixes.value.flatMap((cat) =>
+    [...cat.prefixes, ...cat.suffixes, ...cat.all]
+      .filter(hasAnyOfficialId)
+      .map((mod) => ({ mod, affinity: cat.affinity })),
+  ),
+);
+const isAllFilteredSelected = computed(
+  () =>
+    canSelectAllFiltered.value &&
+    filteredItems.value.length > 0 &&
+    filteredItems.value.every(({ mod, affinity }) => statGroup.isModSelected(mod.id, affinity)),
+);
 
 // 詞綴多的類別一次掛載上千個 ModItem 會卡住切換，改為分批渲染
 const { renderedCategories, revealMod } = useProgressiveAffixRender({
@@ -279,7 +287,6 @@ const {
   currentActiveCategory,
   setCurrentActiveCategory,
   scrollToCategory,
-  scrollToMod,
   handleScroll,
 } = useFilterNavigation({
   groupedAffixes,
@@ -300,12 +307,8 @@ watch(
   { immediate: true },
 );
 
-const shouldShowNavDivider = (index: number): boolean => {
-  if (index <= 0) return false;
-  const prev = groupedAffixes.value[index - 1];
-  const curr = groupedAffixes.value[index];
-  if (!prev || !curr) return false;
-  return getAffinityNavTier(prev.affinity) !== getAffinityNavTier(curr.affinity);
+const setNavRef = (nav: unknown) => {
+  navAnchorsRef.value = (nav as InstanceType<typeof AffixPickerNav> | null)?.root ?? null;
 };
 
 watch(
@@ -321,11 +324,6 @@ watch(
   },
   { immediate: true },
 );
-
-// 切換物品類別後清空已選擇詞綴（大類展開重設已由 useAffixFilter 單一 watcher 負責，不需 flush: 'sync'）
-watch(selectedType, () => {
-  if (!affixDemoMode.value) clearAllSelection();
-});
 
 defineExpose<FilterPaneDemoHandle>({
   isLoading: () => loading.value,
@@ -370,9 +368,7 @@ defineExpose<FilterPaneDemoHandle>({
 
 const mutexConflicts = computed(() => {
   const selectedInputs: SelectedMutexInput[] = [];
-  selectedModsMap.value.forEach((info, selectionKey) => {
-    const modObj = fullModById.value.get(info.id);
-    if (!modObj) return;
+  statGroup.selections.value.forEach(({ row: { mod: modObj } }, selectionKey) => {
     selectedInputs.push({
       selectionKey,
       modId: modObj.id,
@@ -435,18 +431,16 @@ provideFilterAffixListContext({
   selectedTagSet,
   excludedTagSet,
   showModTags: computed(() => preferences.value.showAffixModTags),
-  isModSelected,
+  isModSelected: statGroup.isModSelected,
   isTierSelected: isModTierSelected,
   getTierNumber: resolveModTierNumber,
-  setGenerationFilter: (filter) => {
-    generationFilter.value = filter;
-  },
   toggleCategory,
   toggleExpand,
-  toggleSelect: toggleModSelection,
-  toggleTierSelect: handleToggleTierSelection,
-  addFilter: (m, aff) => addStatFilter({ ...m, affinities: [aff] }),
-  addTierFilter,
+  toggleSelect: statGroup.toggleMod,
+  toggleTierSelect: (mod, tier, _idx, affinity) => statGroup.toggleTier(mod, tier, affinity),
+  addAgain: statGroup.addAgain,
+  fillSearchBox,
+  getExistingNote,
   toggleTag: toggleTagFilter,
   toggleExcludeTag: toggleExcludeTagFilter,
 });
@@ -454,7 +448,7 @@ provideFilterAffixListContext({
 
 <template>
   <div
-    class="filter-pane-container absolute top-[var(--pxd-pane-padding)] left-[var(--pxd-pane-padding)] right-[var(--pxd-pane-padding)] bottom-[var(--pxd-pane-padding)] flex flex-col"
+    class="filter-pane-container absolute top-[var(--pxd-pane-padding)] left-[var(--pxd-pane-padding)] right-[var(--pxd-pane-padding)] bottom-[var(--pxd-pane-padding)] flex flex-col text-[length:calc(13px*var(--pxd-ui-scale,1))]"
   >
     <div class="tab-pane @container/pane flex flex-col h-full box-border">
       <!-- 載入中狀態 -->
@@ -470,46 +464,20 @@ provideFilterAffixListContext({
         </div>
       </div>
 
-      <div
-        v-else
-        class="pane-content split-layout grid flex-1 min-h-0 w-full gap-[var(--pxd-space-md)] grid-rows-[minmax(0,1fr)] grid-cols-[auto_minmax(0,1fr)_calc(280px*var(--pxd-ui-scale,1))] @max-[900px]/pane:grid-cols-[auto_minmax(0,1fr)] @max-[900px]/pane:grid-rows-[minmax(0,1fr)_auto]"
-      >
-        <!-- 內嵌一體化左側快速跳轉導覽列 -->
-        <div
-          class="modal-nav-anchors-inline pxd-scrollbar col-start-1 row-start-1 w-[var(--pxd-filter-nav-width)] shrink-0 flex flex-col gap-[2px] bg-background border-r border-border pt-[var(--pxd-space-sm)] pr-[var(--pxd-space-xs)] pb-[var(--pxd-space-sm)] pl-0 overflow-y-auto min-h-0 box-border"
-          ref="navAnchorsRef"
-          v-if="groupedAffixes.length > 0"
-        >
-          <template v-for="(cat, idx) in groupedAffixes" :key="cat.label">
-            <div
-              v-if="shouldShowNavDivider(idx)"
-              class="my-[var(--pxd-space-xs)] mx-[var(--pxd-space-xs)] border-t border-border/60 shrink-0"
-              aria-hidden="true"
-            />
-            <div
-              class="anchor-btn-inline shrink-0 flex items-center justify-between gap-1 min-h-[var(--control-height-sm,28px)] border-0 border-l-2 py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-left cursor-pointer break-all whitespace-normal leading-[1.2] transition-colors select-none box-border"
-              :class="
-                currentActiveCategory === cat.label
-                  ? 'active bg-muted text-foreground border-l-primary'
-                  : 'bg-transparent text-muted-foreground border-l-transparent hover:bg-accent hover:text-accent-foreground'
-              "
-              @click="scrollToCategory(cat.label)"
-              :title="t('filterPane.nav.jumpTo', { category: cat.label })"
-            >
-              <span class="anchor-text-inline">{{ cat.label }}</span>
-              <span
-                v-if="selectedCountByAffinity[cat.affinity]"
-                class="shrink-0 text-primary text-[length:var(--pxd-font-micro)] tabular-nums leading-none"
-              >
-                {{ selectedCountByAffinity[cat.affinity] }}
-              </span>
-            </div>
-          </template>
-        </div>
+      <div v-else class="pane-content flex min-h-0 w-full flex-1 flex-col">
+        <AffixPickerNav
+          :ref="setNavRef"
+          v-model:generation="generationFilter"
+          :target-group-index="targetGroupIndex"
+          :categories="groupedAffixes"
+          :active-category="currentActiveCategory"
+          :selected-counts="selectedCountByAffinity"
+          @jump="scrollToCategory"
+        />
 
-        <!-- 左側主要區域 (包含 controls-row 與 mods-scroll-container) -->
-        <div class="split-left-main col-start-2 row-start-1 flex min-w-0 flex-col min-h-0">
-          <!-- 工具列：掛載於 Sidebar 時整列移到彈窗標題列；單獨掛載時留在清單上方 -->
+        <!-- 工具列與詞綴清單 -->
+        <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+          <!-- 工具列：掛載於 Sidebar 時整列移到面板標題列；單獨掛載時留在清單上方 -->
           <Teleport :to="headerPortalTarget || 'body'" :disabled="!headerPortalTarget">
             <div
               class="controls-row flex min-w-0 flex-1 flex-wrap items-center gap-[var(--pxd-space-sm)]"
@@ -741,15 +709,24 @@ provideFilterAffixListContext({
               <!-- 右側輔助操作：搜尋時顯示全選符合；一律提供全部收合／全部展開 -->
               <div class="ml-auto flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
                 <Button
-                  v-if="canSelectAllFiltered"
+                  v-if="canSelectAllFiltered && filteredItems.length > 0"
                   type="button"
                   variant="outline"
                   size="sm"
                   class="font-normal"
-                  :title="t('filterPane.actions.selectAllTitle')"
-                  @click="selectAllCurrent"
+                  data-filter-action="toggle-all-filtered"
+                  :title="
+                    isAllFilteredSelected
+                      ? t('filterPane.actions.removeAllTitle')
+                      : t('filterPane.actions.selectAllTitle')
+                  "
+                  @click="statGroup.toggleAll(filteredItems)"
                 >
-                  {{ t('filterPane.actions.selectAllFiltered', { count: filteredModTotalCount }) }}
+                  {{
+                    isAllFilteredSelected
+                      ? t('filterPane.actions.removeAllFiltered', { count: filteredItems.length })
+                      : t('filterPane.actions.selectAllFiltered', { count: filteredItems.length })
+                  }}
                 </Button>
                 <Button
                   v-if="!isEmpty"
@@ -776,6 +753,22 @@ provideFilterAffixListContext({
                 </Button>
               </div>
             </div>
+            <!-- 面板排不下前後綴兩欄時才出現（由 sidebar-layout 標示），位置在關閉鈕左邊 -->
+            <Button
+              v-if="headerPortalTarget"
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              data-filter-action="toggle-maximize"
+              class="absolute top-[11px] right-[calc(var(--pxd-pane-padding)+var(--control-height-sm,28px))] text-muted-foreground"
+              :aria-pressed="preferences.affixPickerMaximized"
+              :aria-label="maximizeLabel"
+              :title="maximizeLabel"
+              @click="setPreference({ affixPickerMaximized: !preferences.affixPickerMaximized })"
+            >
+              <Minimize2 v-if="preferences.affixPickerMaximized" />
+              <Maximize2 v-else />
+            </Button>
           </Teleport>
 
           <!-- 已選／已排除詞綴標籤膠囊列（僅在有篩選標籤時顯示） -->
@@ -815,23 +808,6 @@ provideFilterAffixListContext({
             />
           </div>
         </div>
-
-        <FilterSelectedPanel
-          class="col-start-3 row-start-1 @max-[900px]/pane:col-span-2 @max-[900px]/pane:col-start-1 @max-[900px]/pane:row-start-2"
-          :target-group-index="targetGroupIndex"
-          :target-group-filters="targetGroupFilters"
-          :selected-count="selectedModsMap.size"
-          :grouped-selected-mods="groupedSelectedMods"
-          :current-type-groups="currentTypeGroups"
-          :selected-conflicts-by-key="mutexConflicts.selectedConflictsByKey"
-          :conflict-group-count="mutexConflicts.conflictGroupCount"
-          @scroll-to-mod="scrollToMod"
-          @toggle-max-limit="toggleMaxLimit"
-          @remove="removeSingleSelection"
-          @confirm="confirmBatchSelection"
-          @apply-t1="handleApplyT1ToSelected"
-          @clear="clearAllSelection"
-        />
       </div>
 
       <!-- 外部觸發（例如市集 T 階下拉切換物品類別）時的置中 Dialog -->

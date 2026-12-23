@@ -9,10 +9,11 @@ import type { PoeVersion } from '@/utils/trade-context';
 
 type AffixPickerPreferences = Pick<
   Preferences,
-  'showAffixModTags' | 'syncOfficialCategoryOnSelect'
+  'affixPickerMaximized' | 'showAffixModTags' | 'syncOfficialCategoryOnSelect'
 >;
 
 const pickPreferences = (source: AffixPickerPreferences): AffixPickerPreferences => ({
+  affixPickerMaximized: source.affixPickerMaximized,
   showAffixModTags: source.showAffixModTags,
   syncOfficialCategoryOnSelect: source.syncOfficialCategoryOnSelect,
 });

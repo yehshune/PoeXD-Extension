@@ -231,6 +231,8 @@ export interface Preferences {
   densityScale: number;
   displayLocale: DisplayLocalePreference;
   enableAffixSelector: boolean;
+  /** 詞綴選擇器排不下前後綴兩欄時，改用整個畫面顯示 */
+  affixPickerMaximized: boolean;
   /** 詞綴選擇器的詞綴列是否顯示詞綴標籤（記憶於標籤設定內） */
   showAffixModTags: boolean;
   /** 在類別選單選擇物品類別時，是否同時套用到官方道具過濾 */
@@ -549,6 +551,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isBoolean,
     legacyVersionedGlobal: true,
   },
+  affixPickerMaximized: { scope: 'global', default: false, validate: isBoolean },
   showAffixModTags: { scope: 'global', default: true, validate: isBoolean },
   syncOfficialCategoryOnSelect: { scope: 'global', default: false, validate: isBoolean },
   enablePriceComparison: {

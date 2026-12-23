@@ -63,6 +63,7 @@ type ExpectedContentToMain =
 type _ContentToMainExact = Assert<Equal<ContentToMainKeys, ExpectedContentToMain>>;
 
 type ExpectedInternal =
+  | 'poexd-affix-panel-changed'
   | 'poexd-close-affix-modal'
   | 'poexd-modal-active-changed'
   | 'poexd-open-affix-modal'

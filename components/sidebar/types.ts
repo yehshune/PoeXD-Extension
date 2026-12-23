@@ -49,30 +49,3 @@ export interface CategoryGroup {
   hasOnlySuffix?: boolean;
   priority: number;
 }
-
-export interface SelectedModInfo {
-  id: string;
-  officialId?: string;
-  ids?: string[];
-  key: string;
-  displayKey?: string;
-  displayTemplate?: string;
-  affinities: string[];
-  min?: string;
-  max?: string;
-  mins?: string[];
-  maxs?: string[];
-  selectedTierIndex?: number;
-}
-
-export interface StatFilterModPayload {
-  key: string;
-  displayKey?: string;
-  displayTemplate?: string;
-  modGroup?: string;
-  affinities?: string[];
-  officialId?: string;
-  id?: string;
-  ids?: string[];
-  tiers?: ModTier[];
-}

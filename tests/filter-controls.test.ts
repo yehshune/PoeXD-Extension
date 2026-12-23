@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+import { installFakeStatGroups } from './helpers/fake-stat-groups';
 import { mockModsData } from './helpers/mock-mods-data';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
 import { ConfigProvider } from 'reka-ui';
@@ -9,7 +10,6 @@ import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 
 const source = readFileSync('components/sidebar/FilterPane.vue', 'utf8');
 const affixSectionSource = readFileSync('components/sidebar/FilterAffixSection.vue', 'utf8');
-const selectedPanelSource = readFileSync('components/sidebar/FilterSelectedPanel.vue', 'utf8');
 
 // Mock chrome extension APIs
 (globalThis as any).chrome = {
@@ -77,13 +77,6 @@ describe('FilterPane Controls Row (Static Contracts)', () => {
     expect(source).not.toContain('class="poe-input"');
   });
 
-  it('eliminates .poe-btn-batch once right selected mods panel is migrated', () => {
-    expect(source).not.toContain('.poe-btn-batch {');
-    expect(source).not.toContain('.poe-btn-batch:hover');
-    expect(source).not.toContain('.poe-btn-batch:disabled');
-    expect(source).not.toContain('poe-btn-batch');
-  });
-
   it('ensures searchInputRef has type-safe ref and does not use as any', () => {
     expect(source).not.toContain('searchInputRef.value as any');
     expect(source).not.toContain('searchInputRef.value as');
@@ -111,11 +104,6 @@ describe('FilterPane Controls Row (Static Contracts)', () => {
     expect(source).toMatch(/<Input[^>]*id="filter-pane-item-level-min"[^>]*size="sm"/);
     expect(source).toMatch(/<Input[^>]*id="filter-pane-item-level-max"[^>]*size="sm"/);
     expect(source).toMatch(/<Button[^>]*size="icon-sm"[^>]*@click="clearItemLevelFilter"/);
-    // Select all & clear all
-    expect(source).toMatch(/<Button[^>]*size="sm"[^>]*@click="selectAllCurrent"/);
-    expect(selectedPanelSource).toMatch(
-      /<Button[^>]*size="sm"[^>]*data-filter-action="clear-selected"/,
-    );
 
     // No geometry overrides or focus suppression in top controls
     expect(source).not.toContain('size-5');
@@ -173,8 +161,8 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     vi.restoreAllMocks();
   });
 
-  const generationToggle = (generation: 'prefix' | 'suffix') =>
-    appRoot.querySelector<HTMLButtonElement>(`[data-generation-toggle="${generation}"]`);
+  const generationOption = (generation: 'all' | 'prefix' | 'suffix') =>
+    appRoot.querySelector<HTMLButtonElement>(`[data-generation-option="${generation}"]`)!;
 
   it('A. binds searchQuery to shadcn Input and filters affix list', async () => {
     await mountFilterPane();
@@ -272,9 +260,9 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
   it('D. shows both columns by default, with affix counts in the column titles', async () => {
     await mountFilterPane();
 
-    expect(generationToggle('prefix')?.textContent).toContain('前綴 1');
-    expect(generationToggle('suffix')?.textContent).toContain('後綴 1');
-    expect(generationToggle('prefix')?.getAttribute('aria-pressed')).toBe('false');
+    expect(appRoot.querySelector('[data-column-title="prefixes"]')?.textContent).toBe('前綴 1');
+    expect(appRoot.querySelector('[data-column-title="suffixes"]')?.textContent).toBe('後綴 1');
+    expect(generationOption('all').dataset.state).toBe('on');
     expect(appRoot.textContent).toContain('最大生命');
     expect(appRoot.textContent).toContain('火焰抗性');
   });
@@ -283,92 +271,28 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     ['prefix', '最大生命', '火焰抗性'],
     ['suffix', '火焰抗性', '最大生命'],
   ] as const)(
-    'E. shows only the %s column after clicking its title, and both after clicking again',
+    'E. shows only %s mods from the fixed switch, and stays usable when nothing matches',
     async (generation, shown, hidden) => {
       await mountFilterPane();
 
-      generationToggle(generation)!.click();
+      // 切換固定在清單外，不會跟著捲走
+      expect(generationOption(generation).closest('.mods-scroll-container')).toBeNull();
+      generationOption(generation).click();
       await nextTick();
-      expect(generationToggle(generation)?.getAttribute('aria-pressed')).toBe('true');
+      expect(generationOption(generation).dataset.state).toBe('on');
       expect(appRoot.textContent).toContain(shown);
       expect(appRoot.textContent).not.toContain(hidden);
 
-      generationToggle(generation)!.click();
-      await nextTick();
-      expect(appRoot.textContent).toContain(shown);
-      expect(appRoot.textContent).toContain(hidden);
+      const searchInput = appRoot.querySelector('.item-search input') as HTMLInputElement;
+      searchInput.value = hidden;
+      searchInput.dispatchEvent(new Event('input'));
+      await expect.poll(() => appRoot.querySelector('.empty-mods')).toBeTruthy();
+      generationOption('all').click();
+      await expect
+        .poll(() => appRoot.querySelector('.mods-scroll-container')?.textContent)
+        .toContain(hidden);
     },
   );
-
-  it('H. shows 全選符合 Button only while searching and selects all filtered mods on click', async () => {
-    await mountFilterPane();
-
-    // Hidden when search query is empty
-    expect(appRoot.querySelector('button[title="全選目前篩選出來的詞綴"]')).toBeNull();
-
-    // Enter a search keyword matching 1 mod
-    const searchInput = appRoot.querySelector('.item-search input') as HTMLInputElement;
-    searchInput.value = '生命';
-    searchInput.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await nextTick();
-
-    const selectAllBtn = appRoot.querySelector(
-      'button[title="全選目前篩選出來的詞綴"]',
-    ) as HTMLButtonElement;
-    expect(selectAllBtn).toBeTruthy();
-    expect(selectAllBtn.textContent?.trim()).toBe('全選符合 (1)');
-
-    const confirmBtn = appRoot.querySelector(
-      '[data-filter-action="confirm-selected"]',
-    ) as HTMLButtonElement;
-    expect(confirmBtn.textContent).toContain('套用 0 條');
-    expect(confirmBtn.disabled).toBe(true);
-    expect(appRoot.querySelector('.no-selected-placeholder')?.textContent).toContain(
-      '尚未選擇任何詞綴',
-    );
-
-    // Click select all filtered
-    selectAllBtn.click();
-    await nextTick();
-
-    expect(confirmBtn.textContent).toContain('套用 1 條');
-    expect(confirmBtn.disabled).toBe(false);
-    expect(appRoot.querySelectorAll('.selected-mod-item').length).toBe(1);
-  });
-
-  it('I. clears all selected mods when clicking 清空待選 Button', async () => {
-    await mountFilterPane();
-
-    const searchInput = appRoot.querySelector('.item-search input') as HTMLInputElement;
-    searchInput.value = '最大';
-    searchInput.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await nextTick();
-
-    const selectAllBtn = appRoot.querySelector(
-      'button[title="全選目前篩選出來的詞綴"]',
-    ) as HTMLButtonElement;
-    const clearAllBtn = appRoot.querySelector(
-      '[data-filter-action="clear-selected"]',
-    ) as HTMLButtonElement;
-    const confirmBtn = appRoot.querySelector(
-      '[data-filter-action="confirm-selected"]',
-    ) as HTMLButtonElement;
-
-    selectAllBtn.click();
-    await nextTick();
-    expect(confirmBtn.textContent).toContain('套用 1 條');
-    expect(confirmBtn.disabled).toBe(false);
-
-    clearAllBtn.click();
-    await nextTick();
-    expect(confirmBtn.textContent).toContain('套用 0 條');
-    expect(confirmBtn.disabled).toBe(true);
-    expect(appRoot.querySelector('.no-selected-placeholder')?.textContent).toContain(
-      '尚未選擇任何詞綴',
-    );
-  });
 
   it('J. verifies runtime classes of top controls match Foundation sm/icon-sm contract', async () => {
     await mountFilterPane();
@@ -394,7 +318,7 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     expect(clearBtn.className).not.toContain('size-5');
 
     const selectAllBtn = appRoot.querySelector(
-      'button[title="全選目前篩選出來的詞綴"]',
+      '[data-filter-action="toggle-all-filtered"]',
     ) as HTMLButtonElement;
     expect(selectAllBtn.className).toContain('h-[var(--control-height-sm,1.75rem)]');
   });
@@ -512,11 +436,11 @@ describe('FilterPane Category Group Header Presentation & Contract', () => {
     }
 
     // Switch to prefix-only mode -> full-width single column block capped at 2 columns
-    appRoot.querySelector<HTMLElement>('[data-generation-toggle="prefix"]')!.click();
+    appRoot.querySelector<HTMLElement>('[data-generation-option="prefix"]')!.click();
     await nextTick();
 
     const fullWidthList = appRoot.querySelector('.category-single-column .mods-list-grid');
-    expect(fullWidthList?.className).toContain('@[572px]:grid-cols-2');
+    expect(fullWidthList?.className).toContain('@[44em]:grid-cols-2');
     expect(appRoot.querySelector('.column-title')?.textContent?.match(/T1 數值/g)).toHaveLength(2);
   });
 });
@@ -579,7 +503,10 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     ],
   };
 
+  let official: ReturnType<typeof installFakeStatGroups>;
+
   const mountFilterPane = async (modsData: Record<string, any> = multiLevelModsData) => {
+    official = installFakeStatGroups();
     mockModsData(modsData);
     host = document.createElement('div');
     document.body.appendChild(host);
@@ -610,6 +537,7 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
   afterEach(() => {
     if (app) app.unmount();
+    official.stop();
     if (host && host.parentNode) host.parentNode.removeChild(host);
     vi.restoreAllMocks();
   });
@@ -662,7 +590,7 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     // Clicking locked tier Lv.73 does not select it
     (tierRows[0] as HTMLElement).click();
     await nextTick();
-    expect(appRoot.querySelector('.selected-mod-tier')).toBeNull();
+    expect(official.group()).toEqual([]);
 
     // Enter min 40 + max 60 -> Lv.1 (< min) is hidden; Lv.44 (enabled) and Lv.73 (locked) remain
     minInput.value = '40';
@@ -678,22 +606,11 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     expect(tierRows[1].textContent).toContain('Lv.44');
     expect(tierRows[1].getAttribute('data-item-level-locked')).toBeNull();
 
-    // Clicking the eligible tier Lv.44 selects canonical index 1 (T2 out of 3 tiers), while locked Lv.73 stays out
+    // Clicking the eligible tier Lv.44 writes its own minimum, while locked Lv.73 stays out
     tierRows[1].querySelector('button')!.click();
-    await nextTick();
-    expect(tierRows[1].getAttribute('data-tier-threshold')).toBe('true');
+    await expect.poll(() => official.group().map((entry) => entry.min)).toEqual([40]);
+    await expect.poll(() => tierRows[1].getAttribute('data-tier-threshold')).toBe('true');
     expect(tierRows[0].getAttribute('data-tier-in-range')).toBeNull();
-    expect(appRoot.querySelector('.selected-mod-tier')?.textContent?.trim()).toBe('T2 以上');
-    expect(appRoot.querySelector('.selected-mod-vals')?.textContent).toContain('至少 40');
-
-    // Apply T1 respects max ilvl cap (picks T2+ Lv.44, not locked T1 Lv.73)
-    const applyT1Btn = appRoot.querySelector(
-      '[data-filter-action="apply-t1"]',
-    ) as HTMLButtonElement;
-    applyT1Btn.click();
-    await nextTick();
-    expect(appRoot.querySelector('.selected-mod-tier')?.textContent?.trim()).toBe('T2 以上');
-    expect(appRoot.querySelector('.selected-mod-vals')?.textContent).toContain('至少 40');
 
     // Enter min 75 (with empty max): shows mods/tiers requiring >= 75 (混沌抗性 Lv.80)
     maxInput.value = '';
@@ -704,16 +621,6 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
     expect(scrollArea.textContent).not.toContain('最大生命');
     expect(scrollArea.textContent).toContain('混沌抗性');
-
-    // Apply T1 respects range (selects 混沌抗性 first and checks T1+)
-    const chaosSelectZone = appRoot.querySelector('.mod-select-zone') as HTMLElement;
-    expect(chaosSelectZone).toBeTruthy();
-    chaosSelectZone.click();
-    await nextTick();
-    applyT1Btn.click();
-    await nextTick();
-
-    expect(appRoot.textContent).toContain('至少 26');
 
     // Enter min 90: shows empty state when no mod can roll
     minInput.value = '90';
@@ -825,7 +732,7 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     expect(scrollArea.textContent).toContain('移動速度');
 
     // Switch to prefix only -> other mod should not appear
-    appRoot.querySelector<HTMLElement>('[data-generation-toggle="prefix"]')!.click();
+    appRoot.querySelector<HTMLElement>('[data-generation-option="prefix"]')!.click();
     await nextTick();
 
     expect(scrollArea.textContent).not.toContain('移動速度');

@@ -4,8 +4,7 @@ import { nextTick, shallowRef } from 'vue';
 import type { CategoryGroup, ModGroup } from '@/components/sidebar/types';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { getTradeMapping } from '@/components/sidebar/mapping-registry';
-import { useModSelection } from '@/components/sidebar/composables/useModSelection';
-import { useStatFilterDispatcher } from '@/components/sidebar/composables/useStatFilterDispatcher';
+import { useAffixFilter } from '@/components/sidebar/composables/useAffixFilter';
 import { useOfficialCategorySync } from '@/components/sidebar/composables/useOfficialCategorySync';
 import { useItemTypeSelector } from '@/components/sidebar/composables/useItemTypeSelector';
 import {
@@ -40,156 +39,102 @@ const makeMod = (overrides: Partial<ModGroup> = {}): ModGroup => ({
   ...overrides,
 });
 
-describe('useModSelection batch mutations and projections', () => {
-  afterEach(() => {
-    cleanupTrackedVueResources();
-  });
-
-  it('selects all from categories, computes affinity counts & grouped mods, and atomically consumes batch selection', () => {
-    const validMod = makeMod({ id: 'mod_life', officialId: 'explicit.stat_life' });
-    const unmatchedMod = makeMod({
-      id: 'mod_unmatched',
-      officialId: undefined,
-      ids: undefined,
-      key: 'unmatched mod',
-    });
-    const categories: CategoryGroup[] = [
-      {
-        affinity: 'normal',
-        label: '一般',
-        prefixes: [validMod],
-        suffixes: [],
-        all: [],
-        hasSplit: true,
-        priority: 1,
-      },
-      {
-        affinity: 'shaper',
-        label: '塑者',
-        prefixes: [],
-        suffixes: [unmatchedMod],
-        all: [],
-        hasSplit: true,
-        priority: 2,
-      },
-    ];
-
-    const selection = useModSelection({
-      getCategoryLabel: (aff) => (aff === 'normal' ? '一般' : aff),
-    });
-
-    selection.selectAllFromCategories(categories);
-    expect(selection.selectedModsMap.value.size).toBe(1);
-    expect(selection.selectedCountByAffinity.value).toEqual({ normal: 1 });
-    expect(selection.groupedSelectedMods.value).toHaveLength(1);
-    expect(selection.groupedSelectedMods.value[0].label).toBe('一般');
-
-    // Manually toggle unmatched mod to verify consumeBatchSelection separates valid vs skipped
-    selection.toggleModSelection(unmatchedMod, 'shaper');
-    expect(selection.selectedModsMap.value.size).toBe(2);
-
-    const batch = selection.consumeBatchSelection();
-    expect(batch.items).toHaveLength(2);
-    expect(batch.validItems).toHaveLength(1);
-    expect(batch.skippedCount).toBe(1);
-    expect(selection.selectedModsMap.value.size).toBe(0);
-  });
-});
-
-describe('useStatFilterDispatcher', () => {
-  afterEach(() => {
-    cleanupTrackedVueResources();
-  });
-
-  it('dispatches compound multi-id stats, closes modal on single add, and dispatches batch with toast', () => {
-    const addEvents: Array<Record<string, unknown>> = [];
-    const toastEvents: Array<Record<string, unknown>> = [];
-    let closeCount = 0;
-
-    const offAdd = listenPoeEvent('poexd-add-stat-filter', (detail) => {
-      addEvents.push(detail as unknown as Record<string, unknown>);
-    });
-    const offToast = listenPoeEvent('poexd-toast', (detail) => {
-      toastEvents.push(detail as unknown as Record<string, unknown>);
-    });
-    const offClose = listenPoeEvent('poexd-close-affix-modal', () => {
-      closeCount += 1;
-    });
-
-    const lifeMod = makeMod();
-    const dispatcher = useStatFilterDispatcher({
-      version: 'poe1',
-      targetGroupIndex: () => 2,
-      selectedType: () => 'body-armour',
-      currentTypeGroups: () => [lifeMod],
-      knownStats: () => ({
-        'explicit.stat_a': { text: 'Stat A' },
-        'explicit.stat_b': { text: 'Stat B' },
-      }),
-    });
-
-    dispatcher.addStatFilter(
-      {
-        key: 'A|||||B',
-        displayKey: '甲|||||乙',
-        ids: ['explicit.stat_a', 'explicit.stat_b'],
+describe('useAffixFilter 換行字元', () => {
+  it('useAffixFilter does not falsely match escaped \\n when searching for "\\" or "n"', async () => {
+    vi.useFakeTimers();
+    try {
+      const modWithEscapedNewline = {
+        id: 'mod_escaped_newline',
+        key: 'foo\\nbar',
+        displayKey: '效果持續時間免疫點燃\\n使用時移除燃燒狀態',
+        displayTemplate: '效果持續時間免疫點燃\\n使用時移除燃燒狀態',
+        details: 'Lv.1',
+        generation_type: '2',
         affinities: ['normal'],
-      },
-      ['10', '20'],
-      ['30', '40'],
-    );
+        tiers: [],
+      };
+      const rawModsData = shallowRef<Record<string, unknown>>({
+        [modWithEscapedNewline.key]: [],
+      });
+      const currentTypeGroups = shallowRef([modWithEscapedNewline]);
 
-    expect(addEvents).toHaveLength(2);
-    expect(addEvents[0]).toMatchObject({
-      statId: 'explicit.stat_a',
-      groupIndex: 2,
-      min: '10',
-      max: '30',
-      category: 'body-armour',
-    });
-    expect(addEvents[1]).toMatchObject({
-      statId: 'explicit.stat_b',
-      groupIndex: 2,
-      min: '20',
-      max: '40',
-    });
-    expect(closeCount).toBe(1);
-    expect(toastEvents).toHaveLength(2);
+      const filter = useAffixFilter({
+        rawModsData,
+        currentTypeGroups,
+        getCategoryLabel: (a) => a,
+        getCategoryPriority: () => 0,
+      });
 
-    // Batch dispatch
-    addEvents.length = 0;
-    toastEvents.length = 0;
-    dispatcher.dispatchBatchSelection({
-      items: [
-        {
-          id: lifeMod.id,
-          officialId: lifeMod.officialId,
-          key: lifeMod.key,
-          displayKey: lifeMod.displayKey,
-          displayTemplate: lifeMod.displayTemplate,
-          affinities: ['normal'],
-        },
-      ],
-      validItems: [
-        {
-          id: lifeMod.id,
-          officialId: lifeMod.officialId,
-          key: lifeMod.key,
-          displayKey: lifeMod.displayKey,
-          displayTemplate: lifeMod.displayTemplate,
-          affinities: ['normal'],
-        },
-      ],
-      skippedCount: 0,
-    });
+      filter.searchQuery.value = '\\';
+      await nextTick();
+      vi.advanceTimersByTime(300);
+      await nextTick();
+      expect(filter.filteredModTotalCount.value).toBe(0);
 
-    expect(addEvents).toHaveLength(1);
-    expect(toastEvents).toHaveLength(1);
-    expect(closeCount).toBe(2);
+      filter.searchQuery.value = 'n';
+      await nextTick();
+      vi.advanceTimersByTime(300);
+      await nextTick();
+      expect(filter.filteredModTotalCount.value).toBe(0);
 
-    offAdd();
-    offToast();
-    offClose();
+      filter.searchQuery.value = '免疫點燃 移除燃燒';
+      await nextTick();
+      vi.advanceTimersByTime(300);
+      await nextTick();
+      expect(filter.filteredModTotalCount.value).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('useAffixFilter matches CJK queries that span a literal or real newline', async () => {
+    vi.useFakeTimers();
+    try {
+      const escapedMod = {
+        id: 'mod_cjk_escaped',
+        key: 'immune to ignite\\nremoves burning',
+        displayKey: '效果持續時間免疫點燃\\n使用時移除燃燒狀態',
+        displayTemplate: '效果持續時間免疫點燃\\n使用時移除燃燒狀態',
+        details: 'Lv.1',
+        generation_type: '2',
+        affinities: ['normal'],
+        tiers: [],
+      };
+      const realNewlineMod = {
+        ...escapedMod,
+        id: 'mod_cjk_real',
+        key: 'grants onslaught\nwhile active',
+        displayKey: '獲得猛攻\n持續期間',
+        displayTemplate: '獲得猛攻\n持續期間',
+      };
+      const rawModsData = shallowRef<Record<string, unknown>>({
+        [escapedMod.key]: [],
+        [realNewlineMod.key]: [],
+      });
+      const currentTypeGroups = shallowRef([escapedMod, realNewlineMod]);
+
+      const filter = useAffixFilter({
+        rawModsData,
+        currentTypeGroups,
+        getCategoryLabel: (a) => a,
+        getCategoryPriority: () => 0,
+      });
+
+      const search = async (query: string) => {
+        filter.searchQuery.value = query;
+        await nextTick();
+        vi.advanceTimersByTime(300);
+        await nextTick();
+        return filter.filteredModTotalCount.value;
+      };
+
+      expect(await search('點燃使用')).toBe(1);
+      expect(await search('猛攻持續')).toBe(1);
+      expect(await search('ignite removes')).toBe(1);
+      expect(await search('點燃\\n')).toBe(0); // 跳脫的 `\n` 已還原，不殘留反斜線
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

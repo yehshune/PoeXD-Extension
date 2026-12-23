@@ -15,7 +15,6 @@ import { useModifierKeyHeld } from '@/components/sidebar/composables/useModifier
 import { useFilterData } from '@/components/sidebar/composables/useFilterData';
 import { useAffixFilter } from '@/components/sidebar/composables/useAffixFilter';
 import { useFilterNavigation } from '@/components/sidebar/composables/useFilterNavigation';
-import { useModSelection } from '@/components/sidebar/composables/useModSelection';
 import { useSidebarDialog } from '@/components/sidebar/composables/useSidebarDialog';
 import { useLiveSearchGroups } from '@/components/sidebar/live-search/useLiveSearchGroups';
 import { useBoardExpansion } from '@/components/sidebar/result-board/useBoardExpansion';
@@ -347,47 +346,6 @@ describe('Issue #68: Composable contracts & narrow InjectionKey boundaries', () 
   });
 
   describe('3. Readonly state contracts with explicit action mutators', () => {
-    it('useModSelection exposes shallowReadonly selectedModsMap and mutates only via actions', () => {
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const selection = useModSelection();
-      const tier: ModTier = {
-        affinities: ['normal'],
-        generation_type: '1',
-        key: '+# 最大生命',
-        displayKey: '+# 最大生命',
-        displayTemplate: '+# 最大生命',
-        level: '1',
-        values: [['50', '60']],
-        types: ['Ring'],
-        officialId: 'explicit.life',
-      };
-      const mod: ModGroup = {
-        id: 'life_1',
-        officialId: 'explicit.life',
-        generation_type: '1',
-        affinities: ['normal'],
-        key: '+# 最大生命',
-        displayKey: '+# 最大生命',
-        displayTemplate: '+# 最大生命',
-        details: '',
-        tiers: [tier],
-      };
-
-      (selection.selectedModsMap as unknown as { value: Map<string, unknown> }).value = new Map([
-        ['fake', {}],
-      ]);
-      expect(selection.selectedModsMap.value.size).toBe(0);
-      expect(warnSpy).toHaveBeenCalled();
-
-      selection.toggleTierSelection(mod, tier, 0, 'normal');
-      const key = `${mod.id}_normal`;
-      expect(selection.selectedModsMap.value.has(key)).toBe(true);
-      selection.toggleMaxLimit(key, [mod]);
-      expect(selection.selectedModsMap.value.get(key)?.maxs).toBeDefined();
-      selection.removeSelection(key);
-      expect(selection.selectedModsMap.value.size).toBe(0);
-    });
-
     it('useSidebarDialog exposes readonly dialogState and updates prompt input via setDialogInputValue', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       let dialog!: ReturnType<typeof useSidebarDialog>;

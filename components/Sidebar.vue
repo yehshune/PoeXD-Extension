@@ -331,8 +331,6 @@ const {
   openAffixModal,
   closeModal,
   setAffixDialogOpen,
-  handleOverlayMousedown,
-  handleOverlayMouseup,
   handleTypeDialogOpenChange,
 } = useAffixModalHost({
   pageRole: () => pageRole,
@@ -706,10 +704,10 @@ onUnmounted(() => {
           :title="t('sidebar.header.resizeWidth')"
         ></div>
 
-        <!-- 全域詞綴選擇器 Modal -->
+        <!-- 詞綴選擇器面板：與官方表單並排，不鎖頁面；位置由 sidebar-layout 依官方版面決定 -->
         <Dialog
           :open="isModalOpen"
-          :modal="!affixDemoMode"
+          :modal="false"
           :unmount-on-hide="false"
           @update:open="
             (open) => {
@@ -722,13 +720,10 @@ onUnmounted(() => {
             data-sidebar-dialog="affix"
             :data-guide-demo="affixDemoMode ? 'true' : undefined"
             :inert="affixDemoMode || undefined"
-            :overlay-class="affixDemoMode ? 'pointer-events-none' : undefined"
             :class="[
-              'inset-x-4 inset-y-[5vh] mx-auto flex h-auto max-h-none w-auto max-w-[calc(1360px*var(--pxd-ui-scale,1))] flex-col gap-0 p-0',
+              'left-[var(--poexd-affix-panel-left,0px)] inset-y-0 flex h-auto max-h-none w-[var(--poexd-affix-panel-width,100vw)] max-w-none flex-col gap-0 rounded-none p-0',
               affixDemoMode ? 'pointer-events-none select-none' : '',
             ]"
-            :overlay-mousedown="handleOverlayMousedown"
-            :overlay-mouseup="handleOverlayMouseup"
             close-class="right-[var(--pxd-pane-padding)] top-[11px]"
             @pointer-down-outside="(e) => e.preventDefault()"
             @interact-outside="(e) => e.preventDefault()"
@@ -741,7 +736,7 @@ onUnmounted(() => {
               <DialogTitle class="sr-only">{{ t('affixSelector.dialog.title') }}</DialogTitle>
               <div
                 ref="affixHeaderSlotRef"
-                class="flex items-center gap-[var(--pxd-space-sm)] min-w-0 flex-1 pr-[calc(var(--control-height-sm,28px)+var(--pxd-space-md))]"
+                class="flex items-center gap-[var(--pxd-space-sm)] min-w-0 flex-1 pr-[calc(var(--control-height-sm,28px)*var(--poexd-affix-header-buttons,1)+var(--pxd-space-md))]"
               />
               <DialogDescription class="sr-only">
                 {{ t('affixSelector.dialog.description') }}

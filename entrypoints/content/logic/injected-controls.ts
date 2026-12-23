@@ -103,6 +103,10 @@ export function injectCustomStyles(): void {
       white-space: nowrap !important;
       cursor: pointer !important;
     }
+    /* 詞綴選擇器正在加入的群組 */
+    .poexd-affix-table-btn[aria-pressed='true'] {
+      box-shadow: inset 0 0 0 1px currentColor !important;
+    }
     .poexd-affix-table-btn + .filter-select-mutate {
       width: calc(100% - ${AFFIX_TABLE_BUTTON_SPEC.widthPx + AFFIX_TABLE_BUTTON_SPEC.gapPx}px) !important;
     }

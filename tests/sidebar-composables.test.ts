@@ -247,10 +247,12 @@ describe('useAffixModalHost', () => {
     await nextTick();
     expect(result.isModalOpen.value).toBe(true);
     expect(result.targetGroupIndex.value).toBe(2);
-    expect(modalActiveEvents).toEqual([true]);
+    expect(modalActiveEvents).toEqual([]);
 
     // Escape ignored while shared dialog is open
     isSharedDialogOpen.value = true;
+    await nextTick();
+    expect(modalActiveEvents).toEqual([true]);
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(result.isModalOpen.value).toBe(true);
 
@@ -260,15 +262,6 @@ describe('useAffixModalHost', () => {
     await nextTick();
     expect(result.isModalOpen.value).toBe(false);
     expect(modalActiveEvents).toEqual([true, false]);
-
-    // Overlay mousedown + mouseup closes modal
-    result.openAffixModal(1);
-    await nextTick();
-    expect(result.isModalOpen.value).toBe(true);
-    result.handleOverlayMousedown();
-    result.handleOverlayMouseup();
-    await nextTick();
-    expect(result.isModalOpen.value).toBe(false);
 
     // Demo mode blocks external close events
     result.openAffixModal(0);

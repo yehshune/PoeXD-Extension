@@ -840,7 +840,7 @@ describe('deterministic interactive demo scripts', () => {
         <button data-filter-action="open-type-dialog"></button>
         <input data-filter-search />
         <div data-mod-id="mod-life" data-mod-official-id="explicit.stat_3299347043">
-          <button data-mod-action="add-now"></button>
+          <button role="checkbox"></button>
         </div>
       </div>
     `;
@@ -863,7 +863,7 @@ describe('deterministic interactive demo scripts', () => {
       width: 260,
       height: 44,
     });
-    visible(modRow.querySelector('[data-mod-action="add-now"]')!, {
+    visible(modRow.querySelector('[role="checkbox"]')!, {
       top: 246,
       left: 310,
       width: 40,
@@ -1188,13 +1188,13 @@ describe('deterministic interactive demo scripts', () => {
     affixDialog.innerHTML = `
       <button data-filter-action="open-type-dialog"></button>
       <input data-filter-search />
-      <div data-mod-id="mod-life"><button data-mod-action="add-now"></button></div>
+      <div data-mod-id="mod-life"><button role="checkbox"></button></div>
     `;
     const typeBtn = affixDialog.querySelector('[data-filter-action="open-type-dialog"]')!;
     const searchInput = affixDialog.querySelector('[data-filter-search]')!;
     const modRow = affixDialog.querySelector('[data-mod-id="mod-life"]')!;
-    const addNowBtn = affixDialog.querySelector('[data-mod-action="add-now"]')!;
-    [affixDialog, typeBtn, searchInput, modRow, addNowBtn].forEach((el) => visible(el));
+    const checkboxBtn = affixDialog.querySelector('[role="checkbox"]')!;
+    [affixDialog, typeBtn, searchInput, modRow, checkboxBtn].forEach((el) => visible(el));
 
     const handle: FilterPaneDemoHandle = {
       isLoading: () => false,

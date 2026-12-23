@@ -205,13 +205,15 @@ export interface PoeCrossWorldPayloadMap {
 }
 
 // -------------------------------------------------------------
-// Content World Internal Event Map (15 個事件)
+// Content World Internal Event Map
 // -------------------------------------------------------------
 
 /**
- * 15 個 Content World 內部解耦事件（Content Script <-> Injected Controls / Vue）
+ * Content World 內部解耦事件（Content Script <-> Injected Controls / Vue）
  */
 export interface PoeContentInternalEventMap {
+  /** 詞綴選擇器面板開啟時的目標群組；關閉時為 null */
+  'poexd-affix-panel-changed': { groupIndex: number } | null;
   'poexd-close-affix-modal': void;
   'poexd-modal-active-changed': boolean;
   'poexd-open-affix-modal': { groupIndex: number };
@@ -241,6 +243,7 @@ export interface PoeContentInternalEventMap {
  * 網頁腳本既看不到也無法偽造（例如假 toast、假對話框或注入書籤封面網址）。
  */
 export const POE_CONTENT_INTERNAL_EVENT_TYPES = [
+  'poexd-affix-panel-changed',
   'poexd-close-affix-modal',
   'poexd-modal-active-changed',
   'poexd-open-affix-modal',

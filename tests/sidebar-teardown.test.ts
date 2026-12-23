@@ -171,9 +171,6 @@ describe('Sidebar Teardown Ownership', () => {
 
     it('retains all essential teardown statements across Sidebar and its owning composables', () => {
       expect(affixModalHostSource).toContain(
-        "document.removeEventListener('mouseup', clearOverlayMousedown)",
-      );
-      expect(affixModalHostSource).toContain(
         "window.removeEventListener('keydown', handleGlobalKeyDown)",
       );
       expect(affixModalHostSource).toContain('removeCloseAffixModalListener()');
@@ -209,17 +206,14 @@ describe('Sidebar Teardown Ownership', () => {
       expect(matchedRemovals).toHaveLength(1);
     });
 
-    it('removes document and window event listeners on unmount', async () => {
-      const docRemoveSpy = vi.spyOn(document, 'removeEventListener');
+    it('removes window event listeners on unmount', async () => {
       const winRemoveSpy = vi.spyOn(window, 'removeEventListener');
 
       const { app } = await mountSidebar();
       app.unmount();
 
-      expect(docRemoveSpy).toHaveBeenCalledWith('mouseup', expect.any(Function));
       expect(winRemoveSpy).toHaveBeenCalledWith('keydown', expect.any(Function));
 
-      docRemoveSpy.mockRestore();
       winRemoveSpy.mockRestore();
     });
 

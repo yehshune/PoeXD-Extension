@@ -240,9 +240,8 @@ export function usePageGuideDemoRunner(options: UsePageGuideDemoRunnerOptions) {
         if (!alive()) return;
 
         setDemoElements({ ring: modRow });
-        const addBtn = modRow.querySelector<HTMLElement>('[data-mod-action="add-now"]');
-        const target = addBtn ?? modRow;
-        const addCenter = centerOf(target);
+        const checkbox = modRow.querySelector<HTMLElement>('[role="checkbox"]');
+        const addCenter = centerOf(checkbox ?? modRow);
         if (!(await moveAndPressCursor(addCenter, alive, { pressHoldMs: 180 }))) {
           return;
         }

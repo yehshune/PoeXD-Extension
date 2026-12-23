@@ -361,6 +361,30 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     expect(layoutStyle.textContent).toContain('margin-left: 420px !important;');
   });
 
+  it('雙欄模式切換讓官方條件重排後，開著的詞綴選擇器會重新定位', async () => {
+    const statPane = document.createElement('div');
+    statPane.className = 'search-advanced-pane brown';
+    document.body.append(statPane);
+    let paneWidth = 900;
+    vi.spyOn(statPane, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 100, paneWidth, 300),
+    );
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', createMockPreferences());
+    if (stop) layoutCleanups.push(stop);
+    layoutCleanups.push(() => statPane.remove());
+
+    dispatchPoeEvent('poexd-affix-panel-changed', { groupIndex: 0 });
+    const panelMode = () =>
+      document.querySelector<HTMLElement>('[data-affix-panel]')?.dataset.affixPanel;
+    expect(panelMode()).toBe('dock');
+
+    // 雙欄狀態晚視窗縮放一步才改變，此時條件只佔左欄
+    paneWidth = 300;
+    document.documentElement.setAttribute('data-poexd-two-column', 'active');
+    layoutCleanups.push(() => document.documentElement.removeAttribute('data-poexd-two-column'));
+    await expect.poll(panelMode).toBe('cover');
+  });
+
   it('does not overwrite mounted layout style if reserveSidebarPageLayout resolves after mountSidebarLayout', async () => {
     let resolveReserveStorage!: (val: Record<string, unknown>) => void;
     let callCount = 0;

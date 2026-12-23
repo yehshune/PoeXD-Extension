@@ -66,6 +66,7 @@ describe('Preferences module interface', () => {
       priceConversionCurrency: 'auto',
       resultModHighlightColor: 'indigo',
       resultModHighlightStyle: 'glow',
+      affixPickerMaximized: false,
       showAffixModTags: true,
       syncOfficialCategoryOnSelect: false,
       sidebarModuleBookmarks: true,

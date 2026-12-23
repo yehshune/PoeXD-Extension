@@ -3,7 +3,7 @@ import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import type { ModGroup, ModTier } from './types';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import { ArrowRight, ChevronRight, Lock, Search } from '@lucide/vue';
+import { ChevronRight, Lock, Plus, Search } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import { formatAffixDisplayText } from '@/utils/affix-lexicon';
 import {
@@ -104,7 +104,7 @@ const {
   isExpanded?: boolean;
   isSelected?: boolean;
   demoHighlighted?: boolean;
-  /** 與目前待套用清單中哪些前後綴互斥（只做提示，不影響勾選與套用） */
+  /** 與目前已加入的哪些前後綴互斥（只做提示，不影響加入） */
   mutexConflictLabels?: readonly string[];
 }>();
 
@@ -209,13 +209,14 @@ const handleToggleTierSelect = (tier: ModTier, idx: number) => {
   affixContext.toggleTierSelect(mod, tier, idx, affinity);
 };
 
-const handleAddFilter = () => {
-  affixContext.addFilter(mod, affinity);
-};
+/** 整條或部分子行沒有官方 ID，無法靠勾選完整加入 */
+const needsSearchBox = computed(() => !hasOfficialId.value || isPartialIds.value);
 
-const handleAddTierFilter = (tier: ModTier) => {
-  affixContext.addTierFilter(mod, tier, affinity);
-};
+// 分成兩個字串 computed：內容沒變時不觸發這一列重繪
+const existingNoteText = computed(() => affixContext.getExistingNote(mod.id, affinity)?.text ?? '');
+const existingNoteTitle = computed(
+  () => affixContext.getExistingNote(mod.id, affinity)?.title ?? '',
+);
 
 const handleToggleTag = (tag: string) => {
   affixContext.toggleTag(tag);
@@ -480,12 +481,19 @@ const selectTitle = computed(() => {
             {{ t('modItem.badge.noOfficialId') }}
           </span>
         </button>
+        <span
+          v-if="existingNoteText"
+          data-existing-note
+          class="shrink-0 whitespace-nowrap px-1 text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground group-hover/mod-row:text-accent-foreground"
+          :title="existingNoteTitle"
+          >{{ existingNoteText }}</span
+        >
 
         <!-- 未展開時在同行剩餘空間顯示放得下的標籤；w-0 哨兵確保連第一顆放不下也不會半截裁切，tabindex=-1 避免鍵盤聚焦到被裁切隱藏的按鈕 -->
         <div
           v-if="showInlineTags"
           ref="inlineTagsRef"
-          class="mod-tags-inline flex @max-[700px]:hidden flex-[1_1_0%] min-w-0 h-[calc(var(--pxd-font-micro)+7px)] overflow-hidden flex-wrap justify-end items-start content-start gap-y-2"
+          class="mod-tags-inline flex @max-[54em]:hidden flex-[1_1_0%] min-w-0 h-[calc(var(--pxd-font-micro)+7px)] overflow-hidden flex-wrap justify-end items-start content-start gap-y-2"
           data-mod-tags
           data-mod-tags-inline
         >
@@ -513,7 +521,7 @@ const selectTitle = computed(() => {
           v-if="showInlineTags && hiddenTagCount > 0"
           ref="overflowChipRef"
           type="button"
-          class="pxd-mod-tag-chip is-plain mod-tags-overflow ml-1 inline-flex @max-[700px]:hidden h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none tabular-nums transition-colors select-none cursor-pointer"
+          class="pxd-mod-tag-chip is-plain mod-tags-overflow ml-1 inline-flex @max-[54em]:hidden h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none tabular-nums transition-colors select-none cursor-pointer"
           data-mod-tags-overflow
           :aria-label="hiddenTagsTitle"
           :title="hiddenTagsTitle"
@@ -558,25 +566,20 @@ const selectTitle = computed(() => {
         }}</span>
       </div>
 
-      <!-- 平時留白，讓數值不與其他內容相鄰；滑到該列或鍵盤聚焦時顯示「加入並關閉」 -->
+      <!-- 右側固定留白，與欄位標題對齊；沒有官方 ID 時放「填入搜尋」 -->
       <div class="mod-row-trailing relative w-[var(--control-height-default,32px)] shrink-0">
         <Button
+          v-if="needsSearchBox"
           type="button"
           variant="ghost"
           size="icon-sm"
-          data-mod-action="add-now"
-          class="mod-add-now absolute right-0 top-1/2 -translate-y-1/2 text-accent-foreground hover:bg-primary/15 hover:text-primary group-hover/mod-row:opacity-100 focus-visible:opacity-100"
-          :class="demoHighlighted ? 'opacity-100' : 'opacity-0'"
-          :aria-label="
-            hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
-          "
-          :title="
-            hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
-          "
-          @click.stop="handleAddFilter"
+          data-mod-action="fill-search"
+          class="absolute right-0 top-1/2 -translate-y-1/2 text-muted-foreground hover:bg-primary/15 hover:text-primary group-hover/mod-row:text-accent-foreground"
+          :aria-label="t('modItem.actions.fillSearchTitle')"
+          :title="t('modItem.actions.fillSearchTitle')"
+          @click.stop="affixContext.fillSearchBox(mod)"
         >
-          <ArrowRight v-if="hasOfficialId" class="size-[var(--control-icon-sm,14px)]" />
-          <Search v-else class="size-[var(--control-icon-sm,14px)]" />
+          <Search class="size-[var(--control-icon-sm,14px)]" />
         </Button>
       </div>
     </div>
@@ -646,38 +649,21 @@ const selectTitle = computed(() => {
             >{{ t('modItem.tierThreshold') }}</span
           >
         </button>
-        <div
-          v-if="!isTierItemLevelLocked(tier)"
-          class="tier-action-zone hidden shrink-0 items-center group-hover/tier-row:flex group-has-[:focus-visible]/tier-row:flex"
+        <Button
+          v-if="!isTierItemLevelLocked(tier) && !tierHasOfficialId(tier)"
+          type="button"
+          variant="link"
+          size="sm"
+          data-mod-action="fill-search-tier"
+          class="h-full shrink-0 border-0 p-0 text-[length:var(--pxd-font-micro)] font-medium text-accent-foreground opacity-0 shadow-none hover:text-accent-foreground/85 focus-visible:opacity-100 group-hover/tier-row:opacity-100"
+          :title="t('modItem.actions.fillSearchTitle')"
+          @click.stop="affixContext.fillSearchBox(mod, tier)"
         >
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            class="h-full p-0 border-0 shadow-none text-[length:var(--pxd-font-micro)] text-accent-foreground hover:text-accent-foreground/85 font-medium gap-0.5 shrink-0 transition-colors"
-            :aria-label="
-              tierHasOfficialId(tier)
-                ? t('modItem.actions.addTierTitle')
-                : t('modItem.actions.fillSearchTitle')
-            "
-            :title="
-              tierHasOfficialId(tier)
-                ? t('modItem.actions.addTierTitle')
-                : t('modItem.actions.fillSearchTitle')
-            "
-            @click.stop="handleAddTierFilter(tier)"
-          >
-            <ArrowRight v-if="tierHasOfficialId(tier)" class="size-[var(--control-icon-sm,12px)]" />
-            <Search v-else class="size-[var(--control-icon-sm,12px)]" />
-            <span>{{
-              tierHasOfficialId(tier)
-                ? t('modItem.actions.addNow')
-                : t('modItem.actions.fillSearch')
-            }}</span>
-          </Button>
-        </div>
+          <Search class="size-[var(--control-icon-sm,12px)]" />
+          <span>{{ t('modItem.actions.fillSearch') }}</span>
+        </Button>
         <span
-          v-else
+          v-else-if="isTierItemLevelLocked(tier)"
           class="tier-locked-indicator flex items-center text-muted-foreground group-hover/tier-row:text-accent-foreground shrink-0"
           data-tier-lock-icon="item-level"
           :title="getTierSelectTitle(tier)"
@@ -685,6 +671,19 @@ const selectTitle = computed(() => {
           <Lock class="size-[var(--control-icon-sm,12px)]" />
         </span>
       </div>
+      <Button
+        v-if="isSelected"
+        type="button"
+        variant="ghost"
+        size="sm"
+        data-mod-action="add-again"
+        class="mt-[var(--pxd-space-xs)] font-normal text-muted-foreground"
+        :title="t('modItem.actions.addAgainTitle')"
+        @click.stop="affixContext.addAgain(mod, affinity)"
+      >
+        <Plus class="size-[var(--control-icon-sm,14px)]" />
+        {{ t('modItem.actions.addAgain') }}
+      </Button>
     </div>
   </div>
 </template>

@@ -153,10 +153,14 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
       expect(filterPaneSource).not.toContain('.anchor-btn-inline.crusader-color');
 
       // FilterPane anchors: uses Theme semantic tokens with mutually-exclusive active/inactive classes
-      expect(filterPaneSource).toMatch(
-        /currentActiveCategory === cat\.label\s*\?\s*['"]active bg-muted text-foreground border-l-primary['"]\s*:\s*['"]bg-transparent text-muted-foreground border-l-transparent hover:bg-accent hover:text-accent-foreground['"]/,
+      const navSource = readFileSync(
+        path.resolve(__dirname, '../components/sidebar/AffixPickerNav.vue'),
+        'utf-8',
       );
-      const staticAnchorClassMatch = filterPaneSource.match(/class="anchor-btn-inline[^"]*"/);
+      expect(navSource).toMatch(
+        /activeCategory === cat\.label\s*\?\s*['"]active bg-muted text-foreground['"]\s*:\s*['"]bg-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground['"]/,
+      );
+      const staticAnchorClassMatch = navSource.match(/class="anchor-btn-inline[^"]*"/);
       expect(staticAnchorClassMatch).toBeTruthy();
       expect(staticAnchorClassMatch![0]).not.toContain('bg-');
       expect(staticAnchorClassMatch![0]).not.toContain('text-muted-foreground');
@@ -404,18 +408,6 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
       );
       expect(historySource).toContain('bg-card');
       expect(historySource).not.toContain('bg-background');
-    });
-
-    it('confirms FilterPane groupedSelectedMods has zero stale colorClass', () => {
-      const modSelectionSource = readFileSync(
-        path.resolve(__dirname, '../components/sidebar/composables/useModSelection.ts'),
-        'utf-8',
-      );
-      const groupedSelectedModsMatch = modSelectionSource.match(
-        /const groupedSelectedMods = computed\(\(\) => \{([\s\S]*?)\n  \}\);/,
-      );
-      expect(groupedSelectedModsMatch).toBeTruthy();
-      expect(groupedSelectedModsMatch![1]).not.toContain('colorClass');
     });
   });
 

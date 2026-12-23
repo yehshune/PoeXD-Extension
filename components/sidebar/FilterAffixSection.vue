@@ -35,8 +35,6 @@ interface AffixColumn {
   listClass?: string;
   isFullWidth?: boolean;
   title?: string;
-  /** 可單獨檢視的欄位（前綴／後綴）；點標題切換只看這一欄 */
-  generation?: 'prefix' | 'suffix';
   mods?: ModGroup[];
   segments?: ColumnRenderSegment[];
 }
@@ -49,24 +47,12 @@ interface AffixRow {
 
 const TWO_COLUMN_ROW = 'category-columns flex flex-row flex-wrap gap-[var(--pxd-space-lg)] w-full';
 const SINGLE_COLUMN_ROW = 'category-single-column w-full';
-const LEFT_COLUMN = 'column-left flex-1 min-w-[280px]';
-const RIGHT_COLUMN = 'column-right flex-1 min-w-[280px]';
+// 容器斷點用 em：`.group-content` 字級為 13px × 介面縮放，44em = 572px（兩欄 280px + 間距 12px）會跟著縮放
+const LEFT_COLUMN = 'column-left flex-1 min-w-[calc(280px*var(--pxd-ui-scale,1))]';
+const RIGHT_COLUMN = 'column-right flex-1 min-w-[calc(280px*var(--pxd-ui-scale,1))]';
 const SPLIT_MODS_LIST = 'mods-list-grid grid grid-cols-1 items-start';
 const FULL_WIDTH_MODS_LIST =
-  'mods-list-grid grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)] items-start';
-
-const toggleGeneration = (generation: 'prefix' | 'suffix') => {
-  affixList.setGenerationFilter(
-    affixList.generationFilter.value === generation ? 'all' : generation,
-  );
-};
-
-const generationToggleLabel = (generation: 'prefix' | 'suffix'): string => {
-  if (affixList.generationFilter.value === generation) return t('filterPane.column.showBoth');
-  return generation === 'prefix'
-    ? t('filterPane.column.onlyPrefixes')
-    : t('filterPane.column.onlySuffixes');
-};
+  'mods-list-grid grid grid-cols-1 @[44em]:grid-cols-2 gap-x-[var(--pxd-space-lg)] items-start';
 
 /**
  * 排版規則：
@@ -79,7 +65,6 @@ const layoutRows = computed<AffixRow[]>(() => {
   const keepAligned = affixList.generationFilter.value === 'all';
   const prefixColumn = (className: string, listClass: string): AffixColumn => ({
     key: 'prefixes',
-    generation: 'prefix',
     className,
     listClass,
     isFullWidth: listClass === FULL_WIDTH_MODS_LIST,
@@ -89,7 +74,6 @@ const layoutRows = computed<AffixRow[]>(() => {
   });
   const suffixColumn = (className: string, listClass: string): AffixColumn => ({
     key: 'suffixes',
-    generation: 'suffix',
     className,
     listClass,
     isFullWidth: listClass === FULL_WIDTH_MODS_LIST,
@@ -191,7 +175,10 @@ const layoutRows = computed<AffixRow[]>(() => {
     </div>
 
     <!-- 展開狀態下顯示內容：前後綴分欄列＋其他世代單欄列，皆由 layoutRows 描述 -->
-    <div v-if="expanded" class="group-content @container mb-[var(--pxd-space-lg)]">
+    <div
+      v-if="expanded"
+      class="group-content @container text-[length:calc(13px*var(--pxd-ui-scale,1))] mb-[var(--pxd-space-lg)]"
+    >
       <div v-for="row in layoutRows" :key="row.key" :class="row.className">
         <template v-for="column in row.columns" :key="column.key">
           <!-- 佔位欄：單側命中時維持左前綴／右後綴的對齊 -->
@@ -200,37 +187,20 @@ const layoutRows = computed<AffixRow[]>(() => {
             <!-- 欄位標題：數值欄寬與 ModItem 對齊；清單排成兩欄時，右欄也有自己的標題 -->
             <div
               class="column-title grid grid-cols-1 gap-x-[var(--pxd-space-lg)] text-[length:var(--pxd-font-secondary)] text-muted-foreground"
-              :class="column.isFullWidth ? '@[572px]:grid-cols-2' : ''"
+              :class="column.isFullWidth ? '@[44em]:grid-cols-2' : ''"
             >
               <div
                 v-for="half in column.isFullWidth ? 2 : 1"
                 :key="half"
                 class="min-w-0 items-center border-b border-border py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)]"
-                :class="half === 1 ? 'flex' : 'hidden @[572px]:flex'"
+                :class="half === 1 ? 'flex' : 'hidden @[44em]:flex'"
                 :aria-hidden="half === 2 ? 'true' : undefined"
               >
-                <button
-                  v-if="half === 1 && column.generation"
-                  type="button"
-                  class="group/title appearance-none m-0 border-0 bg-transparent p-0 [font:inherit] text-inherit cursor-pointer flex min-w-0 flex-1 items-baseline gap-[var(--pxd-space-sm)] text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  :data-generation-toggle="column.generation"
-                  :aria-pressed="affixList.generationFilter.value === column.generation"
-                  @click="toggleGeneration(column.generation)"
+                <span
+                  class="min-w-0 flex-1 truncate tabular-nums"
+                  :data-column-title="half === 1 ? column.key : undefined"
+                  >{{ half === 1 ? column.title : '' }}</span
                 >
-                  <span class="shrink-0 tabular-nums">{{ column.title }}</span>
-                  <span
-                    class="truncate text-[length:var(--pxd-font-caption)] group-hover/title:opacity-100 group-focus-visible/title:opacity-100"
-                    :class="
-                      affixList.generationFilter.value === column.generation
-                        ? 'text-primary'
-                        : 'opacity-0'
-                    "
-                    >{{ generationToggleLabel(column.generation) }}</span
-                  >
-                </button>
-                <span v-else class="min-w-0 flex-1 truncate tabular-nums">{{
-                  half === 1 ? column.title : ''
-                }}</span>
                 <span class="w-[7em] shrink-0 text-right">{{
                   affixList.itemLevelMax.value === null
                     ? t('filterPane.column.t1Values')
@@ -256,7 +226,7 @@ const layoutRows = computed<AffixRow[]>(() => {
                   <div
                     :class="
                       column.isFullWidth
-                        ? 'grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)]'
+                        ? 'grid grid-cols-1 @[44em]:grid-cols-2 gap-x-[var(--pxd-space-lg)]'
                         : ''
                     "
                   >

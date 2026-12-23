@@ -299,6 +299,15 @@ describe('affix-demo & collapse-demo bubble placement helpers', () => {
     });
   });
 
+  it('places affix-demo bubble beside the panel when the page next to it has room', () => {
+    const { left } = placeAffixDemoBubble(
+      { top: 0, left: 0, width: 760, height: 800 },
+      { width: 340, height: 200 },
+      { width: 1280, height: 800 },
+    );
+    expect(left).toBe(780);
+  });
+
   it('places page-layout bubble at bottom-right and leaves extra margin when sidebar is on the right', () => {
     expect(
       placePageLayoutBubble({ width: 360, height: 240 }, { width: 1440, height: 900 }, 'left'),
