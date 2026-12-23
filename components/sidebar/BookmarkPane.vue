@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   Bookmark as BookmarkIcon,
+  ChevronsDownUp,
   ChevronsUpDown,
   FolderPlus,
   MoreVertical,
@@ -337,15 +338,12 @@ provide(BOOKMARK_PANE_CONTEXT_KEY, {
           <Button
             v-if="groups.length"
             variant="outline"
-            size="sm"
-            class="font-bold"
+            size="icon-sm"
             :title="isAllCollapsed ? t('common.expandAll') : t('common.collapseAll')"
             @click="toggleExpandAll"
           >
-            <ChevronsUpDown />
-            <span class="pxd-toolbar-btn-text truncate">
-              {{ isAllCollapsed ? t('common.expandAll') : t('common.collapseAll') }}
-            </span>
+            <ChevronsUpDown v-if="isAllCollapsed" />
+            <ChevronsDownUp v-else />
           </Button>
           <Button
             :variant="isSearchVisible ? 'default' : 'outline'"

@@ -1479,7 +1479,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'bookmark.action.replaceFolderLeague': '替换此资料夹联盟',
   'bookmark.action.deleteFolder': '删除文件夹',
   'bookmark.folder.dropBookmarksHere': '放置书签至此资料夹',
-  'bookmark.folder.emptyFolderDropHint': '资料夹内尚无书签 (可拖移书签至此)',
+  'bookmark.folder.emptyFolderDropHint': '尚无书签，可拖动到这里',
   'bookmark.row.invalidNoticeTooltip':
     '官方已停用旧式搜索短码，此书签会开启空白搜索。请重新搜索后再加入书签。',
   'bookmark.row.openSearch': '前往搜索',

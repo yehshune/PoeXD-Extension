@@ -1560,7 +1560,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmark.action.replaceFolderLeague': 'Replace league for this folder',
   'bookmark.action.deleteFolder': 'Delete Folder',
   'bookmark.folder.dropBookmarksHere': 'Drop bookmarks into this folder',
-  'bookmark.folder.emptyFolderDropHint': 'No bookmarks in folder (drag bookmarks here)',
+  'bookmark.folder.emptyFolderDropHint': 'No bookmarks yet, drag some here',
   'bookmark.row.invalidNoticeTooltip':
     'Legacy search hash is deprecated by official trade site. This bookmark will open an empty search. Please search again and re-bookmark.',
   'bookmark.row.openSearch': 'Open Search',

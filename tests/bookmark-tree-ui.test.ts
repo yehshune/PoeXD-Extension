@@ -559,7 +559,7 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
       expect(otherHeader.querySelector('button[title="新增當前網頁到此資料夾"]')).not.toBeNull();
       const otherEmptyText = otherBody.querySelector('.empty-group-text');
       expect(otherEmptyText).not.toBeNull();
-      expect(otherEmptyText?.textContent).toContain('資料夾內尚無書籤');
+      expect(otherEmptyText?.textContent).toContain('尚無書籤');
       expect(otherBody.querySelector('.bookmark-bottom-add-container')).toBeNull();
 
       // Folder with bookmarks (g-equip): normal body with bookmark rows; top mode uses header add button
@@ -643,14 +643,18 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
       container.remove();
     });
 
-    it('11. shows search no-match empty state when searchQuery matches nothing, and shows subtree bookmark count when parent folder is collapsed', async () => {
-      // Collapse 'g-equip' (has 1 direct bookmark + 1 bookmark in grandchild 'g-bow' = 2 total)
+    it('11. shows search no-match empty state when searchQuery matches nothing, and shows the same subtree bookmark count whether expanded or collapsed', async () => {
+      // 'g-equip' (has 1 direct bookmark + 1 bookmark in grandchild 'g-bow' = 2 total)
       const equipEl = appRoot.querySelector('[data-group-id="g-equip"]')!;
       const equipHeader = equipEl.querySelector('.group-header-row') as HTMLElement;
-      expect(equipHeader.textContent).toContain('(1)');
+      expect(equipHeader.textContent).toContain('(2)');
 
-      equipHeader.click();
+      // 鍵盤可操作：名稱是按鈕，展開狀態由 aria-expanded 表示；點一次只切換一次（不冒泡到標題列）
+      const toggle = equipHeader.querySelector<HTMLButtonElement>('button.truncate')!;
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      toggle.click();
       await nextTick();
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
       await new Promise((r) => setTimeout(r, 30));
       expect(equipHeader.textContent).toContain('(2)');
 

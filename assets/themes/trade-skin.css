@@ -732,6 +732,16 @@
   gap: calc(var(--pxd-bookmark-tree-gap) + 4px);
 }
 
+/* 子資料夾緊跟上一個框（剩 4px），與下一個頂層資料夾的間距才看得出誰屬於誰；插入線位置由實際間距量測，不受影響 */
+:host([data-poexd-theme])
+  .bookmark-sortable-root
+  > .group-container[data-depth]:not([data-depth='0'], :first-child),
+[data-poexd-theme]
+  .bookmark-sortable-root
+  > .group-container[data-depth]:not([data-depth='0'], :first-child) {
+  margin-top: calc(-1 * var(--pxd-bookmark-tree-gap));
+}
+
 /* 資料夾＝一個框：外圈分隔線、標題是一條實心色帶，框內的書籤不加左線。
  * 子資料夾是平鋪的兄弟節點，每層內縮一階（12px）、不設上限（bookmark-folder-depth.ts） */
 :host([data-poexd-theme]) .group-container,
@@ -768,11 +778,11 @@
 :host([data-poexd-theme]) .group-container:not([data-group-kind]) > .group-header-row:hover,
 :host([data-poexd-theme])
   .group-container:not([data-group-kind])
-  > .group-header-row:has([data-state='open']),
+  > .group-header-row:is([data-keyboard-focus], :has([data-state='open'])),
 [data-poexd-theme] .group-container:not([data-group-kind]) > .group-header-row:hover,
 [data-poexd-theme]
   .group-container:not([data-group-kind])
-  > .group-header-row:has([data-state='open']) {
+  > .group-header-row:is([data-keyboard-focus], :has([data-state='open'])) {
   padding-right: var(--pxd-space-lg);
 }
 
@@ -814,11 +824,11 @@
 :host([data-poexd-theme]) .group-container:not([data-group-kind]) > .group-header-row:hover::after,
 :host([data-poexd-theme])
   .group-container:not([data-group-kind])
-  > .group-header-row:has([data-state='open'])::after,
+  > .group-header-row:is([data-keyboard-focus], :has([data-state='open']))::after,
 [data-poexd-theme] .group-container:not([data-group-kind]) > .group-header-row:hover::after,
 [data-poexd-theme]
   .group-container:not([data-group-kind])
-  > .group-header-row:has([data-state='open'])::after {
+  > .group-header-row:is([data-keyboard-focus], :has([data-state='open']))::after {
   opacity: 0;
 }
 
@@ -858,10 +868,10 @@
   border-top: 1px solid var(--pxd-o-divider-soft);
 }
 
-/* 書籤名稱用標題亮度 */
+/* 書籤名稱用內文亮度，比資料夾標題暗一階 */
 :host([data-poexd-theme]) .bookmark-row-item .bookmark-link:not(:hover),
 [data-poexd-theme] .bookmark-row-item .bookmark-link:not(:hover) {
-  color: var(--pxd-o-title);
+  color: var(--pxd-o-text);
 }
 
 :host([data-poexd-theme]) .bookmark-row-item:hover,

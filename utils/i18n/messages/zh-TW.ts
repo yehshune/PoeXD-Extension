@@ -1477,7 +1477,7 @@ export const ZH_TW_MESSAGES = {
   'bookmark.action.replaceFolderLeague': '替換此資料夾聯盟',
   'bookmark.action.deleteFolder': '刪除資料夾',
   'bookmark.folder.dropBookmarksHere': '放置書籤至此資料夾',
-  'bookmark.folder.emptyFolderDropHint': '資料夾內尚無書籤 (可拖移書籤至此)',
+  'bookmark.folder.emptyFolderDropHint': '尚無書籤，可拖曳到這裡',
   'bookmark.row.invalidNoticeTooltip':
     '官方已停用舊式搜尋短碼，此書籤會開啟空白搜尋。請重新搜尋後再加入書籤。',
   'bookmark.row.openSearch': '前往搜尋',

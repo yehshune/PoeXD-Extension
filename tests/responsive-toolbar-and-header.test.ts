@@ -135,9 +135,9 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
       );
     });
 
-    it('provides ChevronsUpDown icon and pxd-toolbar-btn-text label without redundant ml-1.5', () => {
+    it('keeps expand / collapse all icon-only so the primary button shows its full label', () => {
       expect(bookmarkPaneSource).toMatch(
-        /<ChevronsUpDown \/>[\s\S]*?<span class="pxd-toolbar-btn-text truncate">/,
+        /size="icon-sm"[^>]*>\s*<ChevronsUpDown v-if="isAllCollapsed" \/>\s*<ChevronsDownUp v-else \/>\s*<\/Button>/,
       );
     });
   });

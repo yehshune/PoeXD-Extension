@@ -36,6 +36,7 @@ import {
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 import FolderIcon from './FolderIcon.vue';
+import { useKeyboardFocusWithin } from './composables/useKeyboardFocusWithin';
 import type { Bookmark } from './bookmark-types';
 import {
   getFlattenedFolderTree,
@@ -59,6 +60,7 @@ const { bookmark: bm } = defineProps<{
 }>();
 
 const { tree, editing, menus, actions, preview } = useBookmarkPaneContext('BookmarkRow');
+const { isKeyboardFocusWithin, handleFocusIn, handleFocusOut } = useKeyboardFocusWithin();
 
 const isEditing = computed(() => editing.editingBookmarkId.value === bm.id);
 const isMenuOpen = computed(() => menus.activeBookmarkMenuId.value === bm.id);
@@ -116,12 +118,15 @@ const handleRenameEscape = (event: KeyboardEvent) =>
     :data-id="bm.id"
     :data-current="isCurrentBookmark ? 'true' : undefined"
     :data-preview="isPreviewActive ? 'true' : undefined"
+    :data-keyboard-focus="isKeyboardFocusWithin ? 'true' : undefined"
+    @focusin="handleFocusIn"
+    @focusout="handleFocusOut"
     @pointerenter.once="activateActions"
     @focusin.once="activateActions"
   >
     <span class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)] outline-none">
       <span
-        class="inline-flex h-[var(--control-height-sm)] w-[var(--pxd-folder-icon-slot-width,32px)] shrink-0 items-center justify-center"
+        class="inline-flex h-[var(--pxd-folder-icon-slot-height,24px)] w-[var(--pxd-folder-icon-slot-width,32px)] shrink-0 items-center justify-center"
       >
         <img
           v-if="bm.coverImageUrl"
@@ -143,7 +148,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
         v-focus
         :maxlength="BOOKMARK_NAME_MAX_LENGTH"
         size="sm"
-        class="w-full min-w-0"
+        class="-my-[var(--pxd-bookmark-row-padding-y)] w-full min-w-0"
         @update:model-value="editing.setEditingBookmarkName(String($event ?? ''))"
         @keydown.enter="handleRenameEnter"
         @keydown.esc="handleRenameEscape"
@@ -165,7 +170,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
       <span
         v-if="!isEditing && pinnedLeagueLabel"
         data-test="bookmark-pinned-league"
-        class="shrink-0 rounded-sm bg-muted px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
+        class="shrink-0 rounded-sm bg-muted group-hover:hidden group-has-[[data-state=open]]:hidden group-data-[keyboard-focus]:hidden px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
         :title="t('bookmark.row.pinnedLeague', { league: pinnedLeagueLabel })"
         >{{ pinnedLeagueLabel }}</span
       >
@@ -180,7 +185,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
     <!-- 操作列採延遲掛載：書籤一多時避免每列都建立選單元件，首次 hover / focus 才建立 -->
     <div
       v-if="showActions"
-      class="bookmark-item-actions hidden shrink-0 items-center group-hover:flex group-has-[[data-state=open]]:flex"
+      class="bookmark-item-actions -my-[var(--pxd-bookmark-row-padding-y)] hidden shrink-0 items-center group-hover:flex group-has-[[data-state=open]]:flex group-data-[keyboard-focus]:flex"
     >
       <Button
         v-if="preview.bookmarkClickAction.value === 'preview'"
@@ -253,7 +258,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
               data-test="bookmark-send-to-live-search-console"
               @click="actions.sendBookmarkToLiveSearchConsole(bm)"
             >
-              <Radio class="text-primary" />
+              <Radio class="text-muted-foreground" />
               {{ t('common.sendToConsole') }}
             </DropdownMenuItem>
 

@@ -124,9 +124,9 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       expect(titleWrapper.className).toContain('min-w-0');
 
       // Title text has truncate
-      const titleSpan = titleWrapper.querySelector('span.truncate');
-      expect(titleSpan).not.toBeNull();
-      expect(titleSpan?.textContent).toBe('通貨');
+      const titleButton = titleWrapper.querySelector('button.truncate');
+      expect(titleButton).not.toBeNull();
+      expect(titleButton?.textContent?.trim()).toBe('通貨');
     });
 
     it('conditionally hides group-actions completely from DOM during group rename (editing)', async () => {
