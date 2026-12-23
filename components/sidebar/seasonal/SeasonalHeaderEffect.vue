@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, watch, type Component } from 'vue';
-import { findActiveSeasonalEvent, type SeasonalEffectId } from '@/utils/seasonal-events';
+import { t, type I18nKey } from '@/utils/i18n';
+import {
+  findActiveSeasonalEvent,
+  findSeasonalGreeting,
+  type SeasonalEffectId,
+} from '@/utils/seasonal-events';
 import { claimDailySeasonalPlayback, toDailyPlaybackId } from '@/utils/seasonal-playback';
+import SeasonalGreeting from './SeasonalGreeting.vue';
 import SnowHeaderEffect from './SnowHeaderEffect.vue';
 
-const { visible } = defineProps<{
+const { visible, besidePin } = defineProps<{
   /** 側邊欄是否展開 */
   visible: boolean;
+  /** 標題列右側有釘選按鈕，祝賀要放在它左邊 */
+  besidePin: boolean;
 }>();
 
 /** 特效元件以 `playing` 決定是否播放動畫；沒在播放時只顯示靜態裝飾 */
@@ -19,6 +27,8 @@ const isPageVisible = () => document.visibilityState === 'visible';
 const activeEvent = shallowRef(findActiveSeasonalEvent(new Date()));
 const pageVisible = shallowRef(isPageVisible());
 const playing = shallowRef(false);
+/** 這一場要一起顯示的祝賀；在取得播放權時決定，播放途中跨過午夜也不會變 */
+const greeting = shallowRef<I18nKey | null>(null);
 /** 本分頁已要求過的場次；隔天或換節日時會不同，一直開著的分頁才能再播 */
 let requestedPlaybackId: string | null = null;
 
@@ -38,6 +48,7 @@ async function requestPlayback() {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
   requestedPlaybackId = playbackId;
   const claimed = await claimDailySeasonalPlayback(event, now);
+  greeting.value = findSeasonalGreeting(event, now);
   playing.value = claimed && visible;
 }
 
@@ -62,4 +73,5 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', handleVis
     :playing="playing"
     @finished="playing = false"
   />
+  <SeasonalGreeting v-if="greeting" :show="playing" :text="t(greeting)" :beside-pin="besidePin" />
 </template>

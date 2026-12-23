@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, shallowRef } from 'vue';
 import SeasonalHeaderEffect from '@/components/sidebar/seasonal/SeasonalHeaderEffect.vue';
-import { findActiveSeasonalEvent, type SeasonalEvent } from '@/utils/seasonal-events';
+import {
+  findActiveSeasonalEvent,
+  findSeasonalGreeting,
+  SEASONAL_EVENTS,
+  type SeasonalEvent,
+} from '@/utils/seasonal-events';
 import { trackMountedApp } from './helpers/vue-test';
 
 const DURING = new Date(2026, 11, 25, 12);
@@ -31,6 +36,31 @@ describe('findActiveSeasonalEvent', () => {
   });
 });
 
+describe('findSeasonalGreeting', () => {
+  const winter = SEASONAL_EVENTS[0];
+
+  it('元旦當天才有新年祝賀，前後一天都沒有', () => {
+    expect(findSeasonalGreeting(winter, new Date(2027, 0, 1, 0, 0))).toBe(
+      'sidebar.seasonal.newYearGreeting',
+    );
+    expect(findSeasonalGreeting(winter, new Date(2027, 0, 1, 23, 59, 59))).toBe(
+      'sidebar.seasonal.newYearGreeting',
+    );
+    expect(findSeasonalGreeting(winter, new Date(2026, 11, 31, 23, 59, 59))).toBeNull();
+    expect(findSeasonalGreeting(winter, new Date(2027, 0, 2))).toBeNull();
+  });
+
+  it('沒有設定祝賀的節日不顯示文字', () => {
+    const event: SeasonalEvent = {
+      id: 'x',
+      effect: 'snow',
+      firstDay: '2030-01-01',
+      lastDay: '2030-01-01',
+    };
+    expect(findSeasonalGreeting(event, new Date(2030, 0, 1))).toBeNull();
+  });
+});
+
 describe('SeasonalHeaderEffect', () => {
   const visible = shallowRef(false);
   let container: HTMLElement;
@@ -42,6 +72,9 @@ describe('SeasonalHeaderEffect', () => {
   const flakeCount = () => container.querySelectorAll('[data-snowflake]').length;
 
   const hasSnowBank = () => container.querySelector('[data-snow-bank]') !== null;
+  const greeting = () => container.querySelector<HTMLElement>('[data-seasonal-greeting]');
+  /** 標題的右緣（px）；祝賀量到的左緣固定在 300 */
+  let titleEnd = 100;
 
   // 播放權是非同步讀寫擴充儲存，等它完成並重新渲染
   const settleUpdates = async () => {
@@ -58,7 +91,14 @@ describe('SeasonalHeaderEffect', () => {
     container = document.createElement('div');
     document.body.append(container);
     const app = createApp(
-      defineComponent(() => () => h(SeasonalHeaderEffect, { visible: visible.value })),
+      // 比照標題列：特效、祝賀與標題同在一層
+      defineComponent(
+        () => () =>
+          h('div', [
+            h(SeasonalHeaderEffect, { visible: visible.value, besidePin: true }),
+            h('span', { 'data-sidebar-header-title': '' }),
+          ]),
+      ),
     );
     trackMountedApp(app, container);
     app.mount(container);
@@ -89,6 +129,18 @@ describe('SeasonalHeaderEffect', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       () => ({ matches: reducedMotion }) as MediaQueryList,
     );
+    titleEnd = 100;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const left = this.hasAttribute('data-seasonal-greeting') ? 300 : 0;
+      return { left } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.hasAttribute('data-sidebar-header-title') ? titleEnd : 0;
+    });
   });
   afterEach(() => {
     vi.restoreAllMocks();
@@ -192,5 +244,69 @@ describe('SeasonalHeaderEffect', () => {
     await mount();
     expect(effect()?.getAttribute('aria-hidden')).toBe('true');
     expect(effect()?.classList.contains('pointer-events-none')).toBe(true);
+  });
+  describe('元旦祝賀', () => {
+    const NEW_YEAR = new Date(2027, 0, 1, 10);
+    const isGreetingShown = () => {
+      const element = greeting();
+      return !!element && !element.classList.contains('invisible');
+    };
+
+    it('元旦下雪時一起顯示「新年快樂」，雪停後一起消失', async () => {
+      vi.setSystemTime(NEW_YEAR);
+      visible.value = true;
+      await mount();
+      expect(flakeCount()).toBeGreaterThan(0);
+      expect(isGreetingShown()).toBe(true);
+      expect(greeting()?.textContent?.trim()).toBe('新年快樂');
+      expect(greeting()?.classList.contains('pointer-events-none')).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(12_000);
+      await nextTick();
+      expect(flakeCount()).toBe(0);
+      expect(greeting()).toBeNull();
+    });
+
+    it('同一天其他分頁或再次展開都不會再出現', async () => {
+      vi.setSystemTime(NEW_YEAR);
+      visible.value = true;
+      await mount();
+      await vi.advanceTimersByTimeAsync(12_000);
+
+      await setVisible(false);
+      await setVisible(true);
+      expect(greeting()).toBeNull();
+
+      await mount();
+      expect(greeting()).toBeNull();
+    });
+
+    it('12/31 與 1/2 照常下雪，但沒有祝賀', async () => {
+      for (const day of [new Date(2026, 11, 31, 10), new Date(2027, 0, 2, 10)]) {
+        vi.setSystemTime(day);
+        visible.value = true;
+        await mount();
+        expect(flakeCount()).toBeGreaterThan(0);
+        expect(greeting()).toBeNull();
+      }
+    });
+
+    it('側邊欄太窄、會碰到標題時不顯示', async () => {
+      vi.setSystemTime(NEW_YEAR);
+      titleEnd = 301;
+      visible.value = true;
+      await mount();
+      expect(flakeCount()).toBeGreaterThan(0);
+      expect(greeting()).not.toBeNull();
+      expect(isGreetingShown()).toBe(false);
+    });
+
+    it('系統要求減少動態效果時沒有雪，也沒有祝賀', async () => {
+      vi.setSystemTime(NEW_YEAR);
+      reducedMotion = true;
+      visible.value = true;
+      await mount();
+      expect(greeting()).toBeNull();
+    });
   });
 });

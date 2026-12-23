@@ -1,5 +1,14 @@
+import type { I18nKey } from './i18n';
+
 /** 標題列可用的節日特效；新增一種時，在 SeasonalHeaderEffect.vue 補上對應元件 */
 export type SeasonalEffectId = 'snow';
+
+/** 特效播放時，在標題列右側跟著淡入淡出的一行祝賀 */
+export interface SeasonalGreeting {
+  /** 只有這一天播放特效時才顯示，格式 YYYY-MM-DD */
+  day: string;
+  message: I18nKey;
+}
 
 export interface SeasonalEvent {
   id: string;
@@ -7,6 +16,7 @@ export interface SeasonalEvent {
   /** 起訖日都包含在內，格式 YYYY-MM-DD，依使用者電腦的當地日期判斷 */
   firstDay: string;
   lastDay: string;
+  greeting?: SeasonalGreeting;
 }
 
 /**
@@ -14,7 +24,13 @@ export interface SeasonalEvent {
  * 日期不可重疊，重疊時以排在前面的為準。
  */
 export const SEASONAL_EVENTS: readonly SeasonalEvent[] = [
-  { id: 'winter-2026', effect: 'snow', firstDay: '2026-12-20', lastDay: '2027-01-03' },
+  {
+    id: 'winter-2026',
+    effect: 'snow',
+    firstDay: '2026-12-20',
+    lastDay: '2027-01-03',
+    greeting: { day: '2027-01-01', message: 'sidebar.seasonal.newYearGreeting' },
+  },
 ];
 
 /** 使用者電腦的當地日期，格式 YYYY-MM-DD */
@@ -30,4 +46,10 @@ export function findActiveSeasonalEvent(
 ): SeasonalEvent | null {
   const today = toLocalDay(now);
   return events.find((event) => event.firstDay <= today && today <= event.lastDay) ?? null;
+}
+
+/** 今天播放特效時要顯示的祝賀文案；不是祝賀那天就回傳 null */
+export function findSeasonalGreeting(event: SeasonalEvent, now: Date): I18nKey | null {
+  const greeting = event.greeting;
+  return greeting && greeting.day === toLocalDay(now) ? greeting.message : null;
 }

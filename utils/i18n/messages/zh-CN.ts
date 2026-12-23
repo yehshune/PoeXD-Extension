@@ -1258,6 +1258,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'sidebar.header.close': '关闭面板',
   'sidebar.header.pin': '固定面板：推开页面并常驻显示',
   'sidebar.header.unpin': '取消固定：改为浮在页面上，点外面或按 Esc 收起',
+  'sidebar.seasonal.newYearGreeting': '新年快乐',
   'sidebar.header.expand': '展开面板',
   'sidebar.header.expandDraggable': '展开面板（可上下拖动调整位置）',
   'sidebar.header.resetWidth': '重置宽度',
