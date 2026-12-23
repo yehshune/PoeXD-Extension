@@ -2007,8 +2007,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'searchPreview.price.currencyTitle': 'Currency for the price',
   'searchPreview.action.overlayCategoryTitle': 'Add the category to the current search',
   'searchPreview.action.overlayPriceTitle': 'Add the price to the current search',
-  'resultModQuickFilter.andButton': '+AND',
-  'resultModQuickFilter.notButton': '-NOT',
   'resultModQuickFilter.group.and': 'AND',
   'resultModQuickFilter.group.not': 'NOT',
   'resultModQuickFilter.andTitle': 'Add to AND filter',

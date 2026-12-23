@@ -206,7 +206,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       '→242',
     );
     expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
-      '電1–20',
+      '電傷 1–20',
     );
 
     // 切回「高階」階級驗證高階元素點傷試算
@@ -220,7 +220,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       '→258',
     );
     expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
-      '火13–16',
+      '火傷 13–16',
     );
 
     // 選擇高階冰川符文（9–15 冰，均傷 12）x 2 孔 x 2.0 APS = +48 eDPS -> 總 DPS 248
@@ -267,9 +267,11 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
         ?.textContent,
     ).toBe('→680');
     expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
-      '電1–30',
+      '電傷 1–30',
     );
-    expect(rowTotal.querySelector('.poexd-armour-btn .poexd-btn-label')?.textContent).toBe('18%防');
+    expect(rowTotal.querySelector('.poexd-armour-btn .poexd-btn-label')?.textContent).toBe(
+      '防禦 18%',
+    );
 
     // 不應再注入裝備下方打孔潛力標籤，改由自訂即時懸停拆解卡呈現完整孔數拆解（移除原生 title）
     expect(document.querySelector('.poexd-left-badges')).toBeNull();
@@ -334,7 +336,9 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     expect(
       weaponPopover.querySelector('[data-value="phys_pct"]')?.classList.contains('poexd-selected'),
     ).toBe(true);
-    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe('18%物');
+    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
+      '物傷 18%',
+    );
     expect(
       weaponPopover
         .querySelector('[data-toggle-key="allowChaosCore"]')

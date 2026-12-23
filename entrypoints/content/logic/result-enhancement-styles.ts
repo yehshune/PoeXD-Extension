@@ -231,14 +231,15 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
   'left-actions': {
     id: 'poexd-result-left-actions-style',
     content: `
+      /* 與官方 30px 圖示同高、同一條基線：主要列接在重整鈕右側，次要列接在左下官方鈕右側 */
       .${RESULT_LEFT_ACTIONS_CLASS} {
         position: absolute !important;
         top: 8px !important;
-        left: 44px !important;
+        left: 38px !important;
         z-index: 2 !important;
         display: flex !important;
         align-items: center !important;
-        gap: 4px !important;
+        gap: 0 !important;
         height: 30px !important;
         opacity: 0 !important;
         visibility: hidden !important;
@@ -246,22 +247,14 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         transition: opacity 0.12s ease, visibility 0.12s ease !important;
       }
 
-      /* 次要列：左欄底部、官方複製／以此搜尋鈕（bottom 8px、高 30px）正上方 */
       .${RESULT_LEFT_ACTIONS_CLASS}.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS} {
         top: auto !important;
-        bottom: 42px !important;
-        left: 8px !important;
-        height: 20px !important;
+        bottom: 8px !important;
       }
 
-      /* compact-two 左欄只有 100px：主要列從 40px 起、間距收窄，避免蓋到物品名稱 */
-      .results.compact.two .${RESULT_LEFT_ACTIONS_CLASS}:not(.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS}) {
-        left: 40px !important;
-        gap: 3px !important;
-      }
-
-      .results.compact.two .${RESULT_LEFT_ACTIONS_CLASS}:not(.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS}) .${RESULT_LEFT_ACTION_BUTTON_CLASS} {
-        padding: 0 3px !important;
+      /* 官方「複製」也出現時左下有兩顆官方鈕，次要列再往右讓一格 */
+      .left > .copy:not(.hidden) ~ .${RESULT_LEFT_ACTIONS_CLASS}.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS} {
+        left: 76px !important;
       }
 
       .row:hover .${RESULT_LEFT_ACTIONS_CLASS},
@@ -277,19 +270,31 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
-        height: 20px !important;
-        padding: 0 5px !important;
+        box-sizing: border-box !important;
+        width: 30px !important;
+        height: 30px !important;
+        padding: 0 !important;
         margin: 0 !important;
+        border: 0 !important;
         border-radius: 0 !important;
-        border: 1px solid oklch(0.387 0 0) !important;
-        background: oklch(0.252 0 0 / 0.96) !important;
+        background: transparent !important;
+        color: oklch(0.93 0.012 85) !important;
         font-family: FontinSmallcaps, Verdana, Arial, Helvetica, sans-serif !important;
-        font-size: 11px !important;
+        font-size: 13px !important;
         line-height: 1 !important;
-        letter-spacing: 0.03em !important;
         cursor: pointer !important;
         white-space: nowrap !important;
-        transition: border-color 0.12s ease !important;
+        transition: color 0.12s ease !important;
+      }
+
+      .${RESULT_LEFT_ACTION_BUTTON_CLASS}:hover,
+      .${RESULT_LEFT_ACTION_BUTTON_CLASS}[aria-pressed='true'] {
+        color: oklch(0.858 0.068 82.8) !important;
+      }
+
+      .${RESULT_LEFT_ACTION_BUTTON_CLASS}:focus-visible {
+        outline: 1px solid oklch(0.858 0.068 82.8) !important;
+        outline-offset: -1px !important;
       }
     `,
   },
@@ -298,12 +303,6 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
     content: `
       .${RESULT_PIN_BUTTON_CLASS} {
         order: 0 !important;
-        color: oklch(0.858 0.068 82.8) !important;
-      }
-
-      .${RESULT_PIN_BUTTON_CLASS}:hover,
-      .${RESULT_PIN_BUTTON_CLASS}[aria-pressed='true'] {
-        border-color: oklch(0.58 0.08 82.8) !important;
       }
 
       /* 已釘選時圖示填滿 */
@@ -343,11 +342,6 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
     content: `
       .${RESULT_POB_COPY_BUTTON_CLASS} {
         order: 1 !important;
-        color: oklch(0.858 0.068 82.8) !important;
-      }
-
-      .${RESULT_POB_COPY_BUTTON_CLASS}:hover {
-        border-color: oklch(0.58 0.08 82.8) !important;
       }
     `,
   },
@@ -358,16 +352,8 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         order: 2 !important;
         display: flex !important;
         align-items: center !important;
-        gap: 4px !important;
+        gap: 0 !important;
         margin: 0 !important;
-      }
-
-      .${RESULT_EXTERNAL_LINK_BUTTON_CLASS} {
-        color: oklch(0.82 0.03 240) !important;
-      }
-
-      .${RESULT_EXTERNAL_LINK_BUTTON_CLASS}:hover {
-        border-color: oklch(0.58 0.06 240) !important;
       }
     `,
   },
@@ -391,10 +377,11 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         z-index: 1 !important;
         display: inline-flex !important;
         align-items: center !important;
-        gap: 4px !important;
+        gap: 0 !important;
         padding: 0 !important;
+        border: 1px solid oklch(0.36 0.02 78) !important;
         border-radius: 0 !important;
-        background: transparent !important;
+        background: oklch(0.16 0.006 78) !important;
         box-shadow: none !important;
         opacity: 0;
         pointer-events: none;
@@ -422,7 +409,7 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
 
       ${TRADE_ROOT_SELECTOR} .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:hover > .lc.l,
       ${TRADE_ROOT_SELECTOR} .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}[${PAGE_GUIDE_REVEAL_ATTR}] > .lc.l {
-        right: var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 78px) !important;
+        right: var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 58px) !important;
       }
 
       .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS} {
@@ -430,45 +417,41 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
-        height: 19px !important;
-        padding: 0 6px !important;
+        box-sizing: border-box !important;
+        width: 22px !important;
+        height: 17px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border: 0 !important;
         border-radius: 0 !important;
-        border: 1px solid oklch(0.387 0 0) !important;
-        background: oklch(0.252 0 0 / 0.96) !important;
-        color: oklch(0.858 0.068 82.8) !important;
-        box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06) !important;
-        font-family: 'Segoe UI', 'Microsoft JhengHei UI', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif !important;
-        font-size: 11px !important;
+        background: transparent !important;
+        color: oklch(0.72 0.045 80) !important;
+        font-family: Verdana, Arial, Helvetica, sans-serif !important;
+        font-size: 15px !important;
         font-weight: 400 !important;
-        line-height: normal !important;
-        letter-spacing: 0.02em !important;
+        line-height: 1 !important;
         cursor: pointer !important;
-        white-space: nowrap !important;
-        transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
-      }
-
-      .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[${RESULT_MOD_QUICK_FILTER_GROUP_ATTR}="and"] {
-        background: oklch(0.285 0.055 246 / 0.96) !important;
-        border-color: oklch(0.45 0.075 268) !important;
-        color: oklch(0.913 0 0) !important;
+        transition: background-color 0.12s ease, color 0.12s ease !important;
       }
 
       .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[${RESULT_MOD_QUICK_FILTER_GROUP_ATTR}="and"]:hover:not(:disabled) {
-        background: oklch(0.345 0.075 246) !important;
-        border-color: oklch(0.58 0.08 260) !important;
-        color: oklch(0.96 0.03 83) !important;
+        background: oklch(0.29 0.03 78) !important;
+        color: oklch(0.96 0.028 82) !important;
       }
 
       .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[${RESULT_MOD_QUICK_FILTER_GROUP_ATTR}="not"] {
-        background: oklch(0.255 0.052 20 / 0.96) !important;
-        border-color: oklch(0.43 0.082 22) !important;
-        color: oklch(0.89 0.04 80) !important;
+        border-left: 1px solid oklch(0.36 0.02 78) !important;
+        color: oklch(0.66 0.1 25) !important;
       }
 
       .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[${RESULT_MOD_QUICK_FILTER_GROUP_ATTR}="not"]:hover:not(:disabled) {
-        background: oklch(0.325 0.078 20) !important;
-        border-color: oklch(0.56 0.105 22) !important;
-        color: oklch(0.96 0.03 83) !important;
+        background: oklch(0.29 0.06 22) !important;
+        color: oklch(0.9 0.05 40) !important;
+      }
+
+      .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}:focus-visible {
+        outline: 1px solid oklch(0.858 0.068 82.8) !important;
+        outline-offset: -1px !important;
       }
 
       .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}:disabled {
@@ -499,9 +482,8 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         gap: 6px !important;
         padding: 5px 10px !important;
         margin: 4px 0 !important;
-        /* 結果列價格換算維持原本預設外觀，不隨擴充主題變色 */
-        background-color: oklch(0.2393 0 0);
-        border: 1px solid oklch(0.3715 0 0);
+        /* 換算價只是資訊，不加外框以免看起來能點；不隨擴充主題變色 */
+        color: oklch(0.72 0.045 80);
         font-size: 14px !important;
         line-height: 1.25 !important;
         white-space: nowrap;
@@ -517,8 +499,8 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         display: inline-flex !important;
         gap: 4px !important;
         height: 20px !important;
-        padding: 0 6px !important;
-        margin: 0 6px 0 0 !important;
+        padding: 0 !important;
+        margin: 0 6px 0 4px !important;
         font-size: 11px !important;
         line-height: 1 !important;
       }

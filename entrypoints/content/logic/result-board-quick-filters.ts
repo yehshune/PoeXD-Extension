@@ -135,16 +135,26 @@ export const QUICK_FILTERS_STYLES = `
     right: var(--poexd-board-shortcut-right, 8px);
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 0;
     margin: 0;
   }
   .row.row-total > .${QUICK_FILTERS_CLASS}[hidden] {
     display: none !important;
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${SPLIT_BTN_CLASS} {
+    position: relative;
     display: inline-flex;
     align-items: stretch;
     margin: 0;
+  }
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${SPLIT_BTN_CLASS}::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 1px;
+    height: 14px;
+    background: oklch(0.36 0.02 78);
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS} {
     position: relative;
@@ -156,35 +166,26 @@ export const QUICK_FILTERS_STYLES = `
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border: 1px solid oklch(0.387 0 0);
+    border: 0;
     border-radius: 0;
-    background: oklch(0.245 0.006 250 / 0.96);
-    color: oklch(0.858 0.068 82.8);
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05);
+    background: transparent;
+    color: oklch(0.76 0.02 78);
     font-family: FontinSmallcaps, Verdana, Arial, Helvetica, sans-serif;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     cursor: pointer;
     transition:
-      background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 140ms cubic-bezier(0.22, 1, 0.36, 1),
       color 140ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.${FILTER_MENU_BTN_CLASS} {
     width: 24px;
     padding: 0;
-    margin-left: -1px;
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:hover {
-    z-index: 1;
-    background: oklch(0.295 0.006 250);
-    border-color: oklch(0.52 0.04 76);
     color: oklch(0.95 0.025 82);
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:active {
-    background: oklch(0.19 0.005 250);
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:focus-visible {
     z-index: 2;
@@ -192,13 +193,8 @@ export const QUICK_FILTERS_STYLES = `
     outline-offset: 1px;
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.poexd-active {
-    background: oklch(0.32 0.035 76 / 0.96);
-    border-color: oklch(0.68 0.08 80);
-    color: oklch(0.97 0.025 82);
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.poexd-active:hover {
-    background: oklch(0.37 0.04 76 / 0.98);
-    border-color: oklch(0.76 0.085 80);
+    color: oklch(0.858 0.068 82.8);
+    box-shadow: inset 0 -2px 0 oklch(0.654 0.055 78);
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS} > svg {
     flex-shrink: 0;

@@ -58,11 +58,9 @@ ${TRADE_RESULTS_SELECTOR} .row[data-id]:has(> .${RESULT_SOURCE_BADGE_CLASS}) {
   min-height: 132px;
 }
 ${TRADE_RESULTS_SELECTOR} .row[data-id]:has(> .${RESULT_SOURCE_BADGE_CLASS}) > .left > .copy,
-${TRADE_RESULTS_SELECTOR} .row[data-id]:has(> .${RESULT_SOURCE_BADGE_CLASS}) > .left > .searchBy {
-  bottom: 34px !important;
-}
+${TRADE_RESULTS_SELECTOR} .row[data-id]:has(> .${RESULT_SOURCE_BADGE_CLASS}) > .left > .searchBy,
 ${TRADE_RESULTS_SELECTOR} .row[data-id]:has(> .${RESULT_SOURCE_BADGE_CLASS}) > .left > .${RESULT_LEFT_ACTIONS_SECONDARY_CLASS} {
-  bottom: 68px !important;
+  bottom: 34px !important;
 }
 ${TRADE_RESULTS_SELECTOR} .row[data-id] > .${RESULT_SOURCE_BADGE_CLASS} {
   position: absolute;

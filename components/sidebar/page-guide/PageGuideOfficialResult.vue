@@ -26,7 +26,11 @@ import {
   RESULT_MOD_RANGES_ATTR,
   ensureResultEnhancementStyles,
 } from '@/entrypoints/content/logic/result-enhancement-styles';
-import { resolveQuickFilterActionsOffsetPx } from '@/entrypoints/content/logic/result-mod-quick-filter';
+import {
+  QUICK_FILTER_GLYPHS,
+  resolveQuickFilterActionsOffsetPx,
+} from '@/entrypoints/content/logic/result-mod-quick-filter';
+import { SIMILAR_ICON_PATHS } from '@/entrypoints/content/logic/similar-search-styles';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
 import {
   SIDEBAR_INSET_LEFT_ATTR,
@@ -354,11 +358,11 @@ const highlightAttrs = computed(() => ({
                   >
                     <svg
                       viewBox="0 0 24 24"
-                      width="12"
-                      height="12"
+                      width="18"
+                      height="18"
                       fill="none"
                       stroke="currentColor"
-                      stroke-width="2"
+                      stroke-width="1.75"
                       stroke-linecap="round"
                       stroke-linejoin="round"
                     >
@@ -371,7 +375,16 @@ const highlightAttrs = computed(() => ({
                     tabindex="-1"
                     class="poexd-left-actions-btn poexd-similar-btn"
                   >
-                    {{ t('similarSearch.button') }}
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                    >
+                      <path v-for="d in SIMILAR_ICON_PATHS" :key="d" :d="d" />
+                    </svg>
                   </button>
                 </div>
                 <div
@@ -479,14 +492,14 @@ const highlightAttrs = computed(() => ({
                           class="poexd-result-mod-btn"
                           data-poexd-quick-group="and"
                         >
-                          {{ t('resultModQuickFilter.andButton') }}</button
+                          {{ QUICK_FILTER_GLYPHS.and }}</button
                         ><button
                           type="button"
                           tabindex="-1"
                           class="poexd-result-mod-btn"
                           data-poexd-quick-group="not"
                         >
-                          {{ t('resultModQuickFilter.notButton') }}
+                          {{ QUICK_FILTER_GLYPHS.not }}
                         </button></span
                       >
                     </div>

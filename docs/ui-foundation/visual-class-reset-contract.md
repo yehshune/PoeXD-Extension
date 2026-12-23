@@ -118,9 +118,9 @@ PoeXD 介面由三個互不越權的維度正交驅動：
 
 直接嵌入官方搜尋結果列（`.results`）及工具列、刻意模擬 PoE 官方商品卡視覺語言以達成「原生融入」之宿主控件，亦屬於 Host-Native 視覺例外：
 
-1. **Result Mod Quick Filter** (`.poexd-result-mod-host`, `.poexd-result-mod-actions`, `.poexd-result-mod-btn`)
+1. **Result Mod Quick Filter** (`.poexd-result-mod-host`, `.poexd-result-mod-actions`, `.poexd-result-mod-btn`)：兩顆按鈕合成一組「＋｜−」，平時用低彩度的金與暗紅，滑過才提亮；說明文字放在 `title`／`aria-label`
 2. **Rune Item Normalizer / Tryout** (`.poexd-total-controls`, `.poexd-icon-btn`, `.poexd-popover`, `.poexd-stat-badges`)
-3. **Result Left Hover Actions** (`.poexd-left-actions`, `.poexd-left-actions-btn`, `.poexd-pob-copy-btn`, `.poexd-similar-btn`, `.poexd-result-links`, `.poexd-result-link-btn`)
+3. **Result Left Hover Actions** (`.poexd-left-actions`, `.poexd-left-actions-btn`, `.poexd-pob-copy-btn`, `.poexd-similar-btn`, `.poexd-result-links`, `.poexd-result-link-btn`)：與官方重整／以此搜尋圖示同為 30px、無外框，排在官方圖示右側同一條基線
 4. **Similar Item Search Result Marks** (`.poexd-similar-badge`, `[data-poexd-similar-mark]`)：顯示於找相似合成搜尋批次列上的相似度標章與詞綴／屬性達標標記，採固定方角 (`0px`) 與 `oklch()` 達標／容忍／缺少語意色階。
 5. **Controls Bar Send to Console** (`.poexd-send-to-console-btn`)：位於官方 `.search-panel .controls`，對齊官方按鈕 `min-width: 96px` / `min-height: 34px`、方角與深海藍 `oklch()` 配色（僅透過 `Page Theme Bridge` 接收 `--ring` focus 外框）。
 6. **Two-Column Layout Host Controls** (`.poexd-two-col-header-backdrop`, `.poexd-two-col-header-tab`, `.poexd-two-col-top-btn`, `.poexd-two-col-splitter`, `.poexd-two-col-collapse-btn`)：直接疊加於官方交易頁 `#trade` 與 `.wrapper` 的版面操控元件（頂部標頭收合把手／遮罩、回頂端鈕、雙欄分隔線與收合鈕），不隨 PoeXD 側邊欄主題（含亮色主題）變色，統一使用固定方角與官方暗黑／暖金 `oklch()` 色階以維持市集原生視覺一致。
@@ -135,6 +135,8 @@ PoeXD 介面由三個互不越權的維度正交驅動：
 - 快捷篩選列 Shadow Host 平時 `z-index: auto`；開啟「固定顯示」（`data-poexd-sticky`）時為 `position: sticky; z-index: 3`，高於官方數值輸入框與按鈕（`z-index: 2`），仍低於官方下拉選單。
 - 詞綴快速篩選按鈕 `z-index: 1`，只為蓋過所在結果列。
 - 需要浮在頁面最上層的選單與彈窗（例如快捷篩選的選值彈窗）一律傳送到 PoeXD 頂層浮動層，不靠提高內嵌控件的層級。
+
+結果數列上的按鈕（`.poexd-icon-btn`、`.poexd-board-filter-btn`）不加外框與底色，以細線分組；作用中只加與官方分頁相同的 2px 金色底線。只提供資訊的元件（如 `.poexd-price-comparison`）不加外框，避免看起來能點。
 
 上述控件（除 `.poexd-send-to-console-btn` 透過 `Page Theme Bridge` 讀取 `--ring` 外）不隨 PoeXD 側邊欄主題變色，統一採用固定方角 (`0px`)、`FontinSmallcaps` / `Verdana` 與對齊官方暗黑／深海藍／暗紅／暖金／增強藍語意的 PoE 原生色階，使商品卡片與操作列維持官網原生視覺一致性。
 

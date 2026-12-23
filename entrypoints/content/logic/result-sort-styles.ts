@@ -15,11 +15,7 @@ const COMBINED_SORT_BANNER = `.${RESULT_STATUS_BAR_CLASS}[${RESULT_STATUS_COMBIN
 
 export const SORT_CONTROLS_CSS = `
       .poexd-total-controls {
-        --poexd-sort-surface: oklch(0.245 0.006 250 / 0.96);
-        --poexd-sort-surface-hover: oklch(0.295 0.006 250);
-        --poexd-sort-surface-active: oklch(0.19 0.005 250);
         --poexd-sort-panel: oklch(0.185 0.005 250 / 0.98);
-        --poexd-sort-border: oklch(0.387 0 0);
         --poexd-sort-border-strong: oklch(0.52 0.04 76);
         --poexd-sort-hairline: oklch(0.92 0.01 80 / 0.1);
         --poexd-sort-fg: oklch(0.92 0.01 80);
@@ -27,9 +23,6 @@ export const SORT_CONTROLS_CSS = `
         --poexd-sort-muted: oklch(0.64 0.02 78);
         --poexd-sort-gold: oklch(0.858 0.068 82.8);
         --poexd-sort-gold-bright: oklch(0.96 0.028 82);
-        --poexd-sort-accent-bg: oklch(0.32 0.035 76 / 0.96);
-        --poexd-sort-accent-bg-hover: oklch(0.37 0.04 76 / 0.98);
-        --poexd-sort-accent-border: oklch(0.68 0.08 80);
         --poexd-sort-font: Verdana, Arial, Helvetica, sans-serif;
         --poexd-sort-font-display: FontinSmallcaps, Verdana, Arial, Helvetica, sans-serif;
         --poexd-native-btn-size: 30px;
@@ -37,7 +30,7 @@ export const SORT_CONTROLS_CSS = `
         --poexd-sort-ease: cubic-bezier(0.22, 1, 0.36, 1);
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: 0;
         margin: 0 12px 0 0;
         flex-shrink: 0;
         font-family: var(--poexd-sort-font);
@@ -56,64 +49,60 @@ export const SORT_CONTROLS_CSS = `
         align-items: center;
         height: 100%;
       }
+      .poexd-total-controls .poexd-btn-wrapper + .poexd-btn-wrapper::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 8px;
+        width: 1px;
+        height: 14px;
+        background: oklch(0.36 0.02 78);
+      }
       .poexd-total-controls .poexd-icon-btn {
         all: unset;
         box-sizing: border-box;
         min-width: var(--poexd-native-btn-size);
         height: var(--poexd-native-btn-size);
-        padding: 0 8px;
+        padding: 0 10px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 6px;
-        background: var(--poexd-sort-surface);
-        border: 1px solid var(--poexd-sort-border);
+        background: transparent;
+        border: 0;
         border-radius: 0;
-        color: var(--poexd-sort-gold);
-        font-family: var(--poexd-sort-font);
-        font-size: 13px;
+        color: var(--poexd-sort-secondary);
+        font-family: var(--poexd-sort-font-display);
+        font-size: 14px;
         font-weight: 400;
         line-height: 1;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
         cursor: pointer;
-        box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05);
         transition:
-          background-color 140ms var(--poexd-sort-ease),
-          border-color 140ms var(--poexd-sort-ease),
+          box-shadow 140ms var(--poexd-sort-ease),
           color 140ms var(--poexd-sort-ease);
       }
       .poexd-total-controls .poexd-icon-btn:hover {
-        background: var(--poexd-sort-surface-hover);
-        border-color: var(--poexd-sort-border-strong);
         color: var(--poexd-sort-gold-bright);
-      }
-      .poexd-total-controls .poexd-icon-btn:active {
-        background: var(--poexd-sort-surface-active);
       }
       .poexd-total-controls .poexd-icon-btn:focus-visible {
         outline: 1px solid var(--poexd-sort-gold);
         outline-offset: 1px;
       }
       .poexd-total-controls .poexd-icon-btn.poexd-muted {
-        color: var(--poexd-sort-secondary);
+        color: var(--poexd-sort-muted);
       }
       .poexd-total-controls .poexd-icon-btn.poexd-muted:hover {
         color: var(--poexd-sort-gold-bright);
       }
       .poexd-total-controls .poexd-btn-wrapper.poexd-open > .poexd-icon-btn {
-        background: var(--poexd-sort-surface-hover);
-        border-color: var(--poexd-sort-border-strong);
         color: var(--poexd-sort-gold-bright);
       }
+      /* 作用中：與官方「搜尋道具」分頁相同的金色底線 */
       .poexd-total-controls .poexd-icon-btn.poexd-active {
-        background: var(--poexd-sort-accent-bg);
-        border-color: var(--poexd-sort-accent-border);
-        color: var(--poexd-sort-gold-bright);
-      }
-      .poexd-total-controls .poexd-icon-btn.poexd-active:hover {
-        background: var(--poexd-sort-accent-bg-hover);
-        border-color: oklch(0.76 0.085 80);
+        color: var(--poexd-sort-gold);
+        box-shadow: inset 0 -2px 0 oklch(0.654 0.055 78);
       }
       .poexd-total-controls .poexd-icon-btn > svg.poexd-btn-icon {
         width: 14px;

@@ -3,6 +3,11 @@
  * 按鈕與標記分開管理，離開合成批次只移除標記樣式，不影響常駐的「相似」按鈕。
  */
 export const RESULT_SIMILAR_BUTTON_CLASS = 'poexd-similar-btn';
+/** 兩個相疊的圓：找相似按鈕圖示（與釘選圖示同為 24 格線稿） */
+export const SIMILAR_ICON_PATHS = [
+  'M15.5 9a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z',
+  'M21.5 15a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z',
+] as const;
 export const RESULT_SIMILAR_BADGE_CLASS = 'poexd-similar-badge';
 export const RESULT_SIMILAR_MARK_ATTR = 'data-poexd-similar-mark';
 export const RESULT_SIMILAR_LOCATE_CLASS = 'poexd-similar-locate';
@@ -17,10 +22,6 @@ export const SIMILAR_SEARCH_BUTTON_CSS = `
   .${RESULT_SIMILAR_BUTTON_CLASS} {
     /* 釘選鈕是 0：固定排在釘選之後，不受開關模組的先後影響 */
     order: 1 !important;
-    color: oklch(0.8 0.1 230) !important;
-  }
-  .${RESULT_SIMILAR_BUTTON_CLASS}:hover {
-    border-color: oklch(0.55 0.1 230) !important;
   }
 `;
 

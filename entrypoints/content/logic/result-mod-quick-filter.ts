@@ -26,20 +26,21 @@ const STAT_FIELD_PREFIX = 'stat.';
 const STAT_ID_ATTR = 'data-poexd-stat-id';
 /** 右側 6px 邊距 + 與官方 P/S 標籤之間保留 6px 間距 */
 const QUICK_FILTER_OFFSET_EXTRA_PX = 12;
-const QUICK_FILTER_FALLBACK_OFFSET_CJK_PX = 78;
-const QUICK_FILTER_FALLBACK_OFFSET_WIDE_PX = 102;
+/** 尚未排版時的偏移：兩顆 22px 按鈕加外框共 46px，再加上面的間距 */
+const QUICK_FILTER_FALLBACK_OFFSET_PX = 58;
+/** 按鈕只顯示符號（各語言相同），完整說明在 title 與 aria-label */
+export const QUICK_FILTER_GLYPHS: Readonly<Record<QuickStatFilterGroupKind, string>> = {
+  and: '+',
+  not: '−',
+};
 
-/** 依按鈕實際寬度計算精簡模式推開右側官方 `.lc.l` 所需偏移；未排版環境（寬度 0）依按鈕字數回退 */
+/** 依按鈕實際寬度計算精簡模式推開右側官方 `.lc.l` 所需偏移；未排版環境（寬度 0）使用固定回退值 */
 export function resolveQuickFilterActionsOffsetPx(actions: HTMLElement | null): number {
   const measured = actions?.getBoundingClientRect?.().width ?? 0;
   if (measured > 0) {
     return Math.ceil(measured) + QUICK_FILTER_OFFSET_EXTRA_PX;
   }
-  const andText = t('resultModQuickFilter.andButton');
-  const notText = t('resultModQuickFilter.notButton');
-  return andText.length + notText.length > 4
-    ? QUICK_FILTER_FALLBACK_OFFSET_WIDE_PX
-    : QUICK_FILTER_FALLBACK_OFFSET_CJK_PX;
+  return QUICK_FILTER_FALLBACK_OFFSET_PX;
 }
 
 function extractStatId(fieldValue: string | null): string | null {
@@ -215,9 +216,7 @@ export class ResultModQuickFilterAdapter {
   }
 
   private updateButtonLocale(button: HTMLButtonElement, kind: QuickStatFilterGroupKind): void {
-    button.textContent = t(
-      kind === 'and' ? 'resultModQuickFilter.andButton' : 'resultModQuickFilter.notButton',
-    );
+    button.textContent = QUICK_FILTER_GLYPHS[kind];
     const title = t(
       kind === 'and' ? 'resultModQuickFilter.andTitle' : 'resultModQuickFilter.notTitle',
     );
