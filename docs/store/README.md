@@ -52,16 +52,16 @@ FEATURES
 • Wide-screen two-column layout – pin official filters beside results with a resizable splitter, quick collapse, auto-hide header, and an active-only property filter bar.
 • Similar Item Search – find comparable, upgrade, or craftable rare items from results, Pinned Items, Result Board, or PoB entries, with a Pareto effective-cost vs. similarity chart and PoE 1 Craft Plan estimates (bench, Harvest resist swap, quality, catalysts).
 • Live Search Console – watch multiple live searches in one tab with auto-reconnect, per-connection mute, newest-first rate-limit handling, skipped-item summaries, and sound/desktop notifications.
-• Affix selector & tier tools – browse affixes by item class and item level with left-click include / right-click exclude tag filters, mutex group hints, inline tiers, and T-button range pickers.
+• Affix selector & tier tools – browse affixes by item class and item level beside the official filters; ticking a mod or tier writes straight to the official form, with include/exclude tag filters, mutex group hints, and T-button range pickers.
 • Filter Shortcuts & Smart Search – a configurable shortcut bar in the official search panel sets rarity, level and other non-stat filters in one click; official dropdowns and the affix selector match Chinese stats without exact wording (word order, single characters, pinyin and Zhuyin keys).
-• Trade result enhancements – International (poe.ninja) & Taiwan (official Currency Exchange CDN) price conversion & sorting, PoE 2 3-tier price ladder & Rune Override/sort toolbar (updated for PoE 2 1.0: auto plans, Ward, two-column DPS/hit-damage sort, completion & effective cost, rune persistence), customizable matched-affix highlights (4 styles × 5 colors), always-on mod tier & roll ranges, hover alignment & floating affix names, +And / -Not quick filters, PoB item copy, and PoEDB links.
+• Trade result enhancements – International (poe.ninja) & Taiwan (official Currency Exchange CDN) price conversion (choose your unit) & sorting, PoE 2 3-tier price ladder & Rune Override/sort toolbar (updated for PoE 2 1.0: auto plans, Ward, two-column DPS/hit-damage sort, completion & effective cost, rune persistence), customizable matched-affix highlights (4 styles × 5 colors), always-on mod tier & roll ranges, hover alignment & floating affix names, +And / -Not quick filters, PoB item copy, and PoEDB links.
 • Result Board – filter and sort results in the sidebar or directly via inline secondary & multi-item seller quick filters on the official header, with batch load controls, official-list CSS sync, per-stash hideout travel, and auto-copied stash search regex.
 • Pinned items – pin trade results and compare them later as official-style cards; sold listings are grouped automatically.
 • Market Analytics – archive the sales from your official Trade history on your device, review revenue per league and account converted at sale-time exchange rates, and compare your own sale prices by mod values, estimated non-unique tiers and unique roll percentages.
 • PoB shopping list – import Path of Building codes or poe.ninja / pobb.in / pastebin share links into a paper-doll gear and gem view, tune mod filters, and search the trade site in one click.
 • Bookmarks, history & stat groups – nested folders with custom icons and colors, date-grouped search history, search preview before opening, overlayable stat group templates, and TFT Trade import/export.
 • Market Translation – display the international trade site and pobb.in pages in Traditional or Simplified Chinese using official Taiwan or China realm wording (optional bilingual mode).
-• Trade-skin themes & Game Data Updates – 12 official trade-site style themes with 4-color custom JSON sharing, compact density, UI scale, hotkeys, module toggles, and optional automatic game-data updates between store releases.
+• Trade-skin themes & Game Data Updates – 12 official trade-site style themes with 4-color custom JSON sharing, pinned or floating sidebar, compact density, UI scale, hotkeys, module toggles, and optional automatic game-data updates between store releases.
 • Interface in English, Traditional Chinese, and Simplified Chinese.
 
 PRIVACY
@@ -95,16 +95,16 @@ PoeXD 是專為《流亡黯道》（Path of Exile / PoE 1 & PoE2）官方交易�
 • 寬螢幕雙欄版面：將官方篩選欄固定於結果列表旁，支援拖曳分隔線調整寬度、一鍵收合、自動隱藏官網標頭與「只看已填屬性」精簡檢視列。
 • 找相似（稀有裝備比價與升級）：從搜尋結果、釘選物品、搜尋結果看板或 PoB 購物清單一鍵尋找同級、升級或可加工裝備，內建 Pareto 落地總成本 vs 相似度圖，PoE 1 另估算工藝台、豐收轉抗、品質與催化劑加工方案。
 • 線上搜尋主控台（Live Search）：在單一分頁同時監聽多組即時搜尋，斷線自動重連，支援單一連線靜音、優先抓取最新上架、API 速率與略過統計、官方／自訂提示音與背景桌面通知。
-• 詞綴選擇器與 T 階工具：依物品類別（含單／雙手武器與副手）與物等瀏覽詞綴，支援標籤左鍵包含／右鍵排除、同組互斥群組提示、展開 T 階批次套用與篩選欄旁 T 階選單。
+• 詞綴選擇器與 T 階工具：與官方篩選並排，依物品類別（含單／雙手武器與副手）與物等瀏覽詞綴，勾選或點選階級即寫入官方表單；支援標籤左鍵包含／右鍵排除、同組互斥提示與篩選欄旁 T 階選單。
 • 快捷篩選與智慧搜尋：在官方搜尋面板加上自訂快捷列，一鍵設定稀有度、等級等非詞綴篩選；官方下拉選單與詞綴選擇器改用智慧搜尋，中文詞綴不必打完整字串，可不分順序、逐字比對，也支援拼音與注音按鍵。
-• 搜尋結果強化：整合國際服（poe.ninja）與台服（官方通貨交易所 CDN）匯率換算與排序、PoE 2 三層價格換算與符文覆寫試算／排序工具列（已支援 PoE 2 1.0：自動推導、符文保護、DPS／大傷雙欄排序、預估補裝與落地總成本、符文選擇記憶）、自訂詞綴高亮（4 樣式 × 5 色）、常駐詞綴階級與數值範圍、懸停詞綴橫向對齊與詞綴名稱浮動、+和 / -不 快篩、複製英文 PoB 裝備文字與 PoEDB 連結。
+• 搜尋結果強化：整合國際服（poe.ninja）與台服（官方通貨交易所 CDN）匯率換算與排序（可自選換算單位）、PoE 2 三層價格換算與符文覆寫試算／排序工具列（已支援 PoE 2 1.0：自動推導、符文保護、DPS／大傷雙欄排序、預估補裝與落地總成本、符文選擇記憶）、自訂詞綴高亮（4 樣式 × 5 色）、常駐詞綴階級與數值範圍、懸停詞綴橫向對齊與詞綴名稱浮動、+和 / -不 快篩、複製英文 PoB 裝備文字與 PoEDB 連結。
 • 搜尋結果看板：除了側邊欄集中篩選排序，也直接在官方頁結果列內嵌次級篩選與多件賣家快篩（含門檻切換、批次載入與同步過濾橫幅），依倉庫分組找出多件直購賣家並支援分倉前往藏身處與自動複製倉庫搜尋字串。
 • 釘選物品：釘選搜尋結果以官方卡片樣式回頭比價，已售出商品自動歸納。
 • 市集統計：將官方交易歷史的售出紀錄永久封存於本機，依聯盟與帳號檢視營收並以成交當時匯率換算，可依詞綴數值、非傳奇裝備估計階級與傳奇擲值比對自己的成交價。
 • PoB 購物清單：匯入 Path of Building 代碼或 poe.ninja、pobb.in、pastebin 分享網址，以附物品圖示與插槽連線的裝備紙娃娃整理裝備與寶石並一鍵搜尋。
 • 書籤、歷史與常用詞綴群組：樹狀資料夾（自訂圖示與顏色）、依日期分組的搜尋歷史、開啟前搜尋預覽、可疊加的常用詞綴群組，以及與 TFT Trade Extension 雙向匯入匯出。
 • POE 市集漢化與 pobb.in 翻譯：以台服或騰訊服官方用語顯示國際服市集介面、篩選器與搜尋結果，可獨立開啟下拉選單與結果詞綴的中英並列，並同步漢化 pobb.in 分享頁。
-• 官方市集風格外觀與遊戲資料更新：12 款直角內建主題與 4 核心色 JSON 配色分享、緊湊密度、縮放比例、快捷鍵與模組開關；支援遊戲改版後免等商店審核的詞綴與 T 階資料更新（可於設定關閉）。
+• 官方市集風格外觀與遊戲資料更新：12 款直角內建主題與 4 核心色 JSON 配色分享、側邊欄常駐或浮動、緊湊密度、縮放比例、快捷鍵與模組開關；支援遊戲改版後免等商店審核的詞綴與 T 階資料更新（可於設定關閉）。
 • 擴充介面支援繁體中文、简体中文與 English。
 
 隱私與授權
@@ -137,16 +137,16 @@ PoeXD 是专为《流放之路》（Path of Exile / PoE 1 & PoE2）官方交易�
 • 宽屏双栏布局：将官方筛选栏固定于结果列表旁，支持拖拽分隔线调整宽度、一键折叠、自动隐藏官网标题栏与「只看已填属性」精简视图栏。
 • 找相似（稀有装备比价与升级）：从搜索结果、置顶物品、搜索结果看板或 PoB 购物清单一键寻找同级、升级或可加工装备，内置 Pareto 落地总成本 vs 相似度图，PoE 1 另估算工艺台、丰收转抗、品质与催化剂加工方案。
 • 线上搜索主控台（Live Search）：在单个标签页同时监听多组实时搜索，断线自动重连，支持单个连接静音、优先抓取最新上架、API 速率与跳过统计、官方／自定义提示音与后台桌面通知。
-• 词缀选择器与 T 阶工具：按物品类别（含单／双手武器与副手）与物等浏览词缀，支持标签左键包含／右键排除、同组互斥分组提示、展开 T 阶批量应用与筛选栏旁 T 阶菜单。
+• 词缀选择器与 T 阶工具：与官方筛选并排，按物品类别（含单／双手武器与副手）与物等浏览词缀，勾选或点选阶级即写入官方表单；支持标签左键包含／右键排除、同组互斥提示与筛选栏旁 T 阶菜单。
 • 快捷筛选与智能搜索：在官方搜索面板加上自定义快捷栏，一键设置稀有度、等级等非词缀筛选；官方下拉菜单与词缀选择器改用智能搜索，中文词缀无需输入完整字串，可不分顺序、逐字匹配，也支持拼音与注音按键。
-• 搜索结果增强：集成国际服（poe.ninja）与台服（官方通货交易所 CDN）汇率换算与排序、PoE 2 三层价格换算与符文覆写试算／排序工具栏（已支持 PoE 2 1.0：自动推导、符文保护、DPS／单次大伤双栏排序、预估补装与落地总成本、符文选择记忆）、自定义词缀高亮（4 样式 × 5 色）、常驻词缀阶级与数值范围、悬停词缀横向对齐与词缀名称浮动、+与 / -非 快筛、复制英文 PoB 装备文本与 PoEDB 链接。
+• 搜索结果增强：集成国际服（poe.ninja）与台服（官方通货交易所 CDN）汇率换算与排序（可自选换算单位）、PoE 2 三层价格换算与符文覆写试算／排序工具栏（已支持 PoE 2 1.0：自动推导、符文保护、DPS／单次大伤双栏排序、预估补装与落地总成本、符文选择记忆）、自定义词缀高亮（4 样式 × 5 色）、常驻词缀阶级与数值范围、悬停词缀横向对齐与词缀名称浮动、+与 / -非 快筛、复制英文 PoB 装备文本与 PoEDB 链接。
 • 搜索结果看板：除侧边栏集中筛选排序外，也在官方页结果栏直接内嵌次级筛选与多件卖家快筛（含阈值切换、批量加载与同步过滤横幅），按仓库分组找出多件直购卖家并支持分仓前往藏身处及自动复制仓库搜索字串。
 • 置顶物品：置顶搜索结果以官方卡片样式回头比价，已售出商品自动归纳。
 • 市集统计：将官方交易历史的售出记录永久保存在本地，按联盟与账号查看营收并以成交当时汇率换算，可按词缀数值、非传奇装备估计阶级与传奇 roll 值百分比比对自己的成交价。
 • PoB 购物清单：导入 Path of Building 代码或 poe.ninja、pobb.in、pastebin 分享链接，以附物品图标与插槽连线的装备纸娃娃整理装备与宝石并一键搜索。
 • 书签、历史与常用词缀群组：树状文件夹（自定义图标与颜色）、按日期分组的搜索历史、打开前搜索预览、可叠加的常用词缀群组，以及与 TFT Trade Extension 双向导入导出。
 • POE 市集汉化与 pobb.in 翻译：以腾讯服或台服官方用语显示国际服市集界面、筛选器与搜索结果，可独立开启下拉菜单与结果词缀的中英对照，并同步汉化 pobb.in 分享页。
-• 官方市集风格外观与游戏数据更新：12 款直角内置主题与 4 核心色 JSON 配色分享、紧凑密度、缩放比例、快捷键与模块开关；支持游戏改版后免等商店审核的词缀与 T 阶数据更新（可在设置关闭）。
+• 官方市集风格外观与游戏数据更新：12 款直角内置主题与 4 核心色 JSON 配色分享、侧边栏常驻或浮动、紧凑密度、缩放比例、快捷键与模块开关；支持游戏改版后免等商店审核的词缀与 T 阶数据更新（可在设置关闭）。
 • 扩展界面支持简体中文、繁体中文与 English。
 
 隐私与许可
