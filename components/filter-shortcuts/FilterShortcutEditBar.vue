@@ -195,6 +195,7 @@ useSortableTrashList({
 <template>
   <div
     class="pxd-fs-row pxd-fs-row-editing"
+    :data-position="barPosition"
     role="group"
     :aria-label="t('filterShortcuts.settings.title')"
     data-testid="filter-shortcut-edit-bar"

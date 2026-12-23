@@ -173,6 +173,7 @@ onUnmounted(() => {
   <div
     ref="rowRef"
     class="pxd-fs-row"
+    :data-position="barPosition"
     role="toolbar"
     :aria-label="t('filterShortcuts.title')"
     data-testid="filter-shortcut-row"

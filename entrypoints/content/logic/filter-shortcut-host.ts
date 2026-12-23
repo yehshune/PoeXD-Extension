@@ -49,6 +49,12 @@ const CONTROLS_HEIGHT_VAR = '--poexd-search-controls-height';
 
 const SEARCH_CONTROLS_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel > .controls`;
 const SEARCH_NAME_BAR_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel > .search-bar:not(.search-advanced)`;
+const VISIBLE_BAR = `${FILTER_SHORTCUT_HOST_TAG}:not([hidden])`;
+const NAME_BAR_ABOVE = `${TRADE_ROOT_SELECTOR}${TRADE_ROOT_SELECTOR} .search-panel > .search-bar:has(+ ${VISIBLE_BAR}):not(.search-advanced)`;
+const VISIBLE_BAR_NEIGHBORS = [
+  `${TRADE_ROOT_SELECTOR}${TRADE_ROOT_SELECTOR} .search-panel > ${VISIBLE_BAR} + .controls`,
+  NAME_BAR_ABOVE,
+].join(',\n    ');
 const SEARCH_PANEL_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel`;
 /** 官方「隱藏篩選」後的進階篩選區（官網只加上此 class 並把高度設為 0） */
 const SEARCH_ADVANCED_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel > .search-advanced`;
@@ -113,6 +119,23 @@ function ensureHostPageStyle(doc: Document): void {
       bottom: 0 !important;
       z-index: 3 !important;
       background: oklch(0.11 0.005 250) !important;
+    }
+    /* 快捷列在上方時，貼底的搜尋按鈕列直接鄰接篩選區，需自己留線 */
+    html[${FILTER_SHORTCUT_DOCK_ATTR}="top"] ${SEARCH_CONTROLS_SELECTOR} {
+      border-top: 1px solid oklch(0.25 0.008 250) !important;
+    }
+    /* 與相鄰的官方列合成同一區：同底色、中間不留線。id 重複一次以蓋過雙欄版面的框線規則 */
+    ${VISIBLE_BAR_NEIGHBORS} {
+      border-block-width: 0 !important;
+      background: oklch(0.11 0.005 250) !important;
+    }
+    ${NAME_BAR_ABOVE} {
+      padding-bottom: 8px !important;
+    }
+    /* 單欄收合篩選區時上下都是搜尋列，沒有要分隔的內容 */
+    html:not([${TWO_COLUMN_ATTR}="active"]) .${SEARCH_ADVANCED_HIDDEN_CLASS} + ${FILTER_SHORTCUT_HOST_TAG},
+    html:not([${TWO_COLUMN_ATTR}="active"]) ${FILTER_SHORTCUT_HOST_TAG}:has(+ .${SEARCH_ADVANCED_HIDDEN_CLASS}) {
+      --poexd-fs-divider: 0px;
     }
     /* 只看已填屬性會讓篩選區變短；保留高度，底部的按鈕才不會從游標下移走 */
     html[${FILTER_SHORTCUT_DOCK_ATTR}="bottom"][${ACTIVE_FILTERS_ONLY_ATTR}="true"] ${SEARCH_ADVANCED_SELECTOR} {

@@ -8,11 +8,12 @@
   gap: 8px;
   width: 100%;
   margin: 0;
-  padding: 8px;
-  border-top: 1px solid oklch(0.88 0.012 80 / 0.14);
-  border-bottom: 1px solid oklch(0.88 0.012 80 / 0.1);
+  padding: 8px 8px 0;
+  border: 0 solid oklch(0.25 0.008 250);
+  border-top-width: var(--poexd-fs-divider, 1px);
   border-radius: 0;
-  background: oklch(0.115 0.005 70);
+  /* 底色與線條同官方搜尋按鈕列；相鄰官方列的框線由宿主移除（見 filter-shortcut-host.ts） */
+  background: oklch(0.11 0.005 250);
   box-sizing: border-box;
   font-family:
     FontinSmallCaps, 'Segoe UI', 'Microsoft JhengHei UI', 'Microsoft JhengHei', 'PingFang TC',
@@ -20,8 +21,14 @@
   font-size: 12px;
 }
 
+/* 在上方時併入搜尋名稱列，只在與篩選區交界處留線 */
+.pxd-fs-row[data-position='top'] {
+  padding: 0 8px 8px;
+  border-width: 0 0 var(--poexd-fs-divider, 1px);
+}
+
 .pxd-fs-row-editing {
-  background: oklch(0.15 0.012 74);
+  border-color: oklch(0.74 0.08 78 / 0.72);
 }
 
 .pxd-fs-chips {
