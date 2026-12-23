@@ -26,6 +26,7 @@ import { initHotkeysAndTildeListeners } from './hotkeys';
 import { installNumberInputWheelGuard } from './number-input-wheel-guard';
 import { syncSmartSearchEnabled } from './smart-search-sync';
 import { connectSearchObservationSession } from './search-observation-session';
+import { installSearchPageTitle } from './search-page-title';
 import { mountSidebarLayout, reserveSidebarPageLayout } from './sidebar-layout';
 import {
   createTwoColumnLayoutController,
@@ -108,6 +109,7 @@ export interface ContentPageRuntimeDeps {
   getHydratedModsByGroup: typeof getHydratedModsByGroup;
   markAffixSelectorPrewarmed: typeof markAffixSelectorPrewarmed;
   connectSearchObservationSession: typeof connectSearchObservationSession;
+  installSearchPageTitle: typeof installSearchPageTitle;
   watchTradePageMode: typeof watchTradePageMode;
   createInitialPageLoadGate: typeof createInitialPageLoadGate;
   markInitialPageLoadLoaded: () => void;
@@ -214,6 +216,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   getHydratedModsByGroup,
   markAffixSelectorPrewarmed,
   connectSearchObservationSession,
+  installSearchPageTitle,
   watchTradePageMode,
   createInitialPageLoadGate,
   markInitialPageLoadLoaded: () => initialPageLoadSignal.markLoaded(),
@@ -527,6 +530,12 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         host.syncAppearance(preferences.read());
       });
       if (pageRole === 'normal') {
+        // 主控台分頁的標題另由主控台固定，只在一般頁面換成搜尋名稱
+        try {
+          disposables.add(deps.installSearchPageTitle({ version, preferences }));
+        } catch (error) {
+          console.error('[PoeXD] 更新分頁標題失敗:', error);
+        }
         guard.install('filter-shortcuts', () => {
           const host = deps.mountFilterShortcutHost({
             ctx,

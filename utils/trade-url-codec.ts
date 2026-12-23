@@ -370,6 +370,9 @@ const GENERIC_OFFICIAL_TITLES = new Set([
   '交易 - 流亡黯道2',
 ]);
 
+/** 官方預設標題依網域、頁面與語言而異，例如「搜尋道具 - 交易市集 - Path of Exile 2」「PoE2 Trade - Path of Exile」 */
+const OFFICIAL_TITLE_SUFFIX = / - Path of Exile(?: 2)?$/;
+
 /** 未命名項目以存檔當時的介面語言寫入，切換語言後仍要認得 */
 const UNNAMED_TITLES = new Set([
   '未命名搜尋',
@@ -384,5 +387,6 @@ export function isGenericTradePageTitle(rawTitle: string, version: PoeVersion = 
   const trimmed = rawTitle.trim();
   if (!trimmed) return true;
   if (GENERIC_OFFICIAL_TITLES.has(trimmed) || UNNAMED_TITLES.has(trimmed)) return true;
+  if (OFFICIAL_TITLE_SUFFIX.test(trimmed)) return true;
   return trimmed === getTradeVersionProfile(version).defaultTitle;
 }

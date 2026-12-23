@@ -220,6 +220,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
       order.push('prewarm:affixSelector');
     }),
     connectSearchObservationSession: vi.fn(async () => searchSessionCleanup),
+    installSearchPageTitle: vi.fn(() => () => {}),
     watchTradePageMode: vi.fn((cb) => {
       cb('search');
       return pageModeCleanup;

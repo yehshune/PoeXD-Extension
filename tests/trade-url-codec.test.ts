@@ -751,6 +751,8 @@ describe('trade-url-codec (extension)', () => {
       expect(isGenericTradePageTitle('未命名搜尋')).toBe(true);
       expect(isGenericTradePageTitle('Path of Exile - Trade')).toBe(true);
       expect(isGenericTradePageTitle('流亡黯道 - 交易市集', 'poe1')).toBe(true);
+      expect(isGenericTradePageTitle('搜尋道具 - 交易市集 - Path of Exile 2', 'poe2')).toBe(true);
+      expect(isGenericTradePageTitle('PoE2 Trade - Path of Exile', 'poe2')).toBe(true);
       expect(isGenericTradePageTitle('我的閃電箭配置')).toBe(false);
       // 以其他介面語言存下的未命名項目
       expect(isGenericTradePageTitle('未命名搜索')).toBe(true);
