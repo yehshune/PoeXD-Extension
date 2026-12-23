@@ -1359,7 +1359,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmarkImport.diff.empty': 'Empty',
 
   // History Pane
-  'history.search.placeholder': 'Search history',
+  'history.search.placeholder': 'Search by name',
   'history.action.clearAll': 'Clear History',
   'history.dialog.clearAllTitle': 'Clear History',
   'history.dialog.clearAllConfirm':
@@ -1640,7 +1640,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Clear {count} unbookmarked history entries? Bookmarked entries will be kept.',
   'history.clearAllTitle': 'Clear all search history',
   'history.menuTooltip': 'History actions',
-  'history.stoppedNotice': 'Recording paused; existing history can still be viewed and cleared',
+  'history.stoppedNotice': 'New searches are not being recorded',
   'history.invalidTooltip':
     'Legacy search hash is deprecated by official trade site. This entry will open an empty search.',
   'history.empty.stopped': 'No search history (recording paused)',

@@ -77,6 +77,7 @@ export interface HistoryRowView {
   readonly isLegacy: boolean;
   readonly otherLeague: string | null;
   readonly formattedTime: string;
+  readonly fullTime: string;
   readonly bookmarked: boolean;
 }
 
@@ -85,31 +86,44 @@ export interface HistoryRowGroupView {
   readonly rows: readonly HistoryRowView[];
 }
 
-/** 格式化歷史紀錄時間戳記為相對或精簡時間 */
+const pad2 = (value: number): string => String(value).padStart(2, '0');
+const formatClock = (date: Date): string => `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+const formatMonthDay = (date: Date): string =>
+  `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+
+const startOfDay = (now: Date, daysAgo = 0): number =>
+  new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime();
+
+/** 列上的精簡時間，與分組標題互補：今天寫多久以前，昨天寫時刻，更早寫日期（跨年才帶年份） */
 export function formatHistoryTimestamp(
   timestamp?: number | string,
   nowMs: number = Date.now(),
 ): string {
-  if (!timestamp) return '';
-  try {
-    const date = new Date(timestamp);
-    const diffMs = nowMs - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-
+  const date = toValidDate(timestamp);
+  if (!date) return '';
+  const now = new Date(nowMs);
+  if (date.getTime() >= startOfDay(now)) {
+    const diffMins = Math.floor((nowMs - date.getTime()) / 60000);
     if (diffMins < 1) return t('tools.time.justNow');
     if (diffMins < 60) return t('tools.time.minutesAgo', { count: diffMins });
-    const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return t('tools.time.hoursAgo', { count: diffHours });
-    const diffDays = Math.floor(diffHours / 24);
-    if (diffDays < 7) return t('tools.time.daysAgo', { count: diffDays });
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    const hh = String(date.getHours()).padStart(2, '0');
-    const mm = String(date.getMinutes()).padStart(2, '0');
-    return `${m}-${d} ${hh}:${mm}`;
-  } catch {
-    return '';
+    return t('tools.time.hoursAgo', { count: Math.floor(diffMins / 60) });
   }
+  if (date.getTime() >= startOfDay(now, 1)) return formatClock(date);
+  return date.getFullYear() === now.getFullYear()
+    ? formatMonthDay(date)
+    : `${date.getFullYear()}-${formatMonthDay(date)}`;
+}
+
+/** 完整日期與時刻，供滑過時間時查看 */
+export function formatHistoryFullTime(timestamp?: number | string): string {
+  const date = toValidDate(timestamp);
+  return date ? `${date.getFullYear()}-${formatMonthDay(date)} ${formatClock(date)}` : '';
+}
+
+function toValidDate(timestamp?: number | string): Date | null {
+  if (!timestamp) return null;
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 export function buildGroupedHistoryViews(input: {
@@ -148,6 +162,7 @@ export function buildGroupedHistoryViews(input: {
         isLegacy: meta.isLegacy,
         otherLeague: resolveOtherLeagueLabel(meta.league, currentPageMeta.league),
         formattedTime: formatHistoryTimestamp(entry.visitedAt, nowMs),
+        fullTime: formatHistoryFullTime(entry.visitedAt),
         bookmarked: Boolean(matched),
       };
     }),
@@ -210,9 +225,9 @@ export function groupHistoryEntriesByTime(
   nowMs: number = Date.now(),
 ): HistoryTimeGroup[] {
   const now = new Date(nowMs);
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
-  const startOfLast7Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+  const startOfToday = startOfDay(now);
+  const startOfYesterday = startOfDay(now, 1);
+  const startOfLast7Days = startOfDay(now, 6);
 
   const buckets: Record<HistoryTimeGroupKey, HistoryEntry[]> = {
     today: [],

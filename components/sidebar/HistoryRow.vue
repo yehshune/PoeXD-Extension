@@ -8,6 +8,7 @@ import {
   Eye,
   Link2,
   MoreVertical,
+  Search,
   Trash2,
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -28,24 +29,18 @@ import type { SearchEntryClickAction } from '@/utils/preferences-contract';
 import type { HistoryEntry } from '@/utils/search-records';
 import FolderIcon from './FolderIcon.vue';
 import { getFolderItemIndentLevel } from './bookmark-tree';
+import { useKeyboardFocusWithin } from './composables/useKeyboardFocusWithin';
 import type { HistoryRowView } from './history-presentation';
 import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from './row-state-classes';
 
-const {
-  row,
-  isPreviewActive,
-  isMenuOpen,
-  historyClickAction,
-  hasBookmarkedHistory,
-  flattenedBookmarkFolders,
-} = defineProps<{
-  row: HistoryRowView;
-  isPreviewActive: boolean;
-  isMenuOpen: boolean;
-  historyClickAction: SearchEntryClickAction;
-  hasBookmarkedHistory: boolean;
-  flattenedBookmarkFolders: readonly FlattenedFolderTarget<BookmarkCollectionGroup>[];
-}>();
+const { row, isPreviewActive, isMenuOpen, historyClickAction, flattenedBookmarkFolders } =
+  defineProps<{
+    row: HistoryRowView;
+    isPreviewActive: boolean;
+    isMenuOpen: boolean;
+    historyClickAction: SearchEntryClickAction;
+    flattenedBookmarkFolders: readonly FlattenedFolderTarget<BookmarkCollectionGroup>[];
+  }>();
 
 const emit = defineEmits<{
   primaryClick: [entry: HistoryEntry, event: Event];
@@ -67,6 +62,13 @@ const activateActions = () => {
   }
 };
 
+const { isKeyboardFocusWithin, handleFocusIn, handleFocusOut } = useKeyboardFocusWithin();
+
+const handleRowFocusIn = (event: FocusEvent) => {
+  activateActions();
+  handleFocusIn(event);
+};
+
 const showRowActions = computed(() => actionsActivated.value || isMenuOpen || isPreviewActive);
 
 const rowStateClass = computed(() =>
@@ -84,23 +86,25 @@ const handleMenuOpenChange = (open: boolean) => {
     :data-history-id="row.entry.id"
     :data-current="row.isCurrent ? 'true' : undefined"
     :data-preview="isPreviewActive ? 'true' : undefined"
+    :data-keyboard-focus="isKeyboardFocusWithin ? 'true' : undefined"
     :class="rowStateClass"
-    class="history-row-item group relative flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)] transition-colors"
+    class="history-row-item group relative flex items-center justify-between gap-[var(--pxd-space-sm)] border-0 border-b border-border last:border-b-0 px-[var(--pxd-space-md)] py-[var(--pxd-bookmark-row-padding-y)] text-[length:var(--pxd-font-secondary)] transition-colors"
     @pointerenter="activateActions"
-    @focusin="activateActions"
+    @focusin="handleRowFocusIn"
+    @focusout="handleFocusOut"
   >
     <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)]">
       <div
         v-if="row.entry.icon"
-        class="flex size-[var(--control-height-sm)] shrink-0 items-center justify-center"
+        class="flex size-[var(--pxd-folder-icon-slot-height,24px)] shrink-0 items-center justify-center"
       >
-        <img :src="row.entry.icon" class="size-[var(--control-height-sm)] object-contain" />
+        <img :src="row.entry.icon" alt="" class="size-full object-contain" />
       </div>
       <div
         v-else
-        class="flex size-[var(--control-height-sm)] shrink-0 items-center justify-center rounded-sm border border-border bg-muted"
+        class="flex size-[var(--pxd-folder-icon-slot-height,24px)] shrink-0 items-center justify-center"
       >
-        <span class="text-[length:var(--pxd-font-micro)] font-bold text-muted-foreground">?</span>
+        <Search class="size-[var(--control-icon-sm,14px)] text-muted-foreground" />
       </div>
       <div class="flex min-w-0 flex-1 flex-col pr-[var(--pxd-space-xs)]">
         <a
@@ -108,23 +112,37 @@ const handleMenuOpenChange = (open: boolean) => {
           :aria-current="row.isCurrent ? 'page' : undefined"
           @click.prevent="emit('primaryClick', row.entry, $event)"
           :class="row.isCurrent ? 'text-primary font-semibold' : 'text-foreground'"
-          class="min-w-0 truncate text-[length:var(--pxd-font-body)] hover:text-primary no-underline"
+          class="min-w-0 truncate text-[length:var(--pxd-font-body)] hover:text-primary no-underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           :title="row.name"
         >
           {{ row.name }}
         </a>
-        <span
-          v-if="row.criteriaHint"
-          data-test="history-criteria-hint"
-          class="min-w-0 truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
-          :title="row.criteriaHint"
+        <!-- 其他聯盟與條件放在名稱下方，不佔名稱的寬度 -->
+        <div
+          v-if="row.otherLeague || row.criteriaHint"
+          class="flex min-w-0 items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
         >
-          {{ row.criteriaHint }}
-        </span>
+          <span
+            v-if="row.otherLeague"
+            data-test="history-league-badge"
+            class="min-w-0 truncate"
+            :class="row.criteriaHint && 'max-w-[7.5em] shrink-0'"
+            :title="t('history.row.otherLeagueTooltip', { league: row.otherLeague })"
+            >{{ row.otherLeague }}</span
+          >
+          <span
+            v-if="row.criteriaHint"
+            data-test="history-criteria-hint"
+            class="min-w-0 truncate"
+            :title="row.criteriaHint"
+          >
+            {{ row.criteriaHint }}
+          </span>
+        </div>
       </div>
       <div
         data-test="history-row-meta"
-        class="flex shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:hidden group-has-[[data-state=open]]:hidden"
+        class="flex shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:hidden group-has-[[data-state=open]]:hidden group-data-[keyboard-focus]:hidden"
       >
         <span
           v-if="row.isLive"
@@ -134,47 +152,33 @@ const handleMenuOpenChange = (open: boolean) => {
           {{ t('history.row.liveBadge') }}
         </span>
         <span
-          v-if="row.otherLeague"
-          data-test="history-league-badge"
-          class="shrink-0 max-w-[7.5em] truncate rounded-sm bg-muted px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
-          :title="t('history.row.otherLeagueTooltip', { league: row.otherLeague })"
-        >
-          {{ row.otherLeague }}
-        </span>
-        <span
           v-if="row.isLegacy"
           class="legacy-search-badge shrink-0 text-[length:var(--pxd-font-micro)] text-destructive"
           :title="t('history.invalidTooltip')"
           >{{ t('common.invalid') }}</span
         >
         <span
+          v-if="row.bookmarked"
+          data-test="history-bookmarked-indicator"
+          class="inline-flex shrink-0 items-center text-primary"
+          :title="t('history.row.bookmarked')"
+          :aria-label="t('history.row.bookmarked')"
+        >
+          <BookmarkCheck class="size-[var(--control-icon-sm,14px)]" />
+        </span>
+        <span
           data-test="history-timestamp"
+          :title="row.fullTime"
           class="shrink-0 text-right leading-none tabular-nums text-[length:var(--pxd-font-micro)] text-muted-foreground"
         >
           {{ row.formattedTime }}
-        </span>
-        <span
-          v-if="hasBookmarkedHistory"
-          data-test="history-bookmarked-slot"
-          :aria-hidden="row.bookmarked ? undefined : 'true'"
-          class="inline-flex size-[var(--control-icon-sm,14px)] shrink-0 items-center justify-center"
-        >
-          <span
-            v-if="row.bookmarked"
-            data-test="history-bookmarked-indicator"
-            class="inline-flex items-center text-primary"
-            :title="t('history.row.bookmarked')"
-            :aria-label="t('history.row.bookmarked')"
-          >
-            <BookmarkCheck class="size-[var(--control-icon-sm,14px)]" />
-          </span>
         </span>
       </div>
     </div>
 
     <div
       v-if="showRowActions"
-      class="history-row-actions hidden shrink-0 items-center gap-[var(--pxd-space-xs)] group-hover:flex group-has-[[data-state=open]]:flex"
+      class="history-row-actions -my-[var(--pxd-bookmark-row-padding-y)] hidden shrink-0 items-center gap-[var(--pxd-space-xs)] group-hover:flex group-has-[[data-state=open]]:flex group-data-[keyboard-focus]:flex"
     >
       <Button
         v-if="historyClickAction === 'preview'"

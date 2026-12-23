@@ -86,7 +86,7 @@ onUnmounted(() => {
 <template>
   <div
     data-slot="sidebar-pane"
-    :class="cn('flex h-full min-h-0 flex-col overflow-hidden @container', className)"
+    :class="cn('relative flex h-full min-h-0 flex-col overflow-hidden @container', className)"
     style="container-type: inline-size"
   >
     <div
@@ -133,6 +133,15 @@ onUnmounted(() => {
       class="min-h-0 flex-1 overflow-hidden"
     >
       <slot name="scroll" />
+    </div>
+
+    <!-- 浮在捲動區底部、不佔版面高度；捲動區尾端的留白讓最後幾列仍可捲到它上方 -->
+    <div
+      v-if="$slots.overlay"
+      data-slot="sidebar-pane-overlay"
+      class="pointer-events-none absolute inset-x-0 bottom-0 p-[var(--pxd-pane-padding)] *:pointer-events-auto"
+    >
+      <slot name="overlay" />
     </div>
   </div>
 </template>

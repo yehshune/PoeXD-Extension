@@ -595,16 +595,16 @@
   background-color: var(--pxd-o-panel);
 }
 
-/* 歷史列：官方搜尋結果列，滑過時左側一條主色線 */
-:host([data-poexd-theme]) .history-row-item,
-[data-poexd-theme] .history-row-item {
+/* 歷史列：同一天的紀錄放在同一個框內平鋪，淡分隔線；左側主色線只留給目前開著或預覽中的列（與書籤一致） */
+:host([data-poexd-theme]) :is([data-history-list], .history-row-item),
+[data-poexd-theme] :is([data-history-list], .history-row-item) {
   border-color: var(--pxd-o-divider-soft);
   background-color: var(--pxd-o-panel);
 }
 
 :host([data-poexd-theme]) .history-row-item a.text-foreground:not(:hover),
 [data-poexd-theme] .history-row-item a.text-foreground:not(:hover) {
-  color: var(--pxd-o-title);
+  color: var(--pxd-o-text);
 }
 
 :host([data-poexd-theme]) .history-row-item:hover,
@@ -612,7 +612,6 @@
 [data-poexd-theme] .history-row-item:hover,
 [data-poexd-theme] .history-row-item:has([data-state='open']) {
   background-color: var(--pxd-o-cell-hover);
-  box-shadow: inset 2px 0 0 var(--pxd-o-mark);
 }
 
 :host([data-poexd-theme]) .history-row-item:is([data-current='true'], [data-preview='true']),
