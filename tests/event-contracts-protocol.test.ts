@@ -79,7 +79,8 @@ type ExpectedInternal =
   | 'poexd-trigger-select-type-modal'
   | 'poexd-open-result-board'
   | 'poexd-toggle-sidebar'
-  | 'poexd-locate-result-row';
+  | 'poexd-locate-result-row'
+  | 'poexd-results-cleared';
 type _InternalExact = Assert<Equal<ContentInternalKeys, ExpectedInternal>>;
 
 type _CrossNoOverlap = Assert<Equal<MainToContentKeys & ContentToMainKeys, never>>;

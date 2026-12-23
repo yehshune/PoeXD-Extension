@@ -774,5 +774,13 @@ describe('result-board-quick-filter-host', () => {
     stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-show-hidden]')!.click();
     await flush();
     expect(stripShadow.querySelectorAll('[data-board-strip-seller]')).toHaveLength(2);
+
+    // 官方清空結果：看板橫條與賣家列都離開結果區
+    expect(stripHost.closest('.results')).not.toBeNull();
+    dispatchPoeEvent('poexd-results-cleared');
+    await flush();
+    expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
+    expect(stripHost.hidden).toBe(true);
+    expect(stripHost.closest('.results')).toBeNull();
   });
 });

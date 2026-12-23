@@ -300,6 +300,12 @@ export class ResultBoardRuntime {
       subscribeSimilarBatchActive((active) => {
         this.dom.setOfficialFilterSuspended(active);
       }),
+      listenPoeEvent('poexd-results-cleared', () => {
+        // 找相似批次的切換也會換掉結果清單，離開批次時要恢復原本的篩選
+        if (isSimilarBatchActive()) return;
+        this.filters.resetForNewSearch();
+        this.syncOfficialFilter(null);
+      }),
       listenPoeEvent('poexd-whisper-outcome', (detail) => {
         const outcome = parseWhisperOutcome(detail);
         if (outcome) this.travelController.handleWhisperOutcome(outcome);

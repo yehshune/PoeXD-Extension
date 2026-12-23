@@ -235,6 +235,8 @@ export interface PoeContentInternalEventMap {
   'poexd-toggle-sidebar': void;
   /** 程式化定位官方結果列（看板／找相似）：通知雙欄捲動橋接暫時抑制自動載入更多 */
   'poexd-locate-result-row': void;
+  /** 官方清空了結果區（例如按「清除」）；擴充插在結果區的東西應一併收掉 */
+  'poexd-results-cleared': void;
 }
 
 /**
@@ -260,6 +262,7 @@ export const POE_CONTENT_INTERNAL_EVENT_TYPES = [
   'poexd-open-result-board',
   'poexd-toggle-sidebar',
   'poexd-locate-result-row',
+  'poexd-results-cleared',
 ] as const satisfies readonly (keyof PoeContentInternalEventMap)[];
 
 type MissingInternalEventType = Exclude<

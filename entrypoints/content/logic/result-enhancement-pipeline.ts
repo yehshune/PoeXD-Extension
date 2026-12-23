@@ -7,7 +7,7 @@
  * - 統一透過 `ResultEnhancementHostPort` 隔離所有外部副作用
  * - 驅動各結果增強 adapter，並在模式切換與釋放時一致清理
  */
-import { parsePoeFetchResultBatch } from '@/utils/event-contracts';
+import { dispatchPoeEvent, parsePoeFetchResultBatch } from '@/utils/event-contracts';
 import { isSameCurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import { createPobItemExporter } from '@/utils/pob-item-export';
@@ -112,6 +112,7 @@ export class ResultEnhancementHost {
   private readonly similarMarksAdapter: ResultSimilarMarksAdapter;
   private readonly enhancers: readonly ResultEnhancer[];
   private readonly guard = createFeatureGuard();
+  private resultListRemoved = false;
 
   constructor(
     private readonly version: PoeVersion,
@@ -438,6 +439,7 @@ export class ResultEnhancementHost {
     }
     this.pendingRoots.clear();
     this.pendingRows.clear();
+    this.resultListRemoved = false;
     this.observerCleanups.forEach((cleanup) => cleanup());
     this.observerCleanups = [];
   }
@@ -461,6 +463,10 @@ export class ResultEnhancementHost {
         ) {
           return;
         }
+        if (Array.from(mutation.removedNodes).some((node) => this.isResultList(node))) {
+          this.resultListRemoved = true;
+          this.scheduleFlush();
+        }
         mutation.addedNodes.forEach((node) => {
           if (this.orderingCoordinator.isRecentlyMovedRow(node)) return;
           this.collectAddedNode(node);
@@ -472,6 +478,20 @@ export class ResultEnhancementHost {
     observer.observe(body, { childList: true, subtree: true });
     const root = this.port.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root) this.queueRoot(root);
+  }
+
+  private isResultList(node: Node): boolean {
+    const ElementCtor = this.port.doc.defaultView?.Element ?? Element;
+    return node instanceof ElementCtor && node.matches('.resultset');
+  }
+
+  /** 官方只會移除自己的元素；結果清單沒了就通知各功能收掉插在結果區的東西。重繪換新清單時不算 */
+  private handleResultListRemoval(): void {
+    if (!this.resultListRemoved) return;
+    this.resultListRemoved = false;
+    if (this.port.doc.querySelector(`${TRADE_RESULTS_SELECTOR} .resultset`)) return;
+    this.runStep('result-ordering', 'cleared', () => this.orderingCoordinator.onResultsCleared());
+    dispatchPoeEvent('poexd-results-cleared');
   }
 
   private collectAddedNode(node: Node): void {
@@ -538,6 +558,7 @@ export class ResultEnhancementHost {
     this.pendingRoots.clear();
     this.pendingRows.clear();
 
+    this.handleResultListRemoval();
     restoreOfficialClasses(this.port.doc);
     const isSearchNormal = this.isSearchNormal();
     const active = this.enhancers.filter(

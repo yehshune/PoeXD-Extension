@@ -131,7 +131,11 @@ export function syncInlineStripHostAnchor(
 ): void {
   if (!hostEl) return;
   hostEl.hidden = !visible;
-  if (!visible) return;
+  if (!visible) {
+    // 收起後移出官方結果區，官方清空結果時才不會留下擴充的元素
+    if (hostEl.parentElement !== doc.body) doc.body.append(hostEl);
+    return;
+  }
   const banner = doc.querySelector('.poexd-board-sync-banner');
   const rowTotal = doc.querySelector('.row.row-total');
   const resultset = doc.querySelector('.resultset');

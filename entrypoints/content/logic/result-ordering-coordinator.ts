@@ -239,6 +239,11 @@ export class ResultOrderingCoordinator {
     this.resetSearch(searchId, searchId !== this.activeSearchId);
   }
 
+  /** 官方清空了結果區：移除工具列與橫條，排序方式留給下一次搜尋 */
+  onResultsCleared(): void {
+    removeSortToolbar(this.doc);
+  }
+
   onScopeActiveChange(active: boolean): void {
     if (active === this.scopeActive) return;
     if (!active) this.restoreOriginalOrderAndRemoveToolbar();
