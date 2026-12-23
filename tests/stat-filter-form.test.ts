@@ -75,6 +75,16 @@ describe('官方詞綴群組的即時讀寫', () => {
     expect(form.readStatGroup(0)).toEqual([second]);
     expect(form.readStatGroup(3)).toBeNull();
   });
+
+  it('群組識別跟著群組走，寫入條件或刪除別組都不會改變', () => {
+    const { form, stats } = createForm();
+    stats.push({ type: 'and', filters: [] });
+    const [first, second] = form.readStatGroupIds();
+    expect(first).not.toBe(second);
+    form.applyStatFilterOps(1, [add('explicit.life')]);
+    stats.splice(0, 1);
+    expect(form.readStatGroupIds()).toEqual([second]);
+  });
 });
 
 describe('stat-group RPC 驗證', () => {
@@ -85,7 +95,8 @@ describe('stat-group RPC 驗證', () => {
     expect(validateRequest({ groupIndex: -1, ops: [] }).ok).toBe(false);
     expect(validateRequest({ groupIndex: 0, ops: [{ kind: 'remove' }] }).ok).toBe(false);
     expect(validateRequest({ groupIndex: 0, ops: [{ kind: 'other', min: '1' }] }).ok).toBe(false);
-    expect(validateResponse({ filters: null }).ok).toBe(true);
-    expect(validateResponse({ filters: [{ statId: 'a' }] }).ok).toBe(false);
+    expect(validateResponse({ filters: null, groupIds: ['a'] }).ok).toBe(true);
+    expect(validateResponse({ filters: null }).ok).toBe(false);
+    expect(validateResponse({ filters: [{ statId: 'a' }], groupIds: ['a'] }).ok).toBe(false);
   });
 });

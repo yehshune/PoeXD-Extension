@@ -55,6 +55,13 @@ export function useAffixModalHost({
     isModalOpen.value = false;
   };
 
+  /** 官方群組增減後跟著同一組走；那一組被刪除時關閉面板 */
+  const handleTargetGroupChange = (groupIndex: number | null) => {
+    if (toValue(affixDemoMode)) return;
+    if (groupIndex === null) closeModal();
+    else targetGroupIndex.value = groupIndex;
+  };
+
   const setAffixDialogOpen = (open: boolean) => {
     if (open || toValue(affixDemoMode)) return;
     if (isModalOpen.value) {
@@ -232,6 +239,7 @@ export function useAffixModalHost({
     openAffixModal,
     closeModal,
     setAffixDialogOpen,
+    handleTargetGroupChange,
     handleTypeDialogOpenChange,
   };
 }

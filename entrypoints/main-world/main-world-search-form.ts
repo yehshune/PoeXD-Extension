@@ -241,6 +241,9 @@ export interface FilterBindingChange {
 
 export function createMainWorldSearchForm(deps: MainWorldSearchFormDeps) {
   let retagScheduled = false;
+  /** 群組沒有官方識別，以物件身分編號；刪除別組後仍認得出同一組 */
+  const groupIds = new WeakMap<HostFilterGroup, string>();
+  let nextGroupId = 0;
 
   const scheduleRetag = () => {
     if (retagScheduled) return;
@@ -289,6 +292,16 @@ export function createMainWorldSearchForm(deps: MainWorldSearchFormDeps) {
             ]
           : [],
       );
+    },
+
+    /** 每個詞綴群組的識別，依目前順序排列 */
+    readStatGroupIds(): string[] {
+      const store = deps.getStore();
+      return ((store && getStats(store)) ?? []).map((group) => {
+        const id = groupIds.get(group) ?? `group-${++nextGroupId}`;
+        groupIds.set(group, id);
+        return id;
+      });
     },
 
     /**

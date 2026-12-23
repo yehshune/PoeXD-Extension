@@ -16,9 +16,11 @@ export interface AffixRowSelection {
   row: AffixRow;
   /** 這一列目前對應的那一條；複合詞綴會有多筆官方條件 */
   current: readonly StatGroupFilterEntry[];
+  /** 這一列加入的全部條件，含較早加入的 */
+  entries: readonly StatGroupFilterEntry[];
   /** 這一列總共加入了幾條 */
   count: number;
-  /** 數值正好是「至少此階」的階級；不限或自訂數值為 null */
+  /** 數值正好是「至少此階」的階級，有多階相符時以點選的那一階為準；不限或自訂數值為 null */
   tierIndex: number | null;
 }
 
@@ -87,11 +89,19 @@ export function indexRowsByStatId(rows: readonly AffixRow[]): ReadonlyMap<string
 const isSameBound = (bound: string | undefined, value: number | null) =>
   bound ? Number(bound) === value : value === null;
 
-function findTierIndex(mod: ModGroup, current: readonly StatGroupFilterEntry[]): number | null {
-  const index = (mod.tiers ?? []).findLastIndex((tier) => {
+const hasBounds = (mod: ModGroup, tier: ModTier) =>
+  resolveStatParts(mod, tier).some((part) => part.min || part.max);
+
+/** chosen 為實際點選的階級；數值仍相符就沿用，否則由數值反推 */
+function findTierIndex(
+  mod: ModGroup,
+  current: readonly StatGroupFilterEntry[],
+  chosen: number | undefined,
+): number | null {
+  const tiers = mod.tiers ?? [];
+  const isMatch = (tier: ModTier) => {
     const parts = resolveStatParts(mod, tier);
     return (
-      parts.some((part) => part.min || part.max) &&
       parts.length === current.length &&
       parts.every((part) =>
         current.some(
@@ -102,7 +112,13 @@ function findTierIndex(mod: ModGroup, current: readonly StatGroupFilterEntry[]):
         ),
       )
     );
-  });
+  };
+  const chosenTier = chosen === undefined ? undefined : tiers[chosen];
+  if (chosen !== undefined && chosenTier && isMatch(chosenTier)) return chosen;
+  // 沒有數值的階級與「不限」寫出來相同，只有一階時才能確定就是它
+  const index = tiers.findLastIndex(
+    (tier) => (tiers.length === 1 || hasBounds(mod, tier)) && isMatch(tier),
+  );
   return index === -1 ? null : index;
 }
 
@@ -140,13 +156,15 @@ function findCandidateRows(entry: StatGroupFilterEntry, sharing: readonly AffixR
 /**
  * 從官方群組目前的條件推算清單上每一列的狀態。
  * 只有「同物品類別、同分組」的條件才屬於某一列；其餘同詞綴的條件只列入 others 供標示。
- * owners 記錄本次開啟期間由哪一列加入，用來區分分組名稱相同的列。
+ * owners 記錄本次開啟期間由哪一列加入，用來區分分組名稱相同的列；
+ * chosenTiers 記錄點選的階級，用來區分數值相同的階級。
  */
 export function projectRowSelections(
   entries: readonly StatGroupFilterEntry[],
   rowsByStatId: ReadonlyMap<string, readonly AffixRow[]>,
   selectedType: string,
   owners: ReadonlyMap<string, string>,
+  chosenTiers: ReadonlyMap<string, number> = new Map(),
 ): {
   selections: ReadonlyMap<string, AffixRowSelection>;
   others: ReadonlyMap<string, AffixRowOthers>;
@@ -177,13 +195,17 @@ export function projectRowSelections(
     [...owned].map(([key, { row, entries: rowEntries }]) => {
       const byStat = groupByStatId(rowEntries);
       const current = byStat.map((group) => group[group.length - 1]!);
+      const chosen = current
+        .map(({ bindingId }) => (bindingId ? chosenTiers.get(bindingId) : undefined))
+        .find((index) => index !== undefined);
       return [
         key,
         {
           row,
           current,
+          entries: rowEntries,
           count: Math.max(...byStat.map((group) => group.length)),
-          tierIndex: findTierIndex(row.mod, current),
+          tierIndex: findTierIndex(row.mod, current, chosen),
         },
       ] as const;
     }),
@@ -210,11 +232,14 @@ export function planAdd(row: AffixRow, category: string, tier?: ModTier): StatFi
   }));
 }
 
-export function planRemove(selection: AffixRowSelection): StatFilterOp[] {
-  return selection.current.flatMap(({ bindingId }) =>
-    bindingId ? [{ kind: 'remove', bindingId } as const] : [],
-  );
-}
+const removeOps = (entries: readonly StatGroupFilterEntry[]): StatFilterOp[] =>
+  entries.flatMap(({ bindingId }) => (bindingId ? [{ kind: 'remove', bindingId } as const] : []));
+
+/** 移除目前這一條 */
+export const planRemove = (selection: AffixRowSelection) => removeOps(selection.current);
+
+/** 移除這一列加入的每一條 */
+export const planRemoveAll = (selection: AffixRowSelection) => removeOps(selection.entries);
 
 /** 把目前這一條改成指定階級：能沿用的條件改值，缺的補上，多的移除 */
 export function planSetTier(
@@ -233,6 +258,6 @@ export function planSetTier(
         ? { kind: 'update', bindingId, min: op.min, max: op.max }
         : op;
     }),
-    ...planRemove({ ...selection, current: stale }),
+    ...removeOps(stale),
   ];
 }

@@ -34,8 +34,9 @@ function applyOp(filters: StatGroupFilterEntry[], op: StatFilterOp): StatGroupFi
 /** 以記憶體內的群組代替官方表單，經由真正的跨 world RPC 回應詞綴選擇器 */
 export function installFakeStatGroups(initial: StatGroupFilterEntry[][] = [[]]) {
   let groups = initial;
+  let groupIds = initial.map((_, index) => `group-${index}`);
   const bridge: MainWorldBridge = setupTestMainWorldBridge('fake-stat-groups');
-  const read = (groupIndex: number) => ({ filters: groups[groupIndex] ?? null });
+  const read = (groupIndex: number) => ({ filters: groups[groupIndex] ?? null, groupIds });
   const stops = [
     bridge.handle('stat-group.read', ({ groupIndex }) => read(groupIndex)),
     bridge.handle('stat-group.apply', ({ groupIndex, ops }) => {
@@ -49,6 +50,10 @@ export function installFakeStatGroups(initial: StatGroupFilterEntry[][] = [[]]) 
     group: (index = 0) => groups[index] ?? [],
     replace: (next: StatGroupFilterEntry[][]) => {
       groups = next;
+    },
+    removeGroup: (removed: number) => {
+      groups = groups.filter((_, index) => index !== removed);
+      groupIds = groupIds.filter((_, index) => index !== removed);
     },
     stop: () => stops.forEach((stop) => stop()),
   };

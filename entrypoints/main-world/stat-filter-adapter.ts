@@ -8,7 +8,7 @@ export function initStatFilterAdapter(bridge: MainWorldBridge) {
     const filters = form.readStatGroup(groupIndex);
     return filters === undefined
       ? rpcFail('FORM_STATE_NOT_FOUND', 'FORM_STATE_NOT_FOUND')
-      : { filters };
+      : { filters, groupIds: form.readStatGroupIds() };
   };
 
   const unsubRead = bridge.handle('stat-group.read', ({ groupIndex }) => respond(groupIndex));

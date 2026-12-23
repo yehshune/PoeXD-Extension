@@ -37,6 +37,8 @@ export interface StatGroupApplyRequest {
 export interface StatGroupResponse {
   /** 該位置的群組已不存在時為 null */
   filters: StatGroupFilterEntry[] | null;
+  /** 每個群組的識別，依目前順序排列；群組移動位置後識別不變 */
+  groupIds: string[];
 }
 
 export interface StatFilterRpcMethodMap {
@@ -93,10 +95,11 @@ function isStatGroupFilterEntry(raw: unknown): raw is StatGroupFilterEntry {
 
 function validateStatGroupResponse(raw: unknown): ValidationResult<StatGroupResponse> {
   if (!isRecord(raw)) return INVALID;
-  const { filters } = raw;
-  if (filters === null) return { ok: true, value: { filters } };
+  const { filters, groupIds } = raw;
+  if (!Array.isArray(groupIds) || !groupIds.every(isText)) return INVALID;
+  if (filters === null) return { ok: true, value: { filters, groupIds } };
   return Array.isArray(filters) && filters.every(isStatGroupFilterEntry)
-    ? { ok: true, value: { filters } }
+    ? { ok: true, value: { filters, groupIds } }
     : INVALID;
 }
 

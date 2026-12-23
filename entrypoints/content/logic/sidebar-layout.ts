@@ -684,7 +684,7 @@ export async function mountSidebarLayout(
       ? new MutationObserver(() => {
           // 雙欄切換晚視窗縮放一步，面板要依重排後的官方條件重新定位
           if (affixPanelGroup !== null) {
-            if (!isModalActive) keepTargetGroupInView(affixPanelGroup, updateAffixPanel);
+            if (!isModalActive) updateLayout();
           } else if (currentPinned && !currentCollapsed) updatePageLayout();
         })
       : null;

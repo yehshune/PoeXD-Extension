@@ -9,6 +9,7 @@ import {
   indexRowsByStatId,
   planAdd,
   planRemove,
+  planRemoveAll,
   planSetTier,
   projectRowSelections,
   type AffixRow,
@@ -27,6 +28,15 @@ export interface UseStatGroupSelectionOptions {
   targetGroupIndex: MaybeRefOrGetter<number>;
   selectedType: MaybeRefOrGetter<string>;
   currentTypeGroups: MaybeRefOrGetter<readonly ModGroup[]>;
+  /** 官方群組增減讓目標換了位置；目標被刪除時為 null */
+  onTargetGroupChanged?: (groupIndex: number | null) => void;
+}
+
+interface PlannedChange {
+  rowKey: string;
+  /** 這次點選的階級；不是點階級時不填 */
+  tierIndex?: number;
+  ops: StatFilterOp[];
 }
 
 interface PlanContext {
@@ -43,25 +53,73 @@ export function useStatGroupSelection({
   targetGroupIndex,
   selectedType,
   currentTypeGroups,
+  onTargetGroupChanged,
 }: UseStatGroupSelectionOptions) {
   const entries = shallowRef<readonly StatGroupFilterEntry[]>([]);
   /** bindingId → 加入它的列 */
   const owners = shallowRef<ReadonlyMap<string, string>>(new Map());
+  /** bindingId → 點選的階級；數值相同的階級只能靠它區分 */
+  const chosenTiers = shallowRef<ReadonlyMap<string, number>>(new Map());
 
   const rows = computed(() => buildAffixRows(toValue(currentTypeGroups)));
   const rowsByKey = computed(() => new Map(rows.value.map((row) => [row.key, row])));
   const rowsByStatId = computed(() => indexRowsByStatId(rows.value));
   const projection = computed(() =>
-    projectRowSelections(entries.value, rowsByStatId.value, toValue(selectedType), owners.value),
+    projectRowSelections(
+      entries.value,
+      rowsByStatId.value,
+      toValue(selectedType),
+      owners.value,
+      chosenTiers.value,
+    ),
   );
   const selections = computed(() => projection.value.selections);
 
-  const refresh = async (groupIndex: number): Promise<boolean> => {
+  /** 目前寫入的群組位置；群組移動時先更新這裡，再請宿主跟上 */
+  let currentIndex = toValue(targetGroupIndex);
+  let known: { targetId: string; groupIds: readonly string[] } | null = null;
+  /** 開啟面板或改選另一組就換一輪，舊的回應不再採用 */
+  let session = 0;
+
+  /** 目標群組現在的位置；已被刪除時為 null */
+  const locateTarget = (groupIds: readonly string[]): number | null => {
+    if (!known) return currentIndex;
+    const { targetId, groupIds: previousIds } = known;
+    const moved = groupIds.indexOf(targetId);
+    if (moved !== -1) return moved;
+    // 識別全部換新是整份表單重建（例如載入另一個搜尋），沿用原位置
+    const isDeleted =
+      groupIds.length < previousIds.length && groupIds.some((id) => previousIds.includes(id));
+    return isDeleted || currentIndex >= groupIds.length ? null : currentIndex;
+  };
+
+  /** 讀取目標群組最新的條件，回傳它現在的位置；讀不到或已刪除時為 null */
+  const refresh = async (): Promise<number | null> => {
+    const startedSession = session;
+    const groupIndex = currentIndex;
     const outcome = await requestMainWorld('stat-group.read', { groupIndex });
-    if (groupIndex !== toValue(targetGroupIndex)) return false;
-    entries.value = outcome.ok ? (outcome.data.filters ?? []) : [];
-    if (!outcome.ok) console.warn('[PoeXD] 讀取官方詞綴群組失敗:', outcome.error);
-    return outcome.ok && outcome.data.filters !== null;
+    if (session !== startedSession) return null;
+    if (!outcome.ok) {
+      entries.value = [];
+      console.warn('[PoeXD] 讀取官方詞綴群組失敗:', outcome.error);
+      return null;
+    }
+    const { filters, groupIds } = outcome.data;
+    const located = locateTarget(groupIds);
+    if (located === null) {
+      entries.value = [];
+      onTargetGroupChanged?.(null);
+      return null;
+    }
+    const targetId = groupIds[located];
+    if (targetId) known = { targetId, groupIds };
+    if (located !== groupIndex) {
+      currentIndex = located;
+      onTargetGroupChanged?.(located);
+      return refresh();
+    }
+    entries.value = filters ?? [];
+    return filters ? located : null;
   };
 
   const notifyFailure = () =>
@@ -71,24 +129,39 @@ export function useStatGroupSelection({
       durationMs: 4000,
     });
 
-  const recordOwners = (added: readonly StatGroupFilterEntry[], ownerKeys: readonly string[]) => {
-    // 新條件依操作順序附加在群組末端，與 ownerKeys 一一對應
-    const next = new Map(owners.value);
-    added.forEach((entry, index) => {
-      const key = ownerKeys[index];
-      if (entry.bindingId && key) next.set(entry.bindingId, key);
+  const recordOrigins = (
+    added: readonly StatGroupFilterEntry[],
+    planned: readonly PlannedChange[],
+  ) => {
+    // 新條件依操作順序附加在群組末端，與 add 操作一一對應
+    const changes = planned.flatMap(({ rowKey, tierIndex, ops }) =>
+      ops.map((op) => ({ rowKey, tierIndex, op })),
+    );
+    const adds = changes.filter(({ op }) => op.kind === 'add');
+    const nextOwners = new Map(owners.value);
+    const nextTiers = new Map(chosenTiers.value);
+    added.forEach(({ bindingId }, index) => {
+      const change = adds[index];
+      if (!bindingId || !change) return;
+      nextOwners.set(bindingId, change.rowKey);
+      if (change.tierIndex !== undefined) nextTiers.set(bindingId, change.tierIndex);
     });
-    owners.value = next;
+    changes.forEach(({ op, tierIndex }) => {
+      if (op.kind === 'update' && tierIndex !== undefined) nextTiers.set(op.bindingId, tierIndex);
+    });
+    owners.value = nextOwners;
+    chosenTiers.value = nextTiers;
   };
 
   let queue: Promise<void> = Promise.resolve();
   /** 依序執行；每次都先讀最新內容再決定操作，連點或使用者剛改過官方表單都不會寫錯條件 */
-  const run = (plan: (context: PlanContext) => Array<{ rowKey: string; ops: StatFilterOp[] }>) => {
-    const groupIndex = toValue(targetGroupIndex);
+  const run = (plan: (context: PlanContext) => PlannedChange[]) => {
+    const startedSession = session;
     const category = toValue(selectedType);
     queue = queue
       .then(async () => {
-        if (!(await refresh(groupIndex))) {
+        const groupIndex = session === startedSession ? await refresh() : null;
+        if (groupIndex === null) {
           notifyFailure();
           return;
         }
@@ -99,20 +172,18 @@ export function useStatGroupSelection({
         });
         const ops = planned.flatMap((item) => item.ops);
         if (ops.length === 0) return;
-        const known = new Set(entries.value.map((entry) => entry.bindingId));
+        const existingIds = new Set(entries.value.map((entry) => entry.bindingId));
         const outcome = await requestMainWorld('stat-group.apply', { groupIndex, ops });
         if (!outcome.ok || !outcome.data.filters) {
           if (!outcome.ok) console.error('[PoeXD] 寫入官方詞綴群組失敗:', outcome.error);
           notifyFailure();
           return;
         }
-        recordOwners(
-          outcome.data.filters.filter((entry) => !known.has(entry.bindingId)),
-          planned.flatMap((item) =>
-            item.ops.filter((op) => op.kind === 'add').map(() => item.rowKey),
-          ),
+        recordOrigins(
+          outcome.data.filters.filter((entry) => !existingIds.has(entry.bindingId)),
+          planned,
         );
-        if (groupIndex === toValue(targetGroupIndex)) entries.value = outcome.data.filters;
+        if (session === startedSession) entries.value = outcome.data.filters;
       })
       .catch((error: unknown) => {
         console.error('[PoeXD] 更新官方詞綴群組失敗:', error);
@@ -125,10 +196,19 @@ export function useStatGroupSelection({
     mod: ModGroup,
     affinity: string,
     plan: (row: AffixRow, context: PlanContext) => StatFilterOp[],
+    tier?: ModTier,
   ) =>
     run((context) => {
       const row = context.row(mod, affinity);
-      return row ? [{ rowKey: row.key, ops: plan(row, context) }] : [];
+      if (!row) return [];
+      const tierIndex = tier ? row.mod.tiers.indexOf(tier) : -1;
+      return [
+        {
+          rowKey: row.key,
+          tierIndex: tierIndex === -1 ? undefined : tierIndex,
+          ops: plan(row, context),
+        },
+      ];
     });
 
   const toggleMod = (mod: ModGroup, affinity: string) =>
@@ -139,13 +219,18 @@ export function useStatGroupSelection({
 
   /** 沒加入就以此階加入；已加入就改成此階；再點同一階則移除 */
   const toggleTier = (mod: ModGroup, tier: ModTier, affinity: string) =>
-    runForRow(mod, affinity, (row, { category, selection }) => {
-      const selected = selection(row);
-      if (!selected) return planAdd(row, category, tier);
-      return selected.tierIndex !== null && row.mod.tiers[selected.tierIndex] === tier
-        ? planRemove(selected)
-        : planSetTier(selected, category, tier);
-    });
+    runForRow(
+      mod,
+      affinity,
+      (row, { category, selection }) => {
+        const selected = selection(row);
+        if (!selected) return planAdd(row, category, tier);
+        return selected.tierIndex !== null && row.mod.tiers[selected.tierIndex] === tier
+          ? planRemove(selected)
+          : planSetTier(selected, category, tier);
+      },
+      tier,
+    );
 
   const addAgain = (mod: ModGroup, affinity: string) =>
     runForRow(mod, affinity, (row, { category }) => planAdd(row, category));
@@ -159,24 +244,30 @@ export function useStatGroupSelection({
       });
       const isAllSelected = targets.every(({ selected }) => selected);
       return targets.flatMap(({ target, selected }) => {
-        if (isAllSelected) return [{ rowKey: target.key, ops: planRemove(selected!) }];
+        if (isAllSelected) return [{ rowKey: target.key, ops: planRemoveAll(selected!) }];
         return selected ? [] : [{ rowKey: target.key, ops: planAdd(target, category) }];
       });
     });
 
   watch(
     [() => toValue(isOpen), () => toValue(targetGroupIndex)] as const,
-    ([open, groupIndex]) => {
-      entries.value = [];
+    ([open, groupIndex], [wasOpen] = [undefined, undefined]) => {
+      // 宿主只是跟上已移動的群組時，目標沒有變，不必清空重來
+      if (!open || !wasOpen || groupIndex !== currentIndex) {
+        session += 1;
+        known = null;
+        currentIndex = groupIndex;
+        entries.value = [];
+      }
       if (!open) return;
-      void refresh(groupIndex);
+      void refresh();
 
       const form = document.querySelector(OFFICIAL_FORM_SELECTOR);
       if (!form || typeof MutationObserver === 'undefined') return;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const scheduleRefresh = () => {
         clearTimeout(timer);
-        timer = setTimeout(() => void refresh(groupIndex), REFRESH_DELAY_MS);
+        timer = setTimeout(() => void refresh(), REFRESH_DELAY_MS);
       };
       const observer = new MutationObserver(scheduleRefresh);
       observer.observe(form, {
@@ -198,8 +289,17 @@ export function useStatGroupSelection({
     { immediate: true },
   );
 
+  const selectedCountByAffinity = computed(() => {
+    const counts: Record<string, number> = {};
+    selections.value.forEach(({ row }) => {
+      counts[row.affinity] = (counts[row.affinity] ?? 0) + 1;
+    });
+    return counts;
+  });
+
   return {
     selections,
+    selectedCountByAffinity,
     isModSelected: (modId: string, affinity: string) =>
       selections.value.has(affixRowKey(modId, affinity)),
     /** 門檻以上（含更高階）都算在範圍內 */

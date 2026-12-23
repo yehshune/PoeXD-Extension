@@ -331,6 +331,7 @@ const {
   openAffixModal,
   closeModal,
   setAffixDialogOpen,
+  handleTargetGroupChange,
   handleTypeDialogOpenChange,
 } = useAffixModalHost({
   pageRole: () => pageRole,
@@ -752,6 +753,7 @@ onUnmounted(() => {
                 :is-open="isModalOpen"
                 :header-portal-target="affixHeaderSlotRef"
                 @type-dialog-open-changed="handleTypeDialogOpenChange"
+                @target-group-changed="handleTargetGroupChange"
               />
             </div>
           </DialogContent>

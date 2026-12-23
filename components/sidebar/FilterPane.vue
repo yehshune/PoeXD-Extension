@@ -72,6 +72,7 @@ const {
 
 const emit = defineEmits<{
   'type-dialog-open-changed': [isOpen: boolean];
+  'target-group-changed': [groupIndex: number | null];
 }>();
 
 const version = getPoeVersion();
@@ -182,20 +183,13 @@ const statGroup = useStatGroupSelection({
   targetGroupIndex: () => targetGroupIndex,
   selectedType,
   currentTypeGroups,
+  onTargetGroupChanged: (groupIndex) => emit('target-group-changed', groupIndex),
 });
 
 const { fillSearchBox } = useSearchBoxFallback({
   version,
   targetGroupIndex: () => targetGroupIndex,
   selectedType,
-});
-
-const selectedCountByAffinity = computed(() => {
-  const counts: Record<string, number> = {};
-  statGroup.selections.value.forEach(({ row }) => {
-    counts[row.affinity] = (counts[row.affinity] ?? 0) + 1;
-  });
-  return counts;
 });
 
 /** 同一條加了多次，或目標群組另有別的類別加入的同詞綴時，在列上標示 */
@@ -471,7 +465,7 @@ provideFilterAffixListContext({
           :target-group-index="targetGroupIndex"
           :categories="groupedAffixes"
           :active-category="currentActiveCategory"
-          :selected-counts="selectedCountByAffinity"
+          :selected-counts="statGroup.selectedCountByAffinity.value"
           @jump="scrollToCategory"
         />
 

@@ -369,7 +369,11 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     vi.spyOn(statPane, 'getBoundingClientRect').mockImplementation(
       () => new DOMRect(0, 100, paneWidth, 300),
     );
-    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', createMockPreferences());
+    const stop = await mountSidebarLayout(
+      createMockCtx(),
+      'poe1',
+      createMockPreferences({ sidebarPosition: 'right' }),
+    );
     if (stop) layoutCleanups.push(stop);
     layoutCleanups.push(() => statPane.remove());
 
@@ -379,10 +383,14 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     expect(panelMode()).toBe('dock');
 
     // 雙欄狀態晚視窗縮放一步才改變，此時條件只佔左欄
-    paneWidth = 300;
+    paneWidth = 200;
     document.documentElement.setAttribute('data-poexd-two-column', 'active');
     layoutCleanups.push(() => document.documentElement.removeAttribute('data-poexd-two-column'));
     await expect.poll(panelMode).toBe('cover');
+    // 停靠時外框縮到左側；改成蓋住後要回到側邊欄原本的位置
+    const hostStyle = document.querySelector<HTMLElement>('[data-affix-panel]')!.style;
+    expect(hostStyle.getPropertyValue('--poexd-host-left')).toBe('auto');
+    expect(hostStyle.getPropertyValue('--poexd-host-width')).toBe('420px');
   });
 
   it('does not overwrite mounted layout style if reserveSidebarPageLayout resolves after mountSidebarLayout', async () => {

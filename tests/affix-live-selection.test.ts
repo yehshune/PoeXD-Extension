@@ -42,6 +42,7 @@ describe('詞綴選擇器：勾選與官方條件即時同步', () => {
   let app: App;
   let official: ReturnType<typeof installFakeStatGroups>;
   const targetGroupIndex = shallowRef(0);
+  const targetChanges: Array<number | null> = [];
   const cleanups: Array<() => void> = [];
 
   const mount = async (mods: Record<string, unknown[]>, initial?: StatGroupFilterEntry[][]) => {
@@ -53,7 +54,14 @@ describe('詞綴選擇器：勾選與官方條件即時同步', () => {
     document.body.append(officialForm, host);
     app = createApp(() =>
       h(ConfigProvider, { scrollBody: false }, () =>
-        h(FilterPane, { isOpen: true, targetGroupIndex: targetGroupIndex.value }),
+        h(FilterPane, {
+          isOpen: true,
+          targetGroupIndex: targetGroupIndex.value,
+          onTargetGroupChanged: (index: number | null) => {
+            targetChanges.push(index);
+            if (index !== null) targetGroupIndex.value = index;
+          },
+        }),
       ),
     );
     app.mount(host);
@@ -79,6 +87,7 @@ describe('詞綴選擇器：勾選與官方條件即時同步', () => {
 
   beforeEach(() => {
     targetGroupIndex.value = 0;
+    targetChanges.length = 0;
   });
 
   afterEach(() => {
@@ -186,6 +195,59 @@ describe('詞綴選擇器：勾選與官方條件即時同步', () => {
     expect(official.group(0)).toHaveLength(1);
   });
 
+  it('刪除前面的官方群組後，仍寫入原本那一組', async () => {
+    targetGroupIndex.value = 1;
+    const boots = statEntry(LIFE, { category: 'boots', modGroup: '最大生命' });
+    await mount({ [LIFE_KEY]: lifeTiers }, [[], [boots], []]);
+    await expect.poll(() => row('最大生命').querySelector('[data-existing-note]')).toBeTruthy();
+
+    // 官方畫面還沒更新完就點，也不能寫到別組
+    official.removeGroup(0);
+    checkbox(row('最大生命')).click();
+    await expect.poll(() => official.group(0)).toHaveLength(2);
+    expect(official.group(1)).toEqual([]);
+    expect(targetGroupIndex.value).toBe(0);
+    await expect.poll(() => stateOf('最大生命')).toBe('checked');
+  });
+
+  it.each([
+    ['後面沒有別組', 1, [[], []]],
+    ['後面還有別組', 0, [[], []]],
+  ])('目標群組被刪除時要求關閉面板，不改寫別組（%s）', async (_name, target, groups) => {
+    targetGroupIndex.value = target;
+    await mount({ [LIFE_KEY]: lifeTiers }, groups as StatGroupFilterEntry[][]);
+    checkbox(row('最大生命')).click();
+    await expect.poll(() => stateOf('最大生命')).toBe('checked');
+
+    official.removeGroup(target);
+    officialForm.append(document.createElement('span'));
+    await expect.poll(() => targetChanges).toEqual([null]);
+    expect(official.group(0)).toEqual([]);
+  });
+
+  it.each([
+    ['沒有數值', [[], []]],
+    ['下限相同', [[['10', '19']], [['10', '19']]]],
+  ])('%s的階級點了就標示那一階，再點一次移除', async (_name, values) => {
+    await mount({
+      [LIFE_KEY]: values.map((value, index) =>
+        rawMod({ id: LIFE, ids: [LIFE], level: String(index * 10 + 1), values: value }),
+      ),
+    });
+    click(row('最大生命'), '[data-mod-action="toggle-expand"]');
+    await nextTick();
+    const [best, lowest] = [...row('最大生命').querySelectorAll<HTMLElement>('.tier-row')];
+    const thresholds = () => [best, lowest].map((el) => el!.dataset.tierThreshold === 'true');
+
+    lowest!.click();
+    await expect.poll(thresholds).toEqual([false, true]);
+    best!.click();
+    await expect.poll(thresholds).toEqual([true, false]);
+    expect(official.group()).toHaveLength(1);
+    best!.click();
+    await expect.poll(() => official.group()).toEqual([]);
+  });
+
   it('搜尋後可一次加入全部符合的詞綴，再按一次全部移除', async () => {
     await mount({ [LIFE_KEY]: lifeTiers, '+#% to fire resistance': [fireRes] });
     const toggleAll = () =>
@@ -201,6 +263,11 @@ describe('詞綴選擇器：勾選與官方條件即時同步', () => {
     toggleAll()!.click();
     await expect.poll(() => official.group().map((entry) => entry.statId)).toEqual([LIFE]);
     await expect.poll(() => toggleAll()!.textContent).not.toBe(addLabel);
+    // 同一條加了多次時，全部移除不留下任何一條
+    click(row('最大生命'), '[data-mod-action="toggle-expand"]');
+    await nextTick();
+    click(row('最大生命'), '[data-mod-action="add-again"]');
+    await expect.poll(() => official.group()).toHaveLength(2);
     toggleAll()!.click();
     await expect.poll(() => official.group()).toEqual([]);
   });
