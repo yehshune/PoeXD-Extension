@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, watch, type Component } from 'vue';
 import { findActiveSeasonalEvent, type SeasonalEffectId } from '@/utils/seasonal-events';
-import { claimDailySeasonalPlayback } from '@/utils/seasonal-playback';
+import { claimDailySeasonalPlayback, toDailyPlaybackId } from '@/utils/seasonal-playback';
 import SnowHeaderEffect from './SnowHeaderEffect.vue';
 
 const { visible } = defineProps<{
@@ -19,7 +19,8 @@ const isPageVisible = () => document.visibilityState === 'visible';
 const activeEvent = shallowRef(findActiveSeasonalEvent(new Date()));
 const pageVisible = shallowRef(isPageVisible());
 const playing = shallowRef(false);
-let playbackRequested = false;
+/** 本分頁已要求過的場次；隔天或換節日時會不同，一直開著的分頁才能再播 */
+let requestedPlaybackId: string | null = null;
 
 // 官方分頁常一開好幾天，切回來時重新確認節日是否已開始或結束
 const handleVisibilityChange = () => {
@@ -30,10 +31,13 @@ const handleVisibilityChange = () => {
 /** 使用者真的看得到側邊欄時才取用今天的播放權，在背景開啟的分頁不會白白用掉 */
 async function requestPlayback() {
   const event = activeEvent.value;
-  if (!event || playbackRequested) return;
+  if (!event) return;
+  const now = new Date();
+  const playbackId = toDailyPlaybackId(event, now);
+  if (playbackId === requestedPlaybackId) return;
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-  playbackRequested = true;
-  const claimed = await claimDailySeasonalPlayback(event, new Date());
+  requestedPlaybackId = playbackId;
+  const claimed = await claimDailySeasonalPlayback(event, now);
   playing.value = claimed && visible;
 }
 

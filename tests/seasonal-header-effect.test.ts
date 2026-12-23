@@ -129,6 +129,20 @@ describe('SeasonalHeaderEffect', () => {
     expect(flakeCount()).toBeGreaterThan(0);
   });
 
+  it('一直開著的分頁，隔天切回來會再下一場', async () => {
+    visible.value = true;
+    await mount();
+    await vi.advanceTimersByTimeAsync(11_000);
+    await setPageVisibility('hidden');
+    await setPageVisibility('visible');
+    expect(flakeCount()).toBe(0);
+
+    await setPageVisibility('hidden');
+    vi.setSystemTime(new Date(2026, 11, 26, 9));
+    await setPageVisibility('visible');
+    expect(flakeCount()).toBeGreaterThan(0);
+  });
+
   it('在背景開啟的分頁不會用掉當天的場次，切過去看時才下雪', async () => {
     pageVisibility = 'hidden';
     visible.value = true;
