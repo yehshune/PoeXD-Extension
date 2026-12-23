@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, type App } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import AffixCategoryMenu from '@/components/sidebar/AffixCategoryMenu.vue';
+import AffixListActions from '@/components/sidebar/AffixListActions.vue';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
 import { mockModsData } from './helpers/mock-mods-data';
 
@@ -133,7 +134,7 @@ describe('詞綴選擇器：容器斷點', () => {
     expect(document.querySelector(categoryMenu)).toBeNull();
 
     // 放得下左側直排、但控件排不成一排時，只把物等與標籤收進「篩選」
-    resizePane(60 * FONT_PX);
+    resizePane(70 * FONT_PX);
     await expect.poll(() => header.querySelector('.item-level')).toBeNull();
     expect(header.querySelector(filterButton)!.textContent).toContain('篩選');
     expect(rail()).toBeTruthy();
@@ -202,5 +203,35 @@ describe('詞綴選擇器：容器斷點', () => {
     expect(items()[1]!.getAttribute('aria-checked')).toBe('true');
     items()[0]!.click();
     await expect.poll(() => jumped).toEqual(['一般']);
+
+    // 關閉後焦點回到按鈕，鍵盤才能接著操作面板
+    await expect.poll(() => document.activeElement === trigger).toBe(true);
+  });
+
+  it('單欄搜尋時，「加入符合」只留圖示並取代收合鈕，控件維持一排', async () => {
+    const actions = async (narrow: boolean) => {
+      app.unmount();
+      app = createApp(AffixListActions, {
+        matchCount: 5,
+        allSelected: false,
+        empty: false,
+        expanded: true,
+        compact: true,
+        narrow,
+      });
+      app.mount(host);
+      return {
+        label: host.querySelector('[data-filter-action="toggle-all-filtered"] span'),
+        collapse: host.querySelector('[data-filter-action="toggle-all-categories"]'),
+      };
+    };
+    const narrow = await actions(true);
+    expect(narrow.label!.classList.contains('sr-only')).toBe(true);
+    expect(narrow.label!.textContent).toContain('5');
+    expect(narrow.collapse).toBeNull();
+
+    const wide = await actions(false);
+    expect(wide.label!.classList.contains('sr-only')).toBe(false);
+    expect(wide.collapse).toBeTruthy();
   });
 });

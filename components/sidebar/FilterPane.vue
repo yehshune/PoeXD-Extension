@@ -287,21 +287,15 @@ const {
   revealMod,
 });
 
-// 初次載入大類時預設將第一個大類設為目前導覽焦點
-watch(
-  groupedAffixes,
-  (newGroups) => {
-    if (newGroups.length > 0 && !currentActiveCategory.value) {
-      setCurrentActiveCategory(newGroups[0].label);
-    }
-  },
-  { immediate: true },
-);
+// 掛載時已有資料就先選第一個大類；之後由 useFilterNavigation 跟著清單更新
+if (groupedAffixes.value[0]) setCurrentActiveCategory(groupedAffixes.value[0].label);
 
 const setNavRef = (nav: unknown) => {
   navAnchorsRef.value = (nav as InstanceType<typeof AffixPickerNav> | null)?.root ?? null;
 };
-const { isNarrow, isTight } = useCompactPane(useTemplateRef<HTMLElement>('paneRef'));
+const { isNarrow, isTight } = useCompactPane(useTemplateRef<HTMLElement>('paneRef'), () =>
+  Boolean(activeContainerSubtypes.value),
+);
 const compactRowRef = useTemplateRef<HTMLElement>('compactRowRef');
 const isCompact = computed(() => isNarrow.value && compactRowRef.value !== null);
 
@@ -482,11 +476,15 @@ provideFilterAffixListContext({
             <!-- 工具列：掛載於 Sidebar 時整列移到面板標題列；單獨掛載時留在清單上方 -->
             <Teleport :to="headerPortalTarget || 'body'" :disabled="!headerPortalTarget">
               <div
-                class="controls-row flex min-w-0 flex-1 flex-wrap items-center gap-[var(--pxd-space-sm)]"
-                :class="headerPortalTarget ? '' : 'mb-[var(--pxd-row-gap)] flex-none'"
+                class="controls-row flex min-w-0 flex-1 items-center gap-[var(--pxd-space-sm)]"
+                :class="[
+                  headerPortalTarget ? '' : 'mb-[var(--pxd-row-gap)] flex-none',
+                  { 'flex-wrap': isCompact },
+                ]"
               >
                 <div
-                  class="control-item item-type custom-select-container flex min-w-0 items-center gap-[var(--pxd-space-sm)] select-none"
+                  class="control-item item-type custom-select-container min-w-0 items-center gap-[var(--pxd-space-sm)] select-none"
+                  :class="isCompact ? 'contents' : 'flex'"
                 >
                   <Popover :open="isTypePopoverOpen" @update:open="handleTypePopoverOpenChange">
                     <PopoverTrigger as-child>
@@ -574,11 +572,12 @@ provideFilterAffixListContext({
                     <ArrowUpRight class="size-[var(--control-icon-sm,14px)]" />
                   </Button>
 
-                  <!-- 容器型類別子類快切列：掛載於 Sidebar 時緊貼類別選擇器放在標題列 -->
+                  <!-- 容器型類別子類快切列：緊貼類別選擇器；單欄時排在搜尋框後，放不下就自成第二排 -->
                   <div
                     v-if="activeContainerSubtypes"
                     data-slot="subtype-quick-switch"
                     class="flex min-w-0 shrink items-center gap-[var(--pxd-space-xs)]"
+                    :class="{ 'order-last': isCompact }"
                   >
                     <span
                       class="text-[length:var(--pxd-font-caption)] text-muted-foreground whitespace-nowrap select-none"
@@ -609,7 +608,7 @@ provideFilterAffixListContext({
 
                 <!-- 關鍵字搜尋輸入框 (帶有一鍵清空打叉按鈕) -->
                 <div
-                  class="control-item item-search relative flex flex-[2.2_1_120px] min-w-0 w-full items-center"
+                  class="control-item item-search relative flex flex-[2.2_1_80px] min-w-0 w-full items-center"
                 >
                   <Input
                     ref="searchInputRef"
@@ -636,11 +635,7 @@ provideFilterAffixListContext({
                 <!-- 篩選控件：寬面板與搜尋框同一排，單欄時移到清單上方自成一排 -->
                 <Teleport :to="compactRowRef" :disabled="!isCompact">
                   <div
-                    :class="
-                      isCompact
-                        ? 'flex flex-wrap items-center gap-[var(--pxd-space-sm)]'
-                        : 'contents'
-                    "
+                    :class="isCompact ? 'flex items-center gap-[var(--pxd-space-sm)]' : 'contents'"
                   >
                     <AffixGenerationToggle v-model="generationFilter" />
                     <AffixCategoryMenu
@@ -690,7 +685,7 @@ provideFilterAffixListContext({
                       :empty="isEmpty"
                       :expanded="hasAnyExpandedCategory"
                       :compact="isTight"
-                      :align-end="!isCompact"
+                      :narrow="isCompact"
                       @toggle-all="statGroup.toggleAll(filteredItems)"
                       @toggle-categories="toggleAllCategories"
                     />

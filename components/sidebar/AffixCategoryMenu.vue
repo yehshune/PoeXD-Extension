@@ -43,7 +43,6 @@ const emit = defineEmits<{ jump: [label: string] }>();
     <DropdownMenuContent
       align="start"
       class="max-h-[var(--reka-dropdown-menu-content-available-height,calc(100vh-32px))]"
-      @close-auto-focus="(event) => event.preventDefault()"
     >
       <DropdownMenuRadioGroup :model-value="activeCategory">
         <template v-for="(cat, idx) in categories" :key="cat.label">

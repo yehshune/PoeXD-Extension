@@ -23,7 +23,7 @@ defineExpose({ root: rootRef });
     v-if="categories.length > 0"
     ref="rootRef"
     data-affix-category-rail
-    class="pxd-scrollbar flex w-[6.5em] shrink-0 flex-col gap-[2px] overflow-y-auto border-r border-border pr-[var(--pxd-space-xs)]"
+    class="pxd-scrollbar flex w-max min-w-[6.5em] max-w-[8.5em] shrink-0 flex-col gap-[2px] overflow-y-auto border-r border-border pr-[var(--pxd-space-xs)]"
   >
     <template v-for="(cat, idx) in categories" :key="cat.label">
       <div
@@ -42,7 +42,7 @@ defineExpose({ root: rootRef });
         :title="t('filterPane.nav.jumpTo', { category: cat.label })"
         @click="emit('jump', cat.label)"
       >
-        <span class="anchor-text-inline min-w-0">{{ cat.label }}</span>
+        <span class="anchor-text-inline min-w-0 [overflow-wrap:anywhere]">{{ cat.label }}</span>
         <span
           v-if="selectedCounts[cat.affinity]"
           class="shrink-0 text-primary text-[length:var(--pxd-font-micro)] tabular-nums leading-none"
