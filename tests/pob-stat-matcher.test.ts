@@ -672,9 +672,20 @@ describe('loadModLineTranslator：隨擴充發佈的資料分片', () => {
         statId: 'explicit.stat_254728692',
       }),
     ).toBe('插槽中寶石被等級 20 的穿透輔助');
-    // 台服 trade-stats 缺漏的 effect_* 不會誤去掉 Support 套用 indexable_support，仍走框架備援
+    // 台服 trade-stats 缺漏的 effect_* 不會誤去掉 Support 套用 indexable_support，仍走框架備援；
+    // 官方隨時可能補上譯文，這裡自行拿掉一條來模擬缺漏
+    const missingStatId = 'explicit.effect_1115172759';
+    const twWithGap = await loadModLineTranslator(
+      async (path: string) => {
+        const json = await loadJson(path);
+        if (path !== 'json/poe1/locales/zh-TW/trade-stats.json') return json;
+        const { [missingStatId]: _missing, ...stats } = (json as any).stats;
+        return { ...(json as any), stats };
+      },
+      { version: 'poe1', locale: 'zh-TW' },
+    );
     expect(
-      tw?.translate('Socketed Gems are Supported by Level 16 Swift Affliction Support'),
+      twWithGap?.translate('Socketed Gems are Supported by Level 16 Swift Affliction Support'),
     ).toMatch(/^插槽中的?寶石被等級 ?16 ?的極速苦痛輔助$/);
     // 非 indexable_support／effect 的市集詞綴不搶蓋 stat-text-items（避免官方佔位符錯置）
     expect(tw?.translate('+1 to Level of all Summon Skeletons Gems')).toBe('全部骷髏寶石等級 +1');
