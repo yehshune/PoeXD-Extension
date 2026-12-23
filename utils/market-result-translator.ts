@@ -118,8 +118,8 @@ const TARGET_SELECTOR = [
   LABEL_SELECTOR,
   NOTABLE_SELECTOR,
 ].join(', ');
-const OWN_NODE_SELECTOR = `[class*="poexd"], [${PAGE_GUIDE_MOCK_ATTR}]`;
-/** 我們自己插入的節點（價格比較等）不翻譯 */
+/** 我們自己插入的節點（價格比較等）不翻譯；官方詞綴／屬性行只是被加上標示 class，仍要翻譯 */
+const OWN_NODE_SELECTOR = `[class*="poexd"]:not(.item-property, .item-mod), [${PAGE_GUIDE_MOCK_ATTR}]`;
 const SKIP_SELECTOR = `${STAT_SELECTOR}, ${OWN_NODE_SELECTOR}`;
 const MOD_TIER_SUBTITLE_SELECTOR = `${MOD_TIER_SELECTOR}, ${MOD_TIER_SELECTOR} .d`;
 const MOD_SUBTITLE_TARGET_SELECTOR = `${STAT_SELECTOR}, ${MOD_SELECTOR}, ${MOD_TIER_SUBTITLE_SELECTOR}`;
@@ -189,6 +189,11 @@ function hasAncestor(start: Element | null, root: Element, selector: string): bo
 
 const isInsideOwnNode = (target: Element, root: Element) =>
   hasAncestor(target, root, OWN_NODE_SELECTOR);
+/** 只看 target 以內：target 與其外層（如 `body.poexd-pure-bg`）掛 poexd class 仍是官方內容 */
+const isBelowOwnNode = (start: Element, target: Element): boolean =>
+  start !== target &&
+  (start.matches(OWN_NODE_SELECTOR) ||
+    (start.parentElement !== null && isBelowOwnNode(start.parentElement, target)));
 const isInsideKeyword = (node: Text, root: Element) =>
   hasAncestor(node.parentElement, root, '.keyword');
 const isSkipped = (node: Text, root: Element) =>
@@ -1180,34 +1185,29 @@ export function createResultTranslator(
       pending.clear();
       for (const target of targets) if (target.isConnected) translate(target);
     };
+    const addTarget = (node: Node, selector: string) => {
+      const start = node instanceof Element ? node : node.parentElement;
+      const target = start?.closest(selector);
+      if (start && target && !isBelowOwnNode(start, target)) pending.add(target);
+    };
     const observer = new MutationObserver((records) => {
       for (const record of records) {
-        if (record.type === 'characterData') {
-          const target = record.target.parentElement?.closest(TARGET_SELECTOR);
-          if (target) pending.add(target);
-        } else if (record.type === 'attributes') {
-          // 官網重繪把 title 換回英文
-          const target = (record.target as Element).closest?.(TARGET_SELECTOR);
-          if (target) pending.add(target);
-        } else {
-          record.addedNodes.forEach((node) => {
-            if (node instanceof Element) {
-              if (!node.matches(OWN_NODE_SELECTOR)) {
-                pending.add(node);
-                if (node.matches(MOD_MARKER_SELECTOR) && record.target instanceof Element) {
-                  pending.add(record.target);
-                }
-              }
-            } else if (node.parentElement && !node.parentElement.closest(OWN_NODE_SELECTOR)) {
-              pending.add(node.parentElement.closest(TARGET_SELECTOR) ?? node.parentElement);
-            }
-          });
-          // 屬性行與多節點詞綴／說明／星團區塊內部重繪時要整塊重比
-          if (!(record.target instanceof Element && record.target.closest(OWN_NODE_SELECTOR))) {
-            const container = (record.target as Element).closest?.(RECHECK_PARENT_SELECTOR);
-            if (container) pending.add(container);
-          }
+        if (record.type !== 'childList') {
+          addTarget(record.target, TARGET_SELECTOR);
+          continue;
         }
+        record.addedNodes.forEach((node) => {
+          if (!(node instanceof Element)) {
+            addTarget(node, TARGET_SELECTOR);
+          } else if (!node.matches(OWN_NODE_SELECTOR)) {
+            pending.add(node);
+            if (node.matches(MOD_MARKER_SELECTOR) && record.target instanceof Element) {
+              pending.add(record.target);
+            }
+          }
+        });
+        // 屬性行與多節點詞綴／說明／星團區塊內部重繪時要整塊重比
+        addTarget(record.target, RECHECK_PARENT_SELECTOR);
       }
       if (pending.size && !scheduled) {
         scheduled = true;
