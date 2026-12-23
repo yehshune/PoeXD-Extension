@@ -63,10 +63,14 @@ const togglePreview = (buildId: string, key: string, event: Event) => {
  * 沒有可調的條件時點擊直接搜尋
  */
 const handleGearSelect = (buildId: string, row: ShoppingRow, event: Event) => {
-  if (list.canSearch(row) && event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
+  const isMiddleClick = event instanceof MouseEvent && event.button === 1;
+  const wantsNewTab =
+    isMiddleClick || (event instanceof MouseEvent && (event.ctrlKey || event.metaKey));
+  if (wantsNewTab && list.canSearch(row)) {
     actions.openSearch(buildId, row, 'new-tab');
     return;
   }
+  if (isMiddleClick) return;
   if (list.canPreview(row)) togglePreview(buildId, row.key, event);
   else if (list.canSearch(row)) actions.openSearch(buildId, row, 'current');
 };

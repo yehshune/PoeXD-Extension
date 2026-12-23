@@ -216,6 +216,8 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               gridRow: `${cell.row} / span ${cell.height}`,
             }"
             @click="row && emit('select', row, $event)"
+            @mousedown.middle.prevent
+            @auxclick.middle="row && emit('select', row, $event)"
             @keydown.enter.self.prevent="row && emit('select', row, $event)"
             @keydown.space.self.prevent="row && emit('select', row, $event)"
             @mouseenter="row && emit('hover', row, $event)"
@@ -265,6 +267,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               :aria-label="t('pobBuild.doneAria', { name: row.label })"
               class="pxd-gear-tile__check"
               @click.stop
+              @auxclick.stop
               @update:model-value="emit('toggleDone', row.key)"
             />
           </div>
@@ -287,6 +290,8 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               { 'is-active': activeKey === row.key, 'pxd-gear-tile--corrupted': row.corrupted },
             ]"
             @click="emit('select', row, $event)"
+            @mousedown.middle.prevent
+            @auxclick.middle="emit('select', row, $event)"
             @keydown.enter.self.prevent="emit('select', row, $event)"
             @keydown.space.self.prevent="emit('select', row, $event)"
             @mouseenter="emit('hover', row, $event)"
@@ -320,6 +325,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               :aria-label="t('pobBuild.doneAria', { name: row.label })"
               class="pxd-gear-tile__check"
               @click.stop
+              @auxclick.stop
               @update:model-value="emit('toggleDone', row.key)"
             />
           </div>
@@ -357,6 +363,8 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               { 'is-active': activeKey === row.key, 'pxd-gear-tile--corrupted': row.corrupted },
             ]"
             @click="emit('select', row, $event)"
+            @mousedown.middle.prevent
+            @auxclick.middle="emit('select', row, $event)"
             @keydown.enter.self.prevent="emit('select', row, $event)"
             @keydown.space.self.prevent="emit('select', row, $event)"
             @mouseenter="emit('hover', row, $event)"
@@ -390,6 +398,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               :aria-label="t('pobBuild.doneAria', { name: row.label })"
               class="pxd-gear-tile__check"
               @click.stop
+              @auxclick.stop
               @update:model-value="emit('toggleDone', row.key)"
             />
           </div>

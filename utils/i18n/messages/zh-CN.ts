@@ -628,7 +628,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.searchTitle': '在当前页面搜索（空格键标记完成）',
   'pobBuild.noSearchTitle': '找不到对应的市集物品，无法搜索',
   'pobBuild.listHint':
-    '点击项目会打开搜索条件，可以勾选词缀、修改数值再搜索；没有可调条件的项目会直接搜索。按住 Ctrl 点击或按中键，会用当前条件在新标签页搜索；空格键标记完成',
+    '点击项目会打开搜索条件，可以勾选词缀、修改数值再搜索；没有可调条件的项目会直接搜索。按住 Ctrl 点击或按中键，会用当前条件在新标签页搜索；在清单视图按空格键可标记完成',
   'pobBuild.itemSetLabel': '装备套装',
   'pobBuild.skillSetLabel': '技能组',
   'pobBuild.unnamedSet': '套装 {n}',
@@ -708,6 +708,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.slot.charm': '护符 {n}',
   'pobBuild.slot.prosperosCoin': '普洛斯彼罗的硬币 {n}',
   'pobBuild.slot.abyssal': '{slot}深渊插槽 {n}',
+  'pobBuild.slot.jewelSocket': '{slot}珠宝插槽 {n}',
   'pobBuild.customizedTitle': '已自定义搜索条件',
   'pobBuild.view.label': '视图',
   'pobBuild.view.list': '列表',

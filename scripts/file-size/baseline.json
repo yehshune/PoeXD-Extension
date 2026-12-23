@@ -27,7 +27,7 @@
   "tests/official-livesearch-adapter.test.ts": 1021,
   "tests/page-guide-store.test.ts": 1250,
   "tests/pob-build-import.test.ts": 833,
-  "tests/pob-build-pane.test.ts": 1914,
+  "tests/pob-build-pane.test.ts": 1913,
   "tests/pob-build-section.test.ts": 1692,
   "tests/pob-shopping-search.test.ts": 1053,
   "tests/pob-workspace-session.test.ts": 861,

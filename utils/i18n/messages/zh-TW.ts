@@ -626,7 +626,7 @@ export const ZH_TW_MESSAGES = {
   'pobBuild.searchTitle': '在目前頁面搜尋（空白鍵標記完成）',
   'pobBuild.noSearchTitle': '找不到對應的市集物品，無法搜尋',
   'pobBuild.listHint':
-    '點選項目會打開搜尋條件，可以勾選詞綴、修改數值再搜尋；沒有可調條件的項目會直接搜尋。按住 Ctrl 點選或按中鍵，會用目前的條件在新分頁搜尋；空白鍵標記完成',
+    '點選項目會打開搜尋條件，可以勾選詞綴、修改數值再搜尋；沒有可調條件的項目會直接搜尋。按住 Ctrl 點選或按中鍵，會用目前的條件在新分頁搜尋；在清單檢視按空白鍵可標記完成',
   'pobBuild.itemSetLabel': '裝備套裝',
   'pobBuild.skillSetLabel': '技能組',
   'pobBuild.unnamedSet': '套裝 {n}',
@@ -706,6 +706,7 @@ export const ZH_TW_MESSAGES = {
   'pobBuild.slot.charm': '護符 {n}',
   'pobBuild.slot.prosperosCoin': '普洛斯彼羅之幣 {n}',
   'pobBuild.slot.abyssal': '{slot}深淵插槽 {n}',
+  'pobBuild.slot.jewelSocket': '{slot}珠寶插槽 {n}',
   'pobBuild.customizedTitle': '已自訂搜尋條件',
   'pobBuild.view.label': '檢視',
   'pobBuild.view.list': '清單',

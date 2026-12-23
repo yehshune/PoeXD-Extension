@@ -1569,12 +1569,11 @@ describe('PobBuildPane', () => {
     await nextTick();
     expect(glovesTile.getAttribute('aria-pressed')).toBe('true');
     expect(fake.openSearch).not.toHaveBeenCalled();
+    // Ctrl 點擊與中鍵都開新分頁
     glovesTile.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
-    expect(fake.openSearch).toHaveBeenCalledWith(
-      'b1',
-      expect.objectContaining({ key: 'k-rare' }),
-      'new-tab',
-    );
+    glovesTile.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    const newTabCall = ['b1', expect.objectContaining({ key: 'k-rare' }), 'new-tab'];
+    expect(fake.openSearch.mock.calls).toEqual([newTabCall, newTabCall]);
 
     const gearDone = query<HTMLElement>(
       '[data-pob-build-gear-tile="gloves"] [data-pob-build-gear-done]',

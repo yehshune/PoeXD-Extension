@@ -124,6 +124,13 @@ describe('gearLayout：PoB 部位放到遊戲裝備欄的格子', () => {
     expect(layout.others.map((entry) => entry.slot)).toEqual(['Mystery']);
   });
 
+  it('裝備上的珠寶與深淵插槽用介面語言寫出所在部位', () => {
+    resetI18nStateForTests('zh-TW');
+    expect(formatPobSlot('Gloves Jewel Socket 1')).toBe('手套珠寶插槽 1');
+    expect(formatPobSlot('Weapon 1 Jewel Socket 2')).toBe('主手珠寶插槽 2');
+    expect(formatPobSlot('Belt Abyssal Socket 1')).toBe('腰帶深淵插槽 1');
+  });
+
   it("PoB 部位名稱與排序支援 Prospero's Coin 1/2", () => {
     resetI18nStateForTests('zh-TW');
     expect(formatPobSlot("Prospero's Coin 1")).toBe('普洛斯彼羅之幣 1');

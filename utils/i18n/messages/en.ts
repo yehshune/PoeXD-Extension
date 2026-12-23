@@ -672,7 +672,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.searchTitle': 'Search on this page (Space marks it done)',
   'pobBuild.noSearchTitle': 'No matching trade item found, cannot search',
   'pobBuild.listHint':
-    'Click an entry to open its search criteria, where you can pick mods and edit values before searching; entries with nothing to adjust search right away. Ctrl-click or middle-click searches with the current criteria in a new tab. Space marks an entry done',
+    'Click an entry to open its search criteria, where you can pick mods and edit values before searching; entries with nothing to adjust search right away. Ctrl-click or middle-click searches with the current criteria in a new tab. In the list view, Space marks an entry done',
   'pobBuild.itemSetLabel': 'Item set',
   'pobBuild.skillSetLabel': 'Skill set',
   'pobBuild.unnamedSet': 'Set {n}',
@@ -753,6 +753,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.slot.charm': 'Charm {n}',
   'pobBuild.slot.prosperosCoin': "Prospero's Coin {n}",
   'pobBuild.slot.abyssal': '{slot} Abyssal Socket {n}',
+  'pobBuild.slot.jewelSocket': '{slot} Jewel Socket {n}',
   'pobBuild.customizedTitle': 'Search filters customized',
   'pobBuild.view.label': 'View',
   'pobBuild.view.list': 'List',
