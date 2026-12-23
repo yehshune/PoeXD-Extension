@@ -23,7 +23,7 @@ export const RESULT_STATUS_BAR_STYLES = `
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 24px;
-    margin: 6px 0;
+    margin: 0;
     padding: 8px 12px;
     border: 1px solid oklch(0.52 0.04 76);
     border-radius: 0;

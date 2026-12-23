@@ -68,7 +68,7 @@ export const INLINE_STRIP_HOST_CSS = `
     width: 100% !important;
     /* 外部樣式蓋不過 shadow root 內的 !important，版面寬度改由變數傳入 */
     max-width: var(${STRIP_MAX_WIDTH_VAR}, none) !important;
-    margin: 0 auto 6px !important;
+    margin: 0 auto !important;
     box-sizing: border-box !important;
   }
   :host([hidden]) {
