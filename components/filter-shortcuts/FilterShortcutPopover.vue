@@ -106,6 +106,8 @@ const emitNumericText = () => {
   const min = parseOptionalDecimal(minText.value);
   const max = parseOptionalDecimal(maxText.value);
   if (!min.ok || !max.ok) return;
+  // 輸入到一半最低值暫時大於最高值時先不寫入官方欄位，避免搜尋出零筆
+  if (min.value !== undefined && max.value !== undefined && min.value > max.value) return;
   emit('setNumeric', {
     ...(min.value !== undefined ? { min: min.value } : {}),
     ...(max.value !== undefined ? { max: max.value } : {}),
@@ -113,15 +115,10 @@ const emitNumericText = () => {
 };
 
 /** 「剛好」時兩格同步 */
-const handleMinInput = (value: string | number) => {
-  minText.value = String(value);
-  if (pickTarget.value === 'exact') maxText.value = minText.value;
-  emitNumericText();
-};
-
-const handleMaxInput = (value: string | number) => {
-  maxText.value = String(value);
-  if (pickTarget.value === 'exact') minText.value = maxText.value;
+const handleBoundInput = (bound: 'min' | 'max', value: string | number) => {
+  const text = String(value);
+  if (bound === 'min' || pickTarget.value === 'exact') minText.value = text;
+  if (bound === 'max' || pickTarget.value === 'exact') maxText.value = text;
   emitNumericText();
 };
 
@@ -261,7 +258,7 @@ const handleOpenChange = (nextOpen: boolean) => {
             :placeholder="t('filterShortcuts.minPlaceholder')"
             :aria-label="t('filterShortcuts.minPlaceholder')"
             data-testid="shortcut-manual-min"
-            @update:model-value="handleMinInput"
+            @update:model-value="handleBoundInput('min', $event)"
             @focus="handleInputFocus('min')"
             @blur="isTyping = false"
           />
@@ -275,7 +272,7 @@ const handleOpenChange = (nextOpen: boolean) => {
             :placeholder="t('filterShortcuts.maxPlaceholder')"
             :aria-label="t('filterShortcuts.maxPlaceholder')"
             data-testid="shortcut-manual-max"
-            @update:model-value="handleMaxInput"
+            @update:model-value="handleBoundInput('max', $event)"
             @focus="handleInputFocus('max')"
             @blur="isTyping = false"
           />

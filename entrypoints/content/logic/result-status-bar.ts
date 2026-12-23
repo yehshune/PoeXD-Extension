@@ -2,6 +2,7 @@
  * 結果標題下方的共用狀態列（`.poexd-result-status-bar`）：「擴充排序中」與「看板篩選中」各佔一段，
  * 同時啟用時併在同一列。順序固定為排序在左、篩選在右，與上方工具列一致。
  */
+import type { SvgIconSpec } from '@/utils/safe-dom';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 
 export const RESULT_STATUS_BAR_CLASS = 'poexd-result-status-bar';
@@ -14,6 +15,22 @@ export const SELLER_RANKING_VISIBLE_ATTR = 'data-poexd-seller-ranking';
 export type ResultStatusSegment = 'sort' | 'filter';
 
 const SEGMENT_ATTR = 'data-poexd-status-segment';
+
+/** 狀態列各段「清除」按鈕共用的 × 圖示 */
+export const STATUS_CLEAR_ICON: SvgIconSpec = {
+  attrs: {
+    width: '11',
+    height: '11',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2.2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  },
+  paths: ['M18 6 6 18', 'm6 6 12 12'],
+};
 
 // 顏色一律用 oklch()（主題契約不允許原始 hex 色碼）
 export const RESULT_STATUS_BAR_STYLES = `

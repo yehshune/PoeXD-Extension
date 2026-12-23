@@ -72,7 +72,6 @@ export interface OfficialSellerStripView {
   /** 由側邊欄「同步到官方結果」啟用（而非官方頁自己的賣家篩選） */
   readonly syncedFromSidebar: boolean;
   readonly secondaryActive: boolean;
-  readonly load: OfficialSellerStripLoad;
 }
 
 /** 排行只涵蓋已載入的物品，載入進度因此和排行放在同一列 */
@@ -112,6 +111,7 @@ export interface QuickFilterPopoverContext {
 /** 官方頁內嵌賣家與倉庫搜尋 Regex 工作帶專屬的精簡注入契約 */
 export interface SellerStripContext {
   readonly sellerStripView: Readonly<Ref<OfficialSellerStripView | null>>;
+  readonly sellerStripLoad: Readonly<Ref<OfficialSellerStripLoad | null>>;
   readonly setOfficialSellerThreshold: (value: number) => void;
   readonly selectSellerAccount: (account: string | null) => void;
   readonly togglePickedEntry: (entry: BoardEntry) => void;

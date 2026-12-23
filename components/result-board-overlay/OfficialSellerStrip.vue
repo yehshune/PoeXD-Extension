@@ -47,7 +47,7 @@ import { useSellerStripContext } from './quick-filter-overlay-context';
 import OfficialSellerStashRow from './OfficialSellerStashRow.vue';
 
 const strip = useSellerStripContext();
-const { portal, sellerStripView } = strip;
+const { portal, sellerStripView, sellerStripLoad: load } = strip;
 
 const collapsed = shallowRef(false);
 const isRailExpanded = shallowRef(false);
@@ -213,7 +213,6 @@ const closeLabel = computed(() =>
     : t('resultBoard.syncOfficial.clearSeller'),
 );
 
-const load = computed(() => sellerStripView.value?.load);
 const loadProgress = computed(() => {
   const state = load.value;
   if (!state) return '';

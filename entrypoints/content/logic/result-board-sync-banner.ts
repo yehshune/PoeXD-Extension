@@ -29,6 +29,7 @@ import {
   RESULT_STATUS_BAR_CLASS,
   RESULT_STATUS_BAR_STYLES,
   RESULT_STATUS_COMBINED_ATTR,
+  STATUS_CLEAR_ICON,
 } from './result-status-bar';
 
 export const SYNC_BANNER_CLASS = 'poexd-board-sync-banner';
@@ -78,21 +79,6 @@ const CHECK_ICON: SvgIconSpec = {
     'aria-hidden': 'true',
   },
   paths: ['M20 6 9 17l-5-5'],
-};
-
-const CLOSE_ICON: SvgIconSpec = {
-  attrs: {
-    viewBox: '0 0 24 24',
-    width: '11',
-    height: '11',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2.2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: ['M18 6 6 18', 'm6 6 12 12'],
 };
 
 // 顏色一律用 oklch()（主題契約不允許原始 hex 色碼）
@@ -484,7 +470,7 @@ export class ResultBoardSyncBannerController {
       button.className = SYNC_CLEAR_BTN_CLASS;
       button.setAttribute(attr, '');
       const text = this.doc.createElement('span');
-      button.append(createSvgIcon(CLOSE_ICON, this.doc), text);
+      button.append(createSvgIcon(STATUS_CLEAR_ICON, this.doc), text);
       button.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();

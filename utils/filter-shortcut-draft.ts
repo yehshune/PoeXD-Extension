@@ -66,7 +66,9 @@ function tooManyValues(count: number): { ok: false; error: FilterShortcutDraftEr
  */
 export function parseShortcutValuesText(text: string): DraftResult<FilterShortcutValues> {
   const tokens = text
-    .replace(/(\d)\s*([-–—~～])\s*(?=\d)/g, '$1$2')
+    // 範圍符號前後的空白併掉；但半形「-」只在前面沒空白或兩邊都有空白時才算範圍，
+    // 讓「-5 -3」維持負數清單
+    .replace(/(\d)(?:\s*([–—~～])\s*|\s+(-)\s+|(-)\s*)(?=\d)/g, '$1$2$3$4')
     .split(/[\s,，]+/)
     .filter(Boolean);
   if (tokens.length === 0) return { ok: false, error: { code: 'empty-list' } };

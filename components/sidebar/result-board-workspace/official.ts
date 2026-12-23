@@ -2,6 +2,7 @@ import { computed, readonly, watch, type Ref, type ShallowRef } from 'vue';
 import type {
   OfficialSecondaryPopoverView,
   OfficialSellerCountPopoverView,
+  OfficialSellerStripLoad,
   OfficialSellerStripView,
 } from '@/components/result-board-overlay/quick-filter-overlay-context';
 import type {
@@ -119,6 +120,9 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     if (active) closePanel();
   });
 
+  /** 內嵌賣家帶：賣家數量篩選生效且不在找相似合成批次中（ADR-0020）時顯示；橫條與賣家帶共用這個判斷 */
+  const sellerStripVisible = computed(() => !similarBatchActive.value && sellerFilterActive.value);
+
   // 唯一的官方過濾同步路徑：離開同步時清除一次，同步中隨投影與載入狀態更新橫條，
   // 篩選全數清空時自動退回 none（關鍵字仍在防抖輸入中則先等待）。
   watch(
@@ -133,6 +137,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       projection.listedCount,
       () => activeSecondaryCount.value > 0,
       sellerFilterActive,
+      sellerStripVisible,
       projection.hasPendingKeyword,
     ],
     (
@@ -156,6 +161,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
           isDirect: currentMode === 'direct',
           hasSecondary: activeSecondaryCount.value > 0,
           hasSeller: sellerFilterActive.value,
+          sellerStripVisible: sellerStripVisible.value,
           running,
           canLoadMore,
           hasSearchId: Boolean(searchId),
@@ -251,9 +257,8 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     else store.resetSellerFilter();
   }
 
-  /** 內嵌賣家帶：賣家數量篩選生效且不在找相似合成批次中（ADR-0020）時顯示 */
   const sellerStripView = computed<OfficialSellerStripView | null>(() => {
-    if (similarBatchActive.value || !sellerFilterActive.value) return null;
+    if (!sellerStripVisible.value) return null;
     const view = projection.view.value;
     if (!view) return null;
     const current = filters.value;
@@ -275,13 +280,19 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       hiddenSellerCount: state.hiddenAccounts.size,
       syncedFromSidebar: mode.value === 'sidebar-sync',
       secondaryActive: activeSecondaryCount.value > 0,
-      load: {
-        retrievedCount: state.ledger.entries.length,
-        listedCount: projection.listedCount.value,
-        running: loader.value.running,
-        canLoadMore: projection.canLoadMore.value && Boolean(state.searchId),
-        preset: current.loadPreset,
-      },
+    };
+  });
+
+  /** 賣家帶的載入列獨立計算：載入中進度變動時不必重建整條賣家帶 */
+  const sellerStripLoad = computed<OfficialSellerStripLoad | null>(() => {
+    if (!sellerStripVisible.value) return null;
+    const state = session.value;
+    return {
+      retrievedCount: state.ledger.entries.length,
+      listedCount: projection.listedCount.value,
+      running: loader.value.running,
+      canLoadMore: projection.canLoadMore.value && Boolean(state.searchId),
+      preset: filters.value.loadPreset,
     };
   });
 
@@ -300,5 +311,6 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     secondaryView,
     sellerView,
     sellerStripView,
+    sellerStripLoad,
   };
 }
