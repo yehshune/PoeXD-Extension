@@ -23,7 +23,7 @@ export type AffixPanelSide = 'left' | 'right';
 
 /**
  * - `cover`：蓋在頁面上，不推頁
- * - `dock`：停靠在側邊欄那一側（沒有側邊欄時為左側），頁面讓出面板寬度
+ * - `dock`：停靠在側邊欄那一側（沒有側邊欄時為左側，開啟期間不換邊），頁面讓出面板寬度
  * - `full`：視窗太窄或使用者選擇放大，蓋住整頁
  */
 export interface AffixPanelPlacement {
@@ -60,7 +60,8 @@ interface CoverCandidate {
 }
 
 /**
- * 詞綴條件兩側能蓋住的範圍，預設側在前；側邊欄在哪一側就一併蓋住。
+ * 詞綴條件兩側能蓋住的範圍，預設側在前。
+ * 左側的側邊欄一併蓋住；右側的側邊欄在避開後仍排得下兩欄時保留，否則整個蓋住，不只蓋一部分。
  * 官方左右兩半時預設蓋物品條件，其餘（雙欄或上下排列）預設蓋詞綴條件右側。
  */
 function resolveCoverCandidates({
@@ -72,10 +73,15 @@ function resolveCoverCandidates({
 }: AffixPanelPlacementInput): CoverCandidate[] {
   if (!statPane) return [];
   const minWidth = DOCK_WIDTH * scale;
+  const rightInset = reservedSidebar?.position === 'right' ? reservedSidebar.width : 0;
+  const besideSidebar = viewportWidth - rightInset - statPane.right;
   const right: CoverCandidate = {
     side: 'right',
     left: statPane.right,
-    width: Math.min(viewportWidth - statPane.right, MAX_BESIDE_WIDTH * scale),
+    width:
+      besideSidebar >= TWO_COLUMN_PANEL_WIDTH * scale
+        ? Math.min(besideSidebar, MAX_BESIDE_WIDTH * scale)
+        : viewportWidth - statPane.right,
     minWidth,
   };
   const isSideBySide =
@@ -105,13 +111,13 @@ function resolveBesidePlacement(input: AffixPanelPlacementInput): BasePlacement 
   const cover = pickCoverCandidate(input);
   if (cover) return { mode: 'cover', side: cover.side, left: cover.left, width: cover.width };
 
-  const { viewportWidth, scale, reservedSidebar } = input;
+  const { viewportWidth, scale, reservedSidebar, currentSide } = input;
   const maxDockWidth = viewportWidth - MIN_PAGE_WIDTH;
   // 側邊欄開著時沿用它的位置與寬度，頁面不必再重排一次
   const wanted = Math.max(DOCK_WIDTH * scale, reservedSidebar?.width ?? 0);
   const width = Math.round(Math.min(wanted, maxDockWidth));
   if (width < MIN_PANEL_WIDTH) return { mode: 'full', side: null, left: 0, width: viewportWidth };
-  const side = reservedSidebar?.position ?? 'left';
+  const side = currentSide ?? reservedSidebar?.position ?? 'left';
   return { mode: 'dock', side, left: side === 'right' ? viewportWidth - width : 0, width };
 }
 
