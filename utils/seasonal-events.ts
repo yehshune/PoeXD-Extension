@@ -4,7 +4,7 @@ import type { I18nKey } from './i18n';
 export type SeasonalEffectId = 'snow';
 
 /** 特效播放時，在標題列右側跟著淡入淡出的一行祝賀 */
-export interface SeasonalGreeting {
+export interface SeasonalGreetingConfig {
   /** 只有這一天播放特效時才顯示，格式 YYYY-MM-DD */
   day: string;
   message: I18nKey;
@@ -16,7 +16,7 @@ export interface SeasonalEvent {
   /** 起訖日都包含在內，格式 YYYY-MM-DD，依使用者電腦的當地日期判斷 */
   firstDay: string;
   lastDay: string;
-  greeting?: SeasonalGreeting;
+  greeting?: SeasonalGreetingConfig;
 }
 
 /**

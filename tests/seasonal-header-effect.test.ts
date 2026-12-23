@@ -293,7 +293,7 @@ describe('SeasonalHeaderEffect', () => {
 
     it('側邊欄太窄、會碰到標題時不顯示', async () => {
       vi.setSystemTime(NEW_YEAR);
-      titleEnd = 301;
+      titleEnd = 320;
       visible.value = true;
       await mount();
       expect(flakeCount()).toBeGreaterThan(0);
