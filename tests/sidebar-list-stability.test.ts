@@ -566,6 +566,7 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
       matchedById: new Map(),
       disambiguationIds: new Set(),
       criteriaHintByUrl: {},
+      version: 'poe1',
       currentPageMeta: currentMeta,
       nowMs: 1_000_000 + 120_000,
     });

@@ -89,6 +89,7 @@ export const ZH_TW_MESSAGES = {
   'pageHealth.feature.filterAffixButton': '詞綴表按鈕',
   'pageHealth.feature.filterTier': '詞綴階級選單',
   'pageHealth.feature.filterActiveBar': '已選篩選列',
+  'pageHealth.feature.filterTitles': '篩選欄位名稱',
   'pageHealth.feature.filterReorder': '拖曳排序篩選',
   'pageHealth.feature.statGroupButton': '群組範本按鈕',
   'pageHealth.feature.sendToConsole': '送入線上搜尋主控台',
@@ -592,7 +593,7 @@ export const ZH_TW_MESSAGES = {
   'pobBuild.searchTitle': '在目前頁面搜尋（空白鍵標記完成）',
   'pobBuild.noSearchTitle': '找不到對應的市集物品，無法搜尋',
   'pobBuild.listHint':
-    '點選項目會在目前頁面以這個聯盟搜尋。稀有裝備會帶入對得到的詞綴（數值下限取八成）；點右側圖示可於預覽面板勾選詞綴、修改數值，或改成「至少符合 N 項」',
+    '點選項目會打開搜尋條件，可以勾選詞綴、修改數值再搜尋；沒有可調條件的項目會直接搜尋。按住 Ctrl 點選或按中鍵，會用目前的條件在新分頁搜尋；空白鍵標記完成',
   'pobBuild.itemSetLabel': '裝備套裝',
   'pobBuild.skillSetLabel': '技能組',
   'pobBuild.unnamedSet': '套裝 {n}',

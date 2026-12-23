@@ -16,11 +16,8 @@ import {
   toLiveUrl,
   withTradeSearchId,
 } from '@/utils/trade-search-identity';
-import {
-  deriveSearchTitleFromUrl,
-  encodeQueryToGzipBase64Url,
-  isGenericTradePageTitle,
-} from '@/utils/trade-url-codec';
+import { deriveSearchTitleFromUrl } from '@/utils/search-criteria-title';
+import { encodeQueryToGzipBase64Url, isGenericTradePageTitle } from '@/utils/trade-url-codec';
 import { resolveTunedTradeSearchUrl } from '@/utils/trade-query-tuning';
 import {
   DEFAULT_PREFERENCES,
@@ -40,6 +37,7 @@ import { createBookmarkSearch } from './search';
 import { createBookmarkCovers } from './covers';
 import { createBookmarkLeagues } from './leagues';
 import { createBookmarkLiveSearch } from './live-search';
+import { createUnnamedBookmarkTitles } from './unnamed-titles';
 
 export interface BookmarkWorkspaceOptions {
   version: PoeVersion;
@@ -73,7 +71,11 @@ export function createBookmarkWorkspace(
 
   const isLoading = shallowRef(true);
   const groups = computed(() => model.state.value.groups);
-  const bookmarks = computed(() => model.state.value.bookmarks);
+  const unnamedTitles = createUnnamedBookmarkTitles(
+    computed(() => model.state.value.bookmarks),
+    version,
+  );
+  const { bookmarks } = unnamedTitles;
 
   // ── 偏好（由 Pane 訂閱 Preference 後寫入）─────────────────────
   const addBookmarkBtnPosition = shallowRef(DEFAULT_PREFERENCES.addBookmarkBtnPosition);
@@ -606,6 +608,7 @@ export function createBookmarkWorkspace(
   const dispose = () => {
     disposed = true;
     stops.splice(0).forEach((stop) => stop());
+    unnamedTitles.stop();
     model.dispose();
   };
 

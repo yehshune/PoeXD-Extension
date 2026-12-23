@@ -36,6 +36,7 @@ import {
   buildGroupedHistoryViews,
   findDisambiguationEntryIds,
   groupHistoryEntriesByTime,
+  resolveHistoryTitle,
 } from './history-presentation';
 import SidebarEmptyState from './layout/SidebarEmptyState.vue';
 import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
@@ -127,6 +128,10 @@ const {
   isReady: () => criteriaWatchersReady,
 });
 
+/** 列上看到的名稱：沒有名稱的紀錄用搜尋條件代替 */
+const getHistoryTitle = (entry: HistoryEntry) =>
+  resolveHistoryTitle(getHistoryName(entry), criteriaHintByUrl[entry.url], version);
+
 const trimmedSearchQuery = computed(() => debouncedSearchQuery.value.trim());
 
 const filteredHistory = computed(() => {
@@ -154,6 +159,7 @@ const groupedHistoryViews = computed(() => {
   // 分組與列上的時間用同一個時間點計算，頁面開著跨過午夜時才不會對不起來
   const nowMs = Date.now();
   return buildGroupedHistoryViews({
+    version,
     groups: groupHistoryEntriesByTime(filteredHistory.value, nowMs),
     nowMs,
     getUrlMeta,
@@ -180,7 +186,7 @@ const {
 });
 
 const previewSourceName = computed(() =>
-  previewHistory.value ? getHistoryName(previewHistory.value) : '',
+  previewHistory.value ? getHistoryTitle(previewHistory.value) : '',
 );
 
 const canOpenPreviewSearch = computed(() =>
@@ -654,7 +660,11 @@ const clearAllHistory = async () => {
         class="flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-border bg-card px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] shadow-md"
       >
         <span class="min-w-0 flex-1 truncate text-[length:var(--pxd-font-caption)] text-foreground">
-          {{ t('history.toast.deleted', { name: getHistoryName(pendingUndoEntry) }) }}
+          {{
+            t('history.toast.deleted', {
+              name: getHistoryTitle(pendingUndoEntry),
+            })
+          }}
         </span>
         <Button
           variant="outline"

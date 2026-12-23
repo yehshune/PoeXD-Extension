@@ -1,6 +1,6 @@
 {
   "components/sidebar/FilterPane.vue": 821,
-  "components/sidebar/pob-build/PobEntryPreviewPopover.vue": 945,
+  "components/sidebar/pob-build/PobEntryPreviewPopover.vue": 939,
   "components/sidebar/pob-workspace/builds.ts": 926,
   "components/sidebar/typeMaps.ts": 876,
   "entrypoints/content/logic/live-search-primary-runtime.ts": 1316,

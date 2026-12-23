@@ -300,15 +300,9 @@ function commitGemBound(field: GemBoundField, event: Event): void {
 
 const canSearch = computed(() => Boolean(effectiveRow && canSearchPobRow(effectiveRow)));
 
-const queryType = computed(() => {
-  const type = effectiveRow?.query?.type;
-  return typeof type === 'string' && type.trim() ? type.trim() : '';
-});
-
 const itemCardBase = computed(() => {
-  const row = effectiveRow;
-  if (!row) return '';
-  return queryType.value && queryType.value !== row.label ? queryType.value : '';
+  const base = effectiveRow?.baseLabel ?? '';
+  return base === effectiveRow?.label ? '' : base;
 });
 
 const showEnglishSubtitle = computed(() => {

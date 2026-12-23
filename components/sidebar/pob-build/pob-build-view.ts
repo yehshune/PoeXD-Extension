@@ -26,6 +26,8 @@ import type { PoeVersion } from '@/utils/trade-context';
 
 export interface ShoppingRow extends ShoppingEntry {
   done: boolean;
+  /** 搜尋條件的基底名稱（顯示語系）；條件沒有指定基底時省略 */
+  baseLabel?: string;
   /** 物品圖片（官方 CDN）；對照表沒有時省略 */
   icon?: string;
   /** 圖片的背包格數（畫孔洞用） */
@@ -363,9 +365,13 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
   const toRow = (session: Session, entry: ShoppingEntry, sockets: SocketLookup): ShoppingRow => {
     const selection = session.searchSelections[entry.key];
     const resolved = resolveEntrySearch(entry, selection, session.searchDefaults);
+    const baseType = resolved.query?.type;
     return {
       ...entry,
       ...resolved,
+      ...(typeof baseType === 'string' && baseType.trim()
+        ? { baseLabel: displayName(baseType.trim()) }
+        : {}),
       label:
         entry.visceraBundle || entry.visceraPart
           ? t('pobBuild.viscera.bundle')

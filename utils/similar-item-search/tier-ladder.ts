@@ -4,7 +4,7 @@
  * 避免純百分比容忍度過度放寬或無感。
  */
 import type { CompactModTier, ModsTiersArtifact } from '../affix-lexicon';
-import type { DraftStat, SimilarSearchDraft } from './types';
+import type { DraftStat, RollRange, SimilarSearchDraft } from './types';
 
 /** 一般隨機詞綴（前綴 1／後綴 2），排除基底、腐化、地圖等特殊池 */
 const REGULAR_GENERATION_TYPES = new Set(['1', '2']);
@@ -151,7 +151,12 @@ interface StatSlotRef {
 }
 
 /** 依 stat 代碼與數值查階級表；查不到時回傳 undefined */
-export type StatTierLookup = (statKey: string, value: number) => TierLadder | undefined;
+export type StatTierLookup = (
+  statKey: string,
+  value: number,
+  /** 物品上這條詞綴的官方數值範圍；有給時用它認出是哪一種複合詞綴 */
+  rollRange?: RollRange,
+) => TierLadder | undefined;
 
 const NO_TIER_LOOKUP: StatTierLookup = () => undefined;
 
@@ -166,7 +171,8 @@ function statKeysOf(tier: CompactModTier): string[] {
  * 預先把裝備類別一般池的詞綴依 stat 代碼建索引，之後每條詞綴只查自己的槽位。
  * - 只處理一般隨機詞綴（前綴／後綴）；`allowedTypes` 為空時拒絕比對，避免混入其他裝備類別。
  * - 只取一般池（`normal` affinity），排除精華、勢力、隱匿等特殊池污染。
- * - 優先使用單一詞綴池（pure），找不到才退回槽位數完全對齊的複合詞綴。
+ * - 優先使用單一詞綴池（pure），找不到才退回槽位數完全對齊的複合詞綴；官方數值範圍只出現在
+ *   某一種複合詞綴時改用它的階級表，例如「護甲＋能量護盾」的護甲不能拿單一護甲詞綴的階級來比。
  */
 export function createStatTierLookup(
   artifact: ModsTiersArtifact | null | undefined,
@@ -193,15 +199,36 @@ export function createStatTierLookup(
       bucket.set(statKey, [...(bucket.get(statKey) ?? []), { tier, ...matched }]);
     }
   }
+  const isSameRange = (range: TierRange, roll: RollRange) =>
+    Math.min(Math.abs(range.lo), Math.abs(range.hi)) === roll.lo &&
+    Math.max(Math.abs(range.lo), Math.abs(range.hi)) === roll.hi;
   const rangesOf = (refs: readonly StatSlotRef[] | undefined, negative: boolean) =>
     (refs ?? []).flatMap(({ tier, slot, pure }) => {
       const range = paramRangeOf(tier, slot, pure, negative);
       return range ? [range] : [];
     });
-  return (statKey, value) => {
+  /** 官方數值範圍所屬的複合詞綴（由同一組 stat 構成的各階） */
+  const hybridFamilyRanges = (statKey: string, negative: boolean, roll: RollRange) => {
+    const refs = hybridRefs.get(statKey) ?? [];
+    const familyKeyOf = ({ tier }: StatSlotRef) => (tier.statIds ?? tier.ids ?? []).join('|');
+    const source = refs.find((ref) =>
+      rangesOf([ref], negative).some((range) => isSameRange(range, roll)),
+    );
+    if (!source) return [];
+    const familyKey = familyKeyOf(source);
+    return rangesOf(
+      refs.filter((ref) => familyKeyOf(ref) === familyKey),
+      negative,
+    );
+  };
+  return (statKey, value, rollRange) => {
     if (!Number.isFinite(value) || value === 0) return undefined;
     const negative = value < 0;
     const pure = rangesOf(pureRefs.get(statKey), negative);
+    if (rollRange && !pure.some((range) => isSameRange(range, rollRange))) {
+      const family = hybridFamilyRanges(statKey, negative, rollRange);
+      if (family.length > 0) return ladderOf(family, value);
+    }
     const pool = pure.length > 0 ? pure : rangesOf(hybridRefs.get(statKey), negative);
     return pool.length > 0 ? ladderOf(pool, value) : undefined;
   };
@@ -220,7 +247,7 @@ export function computeTierLadders(
   const lookup = createStatTierLookup(artifact, allowedTypes);
   return Object.fromEntries(
     candidates.flatMap((stat) => {
-      const ladder = lookup(stat.key, stat.value);
+      const ladder = lookup(stat.key, stat.value, stat.rollRange);
       return ladder ? [[stat.key, ladder] as const] : [];
     }),
   );

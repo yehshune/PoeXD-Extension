@@ -18,6 +18,8 @@ import { t } from '@/utils/i18n';
 import { isValidPoeCdnImageUrl } from '@/utils/poe-cdn-url';
 import type { HistoryEntry } from '@/utils/search-records';
 import type { PoeVersion } from '@/utils/trade-context';
+import { deriveSearchTitleFromUrl } from '@/utils/search-criteria-title';
+import { isGenericTradePageTitle } from '@/utils/trade-url-codec';
 import { createTradeSearchCriteriaKeyResolver } from '@/utils/trade-search-criteria-key';
 import { parseHistoryUrlMeta, type HistoryUrlMeta } from '../history-presentation';
 
@@ -230,7 +232,14 @@ export function useHistoryBookmarkSync(options: UseHistoryBookmarkSyncOptions) {
         targetGroupId = newGroupId;
       }
     }
-    const name = sanitizeBookmarkName(getHistoryName(h), t('injectedControls.unnamedSearch'));
+    const storedName = getHistoryName(h);
+    const criteriaTitle = isGenericTradePageTitle(storedName, version)
+      ? await deriveSearchTitleFromUrl(h.url)
+      : '';
+    const name = sanitizeBookmarkName(
+      criteriaTitle || storedName,
+      t('injectedControls.unnamedSearch'),
+    );
     const existingInGroup = bookmarks.value.filter((bm) => bm.groupId === targetGroupId);
     const order =
       existingInGroup.length > 0 ? Math.max(...existingInGroup.map((bm) => bm.order)) + 1 : 0;

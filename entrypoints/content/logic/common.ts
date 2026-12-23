@@ -8,6 +8,7 @@ import { createActiveFiltersBar, type ActiveFiltersBarController } from './activ
 import { createFilterDragDrop } from './filter-drag-drop';
 import { createInjectedControls } from './injected-controls';
 import { createFilterObserver } from './filter-observer';
+import { installFilterTitles } from './filter-titles';
 import {
   cleanSendToConsoleButtons,
   injectSendToConsoleButton,
@@ -39,6 +40,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
   let affixSelectorEnabled = true;
   let sendToConsoleEnabled = true;
   let unregisterRefresher: (() => void) | undefined;
+  let uninstallFilterTitles: (() => void) | undefined;
 
   const isCurrentGeneration = (gen: number): boolean => gen === generation;
 
@@ -110,6 +112,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
 
       injectedControls.injectCustomStyles();
       syncPageThemeBridge();
+      uninstallFilterTitles = guard.install('filter-titles', () => installFilterTitles());
 
       unregisterRefresher = registerTierSlotRefresher((slotKey) =>
         tierSlotController.refreshSlot(slotKey),
@@ -132,6 +135,8 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
         unregisterRefresher = undefined;
       }
 
+      uninstallFilterTitles?.();
+      uninstallFilterTitles = undefined;
       tierDomainService.reset();
       cleanupPageThemeBridge();
     },

@@ -91,6 +91,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageHealth.feature.filterAffixButton': 'Affix table button',
   'pageHealth.feature.filterTier': 'Mod tier menu',
   'pageHealth.feature.filterActiveBar': 'Active filters bar',
+  'pageHealth.feature.filterTitles': 'Filter field names',
   'pageHealth.feature.filterReorder': 'Drag to reorder filters',
   'pageHealth.feature.statGroupButton': 'Group template button',
   'pageHealth.feature.sendToConsole': 'Send to live search console',
@@ -638,7 +639,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.searchTitle': 'Search on this page (Space marks it done)',
   'pobBuild.noSearchTitle': 'No matching trade item found, cannot search',
   'pobBuild.listHint':
-    'Clicking an entry searches this league on the current page. Rare gear includes the mods that could be matched (minimum set to 80% of the value); click the icon on the right to pick mods, edit values, or require N of them in the preview panel',
+    'Click an entry to open its search criteria, where you can pick mods and edit values before searching; entries with nothing to adjust search right away. Ctrl-click or middle-click searches with the current criteria in a new tab. Space marks an entry done',
   'pobBuild.itemSetLabel': 'Item set',
   'pobBuild.skillSetLabel': 'Skill set',
   'pobBuild.unnamedSet': 'Set {n}',

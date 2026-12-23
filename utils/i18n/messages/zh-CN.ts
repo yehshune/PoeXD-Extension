@@ -91,6 +91,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageHealth.feature.filterAffixButton': '词缀表按钮',
   'pageHealth.feature.filterTier': '词缀阶级菜单',
   'pageHealth.feature.filterActiveBar': '已选筛选栏',
+  'pageHealth.feature.filterTitles': '筛选栏位名称',
   'pageHealth.feature.filterReorder': '拖拽排序筛选',
   'pageHealth.feature.statGroupButton': '分组模板按钮',
   'pageHealth.feature.sendToConsole': '送入在线搜索控制台',
@@ -594,7 +595,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.searchTitle': '在当前页面搜索（空格键标记完成）',
   'pobBuild.noSearchTitle': '找不到对应的市集物品，无法搜索',
   'pobBuild.listHint':
-    '点击项目会在当前页面以这个赛季搜索。稀有装备会带入对得上的词缀（数值下限取八成）；点右侧图标可在预览面板勾选词缀、修改数值，或改成“至少符合 N 项”',
+    '点击项目会打开搜索条件，可以勾选词缀、修改数值再搜索；没有可调条件的项目会直接搜索。按住 Ctrl 点击或按中键，会用当前条件在新标签页搜索；空格键标记完成',
   'pobBuild.itemSetLabel': '装备套装',
   'pobBuild.skillSetLabel': '技能组',
   'pobBuild.unnamedSet': '套装 {n}',

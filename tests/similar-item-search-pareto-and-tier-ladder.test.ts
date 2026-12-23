@@ -408,4 +408,80 @@ describe('computeTierLadders', () => {
       },
     });
   });
+
+  it('複合詞綴用自己的階級表，不和單一詞綴或其他複合詞綴混在一起', () => {
+    const ARMOUR = 'explicit.stat_armour';
+    const ENERGY_SHIELD = 'explicit.stat_es';
+    const LIFE = 'explicit.stat_life';
+    const tier = (params: [number, number][], ids: string[]) => ({
+      modId: ids.join('+'),
+      level: 1,
+      params,
+      values: [],
+      groupIdx: 0,
+      typeIdx: 0,
+      affinities: ['normal'],
+      generation_type: '1',
+      ...(ids.length === 1 ? { id: ids[0] } : { statIds: ids }),
+    });
+    const hybridArtifact: ModsTiersArtifact = {
+      schemaVersion: 2,
+      typeTable: [['body-armour']],
+      groups: ['BaseLocalDefences'],
+      tiers: [
+        tier([[128, 159]], [ARMOUR]),
+        tier([[278, 310]], [ARMOUR]),
+        tier(
+          [
+            [103, 127],
+            [30, 36],
+          ],
+          [ARMOUR, ENERGY_SHIELD],
+        ),
+        tier(
+          [
+            [128, 149],
+            [37, 42],
+          ],
+          [ARMOUR, ENERGY_SHIELD],
+        ),
+        tier(
+          [
+            [150, 170],
+            [43, 48],
+          ],
+          [ARMOUR, ENERGY_SHIELD],
+        ),
+        tier(
+          [
+            [76, 95],
+            [39, 42],
+          ],
+          [ARMOUR, LIFE],
+        ),
+      ],
+    };
+    const ladderFor = (rollRange?: { lo: number; hi: number }) =>
+      computeTierLadders(
+        {
+          ...chestDraft({ version: 'poe2' }),
+          stats: [
+            {
+              ...referenceStat(ARMOUR, 131),
+              ...(rollRange ? { rollRange } : {}),
+            },
+          ],
+        },
+        hybridArtifact,
+        new Set(['body-armour']),
+      )[ARMOUR];
+
+    const hybrid = ladderFor({ lo: 128, hi: 149 });
+    expect(hybrid.steps.map((step) => step.floor)).toEqual([150, 128, 103]);
+    expect(hybrid.sourceTier).toBe(2);
+    // 範圍屬於單一詞綴、對不上任何詞綴或沒有資料時，維持單一詞綴的階級表
+    for (const range of [{ lo: 128, hi: 159 }, { lo: 1, hi: 2 }, undefined]) {
+      expect(ladderFor(range).steps.map((step) => step.floor)).toEqual([278, 128]);
+    }
+  });
 });

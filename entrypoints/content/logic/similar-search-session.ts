@@ -187,7 +187,7 @@ export class SimilarSearchSession {
       anchor,
       draft,
       draftModified: false,
-      sourceName: nameOf(item),
+      sourceName: nameOf(item, this.host.version),
     });
     const draftToken = ++this.draftToken;
     if (this.host.assets.loadTierLadders) {

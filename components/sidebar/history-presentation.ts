@@ -10,7 +10,12 @@ import {
   extractQueryMetadata,
   isGenericTradePageTitle,
 } from '@/utils/trade-url-codec';
-import { loadTradeDictionaries, translateStatLines } from '@/utils/trade-stat-dictionary';
+import {
+  buildSearchCriteriaTitle,
+  formatPriceCondition,
+  formatStatCondition,
+} from '@/utils/search-criteria-title';
+import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
 import type { HistoryEntry } from '@/utils/search-records';
 
 export type HistoryTimeGroupKey = 'today' | 'yesterday' | 'last7Days' | 'older';
@@ -126,7 +131,17 @@ function toValidDate(timestamp?: number | string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+/** 沒有名稱的紀錄直接用條件當名稱；條件還沒解析好或解析不出來時維持原名 */
+export function resolveHistoryTitle(
+  name: string,
+  criteriaHint: string | undefined,
+  version: PoeVersion,
+): string {
+  return criteriaHint && isGenericTradePageTitle(name, version) ? criteriaHint : name;
+}
+
 export function buildGroupedHistoryViews(input: {
+  version: PoeVersion;
   groups: readonly HistoryTimeGroup[];
   getUrlMeta: (url: string) => HistoryUrlMeta;
   matchedById: ReadonlyMap<string, { name: string } | undefined>;
@@ -136,6 +151,7 @@ export function buildGroupedHistoryViews(input: {
   nowMs?: number;
 }): HistoryRowGroupView[] {
   const {
+    version,
     groups,
     getUrlMeta,
     matchedById,
@@ -149,10 +165,13 @@ export function buildGroupedHistoryViews(input: {
     rows: group.entries.map((entry) => {
       const meta = getUrlMeta(entry.url);
       const matched = matchedById.get(entry.id);
+      const storedName = matched ? matched.name : entry.name;
+      const criteriaHint = criteriaHintByUrl[entry.url] ?? '';
+      const name = resolveHistoryTitle(storedName, criteriaHint, version);
       return {
         entry,
-        name: matched ? matched.name : entry.name,
-        criteriaHint: disambiguationIds.has(entry.id) ? (criteriaHintByUrl[entry.url] ?? '') : '',
+        name,
+        criteriaHint: name === storedName && disambiguationIds.has(entry.id) ? criteriaHint : '',
         isCurrent: matchesCurrentHistoryPage(
           meta,
           currentPageMeta.cleanUrl,
@@ -286,32 +305,6 @@ export function findDisambiguationEntryIds(
   return result;
 }
 
-function formatPriceHint(price: any): string | null {
-  if (!price || typeof price !== 'object') return null;
-  const min = price.min !== undefined && price.min !== null && price.min !== '' ? price.min : null;
-  const max = price.max !== undefined && price.max !== null && price.max !== '' ? price.max : null;
-  if (min === null && max === null) return null;
-  const currency =
-    typeof price.option === 'string' && price.option.trim() ? ` ${price.option.trim()}` : '';
-  if (min !== null && max !== null) return `${min}–${max}${currency}`;
-  if (max !== null) return `≤ ${max}${currency}`;
-  return `≥ ${min}${currency}`;
-}
-
-function formatStatHint(
-  stat: { id: string; min?: number; max?: number },
-  version: PoeVersion,
-): string {
-  const label = translateStatLines(stat.id, version)[0] ?? stat.id;
-  const cleanLabel = label.replace(/#/g, '').replace(/\s+/g, ' ').trim();
-  const hasMin = stat.min !== undefined && stat.min !== null;
-  const hasMax = stat.max !== undefined && stat.max !== null;
-  if (hasMin && hasMax) return `${cleanLabel} (${stat.min}–${stat.max})`;
-  if (hasMin) return `${cleanLabel} ≥ ${stat.min}`;
-  if (hasMax) return `${cleanLabel} ≤ ${stat.max}`;
-  return cleanLabel;
-}
-
 function normalizeComparableText(text: string): string {
   return text
     .replace(/[()（）\[\]【】]/g, '')
@@ -324,18 +317,18 @@ function formatHistoryCriteriaHintFromQuery(
   version: PoeVersion,
   displayName?: string,
 ): string {
+  if (displayName && isGenericTradePageTitle(displayName, version)) {
+    return buildSearchCriteriaTitle(query, version);
+  }
   const meta = extractQueryMetadata(query, version);
   const parts: string[] = [];
 
-  const priceFilter = meta.filters.find(
-    (f) => f.sectionKey === 'trade_filters' && f.fieldKey === 'price',
-  );
-  const priceHint = priceFilter ? formatPriceHint(priceFilter.value) : null;
+  const priceHint = formatPriceCondition(meta.filters, version);
   if (priceHint) parts.push(priceHint);
 
   for (const stat of meta.stats) {
     if (parts.length >= 2) break;
-    const hint = formatStatHint(stat, version);
+    const hint = formatStatCondition(stat, version);
     if (hint) parts.push(hint);
   }
 

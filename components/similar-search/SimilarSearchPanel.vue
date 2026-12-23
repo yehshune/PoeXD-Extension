@@ -34,6 +34,7 @@ import {
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import { resolveFilterOptionLabel } from '@/utils/trade-label-resolver';
+import { translateItemName } from '@/utils/trade-stat-dictionary';
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session-state';
 import type { SimilarSidebarPosition } from '@/entrypoints/content/logic/similar-search-panel-host';
 import SimilarBatchFilters from './SimilarBatchFilters.vue';
@@ -143,7 +144,9 @@ const droppedLabels = computed(() => droppedStatLabels(state.dropped, state.draf
 const scopeTagText = computed(() => {
   const draft = state.draft;
   if (!draft) return '';
-  if (draft.scope === 'base' && draft.baseType) return draft.baseType;
+  if (draft.scope === 'base' && draft.baseType) {
+    return translateItemName(draft.baseType, version);
+  }
   return resolveFilterOptionLabel(draft.category, 'category', version);
 });
 

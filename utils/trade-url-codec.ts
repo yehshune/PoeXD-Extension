@@ -3,12 +3,9 @@ import { parseTradeSearchUrl, type ParsedTradeSearchIdentity } from './trade-sea
 import {
   extractFilterOptionValue,
   formatFilterValue,
-  loadTradeDictionaries,
   translateItemName,
-  translateStatLines,
 } from './trade-stat-dictionary';
 import { getTradeVersionProfile, type PoeVersion } from './trade-context';
-import { t } from './i18n';
 
 function decodeBase64UrlToBinary(hash: string): string | null {
   if (typeof hash !== 'string' || hash.length < 4) return null;
@@ -280,7 +277,12 @@ export function extractQueryMetadata(
     ? [itemLabel, rarityLabel].filter(Boolean).join(' ')
     : [categoryLabel, rarityLabel].filter(Boolean).join(' ');
 
-  const statsList: Array<{ id: string; weight?: number; min?: number; max?: number }> = [];
+  const statsList: Array<{
+    id: string;
+    weight?: number;
+    min?: number;
+    max?: number;
+  }> = [];
   if (Array.isArray(q.stats)) {
     for (const group of q.stats) {
       if (group?.disabled === true) continue;
@@ -363,41 +365,19 @@ const GENERIC_OFFICIAL_TITLES = new Set([
   '交易 - 流亡黯道2',
 ]);
 
+/** 未命名項目以存檔當時的介面語言寫入，切換語言後仍要認得 */
+const UNNAMED_TITLES = new Set([
+  '未命名搜尋',
+  '未命名網頁',
+  '未命名搜索',
+  '未命名网页',
+  'Unnamed Search',
+  'Untitled Page',
+]);
+
 export function isGenericTradePageTitle(rawTitle: string, version: PoeVersion = 'poe1'): boolean {
   const trimmed = rawTitle.trim();
   if (!trimmed) return true;
-  if (GENERIC_OFFICIAL_TITLES.has(trimmed)) return true;
-  const defaultPageTitle = t('bookmark.defaultPageTitle');
-  const unnamedSearch = t('injectedControls.unnamedSearch');
-  const officialDefault = getTradeVersionProfile(version).defaultTitle;
-  return trimmed === defaultPageTitle || trimmed === unnamedSearch || trimmed === officialDefault;
-}
-
-/**
- * 當網頁標題為通用預設值時，嘗試從市集搜尋 URL 解碼並推導可讀的書籤標題：
- * 1. 優先使用 extractQueryMetadata 的 suggestedName（傳奇名／基底／分類／稀有度）
- * 2. 若僅有詞綴條件，取前 2 條詞綴的翻譯名稱拼裝
- */
-export async function deriveSearchTitleFromUrl(url: string): Promise<string> {
-  try {
-    const decoded = await decodeTradeSearchUrl(url);
-    if (!decoded) return '';
-    try {
-      await loadTradeDictionaries(decoded.gameVersion);
-    } catch {
-      // 字典載入失敗時仍可退回未翻譯或 ID
-    }
-    const meta = extractQueryMetadata(decoded.query, decoded.gameVersion);
-    if (meta.suggestedName?.trim()) return meta.suggestedName.trim();
-    if (meta.stats.length > 0) {
-      const statNames = meta.stats
-        .slice(0, 2)
-        .map((s) => translateStatLines(s.id, decoded.gameVersion)[0] ?? s.id)
-        .filter(Boolean);
-      if (statNames.length > 0) return statNames.join(' · ');
-    }
-  } catch {
-    // Best-effort title derivation
-  }
-  return '';
+  if (GENERIC_OFFICIAL_TITLES.has(trimmed) || UNNAMED_TITLES.has(trimmed)) return true;
+  return trimmed === getTradeVersionProfile(version).defaultTitle;
 }

@@ -27,6 +27,7 @@ export const PAGE_FEATURE_LABEL_KEYS = {
   'filter-affix-button': 'pageHealth.feature.filterAffixButton',
   'filter-tier': 'pageHealth.feature.filterTier',
   'filter-active-bar': 'pageHealth.feature.filterActiveBar',
+  'filter-titles': 'pageHealth.feature.filterTitles',
   'filter-reorder': 'pageHealth.feature.filterReorder',
   'stat-group-button': 'pageHealth.feature.statGroupButton',
   'send-to-console': 'pageHealth.feature.sendToConsole',
