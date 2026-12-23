@@ -2,7 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MainWorldBridge } from '@/entrypoints/main-world/bridge-bootstrap';
 import { initNetworkObserver } from '@/entrypoints/main-world/network-observer';
-import { resetTradeRequestIdleForTests } from '@/entrypoints/main-world/trade-request-idle';
+import {
+  resetTradeRequestIdleForTests,
+  runWhenTradeRequestsIdle,
+} from '@/entrypoints/main-world/trade-request-idle';
 import {
   installEarlyTradeRequestRecorder,
   takeEarlyTradeRequests,
@@ -91,6 +94,49 @@ describe('early trade requests', () => {
     await flush();
 
     expect(types()).toEqual(['poexd-fetch-failed']);
+  });
+
+  it('replays the search even when an earlier history request never responds', async () => {
+    official.mockReturnValueOnce(new Promise<Response>(() => {}));
+    void win.fetch('https://www.pathofexile.com/api/trade/history/Standard');
+    await win.fetch(SEARCH_URL, { method: 'POST', body: SEARCH_BODY });
+
+    initNetworkObserver(bridge, win);
+    await flush();
+
+    expect(count('poexd-search-result-summary')).toBe(1);
+  });
+
+  it('skips a response that cannot be copied and still settles the idle gate', async () => {
+    const unreadable = {
+      ok: true,
+      clone: () => {
+        throw new TypeError('body used');
+      },
+    };
+    official.mockResolvedValueOnce(unreadable as unknown as Response);
+    await win.fetch(FETCH_URL);
+    await win.fetch(SEARCH_URL, { method: 'POST', body: SEARCH_BODY });
+
+    initNetworkObserver(bridge, win);
+    const idleTask = vi.fn();
+    runWhenTradeRequestsIdle(idleTask);
+    expect(idleTask).not.toHaveBeenCalled();
+
+    await vi.waitFor(() => expect(idleTask).toHaveBeenCalledOnce());
+    expect(count('poexd-search-result-summary')).toBe(1);
+  });
+
+  it('leaves fetch untouched on a Cloudflare challenge page', () => {
+    const challenge = {
+      fetch: official,
+      location: {
+        href: 'https://www.pathofexile.com/trade?__cf_chl_tk=x',
+        search: '?__cf_chl_tk=x',
+      },
+    } as unknown as Window;
+    installEarlyTradeRequestRecorder(challenge);
+    expect(challenge.fetch).toBe(official);
   });
 
   it('records only trade result endpoints, up to a limit', async () => {

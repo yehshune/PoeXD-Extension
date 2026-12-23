@@ -1,4 +1,4 @@
-import { takeEarlyTradeRequests } from '@/utils/early-trade-requests';
+import { takeEarlyTradeRequests, type EarlyTradeRequest } from '@/utils/early-trade-requests';
 import { parseTradeHistoryUrl } from '@/utils/market-analytics/trade-history-url';
 import {
   serializePoeFetchResponse,
@@ -190,25 +190,34 @@ async function observeTradeResponse(
   }
 }
 
-/** 補送攔截器就緒前的請求；依送出順序處理，搜尋摘要才會先於它的首批結果 */
-async function replayEarlyTradeRequests(bridge: MainWorldBridge, win: Window) {
-  const requests = takeEarlyTradeRequests(win).map((request) => {
-    const kind = isOfficialTradeSearchEndpoint(request.url)
-      ? 'search'
-      : isOfficialTradeFetchEndpoint(request.url)
-        ? 'fetch'
-        : null;
-    return { ...request, end: kind && trackTradeRequest(kind) };
-  });
-  for (const { url, body, response: pending, end } of requests) {
-    const response = await pending;
-    try {
-      if (response) await observeTradeResponse(bridge, { url, body, response });
-    } catch (error) {
-      console.error('[PoeXD Inject] 補送較早的官方回應失敗:', error);
-    } finally {
-      end?.(response?.ok ? 'ok' : 'failed');
+/** 補送一筆攔截器就緒前的請求；失敗只略過這一筆 */
+async function replayEarlyTradeRequest(
+  bridge: MainWorldBridge,
+  { url, body, response: pending }: EarlyTradeRequest,
+): Promise<'ok' | 'failed'> {
+  const response = await pending;
+  if (!response) return 'failed';
+  try {
+    await observeTradeResponse(bridge, { url, body, response });
+  } catch (error) {
+    console.error('[PoeXD Inject] 補送較早的官方回應失敗:', error);
+  }
+  return response.ok ? 'ok' : 'failed';
+}
+
+/**
+ * 補送攔截器就緒前的請求。search 與 fetch 依送出順序處理，搜尋摘要才會先於它的首批結果；
+ * 售出紀錄與搜尋無關，各自處理，沒有回應時不會擋住搜尋。
+ */
+function replayEarlyTradeRequests(bridge: MainWorldBridge, win: Window) {
+  let resultRequests: Promise<void> = Promise.resolve();
+  for (const request of takeEarlyTradeRequests(win)) {
+    if (readTradeHistoryRequest(request.url)) {
+      void replayEarlyTradeRequest(bridge, request);
+      continue;
     }
+    const end = trackTradeRequest(isOfficialTradeSearchEndpoint(request.url) ? 'search' : 'fetch');
+    resultRequests = resultRequests.then(() => replayEarlyTradeRequest(bridge, request)).then(end);
   }
 }
 
@@ -460,6 +469,6 @@ export function initNetworkObserver(bridge: MainWorldBridge, win: Window = windo
     setConsoleSearchGuardActive(Boolean(payload?.active));
   });
   installFetchInterceptor(bridge, win);
-  void replayEarlyTradeRequests(bridge, win);
+  replayEarlyTradeRequests(bridge, win);
   installXhrInterceptor(bridge, win);
 }
