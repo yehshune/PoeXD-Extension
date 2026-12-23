@@ -1949,7 +1949,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
     const { container } = await mountSettingsPane();
 
-    // Thirteen theme buttons (12 presets + custom) and controls are always visible
+    // Thirteen theme buttons (12 presets + custom) and controls stay mounted while collapsed
     expect(container.querySelectorAll('[data-custom-preset]')).toHaveLength(13);
     const group = container.querySelector('[data-settings-group="theme-custom-colors"]');
     expect(group).not.toBeNull();
@@ -2017,7 +2017,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const toggle = group.querySelector<HTMLButtonElement>('[data-test="theme-custom-toggle"]')!;
     const body = group.querySelector<HTMLElement>('[data-test="theme-custom-body"]')!;
 
-    // Collapsed by default
+    container.querySelector<HTMLButtonElement>('[data-test="theme-picker-toggle"]')!.click();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(group.getAttribute('data-expanded')).toBe('false');
     expect(body.style.display).toBe('none');

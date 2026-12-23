@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue';
-import { Loader2, Plus, ShoppingCart } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
+import { Loader2, ShoppingCart } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import { getPreferences } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';

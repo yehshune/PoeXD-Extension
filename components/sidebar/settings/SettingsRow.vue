@@ -103,7 +103,7 @@ const describedBy = computed(() => (description ? descriptionId : undefined));
               :class="
                 detailsOpen
                   ? 'text-primary'
-                  : 'text-muted-foreground/55 group-focus-within/row:text-muted-foreground group-hover/row:text-muted-foreground'
+                  : 'text-muted-foreground/80 group-focus-within/row:text-muted-foreground group-hover/row:text-muted-foreground'
               "
               @click="detailsOpen = !detailsOpen"
             >
