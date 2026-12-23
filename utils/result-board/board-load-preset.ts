@@ -32,7 +32,8 @@ export interface OfficialFilterSync {
   totalCount: number;
   onReset: () => void;
   onClearSecondary?: () => void;
-  onClearSeller?: () => void;
+  /** 賣家數量排行列顯示中：載入、清除與恢復都由該列提供，不再另外顯示篩選橫條 */
+  sellerRankingVisible?: boolean;
   loadAction?: OfficialFilterBannerLoadAction;
 }
 
@@ -97,7 +98,6 @@ export function buildOfficialFilterSyncPayload(input: {
   listedCount?: number;
   onReset: () => void;
   onClearSecondary: () => void;
-  onClearSeller: () => void;
   onLoad: () => void;
   onStop: () => void;
   onSelectPreset: (preset: BoardLoadPreset) => void;
@@ -107,7 +107,7 @@ export function buildOfficialFilterSyncPayload(input: {
     totalCount: input.totalCount,
     onReset: input.onReset,
     onClearSecondary: input.hasSecondary ? input.onClearSecondary : undefined,
-    onClearSeller: input.hasSeller ? input.onClearSeller : undefined,
+    sellerRankingVisible: input.hasSeller,
     loadAction: buildBannerLoadAction({
       running: input.running,
       canLoadMore: input.canLoadMore,

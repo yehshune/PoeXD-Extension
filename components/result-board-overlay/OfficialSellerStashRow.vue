@@ -105,17 +105,19 @@ function coordsText(entry: BoardEntry): string {
         @click="isItemsOpen = !isItemsOpen"
       >
         <span
-          class="shrink-0 font-semibold tabular-nums text-[length:var(--pxd-font-caption)] text-foreground"
+          class="min-w-0 truncate font-medium text-foreground"
+          :title="group.stashName && t('resultBoard.stash.tab', { name: group.stashName })"
         >
-          {{ pickedCount }}/{{ group.instantBuyoutCount }}
+          {{ group.stashName || t('resultBoard.stash.unknown') }}
         </span>
-        <span
-          class="min-w-0 truncate text-[length:var(--pxd-font-caption)] font-medium text-foreground/90"
-        >
+        <span class="shrink-0 tabular-nums text-muted-foreground">
           {{
-            group.stashName
-              ? t('resultBoard.stash.tab', { name: group.stashName })
-              : t('resultBoard.stash.unknown')
+            pickedCount === group.instantBuyoutCount
+              ? t('resultBoard.seller.countCompact', { count: group.instantBuyoutCount })
+              : t('resultBoard.sellerRank.pickedCount', {
+                  picked: pickedCount,
+                  count: group.instantBuyoutCount,
+                })
           }}
         </span>
         <ChevronUp
@@ -131,10 +133,13 @@ function coordsText(entry: BoardEntry): string {
         </span>
         <span
           v-else-if="tabVisited"
-          class="shrink-0 text-[length:var(--pxd-font-micro)] text-primary"
+          class="inline-flex shrink-0 text-primary"
+          role="img"
+          :title="t('resultBoard.mark.visited')"
+          :aria-label="t('resultBoard.mark.visited')"
           data-board-strip-stash-visited
         >
-          {{ t('resultBoard.mark.visited') }}
+          <Check class="size-[var(--control-icon-sm)]" />
         </span>
       </button>
 
@@ -201,6 +206,7 @@ function coordsText(entry: BoardEntry): string {
           <Home v-else />
           {{ multiTab ? t('resultBoard.stash.travelTab') : t('common.travelToHideout') }}
         </Button>
+        <slot />
       </div>
     </div>
 

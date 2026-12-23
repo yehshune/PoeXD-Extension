@@ -35,7 +35,7 @@ test.describe('搜尋結果看板', () => {
     await expect(
       page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
     ).toHaveCount(repeatItemCount);
-    await expect(page.locator('.poexd-board-sync-banner')).toBeVisible();
+    await expect(page.locator('.poexd-board-sync-banner')).toHaveCount(0);
 
     // 內嵌賣家列位於結果列上方不遮擋；多於 1 位時點選晶片鎖定，僅 1 位時自動展開其分頁 Regex 與前往分頁鈕
     const sellerStrip = page.locator('poexd-result-board-seller-strip');
@@ -54,7 +54,7 @@ test.describe('搜尋結果看板', () => {
     await sellerStrip.locator('[data-board-strip-pick-toggle]').first().click();
     await expect(sellerStrip.locator('[data-board-strip-items]').first()).toBeVisible();
 
-    // 右側箭頭可展開門檻調整彈窗（最低門檻 2，不再重複放載入列），關閉後點頂部還原橫條恢復官方結果
+    // 右側箭頭可展開門檻調整彈窗（最低門檻 2，不再重複放載入列），關閉後點排行列的關閉鈕恢復官方結果
     await page.locator('.results > .row.row-total [data-board-official-seller-count-menu]').click();
     const quickFilterOverlay = page.locator('poexd-result-board-quick-filter');
     await expect(
@@ -63,9 +63,7 @@ test.describe('搜尋結果看板', () => {
     await expect(quickFilterOverlay.locator('[data-board-official-load-bar]')).toHaveCount(0);
     await quickFilterOverlay.locator('[data-board-official-popover-close]').click();
 
-    const resetBtn = page.locator('.poexd-board-sync-banner [data-board-sync-reset]');
-    await expect(resetBtn).toHaveText('Restore official results');
-    await resetBtn.click();
+    await sellerStrip.locator('[data-board-strip-close]').click();
     await expect(
       page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
     ).toHaveCount(POE2_FETCH.result.length);

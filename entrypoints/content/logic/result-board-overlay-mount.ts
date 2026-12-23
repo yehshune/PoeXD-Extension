@@ -6,7 +6,7 @@ import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-ru
 import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
 import type { SidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
-import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
+import { RESULT_STATUS_BAR_CLASS, SELLER_RANKING_VISIBLE_ATTR } from './result-status-bar';
 import { appendShadowHostStyle } from './shadow-host-style';
 
 export const RESULT_BOARD_QUICK_FILTER_HOST_TAG = 'poexd-result-board-quick-filter';
@@ -42,6 +42,9 @@ const GAP_PX = 6;
 const MARGIN_PX = 8;
 const MIN_POPOVER_HEIGHT_PX = 180;
 
+const STRIP_TOP_VAR = '--poexd-seller-strip-top';
+export const STRIP_MAX_WIDTH_VAR = '--poexd-seller-strip-max-width';
+
 export const FLOATING_HOST_CSS = `
   :host {
     display: block !important;
@@ -60,9 +63,15 @@ export const FLOATING_HOST_CSS = `
 export const INLINE_STRIP_HOST_CSS = `
   :host {
     display: block !important;
-    position: relative !important;
+    /* 捲動結果時固定在頂端；雙欄模式的結果標題列本身也固定，由 trackStripStickyTop 讓開它的高度。
+       官方詞綴選單的層級是 5，這裡必須更低 */
+    position: sticky !important;
+    top: var(${STRIP_TOP_VAR}, 0px) !important;
+    z-index: 4 !important;
     width: 100% !important;
-    margin: 6px 0 !important;
+    /* 外部樣式蓋不過 shadow root 內的 !important，版面寬度改由變數傳入 */
+    max-width: var(${STRIP_MAX_WIDTH_VAR}, none) !important;
+    margin: 0 auto 6px !important;
     box-sizing: border-box !important;
   }
   :host([hidden]) {
@@ -132,6 +141,7 @@ export function syncInlineStripHostAnchor(
 ): void {
   if (!hostEl) return;
   hostEl.hidden = !visible;
+  hostEl.parentElement?.removeAttribute(SELLER_RANKING_VISIBLE_ATTR);
   if (!visible) {
     // 收起後移出官方結果區，官方清空結果時才不會留下擴充的元素
     if (hostEl.parentElement !== doc.body) doc.body.append(hostEl);
@@ -143,11 +153,27 @@ export function syncInlineStripHostAnchor(
   const anchor = banner ?? rowTotal;
   if (anchor?.parentNode) {
     if (hostEl.previousElementSibling !== anchor) anchor.after(hostEl);
+    hostEl.parentElement?.setAttribute(SELLER_RANKING_VISIBLE_ATTR, '');
     return;
   }
   if (resultset?.parentNode && hostEl.nextElementSibling !== resultset) {
     resultset.before(hostEl);
   }
+}
+
+/** 結果標題列固定在頂端時（雙欄模式），讓賣家列停在它下方；回傳停止追蹤的函式 */
+export function trackStripStickyTop(doc: Document, hostEl: HTMLElement): () => void {
+  const row = doc.querySelector<HTMLElement>('.row.row-total');
+  const win = doc.defaultView;
+  if (!row || !win?.ResizeObserver) return () => {};
+  const sync = () => {
+    const sticky = win.getComputedStyle(row).position === 'sticky';
+    hostEl.style.setProperty(STRIP_TOP_VAR, `${sticky ? row.offsetHeight : 0}px`);
+  };
+  sync();
+  const observer = new win.ResizeObserver(sync);
+  observer.observe(row);
+  return () => observer.disconnect();
 }
 
 export function initializeOverlayContainer(

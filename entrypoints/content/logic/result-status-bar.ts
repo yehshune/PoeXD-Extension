@@ -8,6 +8,9 @@ export const RESULT_STATUS_BAR_CLASS = 'poexd-result-status-bar';
 /** 兩段同時存在時標在狀態列上，讓各段改用精簡呈現 */
 export const RESULT_STATUS_COMBINED_ATTR = 'data-poexd-status-combined';
 
+/** 賣家數量排行列顯示時標在結果區上，狀態列與它貼合成同一塊 */
+export const SELLER_RANKING_VISIBLE_ATTR = 'data-poexd-seller-ranking';
+
 export type ResultStatusSegment = 'sort' | 'filter';
 
 const SEGMENT_ATTR = 'data-poexd-status-segment';
@@ -42,6 +45,14 @@ export const RESULT_STATUS_BAR_STYLES = `
   .${RESULT_STATUS_BAR_CLASS}[${RESULT_STATUS_COMBINED_ATTR}] > [${SEGMENT_ATTR}="sort"] {
     flex: 0 1 auto;
     gap: 8px;
+  }
+  [${SELLER_RANKING_VISIBLE_ATTR}] > .${RESULT_STATUS_BAR_CLASS} {
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-block: 4px;
+    border-color: oklch(0.34 0.018 78);
+    border-bottom: 0;
+    background: oklch(0.215 0.009 78);
   }
 `;
 

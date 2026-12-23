@@ -1,5 +1,6 @@
 /**
  * 官方頁「看板篩選中」提示（`.poexd-board-sync-banner`）控制器，與「擴充排序中」共用結果標題下方的狀態列：
+ * - 賣家數量排行列顯示時不出現：載入、清除與恢復改由該列提供。
  * - 顯示命中筆數與已取得筆數，載入更多時以克制的數字強調＋`+Δ` 增量徽記＋底緣 2px `scaleX` 進度線回饋變化。
  * - 提供與側邊欄看板一致的分割載入按鈕（左鍵依預設載入、右鍵 `▾` 切換 `+10 / +20 / +30 / +50 / 全部`）與「恢復官方結果」。
  */
@@ -40,7 +41,6 @@ const SYNC_LOAD_MENU_BTN_ATTR = 'data-board-sync-load-menu';
 const SYNC_LOAD_OPTION_ATTR = 'data-board-sync-load-option';
 const SYNC_RESET_BTN_ATTR = 'data-board-sync-reset';
 const SYNC_CLEAR_SECONDARY_ATTR = 'data-board-sync-clear-secondary';
-const SYNC_CLEAR_SELLER_ATTR = 'data-board-sync-clear-seller';
 const SYNC_CLEAR_BTN_CLASS = 'poexd-board-sync-clear-btn';
 const SYNC_DELTA_ATTR = 'data-board-sync-delta';
 const SYNC_PROGRESS_ATTR = 'data-board-sync-progress';
@@ -342,24 +342,13 @@ export class ResultBoardSyncBannerController {
     const progressEl = banner.querySelector<HTMLElement>(`[${SYNC_PROGRESS_ATTR}]`);
 
     if (summary) {
-      const secondaryBtn = this.syncClearButton(
+      this.syncClearButton(
         summary,
         SYNC_CLEAR_SECONDARY_ATTR,
         t('resultBoard.syncOfficial.clearSecondary'),
         Boolean(filter.onClearSecondary),
         () => this.currentFilter?.onClearSecondary?.(),
       );
-      const sellerBtn = this.syncClearButton(
-        summary,
-        SYNC_CLEAR_SELLER_ATTR,
-        t('resultBoard.syncOfficial.clearSeller'),
-        Boolean(filter.onClearSeller),
-        () => this.currentFilter?.onClearSeller?.(),
-      );
-      // 固定順序：二次篩選在左、賣家篩選在右，與上方快速篩選按鈕組對齊
-      if (secondaryBtn && sellerBtn && secondaryBtn.nextElementSibling !== sellerBtn) {
-        secondaryBtn.after(sellerBtn);
-      }
     }
 
     if (label) {
@@ -477,11 +466,11 @@ export class ResultBoardSyncBannerController {
     labelText: string,
     visible: boolean,
     onClick: () => void,
-  ): HTMLButtonElement | null {
+  ): void {
     let button = container.querySelector<HTMLButtonElement>(`button[${attr}]`);
     if (!visible) {
       button?.remove();
-      return null;
+      return;
     }
     if (!button) {
       button = this.doc.createElement('button');
@@ -500,7 +489,6 @@ export class ResultBoardSyncBannerController {
     }
     const textEl = button.querySelector('span');
     if (textEl) setTextIfChanged(textEl, labelText);
-    return button;
   }
 
   private createLoadSplitElement(): HTMLElement {

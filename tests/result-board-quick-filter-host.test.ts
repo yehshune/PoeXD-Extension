@@ -190,21 +190,16 @@ describe('result-board-quick-filter-host', () => {
     expect(sellerToggleBtn.classList.contains('poexd-active')).toBe(false);
     expect(sellerToggleBtn.textContent).toContain('賣家 ≥ 3');
 
-    // 重新點「≥ 2 件」並驗證頂部還原橫條
+    // 重新點「≥ 2 件」：排行列自己提供關閉鈕，不再另外出現篩選橫條
     sellerMenuBtn.click();
     await flush();
     shadow.querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!.click();
     await flush();
 
-    const banner = document.querySelector('.poexd-board-sync-banner');
-    expect(banner?.textContent).toContain('2 / 4');
-
-    const resetBtn = banner!.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!;
-    expect(resetBtn.textContent).toBe('恢復官方結果');
-    resetBtn.click();
+    expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
+    getSellerStripShadow().querySelector<HTMLButtonElement>('[data-board-strip-close]')!.click();
     await flush();
     expect(hiddenRowIds()).toEqual([]);
-    expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
     expect(runtime.filters.getState().itemMinSellerCount).toBe(0);
   });
 
@@ -560,7 +555,7 @@ describe('result-board-quick-filter-host', () => {
     expect(hiddenRowIds()).toEqual(['b1', 'c1']);
   });
 
-  it('provides batch load controls in both official popovers and the active filter banner with shared preset', async () => {
+  it('provides batch load controls in the seller ranking row with shared preset, never inside the popovers', async () => {
     const loadBatchesSpy = vi.spyOn(runtime.loader, 'loadBatches').mockResolvedValue(undefined);
     const loadAllSpy = vi.spyOn(runtime.loader, 'loadAll').mockResolvedValue(undefined);
 
@@ -588,42 +583,41 @@ describe('result-board-quick-filter-host', () => {
     cache.ingestFetchResponse(detail);
     await flush();
 
-    // 1. 兩個浮動彈窗不再重複放置載入列；載入與批次切換集中於「看板篩選中」橫條
+    // 1. 兩個浮動彈窗不再重複放置載入列；載入與批次切換集中於賣家排行列
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-menu]')!.click();
     await flush();
     const shadow = getOverlayShadow();
     expect(shadow.querySelector('[data-board-official-load-bar]')).toBeNull();
 
-    // 套用「≥ 2 件」篩選後，頂部篩選中橫條出現分割載入鈕（下 10 筆 ＋ ▾ 切換）與「恢復官方結果」
+    // 套用「≥ 2 件」篩選後，排行列最前面是附進度的載入鈕（▾ 切換每次筆數）
     shadow.querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!.click();
     await flush();
 
-    const banner = document.querySelector('.poexd-board-sync-banner')!;
-    const bannerLoadBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-load]')!;
-    const bannerMenuBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-load-menu]')!;
-    const bannerResetBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!;
-    expect(bannerLoadBtn.textContent).toBe('下 10 筆');
-    expect(bannerResetBtn.textContent).toBe('恢復官方結果');
+    const strip = getSellerStripShadow();
+    const loadBtn = strip.querySelector<HTMLButtonElement>('[data-board-strip-load]')!;
+    const menuBtn = strip.querySelector<HTMLButtonElement>('[data-board-strip-load-menu]')!;
+    expect(loadBtn.textContent?.trim()).toBe('載入更多 4/100');
+    expect(loadBtn.title).toContain('下 10 筆');
 
-    bannerLoadBtn.click();
+    loadBtn.click();
     expect(loadBatchesSpy).toHaveBeenCalledWith(1);
 
-    // 透過橫條右側箭頭切換預設為「下 30 筆」並立即載入
-    bannerMenuBtn.click();
+    // 透過右側箭頭切換預設為「下 30 筆」並立即載入
+    menuBtn.click();
     await flush();
-    banner.querySelector<HTMLButtonElement>('[data-board-sync-load-option="30"]')!.click();
+    strip.querySelector<HTMLElement>('[data-board-strip-load-option="30"]')!.click();
     await flush();
     expect(runtime.filters.getState().loadPreset).toBe(30);
     expect(loadBatchesSpy).toHaveBeenCalledWith(3);
-    expect(bannerLoadBtn.textContent).toBe('下 30 筆');
+    expect(loadBtn.title).toContain('下 30 筆');
 
     // 再切換為「載入全部」並確認二次篩選彈窗也無重複載入列
-    bannerMenuBtn.click();
+    menuBtn.click();
     await flush();
-    banner.querySelector<HTMLButtonElement>('[data-board-sync-load-option="all"]')!.click();
+    strip.querySelector<HTMLElement>('[data-board-strip-load-option="all"]')!.click();
     await flush();
     expect(loadAllSpy).toHaveBeenCalledTimes(1);
-    expect(bannerLoadBtn.textContent).toBe('載入全部');
+    expect(loadBtn.title).toContain('載入全部');
 
     document.querySelector<HTMLButtonElement>('[data-board-official-filter-toggle]')!.click();
     await flush();
@@ -688,13 +682,13 @@ describe('result-board-quick-filter-host', () => {
     const stripHost = document.querySelector<HTMLElement>(RESULT_BOARD_SELLER_STRIP_HOST_TAG)!;
     expect(stripHost.hidden).toBe(true);
 
-    // 一鍵開啟賣家 ≥ 2：內嵌賣家列緊貼在共用狀態列後（.resultset 上方），列出兩位符合賣家
+    // 一鍵開啟賣家 ≥ 2：內嵌賣家列緊貼在結果標題後（.resultset 上方），列出兩位符合賣家
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();
 
     expect(stripHost.hidden).toBe(false);
-    const statusBar = document.querySelector('.poexd-result-status-bar')!;
-    expect(statusBar.nextElementSibling).toBe(stripHost);
+    expect(document.querySelector('.row.row-total')!.nextElementSibling).toBe(stripHost);
+    expect(stripHost.parentElement!.hasAttribute('data-poexd-seller-ranking')).toBe(true);
     expect(hiddenRowIds()).toEqual(['c1']);
 
     const stripShadow = getSellerStripShadow();
@@ -745,8 +739,8 @@ describe('result-board-quick-filter-host', () => {
     await flush();
     expect(stripHost.hidden).toBe(false);
 
-    // 點選「全部 (2)」解除單一賣家鎖定，恢復兩位賣家的 4 筆結果
-    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-seller-all]')!.click();
+    // 再點一次同一位賣家即取消，恢復兩位賣家的 4 筆結果
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-seller="SellerA#1"]')!.click();
     await flush();
     expect(hiddenRowIds()).toEqual(['c1']);
     expect(stripShadow.querySelector('[data-board-strip-selected-seller]')).toBeNull();
@@ -782,5 +776,6 @@ describe('result-board-quick-filter-host', () => {
     expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
     expect(stripHost.hidden).toBe(true);
     expect(stripHost.closest('.results')).toBeNull();
+    expect(document.querySelector('[data-poexd-seller-ranking]')).toBeNull();
   });
 });

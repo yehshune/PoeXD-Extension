@@ -194,7 +194,7 @@ const convertedTotal = (seller: SellerSummary): number | undefined =>
     : undefined;
 
 /**
- * 全部已售出的賣家沉底；其餘依尚可直購件數多→少、同件數時換算總價低→高，
+ * 全部已售出的賣家沉底；其餘依尚可直購件數多→少、同件數時倉庫數少→多（少跑幾個分頁）、換算總價低→高，
  * 總價不完整的排在完整的後面；無法比較時維持官方順序
  */
 export function sortSellers(sellers: readonly SellerSummary[]): SellerSummary[] {
@@ -203,6 +203,7 @@ export function sortSellers(sellers: readonly SellerSummary[]): SellerSummary[] 
     if (a.instantBuyoutCount !== b.instantBuyoutCount) {
       return b.instantBuyoutCount - a.instantBuyoutCount;
     }
+    if (a.stashTabCount !== b.stashTabCount) return a.stashTabCount - b.stashTabCount;
     const totalA = convertedTotal(a);
     const totalB = convertedTotal(b);
     if (totalA !== undefined && totalB !== undefined && totalA !== totalB) return totalA - totalB;

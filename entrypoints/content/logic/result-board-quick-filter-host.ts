@@ -32,10 +32,12 @@ import {
   mountShadowOverlay,
   readAnchorRectFromElement,
   syncInlineStripHostAnchor,
+  trackStripStickyTop,
   type MountedOverlay,
   type PopoverAnchorRect,
   type ResultBoardQuickFilterAppearance,
 } from './result-board-overlay-mount';
+import { resetActiveSort } from './result-sort-banner';
 import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime';
 
 export {
@@ -78,9 +80,11 @@ export function mountResultBoardQuickFilterHost(
   let mountedStrip: MountedOverlay | null = null;
   let appearance: ResultBoardQuickFilterAppearance = {};
   let openListenersCleanup: (() => void) | null = null;
+  let stopStickyTracking: (() => void) | null = null;
 
   const anchorRect = shallowRef<PopoverAnchorRect | null>(null);
   const portal = shallowRef<HTMLElement | null>(null);
+  const stripPortal = shallowRef<HTMLElement | null>(null);
   const scale = shallowRef(1);
   const viewport = shallowRef({
     width: win.innerWidth || 1280,
@@ -162,11 +166,19 @@ export function mountResultBoardQuickFilterHost(
   const applyAppearance = () => {
     scale.value = appearance.fontSizeScale ?? 1;
     applyOverlayAppearance(mounted?.host, appearance, scale.value);
-    applyOverlayAppearance(mountedStrip?.host, appearance, scale.value);
+    // 賣家列緊貼官方結果，配色固定用官方暗金，只跟隨字級與密度
+    applyOverlayAppearance(
+      mountedStrip?.host,
+      { densityScale: appearance.densityScale },
+      scale.value,
+    );
   };
 
   const syncInlineStripAnchor = (visible: boolean) => {
+    stopStickyTracking?.();
+    stopStickyTracking = null;
     syncInlineStripHostAnchor(doc, mountedStrip?.host, visible);
+    if (visible && mountedStrip) stopStickyTracking = trackStripStickyTop(doc, mountedStrip.host);
   };
 
   const placement = scope.run(() => {
@@ -243,6 +255,17 @@ export function mountResultBoardQuickFilterHost(
     stashCopy: workspace.selection.stashCopy,
     hideSeller: workspace.sellers.hide,
     showAllSellers: workspace.sellers.showAll,
+    portal: shallowReadonly(stripPortal),
+    loadMore: official.loadMore,
+    stopLoading: official.stopLoading,
+    selectLoadPreset: official.selectLoadPreset,
+    clearSecondary: () => store.resetSecondaryFilters(),
+    closeRanking: official.closeSellerRanking,
+    restoreOfficial: () => {
+      store.handleOfficialBannerReset();
+      // 「恢復官方結果」要連擴充排序一起還原
+      resetActiveSort(doc);
+    },
   };
 
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {
@@ -284,6 +307,9 @@ export function mountResultBoardQuickFilterHost(
     (container, shadow, host) => {
       initializeOverlayContainer(container, shadow, INLINE_STRIP_HOST_CSS);
       host.hidden = official.sellerStripView.value === null;
+      const portalTarget = doc.createElement('div');
+      shadow.appendChild(portalTarget);
+      stripPortal.value = portalTarget;
       const app = createApp(OfficialSellerStrip);
       app.provide(SELLER_STRIP_KEY, sellerStripContext);
       app.mount(container);
@@ -309,6 +335,8 @@ export function mountResultBoardQuickFilterHost(
       disposed = true;
       close();
       scope.stop();
+      stopStickyTracking?.();
+      stopStickyTracking = null;
       stopClicks();
       mounted?.remove();
       mounted = null;

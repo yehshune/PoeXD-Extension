@@ -6,6 +6,7 @@ import type {
 } from '@/entrypoints/content/logic/result-board-runtime';
 import type { StashCopyFeedback } from '@/components/sidebar/result-board/stash-section';
 import type { ConversionCurrency, CurrencyRateSnapshot } from '@/utils/price-comparison';
+import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type {
   BoardModCondition,
@@ -68,6 +69,19 @@ export interface OfficialSellerStripView {
   readonly unpickedIds: ReadonlySet<string>;
   readonly travelStates: TravelStateMap;
   readonly hiddenSellerCount: number;
+  /** 由側邊欄「同步到官方結果」啟用（而非官方頁自己的賣家篩選） */
+  readonly syncedFromSidebar: boolean;
+  readonly secondaryActive: boolean;
+  readonly load: OfficialSellerStripLoad;
+}
+
+/** 排行只涵蓋已載入的物品，載入進度因此和排行放在同一列 */
+export interface OfficialSellerStripLoad {
+  readonly retrievedCount: number;
+  readonly listedCount?: number;
+  readonly running: boolean;
+  readonly canLoadMore: boolean;
+  readonly preset: BoardLoadPreset;
 }
 
 /** 浮動篩選面板（二次篩選／賣家門檻調整）專屬的精簡注入契約 */
@@ -107,6 +121,13 @@ export interface SellerStripContext {
   readonly stashCopy: StashCopyFeedback;
   readonly hideSeller: (account: string) => void;
   readonly showAllSellers: () => void;
+  readonly portal: Readonly<Ref<HTMLElement | null>>;
+  readonly loadMore: () => void;
+  readonly stopLoading: () => void;
+  readonly selectLoadPreset: (preset: BoardLoadPreset) => void;
+  readonly clearSecondary: () => void;
+  readonly closeRanking: () => void;
+  readonly restoreOfficial: () => void;
 }
 
 export const QUICK_FILTER_POPOVER_KEY: InjectionKey<QuickFilterPopoverContext> = Symbol(

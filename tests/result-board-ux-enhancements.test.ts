@@ -187,7 +187,8 @@ describe('Result Board UX enhancements', () => {
     host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
-    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
+    runtime.filters.setKeyword('Ring', 'official');
+    await new Promise((resolve) => setTimeout(resolve, 220));
     await flush();
 
     const banner = document.querySelector('.poexd-board-sync-banner')!;
@@ -310,13 +311,6 @@ describe('Result Board UX enhancements', () => {
       await flush();
 
       const stripShadow = getSellerStripShadow();
-      // Multi-seller chip rail uses ScrollArea Foundation with single-row horizontal flex layout
-      expect(stripShadow.querySelector('[data-board-strip-sellers-scroll]')).not.toBeNull();
-      expect(stripShadow.querySelector('[data-slot="scroll-area-viewport"]')).not.toBeNull();
-      expect(stripShadow.querySelector('[data-board-strip-sellers]')?.className).toContain(
-        'flex-nowrap',
-      );
-
       stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-seller="Alpha"]')!.click();
       await flush();
 
@@ -368,7 +362,7 @@ describe('Result Board UX enhancements', () => {
     }
   });
 
-  it('omits duplicate load-more button in seller strip empty state and provides independent clear buttons on sync banner', async () => {
+  it('keeps the lower-threshold shortcut in the empty state and clears each filter independently from the ranking row', async () => {
     setupOfficialDom(['a1', 'a2', 'b1']);
     deliverResults(
       cache,
@@ -389,34 +383,23 @@ describe('Result Board UX enhancements', () => {
     await new Promise((resolve) => setTimeout(resolve, 220));
     await flush();
 
-    // Seller strip empty state must NOT render duplicate load-more button (already in sync banner),
-    // while keeping the lower-threshold shortcut (>= 2).
     const stripShadow = getSellerStripShadow();
-    expect(stripShadow.querySelector('[data-board-strip-load-more]')).toBeNull();
     expect(stripShadow.querySelector('[data-board-strip-lower-min]')).not.toBeNull();
 
-    // Sync banner displays both clear buttons independently in deterministic left-to-right order
-    const banner = document.querySelector('.poexd-board-sync-banner')!;
-    const clearSecondaryBtn = banner.querySelector<HTMLButtonElement>(
-      '[data-board-sync-clear-secondary]',
-    )!;
-    const clearSellerBtn = banner.querySelector<HTMLButtonElement>(
-      '[data-board-sync-clear-seller]',
-    )!;
-    expect(clearSecondaryBtn.hidden).toBe(false);
-    expect(clearSellerBtn.hidden).toBe(false);
-    expect(clearSecondaryBtn.nextElementSibling).toBe(clearSellerBtn);
+    // The ranking row owns every clear action, so the sync banner stays out of the way
+    expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
+    expect(stripShadow.querySelector('[data-board-strip-restore]')).not.toBeNull();
 
     // Clear secondary filter only: seller filter stays active
-    clearSecondaryBtn.click();
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-clear-secondary]')!.click();
     await flush();
     expect(runtime.filters.getState().keyword).toBe('');
     expect(runtime.filters.getState().itemMinSellerCount).toBe(3);
-    expect(banner.querySelector('[data-board-sync-clear-secondary]')).toBeNull();
-    expect(banner.querySelector('[data-board-sync-clear-seller]')).not.toBeNull();
+    expect(stripShadow.querySelector('[data-board-strip-clear-secondary]')).toBeNull();
+    expect(stripShadow.querySelector('[data-board-strip-restore]')).toBeNull();
 
-    // Clear seller filter: banner disappears and official rows restore
-    clearSellerBtn.click();
+    // Close the ranking: official rows restore and no banner is left behind
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-close]')!.click();
     await flush();
     expect(runtime.filters.getState().itemMinSellerCount).toBe(0);
     expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
@@ -503,19 +486,70 @@ describe('Result Board UX enhancements', () => {
     const stripShadow = getSellerStripShadow();
     stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-seller="Alpha"]')!.click();
     await flush();
-    expect(stripShadow.querySelector('[data-board-strip-clear-seller]')).not.toBeNull();
+    const alpha = () => stripShadow.querySelector('[data-board-strip-seller="Alpha"]')!;
+    expect(alpha().getAttribute('aria-pressed')).toBe('true');
 
     // Hide Beta so only Alpha remains while selectedSellerAccount is still 'Alpha'
     runtime.hideSeller('Beta');
     await flush();
 
-    const selectedPanel = stripShadow.querySelector('[data-board-strip-selected-seller]')!;
-    expect(selectedPanel.textContent).toContain('可直購 2 件');
-    expect(selectedPanel.textContent).toContain('30');
-    expect(stripShadow.querySelector('[data-board-strip-clear-seller]')).toBeNull();
+    expect(stripShadow.querySelector('[data-board-strip-selected-seller]')).not.toBeNull();
+    expect(alpha().textContent).toContain('2 件');
+    expect(alpha().textContent).toContain('30');
+    // Nothing to switch to, so the sole seller is no longer a toggle
+    expect(alpha().tagName).toBe('DIV');
   });
 
-  it('persists loadPreset to chrome.storage.local when changed from official sync banner in sidebar-sync mode', async () => {
+  it('ranks sellers by count, then by fewer stash tabs, and folds the ones that do not fit', async () => {
+    setupOfficialDom(['a1', 'a2', 'b1', 'b2', 'c1', 'c2', 'c3']);
+    const tab = (name: string) => ({ name, x: 0, y: 0 });
+    deliverResults(cache, [
+      { id: 'a1', account: 'TwoTabs', name: 'A1', amount: 1, currency: 'chaos', stash: tab('1') },
+      { id: 'a2', account: 'TwoTabs', name: 'A2', amount: 1, currency: 'chaos', stash: tab('2') },
+      { id: 'b1', account: 'OneTab', name: 'B1', amount: 9, currency: 'chaos', stash: tab('1') },
+      { id: 'b2', account: 'OneTab', name: 'B2', amount: 9, currency: 'chaos', stash: tab('1') },
+      { id: 'c1', account: 'Most', name: 'C1', amount: 50, currency: 'chaos', stash: tab('1') },
+      { id: 'c2', account: 'Most', name: 'C2', amount: 50, currency: 'chaos', stash: tab('1') },
+      { id: 'c3', account: 'Most', name: 'C3', amount: 50, currency: 'chaos', stash: tab('1') },
+    ]);
+    // The last seller wraps to a second line
+    const offsetTop = vi
+      .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.dataset.boardStripSeller === 'TwoTabs' ? 28 : 0;
+      });
+    try {
+      host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+      await flush();
+      runtime.filters.setOfficialSellerThreshold(2);
+      await flush();
+
+      const strip = getSellerStripShadow();
+      const chips = () => Array.from(strip.querySelectorAll('[data-board-strip-seller]'));
+      expect(chips().map((chip) => chip.getAttribute('data-board-strip-seller'))).toEqual([
+        'Most',
+        'OneTab',
+        'TwoTabs',
+      ]);
+      expect(chips()[1].textContent).not.toContain('個倉庫');
+      expect(chips()[2].textContent).toContain('2 個倉庫');
+      expect(chips().map((chip) => chip.classList.contains('invisible'))).toEqual([
+        false,
+        false,
+        true,
+      ]);
+
+      const more = strip.querySelector<HTMLButtonElement>('[data-board-strip-more]')!;
+      expect(more.textContent).toContain('其他 1 位');
+      more.click();
+      await flush();
+      expect(chips()[2].classList.contains('invisible')).toBe(false);
+    } finally {
+      offsetTop.mockRestore();
+    }
+  });
+
+  it('persists loadPreset to chrome.storage.local from the ranking row, and closing a synced ranking keeps the sidebar filter', async () => {
     const storageSet = vi.fn(async () => undefined);
     const prevChrome = (globalThis as { chrome?: unknown }).chrome;
     (globalThis as { chrome?: unknown }).chrome = {
@@ -545,20 +579,29 @@ describe('Result Board UX enhancements', () => {
       unmountApp = () => app.unmount();
       await flush();
 
+      host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+      await flush();
+
       // Enable sidebar-sync mode from Sidebar
       container.querySelector<HTMLButtonElement>('[data-board-sync-official]')!.click();
       await flush();
 
-      const banner = document.querySelector('.poexd-board-sync-banner')!;
-      banner.querySelector<HTMLButtonElement>('[data-board-sync-load-menu]')!.click();
+      const stripShadow = getSellerStripShadow();
+      stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-load-menu]')!.click();
       await flush();
-      banner.querySelector<HTMLButtonElement>('[data-board-sync-load-option="30"]')!.click();
+      stripShadow.querySelector<HTMLElement>('[data-board-strip-load-option="30"]')!.click();
       await flush();
 
       expect(runtime.filters.getState().loadPreset).toBe(30);
       expect(storageSet).toHaveBeenCalledWith(
         expect.objectContaining({ resultBoardLoadPreset_poe1: 30 }),
       );
+
+      // Closing a ranking that came from the sidebar only stops the sync
+      stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-close]')!.click();
+      await flush();
+      expect(runtime.filters.getState().officialFilterMode).toBe('none');
+      expect(runtime.filters.getState().itemMinSellerCount).toBe(2);
     } finally {
       (globalThis as { chrome?: unknown }).chrome = prevChrome;
     }

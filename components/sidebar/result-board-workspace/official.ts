@@ -162,7 +162,6 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
           listedCount,
           onReset: () => store.handleOfficialBannerReset(),
           onClearSecondary: () => store.resetSecondaryFilters(),
-          onClearSeller: () => store.resetSellerFilter(),
           onLoad: () => triggerBoardLoad(board, preset),
           onStop: () => board.stopLoading(),
           onSelectPreset: input.selectPreset,
@@ -245,6 +244,12 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     };
   });
 
+  /** 官方直接模式只關掉賣家篩選；由側邊欄同步而來時停止同步，保留側邊欄自己的篩選 */
+  function closeSellerRanking(): void {
+    if (mode.value === 'sidebar-sync') store.setOfficialFilterMode('none');
+    else store.resetSellerFilter();
+  }
+
   /** 內嵌賣家帶：賣家數量篩選生效且不在找相似合成批次中（ADR-0020）時顯示 */
   const sellerStripView = computed<OfficialSellerStripView | null>(() => {
     if (similarBatchActive.value || !sellerFilterActive.value) return null;
@@ -267,6 +272,15 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       unpickedIds: current.unpickedIds,
       travelStates: travelStates.value,
       hiddenSellerCount: state.hiddenAccounts.size,
+      syncedFromSidebar: mode.value === 'sidebar-sync',
+      secondaryActive: activeSecondaryCount.value > 0,
+      load: {
+        retrievedCount: state.ledger.entries.length,
+        listedCount: projection.listedCount.value,
+        running: loader.value.running,
+        canLoadMore: projection.canLoadMore.value && Boolean(state.searchId),
+        preset: current.loadPreset,
+      },
     };
   });
 
@@ -276,6 +290,10 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     showPanel,
     closePanel,
     toggleSellerFilter,
+    closeSellerRanking,
+    loadMore: () => triggerBoardLoad(board, filters.value.loadPreset),
+    stopLoading: () => board.stopLoading(),
+    selectLoadPreset: input.selectPreset,
     toggleSidebarSync,
     sellerFilterActive,
     secondaryView,

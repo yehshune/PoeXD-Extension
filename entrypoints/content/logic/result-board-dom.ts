@@ -416,7 +416,8 @@ export class ResultBoardDom {
         row.classList.toggle(SYNC_HIDDEN_CLASS, !id || !filter.matchedIds.has(id));
       }
     }
-    this.syncBanner.upsert(filter);
+    if (filter.sellerRankingVisible) this.syncBanner.clear();
+    else this.syncBanner.upsert(filter);
   }
 
   private clearOfficialFilterDom(): void {

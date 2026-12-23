@@ -14,7 +14,7 @@ describe('結果標題下方的共用狀態列', () => {
   let banner: ResultBoardSyncBannerController;
   const onSortReset = vi.fn();
   const onFilterReset = vi.fn();
-  const onClearSeller = vi.fn();
+  const onClearSecondary = vi.fn();
 
   const showSort = () =>
     upsertSortBanner(document, {
@@ -29,7 +29,7 @@ describe('結果標題下方的共用狀態列', () => {
       matchedIds: new Set(['a']),
       totalCount: 100,
       onReset: onFilterReset,
-      onClearSeller,
+      onClearSecondary,
     });
 
   beforeEach(() => {
@@ -67,8 +67,8 @@ describe('結果標題下方的共用狀態列', () => {
   it('「恢復官方結果」連排序一起還原，個別清除鈕只影響自己', () => {
     showSort();
     showFilter();
-    document.querySelector<HTMLButtonElement>('[data-board-sync-clear-seller]')!.click();
-    expect(onClearSeller).toHaveBeenCalledTimes(1);
+    document.querySelector<HTMLButtonElement>('[data-board-sync-clear-secondary]')!.click();
+    expect(onClearSecondary).toHaveBeenCalledTimes(1);
     expect(onSortReset).not.toHaveBeenCalled();
 
     document.querySelector<HTMLButtonElement>('[data-poexd-sort-reset]')!.click();
