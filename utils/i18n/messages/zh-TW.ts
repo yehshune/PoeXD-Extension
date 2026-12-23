@@ -1228,6 +1228,7 @@ export const ZH_TW_MESSAGES = {
   'normalizer.sortBanner.target': '目標：{target}',
   'normalizer.sortBanner.scope': '僅排序目前已顯示的 {count} 筆',
   'normalizer.sortBanner.reset': '切回官方原始排序',
+  'normalizer.sortBanner.clear': '清除排序',
   'normalizer.stat.overrideDps': '覆寫DPS',
   'normalizer.stat.overrideDef': '覆寫防禦',
   'normalizer.stat.overrideWard': '覆寫符文保護',

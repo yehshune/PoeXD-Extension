@@ -1230,6 +1230,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'normalizer.sortBanner.target': '目标：{target}',
   'normalizer.sortBanner.scope': '仅排序当前已显示的 {count} 条',
   'normalizer.sortBanner.reset': '切回官方原始排序',
+  'normalizer.sortBanner.clear': '清除排序',
   'normalizer.stat.overrideDps': '覆写DPS',
   'normalizer.stat.overrideDef': '覆写防御',
   'normalizer.stat.overrideWard': '覆写符文保护',

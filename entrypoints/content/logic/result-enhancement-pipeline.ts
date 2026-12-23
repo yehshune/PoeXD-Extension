@@ -48,12 +48,13 @@ import {
 import { RESULT_SIMILAR_BADGE_CLASS } from './similar-search-styles';
 import { ResultOrderingCoordinator } from './result-ordering-coordinator';
 import { ResultPricePresenterAdapter } from './result-price-presenter';
+import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
 
 const IGNORED_EXTENSION_SELECTORS = [
   '.poexd-price-comparison',
   '.poexd-result-mod-actions',
   '.poexd-total-controls',
-  '.poexd-sort-banner',
+  `.${RESULT_STATUS_BAR_CLASS}`,
   '.poexd-left-badges',
   '.poexd-inline-override',
   '.poexd-inline-lock',

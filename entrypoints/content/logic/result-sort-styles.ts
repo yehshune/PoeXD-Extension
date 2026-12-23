@@ -4,7 +4,14 @@
  * 與右側快速篩選鈕（`.poexd-board-filter-btn`）及「看板篩選中」橫條（`.poexd-board-sync-banner`）共用同一套
  * 暗石板中性階與古銅暖金強調色（全數以 oklch() 定義，遵守無 raw hex 契約）。
  */
+import {
+  RESULT_STATUS_BAR_CLASS,
+  RESULT_STATUS_BAR_STYLES,
+  RESULT_STATUS_COMBINED_ATTR,
+} from './result-status-bar';
+
 export const SORT_BANNER_CLASS = 'poexd-sort-banner';
+const COMBINED_SORT_BANNER = `.${RESULT_STATUS_BAR_CLASS}[${RESULT_STATUS_COMBINED_ATTR}] .${SORT_BANNER_CLASS}`;
 
 export const SORT_CONTROLS_CSS = `
       .poexd-total-controls {
@@ -639,24 +646,8 @@ export const SORT_CONTROLS_CSS = `
         color: var(--poexd-sort-gold);
       }
 
-      /* 擴充排序中橫條：與看板篩選中橫條 (.poexd-board-sync-banner) 同家族設計 */
-      .${SORT_BANNER_CLASS} {
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        margin: 6px 0;
-        padding: 8px 12px;
-        border: 1px solid oklch(0.52 0.04 76);
-        border-radius: 0;
-        background: oklch(0.245 0.006 250 / 0.96);
-        color: oklch(0.92 0.03 82);
-        font-family: Verdana, Arial, Helvetica, sans-serif;
-        font-size: 13px;
-        line-height: 1.4;
-        font-variant-numeric: tabular-nums;
-      }
+      /* 擴充排序中：外框由共用狀態列提供，這裡只有內容樣式 */
+      ${RESULT_STATUS_BAR_STYLES}
       .${SORT_BANNER_CLASS} .poexd-sort-banner-summary {
         display: inline-flex;
         align-items: center;
@@ -707,6 +698,11 @@ export const SORT_CONTROLS_CSS = `
           background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
           border-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
       }
+      .${SORT_BANNER_CLASS} .poexd-sort-banner-reset-short {
+        display: none;
+        align-items: center;
+        gap: 4px;
+      }
       .${SORT_BANNER_CLASS} .poexd-sort-banner-reset:hover {
         background: oklch(0.35 0.01 250);
         border-color: oklch(0.64 0.06 80);
@@ -714,6 +710,27 @@ export const SORT_CONTROLS_CSS = `
       .${SORT_BANNER_CLASS} .poexd-sort-banner-reset:focus-visible {
         outline: 1px solid oklch(0.858 0.068 82.8);
         outline-offset: 1px;
+      }
+      /* 與篩選狀態併列：筆數已由篩選段顯示，重設鈕改成與「清除賣家篩選」同款的小標籤 */
+      ${COMBINED_SORT_BANNER} .poexd-sort-banner-sep,
+      ${COMBINED_SORT_BANNER} .poexd-sort-banner-scope,
+      ${COMBINED_SORT_BANNER} .poexd-sort-banner-reset-full {
+        display: none;
+      }
+      ${COMBINED_SORT_BANNER} .poexd-sort-banner-reset-short {
+        display: inline-flex;
+      }
+      ${COMBINED_SORT_BANNER} .poexd-sort-banner-reset {
+        padding: 2px 8px;
+        border-color: oklch(0.42 0.015 76 / 0.85);
+        background: oklch(0.2 0.005 250 / 0.8);
+        color: oklch(0.84 0.02 82);
+        font-size: 11px;
+      }
+      ${COMBINED_SORT_BANNER} .poexd-sort-banner-reset:hover {
+        border-color: oklch(0.6 0.05 78);
+        background: oklch(0.28 0.012 250);
+        color: oklch(0.96 0.025 82);
       }
       @media (prefers-reduced-motion: reduce) {
         .poexd-total-controls .poexd-icon-btn,

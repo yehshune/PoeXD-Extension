@@ -688,13 +688,13 @@ describe('result-board-quick-filter-host', () => {
     const stripHost = document.querySelector<HTMLElement>(RESULT_BOARD_SELLER_STRIP_HOST_TAG)!;
     expect(stripHost.hidden).toBe(true);
 
-    // 一鍵開啟賣家 ≥ 2：內嵌賣家列緊貼在 .poexd-board-sync-banner 後（.resultset 上方），列出兩位符合賣家
+    // 一鍵開啟賣家 ≥ 2：內嵌賣家列緊貼在共用狀態列後（.resultset 上方），列出兩位符合賣家
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();
 
     expect(stripHost.hidden).toBe(false);
-    const banner = document.querySelector('.poexd-board-sync-banner')!;
-    expect(banner.nextElementSibling).toBe(stripHost);
+    const statusBar = document.querySelector('.poexd-result-status-bar')!;
+    expect(statusBar.nextElementSibling).toBe(stripHost);
     expect(hiddenRowIds()).toEqual(['c1']);
 
     const stripShadow = getSellerStripShadow();

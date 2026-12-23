@@ -1,5 +1,5 @@
 /**
- * 官方頁「看板篩選中」頂部橫條（`.poexd-board-sync-banner`）控制器：
+ * 官方頁「看板篩選中」提示（`.poexd-board-sync-banner`）控制器，與「擴充排序中」共用結果標題下方的狀態列：
  * - 顯示命中筆數與已取得筆數，載入更多時以克制的數字強調＋`+Δ` 增量徽記＋底緣 2px `scaleX` 進度線回饋變化。
  * - 提供與側邊欄看板一致的分割載入按鈕（左鍵依預設載入、右鍵 `▾` 切換 `+10 / +20 / +30 / +50 / 全部`）與「恢復官方結果」。
  */
@@ -20,6 +20,13 @@ import {
   setTextIfChanged,
   type SvgIconSpec,
 } from '@/utils/safe-dom';
+
+import { resetActiveSort } from './result-sort-banner';
+import {
+  attachStatusSegment,
+  detachStatusSegment,
+  RESULT_STATUS_BAR_STYLES,
+} from './result-status-bar';
 
 export const SYNC_BANNER_CLASS = 'poexd-board-sync-banner';
 const SYNC_SUMMARY_CLASS = 'poexd-board-sync-summary';
@@ -86,22 +93,7 @@ const CLOSE_ICON: SvgIconSpec = {
 
 // 顏色一律用 oklch()（主題契約不允許原始 hex 色碼）
 export const SYNC_BANNER_STYLES = `
-  .${SYNC_BANNER_CLASS} {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 6px 0;
-    padding: 8px 12px;
-    border: 1px solid oklch(0.52 0.04 76);
-    background: oklch(0.245 0.006 250 / 0.96);
-    color: oklch(0.92 0.03 82);
-    font-family: Verdana, Arial, Helvetica, sans-serif;
-    font-size: 13px;
-    line-height: 1.4;
-    font-variant-numeric: tabular-nums;
-  }
+  ${RESULT_STATUS_BAR_STYLES}
   .${SYNC_BANNER_CLASS} .${SYNC_SUMMARY_CLASS} {
     display: inline-flex;
     align-items: center;
@@ -290,16 +282,10 @@ export class ResultBoardSyncBannerController {
 
   upsert(filter: OfficialFilterSync): void {
     this.currentFilter = filter;
-    const resultset = this.doc.querySelector('.resultset');
-    const rowTotal = this.doc.querySelector('.row.row-total');
-    const anchor = rowTotal ?? resultset;
-    if (!anchor?.parentNode) return;
-
     let banner = this.doc.querySelector<HTMLElement>(`.${SYNC_BANNER_CLASS}`);
     if (!banner) {
       banner = this.createBannerElement();
-      if (rowTotal) rowTotal.after(banner);
-      else resultset?.before(banner);
+      if (!attachStatusSegment(this.doc, banner, 'filter')) return;
     }
 
     this.syncSummaryAndEffects(banner, filter);
@@ -312,13 +298,12 @@ export class ResultBoardSyncBannerController {
     this.resetEffectTimers();
     this.lastTotalCount = null;
     this.accumulatedDelta = 0;
-    this.doc.querySelectorAll(`.${SYNC_BANNER_CLASS}`).forEach((element) => element.remove());
+    this.doc.querySelectorAll(`.${SYNC_BANNER_CLASS}`).forEach(detachStatusSegment);
   }
 
   private createBannerElement(): HTMLElement {
     const banner = this.doc.createElement('div');
     banner.className = SYNC_BANNER_CLASS;
-    banner.setAttribute('role', 'status');
 
     const summary = this.doc.createElement('div');
     summary.className = SYNC_SUMMARY_CLASS;
@@ -336,6 +321,8 @@ export class ResultBoardSyncBannerController {
     resetBtn.setAttribute(SYNC_RESET_BTN_ATTR, '');
     resetBtn.addEventListener('click', () => {
       this.currentFilter?.onReset();
+      // 同一列上的「恢復官方結果」要連排序一起還原
+      resetActiveSort(this.doc);
     });
     actions.append(resetBtn);
 

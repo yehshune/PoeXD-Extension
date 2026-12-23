@@ -1,11 +1,26 @@
 /**
  * 「擴充排序中」狀態提示橫條（`.poexd-sort-banner`）DOM 建構與同步。
  *
- * 與看板篩選中橫條（`.poexd-board-sync-banner`）同位階，位於 `.row.row-total` 正下方。
+ * 與「看板篩選中」（`.poexd-board-sync-banner`）共用結果標題下方的狀態列（`result-status-bar.ts`）。
  */
 import { createSvgIcon, setTextIfChanged, type SvgIconSpec } from '@/utils/safe-dom';
-import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
+import { attachStatusSegment, detachStatusSegment } from './result-status-bar';
 import { SORT_BANNER_CLASS } from './result-sort-styles';
+
+const CLEAR_ICON_SVG: SvgIconSpec = {
+  attrs: {
+    width: '11',
+    height: '11',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2.2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  },
+  paths: ['M18 6 6 18', 'm6 6 12 12'],
+};
 
 export const BANNER_SORT_SVG: SvgIconSpec = {
   attrs: {
@@ -26,25 +41,19 @@ export interface SortBannerSpec {
   titleText: string;
   scopeText: string;
   resetLabel: string;
+  /** 與篩選狀態併列時使用的短標籤 */
+  clearLabel: string;
   onReset: () => void;
 }
 
 const bannerResetHandlers = new WeakMap<HTMLElement, () => void>();
 
-/** 掛載或更新「擴充排序中」提示橫條（位於 `.row.row-total` 正下方） */
+/** 掛載或更新「擴充排序中」提示 */
 export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLElement | null {
-  const resultsRoot = doc.querySelector(TRADE_RESULTS_SELECTOR);
-  if (!resultsRoot) return null;
-  const rowTotal = resultsRoot.querySelector('.row.row-total');
-  const resultset = resultsRoot.querySelector('.resultset');
-  const anchor = rowTotal ?? resultset;
-  if (!anchor?.parentNode) return null;
-
   let banner = doc.querySelector<HTMLElement>(`.${SORT_BANNER_CLASS}`);
   if (!banner) {
     banner = doc.createElement('div');
     banner.className = SORT_BANNER_CLASS;
-    banner.setAttribute('role', 'status');
 
     const summary = doc.createElement('div');
     summary.className = 'poexd-sort-banner-summary';
@@ -72,6 +81,13 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
     resetBtn.type = 'button';
     resetBtn.className = 'poexd-sort-banner-reset';
     resetBtn.setAttribute('data-poexd-sort-reset', '');
+    const resetText = doc.createElement('span');
+    resetText.className = 'poexd-sort-banner-reset-full';
+    const clearText = doc.createElement('span');
+    clearText.className = 'poexd-sort-banner-reset-short';
+    const clearLabel = doc.createElement('span');
+    clearText.append(createSvgIcon(CLEAR_ICON_SVG, doc), clearLabel);
+    resetBtn.append(resetText, clearText);
     resetBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -80,8 +96,7 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
     actions.append(resetBtn);
 
     banner.append(summary, actions);
-    if (rowTotal) rowTotal.after(banner);
-    else resultset?.before(banner);
+    if (!attachStatusSegment(doc, banner, 'sort')) return null;
   }
 
   bannerResetHandlers.set(banner, spec.onReset);
@@ -91,13 +106,20 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
   };
   setBannerPart('.poexd-sort-banner-title', spec.titleText);
   setBannerPart('.poexd-sort-banner-scope', spec.scopeText);
-  setBannerPart('button[data-poexd-sort-reset]', spec.resetLabel);
+  setBannerPart('.poexd-sort-banner-reset-full', spec.resetLabel);
+  setBannerPart('.poexd-sort-banner-reset-short > span', spec.clearLabel);
   return banner;
+}
+
+/** 還原官方排序；沒有作用中的擴充排序時不做事 */
+export function resetActiveSort(doc: Document): void {
+  const banner = doc.querySelector<HTMLElement>(`.${SORT_BANNER_CLASS}`);
+  if (banner) bannerResetHandlers.get(banner)?.();
 }
 
 export function removeSortBanner(doc: Document): void {
   doc.querySelectorAll<HTMLElement>(`.${SORT_BANNER_CLASS}`).forEach((el) => {
     bannerResetHandlers.delete(el);
-    el.remove();
+    detachStatusSegment(el);
   });
 }

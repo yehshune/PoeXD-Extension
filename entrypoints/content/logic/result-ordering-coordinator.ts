@@ -530,6 +530,7 @@ export class ResultOrderingCoordinator {
         : baseTitle,
       scopeText: t('normalizer.sortBanner.scope', { count: rowCount }),
       resetLabel: t('normalizer.sortBanner.reset'),
+      clearLabel: t('normalizer.sortBanner.clear'),
       onReset: () => this.setSortMode('default'),
     });
   }

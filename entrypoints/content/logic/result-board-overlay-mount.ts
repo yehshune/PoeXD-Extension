@@ -6,6 +6,7 @@ import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-ru
 import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
 import type { SidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
+import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
 import { appendShadowHostStyle } from './shadow-host-style';
 
 export const RESULT_BOARD_QUICK_FILTER_HOST_TAG = 'poexd-result-board-quick-filter';
@@ -123,7 +124,7 @@ export function applyOverlayAppearance(
   });
 }
 
-/** 確保內嵌賣家帶依正常文件流緊接於 `.poexd-board-sync-banner`（或 `.row.row-total`）之後、`.resultset` 上方 */
+/** 確保內嵌賣家帶依正常文件流緊接於共用狀態列（或 `.row.row-total`）之後、`.resultset` 上方 */
 export function syncInlineStripHostAnchor(
   doc: Document,
   hostEl: HTMLElement | undefined,
@@ -136,7 +137,7 @@ export function syncInlineStripHostAnchor(
     if (hostEl.parentElement !== doc.body) doc.body.append(hostEl);
     return;
   }
-  const banner = doc.querySelector('.poexd-board-sync-banner');
+  const banner = doc.querySelector(`.${RESULT_STATUS_BAR_CLASS}`);
   const rowTotal = doc.querySelector('.row.row-total');
   const resultset = doc.querySelector('.resultset');
   const anchor = banner ?? rowTotal;

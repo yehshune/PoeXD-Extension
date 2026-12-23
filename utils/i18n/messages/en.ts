@@ -1293,6 +1293,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'normalizer.sortBanner.target': 'Target: {target}',
   'normalizer.sortBanner.scope': 'Sorting only the {count} displayed items',
   'normalizer.sortBanner.reset': 'Restore official order',
+  'normalizer.sortBanner.clear': 'Clear sort',
   'normalizer.stat.overrideDps': 'Override DPS',
   'normalizer.stat.overrideDef': 'Override Def',
   'normalizer.stat.overrideWard': 'Override Ward',
