@@ -739,6 +739,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
 
   // Affix Selector (FilterPane & ModItem)
   'filterPane.loading': '加载词缀数据中...',
+  'filterPane.nav.menuTitle': '跳到词缀大类',
   'filterPane.nav.jumpTo': '快速跳转到: {category}',
   'filterPane.search.placeholder': '搜索词缀',
   'filterPane.search.clearTitle': '清空筛选器',

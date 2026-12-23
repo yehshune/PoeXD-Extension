@@ -477,3 +477,14 @@ export function getAffinityNavTier(affinity: string): number {
   if (SPECIAL_BOTTOM_NAV_AFFINITIES.has(affinity)) return 3;
   return 2;
 }
+
+/** 大類導覽在分組交界處畫分隔線（例如一般、勢力、精髓、已汙染） */
+export function startsNewNavTier(
+  categories: ReadonlyArray<{ affinity: string }>,
+  index: number,
+): boolean {
+  const prev = categories[index - 1];
+  const curr = categories[index];
+  if (!prev || !curr) return false;
+  return getAffinityNavTier(prev.affinity) !== getAffinityNavTier(curr.affinity);
+}

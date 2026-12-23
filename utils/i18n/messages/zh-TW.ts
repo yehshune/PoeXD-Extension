@@ -737,6 +737,7 @@ export const ZH_TW_MESSAGES = {
 
   // Affix Selector (FilterPane & ModItem)
   'filterPane.loading': '載入詞綴資料中...',
+  'filterPane.nav.menuTitle': '跳到詞綴大類',
   'filterPane.nav.jumpTo': '快速跳轉到: {category}',
   'filterPane.search.placeholder': '搜尋詞綴',
   'filterPane.search.clearTitle': '清空篩選器',

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, type App } from 'vue';
 import { ConfigProvider } from 'reka-ui';
+import AffixCategoryMenu from '@/components/sidebar/AffixCategoryMenu.vue';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
 import { mockModsData } from './helpers/mock-mods-data';
 
@@ -79,7 +80,7 @@ describe('詞綴選擇器：容器斷點', () => {
     expect(button()!.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('面板變窄時，物等與標籤收進「篩選」並移到前後綴同一排；變寬就回到標題列', async () => {
+  it('寬面板的大類在左側直排；變窄時改成下拉選單，物等與標籤收進「篩選」', async () => {
     await expect.poll(() => host.querySelector('.column-left')).toBeTruthy();
     app.unmount();
 
@@ -98,6 +99,8 @@ describe('詞綴選擇器：容器斷點', () => {
         disconnect() {}
       },
     );
+    // happy-dom 不套用樣式，容器字級為預設的 16px
+    const FONT_PX = 16;
     const resizePane = (width: number) =>
       observers.forEach(({ callback, targets }) => {
         const target = targets.find((el) => el.classList.contains('filter-pane-container'));
@@ -118,18 +121,33 @@ describe('詞綴選擇器：容器斷點', () => {
     );
     app.mount(root);
     const nav = () => root.querySelector('.affix-nav')!;
+    const rail = () => root.querySelector('[data-affix-category-rail]');
+    const generation = '[data-generation-option="prefix"]';
+    const categoryMenu = '[data-filter-action="open-category-menu"]';
     const collapse = '[data-filter-action="toggle-all-categories"]';
     const filterButton = '[data-filter-action="open-tag-filter"]';
     await expect.poll(() => header.querySelector(collapse)).toBeTruthy();
     expect(header.querySelector('.item-level')).toBeTruthy();
+    expect(header.querySelector(generation)).toBeTruthy();
+    expect(rail()?.textContent).toContain('一般');
+    expect(document.querySelector(categoryMenu)).toBeNull();
+
+    // 放得下左側直排、但控件排不成一排時，只把物等與標籤收進「篩選」
+    resizePane(60 * FONT_PX);
+    await expect.poll(() => header.querySelector('.item-level')).toBeNull();
+    expect(header.querySelector(filterButton)!.textContent).toContain('篩選');
+    expect(rail()).toBeTruthy();
 
     // 開啟後會自動聚焦搜尋框，等它完成再操作
     const search = header.querySelector('.item-search input');
     await expect.poll(() => document.activeElement === search).toBe(true);
 
-    resizePane(400);
+    resizePane(40 * FONT_PX);
     await expect.poll(() => nav().querySelector(collapse)).toBeTruthy();
     expect(header.querySelector(collapse)).toBeNull();
+    expect(nav().querySelector(generation)).toBeTruthy();
+    expect(rail()).toBeNull();
+    expect(nav().querySelector(categoryMenu)!.textContent).toContain('一般');
     expect(document.querySelector('.item-level')).toBeNull();
     expect(header.querySelector('.item-search')).toBeTruthy();
     expect(nav().querySelector(filterButton)!.textContent).toContain('篩選');
@@ -143,9 +161,46 @@ describe('詞綴選擇器：容器斷點', () => {
       .poll(() => nav().querySelector('[data-tag-filter-count]')?.textContent?.trim())
       .toBe('1');
 
-    resizePane(900);
+    resizePane(80 * FONT_PX);
     await expect.poll(() => header.querySelector(collapse)).toBeTruthy();
     expect(header.querySelector<HTMLInputElement>('#filter-pane-item-level-min')!.value).toBe('1');
+    expect(rail()).toBeTruthy();
     vi.unstubAllGlobals();
+  });
+
+  it('大類下拉選單列出全部大類與已加入數量，選了就跳過去', async () => {
+    const category = (label: string, affinity: string) => ({
+      label,
+      affinity,
+      count: 1,
+      hasSplit: false,
+      priority: 1,
+      prefixes: [],
+      suffixes: [],
+      all: [],
+    });
+    const jumped: string[] = [];
+    app.unmount();
+    app = createApp(() =>
+      h(ConfigProvider, { scrollBody: false }, () =>
+        h(AffixCategoryMenu, {
+          categories: [category('一般', 'normal'), category('塑界者', 'shaper')],
+          activeCategory: '塑界者',
+          selectedCounts: { normal: 2 },
+          onJump: (label: string) => jumped.push(label),
+        }),
+      ),
+    );
+    app.mount(host);
+    const trigger = host.querySelector<HTMLElement>('[data-filter-action="open-category-menu"]')!;
+    expect(trigger.textContent).toContain('塑界者');
+
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const items = () => [...document.querySelectorAll<HTMLElement>('[data-affix-category-item]')];
+    await expect.poll(() => items().length).toBe(2);
+    expect(items()[0]!.textContent).toContain('2');
+    expect(items()[1]!.getAttribute('aria-checked')).toBe('true');
+    items()[0]!.click();
+    await expect.poll(() => jumped).toEqual(['一般']);
   });
 });

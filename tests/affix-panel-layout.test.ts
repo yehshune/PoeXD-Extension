@@ -82,11 +82,11 @@ describe('詞綴選擇器面板的位置', () => {
   });
 
   it('雙欄版面的條件在左欄，面板改蓋右側結果並避開右邊的側邊欄', () => {
-    const twoColumn = { viewportWidth: 1600, ...stacked(480) };
-    expect(place(twoColumn)).toMatchObject({ mode: 'cover', left: 485, width: 920 });
+    const twoColumn = { viewportWidth: 1700, ...stacked(480) };
+    expect(place(twoColumn)).toMatchObject({ mode: 'cover', left: 485, width: 1020 });
     expect(
       place({ ...twoColumn, reservedSidebar: { width: 500, position: 'right' } }),
-    ).toMatchObject({ mode: 'cover', width: 615 });
+    ).toMatchObject({ mode: 'cover', width: 715 });
   });
 
   it('讀不到官方條件區塊時仍有位置', () => {

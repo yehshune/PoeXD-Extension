@@ -7,8 +7,8 @@ const DOCK_WIDTH = 390;
 const MIN_PANEL_WIDTH = 340;
 /** 官方上下排列時，詞綴條件至少要留的寬度 */
 const MIN_PAGE_WIDTH = 420;
-/** 面板蓋住結果區時的寬度上限：再寬，折行也少不了多少，前後綴兩欄的視線距離反而變遠 */
-const MAX_BESIDE_WIDTH = 920;
+/** 面板蓋住結果區時的寬度上限（含左側大類直排）：再寬，折行也少不了多少，前後綴兩欄的視線距離反而變遠 */
+const MAX_BESIDE_WIDTH = 1020;
 /** 排得下前後綴兩欄的面板寬度：清單 572px（44em）加上內距與捲軸 */
 const TWO_COLUMN_PANEL_WIDTH = 613;
 

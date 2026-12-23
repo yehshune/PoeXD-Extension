@@ -790,6 +790,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   // Affix Selector (FilterPane & ModItem)
   'filterPane.loading': 'Loading affix data...',
+  'filterPane.nav.menuTitle': 'Jump to mod category',
   'filterPane.nav.jumpTo': 'Jump to: {category}',
   'filterPane.search.placeholder': 'Search affixes',
   'filterPane.search.clearTitle': 'Clear search',

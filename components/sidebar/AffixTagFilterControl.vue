@@ -20,11 +20,13 @@ const props = defineProps<{
   excludedTags: readonly string[];
   tagMatchMode: TagMatchMode;
   showModTags: boolean;
-  /** 單欄：按鈕改稱「篩選」，並在標籤上方放物品等級 */
+  /** 放不下時：按鈕改稱「篩選」，並在標籤上方放物品等級 */
   compact?: boolean;
   /** 收在這裡的其他篩選已設定幾項 */
   extraActiveCount?: number;
 }>();
+
+defineOptions({ inheritAttrs: false });
 
 defineSlots<{ 'item-level'?: () => unknown }>();
 
@@ -74,10 +76,13 @@ const handleMatchModeChange = (value: unknown) => {
         size="sm"
         data-filter-action="open-tag-filter"
         class="shrink-0 font-normal"
+        v-bind="$attrs"
         :title="compact ? t('filterPane.filters.title') : t('filterPane.tagFilter.title')"
       >
         <component :is="compact ? SlidersHorizontal : Tag" class="shrink-0" />
-        <span>{{ compact ? t('filterPane.filters.label') : t('filterPane.tagFilter.label') }}</span>
+        <span :class="{ '@max-[31em]/pane:sr-only': compact }">{{
+          compact ? t('filterPane.filters.label') : t('filterPane.tagFilter.label')
+        }}</span>
         <span
           v-if="totalActiveCount > 0"
           class="inline-flex items-center justify-center min-w-[calc(var(--pxd-font-micro)+5px)] h-[calc(var(--pxd-font-micro)+5px)] px-1 rounded-full text-[length:var(--pxd-font-micro)] font-bold tabular-nums leading-none"
