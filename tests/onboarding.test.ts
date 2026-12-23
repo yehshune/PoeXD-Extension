@@ -112,6 +112,30 @@ describe('createUpdateOnboardingState', () => {
     expect(legacy).not.toHaveProperty('highlightsSinceVersion');
   });
 
+  it('does not list shared highlights again after the notice was dismissed on one game', () => {
+    expect(
+      createUpdateOnboardingState({
+        reason: 'update',
+        version: '1.20.0',
+        previousVersion: '1.19.0',
+        current: {
+          tourPending: false,
+          expandHintPending: false,
+          updatePending: true,
+          updateDismissedOn: 'poe1',
+          lastSeenVersion: '1.19.0',
+          highlightsSinceVersion: '1.17.1',
+        },
+      }),
+    ).toEqual({
+      tourPending: false,
+      expandHintPending: false,
+      updatePending: true,
+      lastSeenVersion: '1.20.0',
+      highlightsSinceVersion: '1.19.0',
+    });
+  });
+
   it('keeps the notice for the other game only when it still has unseen game-specific highlights', () => {
     const updated = createUpdateOnboardingState({
       reason: 'update',

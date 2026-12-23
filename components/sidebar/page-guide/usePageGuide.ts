@@ -206,10 +206,12 @@ export function createPageGuideSession(
     };
 
     /** 條件會在導覽中改變（例如第一步換了語言），每次重新計算 */
+    const filterVisibleSteps = (steps: readonly PageGuideTourStep[]) =>
+      steps.filter((step) => !step.when || isConditionMet(step.when));
     const visibleSteps = computed(() => {
       // 依賴 attachedHost 以在 attach/detach 後重新評估環境條件
       void attachedHost.value;
-      return activeSteps.value.filter((step) => !step.when || isConditionMet(step.when));
+      return filterVisibleSteps(activeSteps.value);
     });
 
     const locate = async (targetId: PageGuideTargetId, token: number): Promise<Element | null> => {
@@ -365,11 +367,13 @@ export function createPageGuideSession(
     };
 
     const startTour = async (tourId: PageGuideTourId = 'setup') => {
-      activeSteps.value = options.steps ?? PAGE_GUIDE_TOURS[tourId];
-      if (visibleSteps.value.length === 0) {
+      const steps = options.steps ?? PAGE_GUIDE_TOURS[tourId];
+      // 先確認有步驟可看再切換，否則進行中的導覽會停在不存在的步驟
+      if (filterVisibleSteps(steps).length === 0) {
         bridge.notify(t('pageGuide.point.notFound'));
         return;
       }
+      activeSteps.value = steps;
       if (stateWritable.mode !== 'tour') {
         expandOnTourExit = !bridge.isCollapsed();
       }

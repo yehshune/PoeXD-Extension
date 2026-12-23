@@ -115,8 +115,10 @@ export function createUpdateOnboardingState(input: UpdateOnboardingInput): Onboa
       lastSeenVersion: version,
     });
   }
-  // 上一則提示還沒關閉：沿用它的起始版本；舊版狀態沒有起始版本時留空，由顯示端列出所有系列
-  const highlightsSinceVersion = current.updatePending
+  // 上一則提示還沒關閉：沿用它的起始版本；舊版狀態沒有起始版本時留空，由顯示端列出所有系列。
+  // 已在其中一個遊戲關閉過就視為看過，從升級前的版本重新算，避免共用項目再次出現
+  const isPreviousUnseen = current.updatePending && !current.updateDismissedOn;
+  const highlightsSinceVersion = isPreviousUnseen
     ? current.highlightsSinceVersion
     : (previousVersion ?? current.lastSeenVersion);
   return Object.freeze({
