@@ -67,13 +67,13 @@ test.describe('在頁面上換搜尋', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('沒有名稱的新搜尋以介面語系的預設名稱記錄', async ({ page }) => {
+  test('沒有名稱的新搜尋以搜尋條件當標題', async ({ page }) => {
     await page.goto(TRADE1_SEARCH_URL);
     await waitForFirstResults(page);
 
     await searchOnPage(page, TRADE1_SECOND_SEARCH_ID);
     const history = await openHistory(page);
     await expect(history).toHaveCount(1);
-    await expect(history.first()).toContainText('Unnamed Search');
+    await expect(history.first()).toContainText('Plated Greaves');
   });
 });

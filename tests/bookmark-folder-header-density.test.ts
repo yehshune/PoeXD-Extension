@@ -24,13 +24,13 @@ const mockBookmarkCollection = {
   bookmarks: [
     {
       id: 'bm-1',
-      title: '崇高石',
+      name: '崇高石',
       url: 'https://www.pathofexile.com/trade/search/Standard/exalt',
       groupId: 'group-1',
     },
     {
       id: 'bm-2',
-      title: '神聖石',
+      name: '神聖石',
       url: 'https://www.pathofexile.com/trade/search/Standard/divine',
       groupId: 'group-2',
     },
