@@ -275,7 +275,7 @@ export interface Preferences {
   historyClickAction: SearchEntryClickAction;
   hotkeyClear: string;
   hotkeyFocus: string;
-  /** 展開或收合側邊欄的快捷鍵；預設不設定 */
+  /** 展開或收合側邊欄的快捷鍵 */
   hotkeyToggleSidebar: string;
   /** 主控台桌面通知：背景或未聚焦時透過瀏覽器原生 Notification API 提示新結果 */
   liveSearchDesktopNotificationEnabled: boolean;
@@ -504,7 +504,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isString,
     legacyVersionedGlobal: true,
   },
-  hotkeyToggleSidebar: { scope: 'global', default: '', validate: isString },
+  hotkeyToggleSidebar: { scope: 'global', default: 'F2', validate: isString },
   enableSearchTilde: {
     scope: 'global',
     default: true,

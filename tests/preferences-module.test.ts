@@ -50,7 +50,7 @@ describe('Preferences module interface', () => {
       historyClickAction: 'preview',
       hotkeyClear: '\\',
       hotkeyFocus: '/',
-      hotkeyToggleSidebar: '',
+      hotkeyToggleSidebar: 'F2',
       liveSearchDesktopNotificationEnabled: false,
       liveSearchFetchOrder: 'newest',
       liveSearchMaxDisplayedResults: 100,

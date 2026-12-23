@@ -37,14 +37,17 @@ export function initHotkeysAndTildeListeners(preferences: PreferencesModule) {
         activeElement.tagName === 'TEXTAREA' ||
         activeElement.getAttribute('contenteditable') === 'true');
     const currentCombo = getEventCombo(event);
-    const isCombo = event.ctrlKey || event.altKey || event.metaKey;
-    if (isTyping && !isCombo) return;
+    // 帶修飾鍵的組合與功能鍵不會輸入文字，打字中也能觸發
+    const isTextKey =
+      !event.ctrlKey && !event.altKey && !event.metaKey && !/^F\d{1,2}$/.test(event.key);
+    if (isTyping && isTextKey) return;
 
     if (!currentCombo) return;
     const binding = bindings.find(({ key }) => current[key] === currentCombo);
     if (!binding) return;
     event.preventDefault();
-    binding.run();
+    // 按住不放只執行一次，避免側邊欄反覆開關
+    if (!event.repeat) binding.run();
   };
 
   const handleCompositionStart = () => {

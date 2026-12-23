@@ -29,9 +29,29 @@ const press = (init: KeyboardEventInit) => {
 };
 
 describe('page hotkeys', () => {
-  it('leaves showing or hiding the sidebar unbound by default', () => {
+  it('shows or hides the sidebar on F2 by default, even while typing', () => {
     const { toggleSidebar } = listen({});
-    expect(press({ key: 's', altKey: true }).defaultPrevented).toBe(false);
+    expect(press({ key: 'F2' }).defaultPrevented).toBe(true);
+    expect(toggleSidebar).toHaveBeenCalledTimes(1);
+
+    document.body.innerHTML = '<input>';
+    document.querySelector('input')!.focus();
+    expect(press({ key: 'F2' }).defaultPrevented).toBe(true);
+    expect(toggleSidebar).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs a hotkey once while it is held down', () => {
+    const { toggleSidebar } = listen({});
+    press({ key: 'F2' });
+    expect(press({ key: 'F2', repeat: true }).defaultPrevented).toBe(true);
+    expect(toggleSidebar).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps F2 on the action the user already bound it to', () => {
+    const { toggleSidebar } = listen({ hotkeyFocus: 'F2' });
+    document.body.innerHTML = '<div class="search-left"><input></div>';
+    press({ key: 'F2' });
+    expect(document.activeElement).toBe(document.querySelector('.search-left input'));
     expect(toggleSidebar).not.toHaveBeenCalled();
   });
 
