@@ -86,6 +86,20 @@ describe('setTradeFilterField', () => {
       type_filters: { filters: { category: { option: 'weapon' } } },
     });
   });
+
+  it('移除停用區塊或不存在的欄位時不更動，停用區塊的其他條件照樣保留', () => {
+    const disabled = {
+      filters: {
+        type_filters: {
+          disabled: true,
+          filters: { rarity: { option: 'rare' }, category: { option: 'armour' } },
+        },
+      },
+    };
+    expect(setTradeFilterField(disabled, 'type_filters', 'category', null)).toEqual(disabled);
+    const active = { filters: { trade_filters: { filters: { price: { max: 5 } } } } };
+    expect(setTradeFilterField(active, 'trade_filters', 'sale_type', null)).toEqual(active);
+  });
 });
 
 describe('疊加單一欄位', () => {

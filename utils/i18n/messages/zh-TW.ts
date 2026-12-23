@@ -1259,6 +1259,7 @@ export const ZH_TW_MESSAGES = {
   'sidebar.header.expandDraggable': '展開面板（可上下拖曳調整位置）',
   'sidebar.header.resetWidth': '重設寬度',
   'sidebar.header.resizeWidth': '拖曳以調整寬度',
+  'sidebar.seasonal.newYearGreeting': '新年快樂',
   'sidebar.trash.hint': '拖曳至此處刪除',
   'sidebar.trash.releaseHint': '放開以刪除',
   'sidebar.trash.tooltip': '拖曳書籤或資料夾至此刪除',

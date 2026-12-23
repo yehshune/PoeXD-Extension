@@ -17,7 +17,7 @@ import {
   resolveSearchQueryObservation,
   type SearchQueryObservationSource,
 } from './search-query-observation';
-import { ANY_OPTIONS } from './official-search-name';
+import { readSelectedCategory, readSelectedItemName } from './official-search-name';
 import { createSearchRecordCaptureAdapter } from './search-record-capture';
 import { isValidPoeCdnImageUrl } from '@/utils/poe-cdn-url';
 import { t } from '@/utils/i18n';
@@ -339,24 +339,7 @@ class SearchObservationSession {
   }
 
   private getSearchName(): string | null {
-    const searchInput = document.querySelector(
-      '.search-panel .search-bar .search-left input',
-    ) as HTMLInputElement | null;
-    if (searchInput?.value.trim()) return searchInput.value.trim();
-    const category = document.querySelector(
-      '.search-advanced-items .filter-group:nth-of-type(1) .filter-property:nth-of-type(1) input',
-    ) as HTMLInputElement | null;
-    const subcategory = document.querySelector(
-      '.search-advanced-items .filter-group:nth-of-type(1) .filter-property:nth-of-type(2) input',
-    ) as HTMLInputElement | null;
-    const validValue = (input: HTMLInputElement | null) => {
-      const value = input?.value.trim();
-      return value && !ANY_OPTIONS.has(value) ? value : null;
-    };
-    const categoryValue = validValue(category);
-    const subcategoryValue = validValue(subcategory);
-    if (categoryValue && subcategoryValue) return `${categoryValue} (${subcategoryValue})`;
-    return categoryValue || subcategoryValue;
+    return readSelectedItemName() || readSelectedCategory() || null;
   }
 }
 
