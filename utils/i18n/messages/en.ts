@@ -1319,6 +1319,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'sidebar.header.expandDraggable': 'Expand panel (drag up or down to move)',
   'sidebar.header.resetWidth': 'Reset Width',
   'sidebar.header.resizeWidth': 'Drag to resize width',
+  'sidebar.seasonal.newYearGreeting': 'Happy New Year',
   'sidebar.trash.hint': 'Drag here to delete',
   'sidebar.trash.releaseHint': 'Release to delete',
   'sidebar.trash.tooltip': 'Drag bookmarks or folders here to delete',
