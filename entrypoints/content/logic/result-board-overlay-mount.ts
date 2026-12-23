@@ -155,33 +155,37 @@ export function syncInlineStripHostAnchor(
   }
 }
 
+const STICKY_ROW_SELECTOR = '.row.row-total';
+
 /**
  * 結果標題列固定在頂端時（雙欄模式），讓賣家列停在它下方；回傳停止追蹤的函式。
- * 切換雙欄不一定改變標題列尺寸，官方換搜尋也可能換掉整列，所以兩者都要重新同步。
+ * 切換雙欄不一定改變標題列尺寸，官方換搜尋也可能換掉整列或還沒畫出來，所以都要重新同步。
  */
 export function trackStripStickyTop(doc: Document, hostEl: HTMLElement): () => void {
   const win = doc.defaultView;
   if (!win?.ResizeObserver || !win.MutationObserver) return () => {};
   let row: HTMLElement | null = null;
+  const resizeObserver = new win.ResizeObserver(() => sync());
+  // 切換雙欄，或標題列被換掉、移除、晚出現時才重算；其他結果列變動只做一次便宜的檢查
+  const mutationObserver = new win.MutationObserver((records) => {
+    const twoColumnChanged = records.some((record) => record.type === 'attributes');
+    const rowChanged = row ? !row.isConnected : !!doc.querySelector(STICKY_ROW_SELECTOR);
+    if (twoColumnChanged || rowChanged) sync();
+  });
+
   const sync = () => {
-    const current = doc.querySelector<HTMLElement>('.row.row-total');
-    observeRow(current?.isConnected ? current : null);
+    const current = doc.querySelector<HTMLElement>(STICKY_ROW_SELECTOR);
+    if (current !== row) {
+      if (row) resizeObserver.unobserve(row);
+      row = current;
+      if (row) resizeObserver.observe(row);
+    }
     const height = row && win.getComputedStyle(row).position === 'sticky' ? row.offsetHeight : 0;
     hostEl.style.setProperty(STRIP_TOP_VAR, `${height}px`);
   };
-  const resizeObserver = new win.ResizeObserver(sync);
-  const mutationObserver = new win.MutationObserver(sync);
-  const observeRow = (next: HTMLElement | null) => {
-    if (next === row) return;
-    if (row) resizeObserver.unobserve(row);
-    row = next;
-    mutationObserver.disconnect();
-    mutationObserver.observe(doc.documentElement, { attributeFilter: [TWO_COLUMN_ATTR] });
-    if (!row) return;
-    resizeObserver.observe(row);
-    if (row.parentElement) mutationObserver.observe(row.parentElement, { childList: true });
-  };
+
   mutationObserver.observe(doc.documentElement, { attributeFilter: [TWO_COLUMN_ATTR] });
+  if (doc.body) mutationObserver.observe(doc.body, { childList: true, subtree: true });
   sync();
   return () => {
     resizeObserver.disconnect();
