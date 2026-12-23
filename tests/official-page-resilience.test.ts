@@ -2,16 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   findMissingAnchors,
-  isSearchFormUrl,
   startOfficialAnchorMonitor,
 } from '@/entrypoints/content/logic/official-anchor-monitor';
 import { createContentPageRuntime } from '@/entrypoints/content/logic/runtime';
 import { whenTradePageReady } from '@/entrypoints/content/logic/trade-page-readiness';
-import {
-  createFeatureGuard,
-  createPageFeatureHealth,
-  formatPageHealthDiagnostics,
-} from '@/utils/page-feature-health';
+import { createFeatureGuard, createPageFeatureHealth } from '@/utils/page-feature-health';
 import { OFFICIAL_PAGE_ANCHORS } from '@/utils/official-page-anchors';
 import { DEFAULT_PREFERENCES } from '@/utils/preferences';
 import {
@@ -86,19 +81,6 @@ describe('功能隔離', () => {
     expect(() => guard.install('two-column', invalidated)).toThrow('Extension context');
     expect(health.read()).toEqual([]);
   });
-
-  it('診斷資訊不含網址', () => {
-    const health = createPageFeatureHealth();
-    health.reportError('two-column', new Error('failed https://example.com/trade/search/abc?q=1'));
-    const text = formatPageHealthDiagnostics(health.read(), {
-      extensionVersion: '1.0.0',
-      gameVersion: 'poe2',
-      hostname: 'www.pathofexile.com',
-      userAgent: 'UA',
-    });
-    expect(text).toContain('- two-column [error] Error: failed <url>');
-    expect(text).not.toContain('abc');
-  });
 });
 
 describe('結果列', () => {
@@ -140,6 +122,31 @@ describe('初始化', () => {
     void runtime.start();
     await vi.waitFor(() => expect(harness.order).toContain('mount:sidebar'));
     expect(harness.deps.pageFeatureHealth!.read()).toMatchObject([{ feature, reason: 'error' }]);
+    runtime.dispose();
+  });
+
+  it('快捷鍵裝好、搜尋紀錄寫入後才算正常；字典讀不到時記為載入失敗', async () => {
+    let record: (() => void) | undefined;
+    const harness = createFakeRuntimeHarness({
+      isAffixLexiconReady: vi.fn(() => false),
+      connectSearchObservationSession: vi.fn(async ({ onRecorded }) => {
+        record = onRecorded;
+        return () => {};
+      }),
+    });
+    const runtime = createContentPageRuntime({
+      ctx: { onInvalidated: vi.fn(), isInvalid: false } as never,
+      version: 'poe2',
+      deps: harness.deps,
+    });
+    void runtime.start();
+    harness.pageLoadGateDeferred.resolve();
+    const health = harness.deps.pageFeatureHealth!;
+    await vi.waitFor(() => expect(health.readDataFailures()).toHaveLength(1));
+    expect(health.readDataFailures()[0]!.id).toBe('affix-lexicon');
+    expect([...health.readWorking('search')]).toEqual(['input-helpers']);
+    record!();
+    expect([...health.readWorking('search')]).toContain('search-record');
     runtime.dispose();
   });
 
@@ -211,6 +218,7 @@ describe('官方位置監看', () => {
     document.body.innerHTML = page();
     vi.advanceTimersByTime(5000);
     expect(first.health.read()).toEqual([]);
+    expect([...first.health.readWorking('search')]).toContain('result-rows');
     first.stop();
   });
 
@@ -238,16 +246,5 @@ describe('官方位置監看', () => {
     vi.advanceTimersByTime(2000);
     expect(health.read()).toEqual([]);
     stop();
-  });
-
-  it.each([
-    ['https://www.pathofexile.com/trade', true],
-    ['https://www.pathofexile.com/trade/search/Standard/abc', true],
-    ['https://pathofexile2.com/br/trade/search/poe2/Standard', true],
-    ['https://www.pathofexile.com/trade2/search/poe2/Standard/abc/live', false],
-    ['https://www.pathofexile.com/trade2/history', false],
-    ['壞掉的網址', false],
-  ])('%s → %s', (href, expected) => {
-    expect(isSearchFormUrl(href)).toBe(expected);
   });
 });

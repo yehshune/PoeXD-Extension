@@ -66,8 +66,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   // Page feature health
   'pageHealth.title': 'Some on-page features are unavailable',
-  'pageHealth.description':
-    'The official page may have changed. The sidebar and other features still work. If this stays after a reload, copy the diagnostics and report it.',
   'pageHealth.openAffixTable': 'Open affix table',
   'pageHealth.openResultBoard': 'Open result board',
   'pageHealth.copy': 'Copy diagnostics',
@@ -98,6 +96,41 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageHealth.feature.twoColumn': 'Two-column layout',
   'pageHealth.feature.searchRecord': 'Search history',
   'pageHealth.feature.inputHelpers': 'Hotkeys and number input helpers',
+
+  // Feature status
+  'featureStatus.title': 'Feature Status',
+  'featureStatus.open': 'View feature status',
+  'featureStatus.openSetting': 'Go to setting',
+  'featureStatus.openSettingFor': 'Go to the setting for {name}',
+  'featureStatus.pausedDescription':
+    'A feature may pause because the official page changed or data failed to load. Other features still work. If it stays paused after a refresh, copy the diagnostics and report it.',
+  'featureStatus.privacy':
+    'Diagnostics include feature states, error details, versions, browser, and server. They leave out the page address, search filters, and account.',
+  'featureStatus.status.working': 'Working',
+  'featureStatus.status.off': 'Turned off',
+  'featureStatus.status.unchecked': 'Not checked yet',
+  'featureStatus.status.paused': 'Paused',
+  'featureStatus.status.notApplicable': 'Not on this page',
+  'featureStatus.summary.paused': '{count} paused',
+  'featureStatus.summary.working': '{count} working',
+  'featureStatus.summary.unchecked': '{count} not checked yet',
+  'featureStatus.summary.off': '{count} turned off',
+  'featureStatus.group.filters': 'Filters',
+  'featureStatus.group.results': 'Results',
+  'featureStatus.group.layout': 'Layout and input',
+  'featureStatus.group.data': 'Data',
+  'featureStatus.data.tradeData': 'Trade data',
+  'featureStatus.data.economyRates': 'Exchange rates',
+  'featureStatus.data.affixLexicon': 'Affix dictionary',
+  'featureStatus.hint.search': 'Appears after you search',
+  'featureStatus.hint.addAffix': 'Appears after you add a mod filter',
+  'featureStatus.hint.pricedResult': 'Appears when results have a convertible price',
+  'featureStatus.hint.matchedMod': 'Appears when a result has a mod that matches your filters',
+  'featureStatus.hint.wideWindow': 'Applies when the window is wide enough',
+  'featureStatus.hint.recordSearch': 'Recorded after you search',
+  'featureStatus.hint.loadRates': 'Loads after you choose a league and search',
+  'featureStatus.note.bundledData': 'Using built-in data',
+  'featureStatus.note.expiredRates': 'Using earlier rates until your next search',
 
   // Settings Pane - Sections
   'settings.group.officialPage': 'Official Trade Site',

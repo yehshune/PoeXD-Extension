@@ -365,8 +365,12 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           type="button"
           variant="ghost"
           size="icon-lg"
-          class="mt-auto"
-          :title="toolsTab.name"
+          class="relative mt-auto"
+          :title="
+            pageFeatureIssues.length > 0
+              ? `${toolsTab.name} · ${t('pageHealth.title')}`
+              : toolsTab.name
+          "
           :aria-label="toolsTab.name"
           :aria-pressed="activeTab === toolsTab.id"
           :data-sidebar-tab="toolsTab.id"
@@ -375,6 +379,12 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           @click="emit('select-tab', toolsTab.id)"
         >
           <component :is="toolsTab.icon" class="w-5 h-5" />
+          <span
+            v-if="pageFeatureIssues.length > 0"
+            class="pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive"
+            data-test="page-feature-health-dot"
+            aria-hidden="true"
+          ></span>
         </Button>
 
         <!-- 系統設定置底 -->
@@ -383,12 +393,7 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           type="button"
           variant="ghost"
           size="icon-lg"
-          class="relative"
-          :title="
-            pageFeatureIssues.length > 0
-              ? `${settingsTab.name} · ${t('pageHealth.title')}`
-              : settingsTab.name
-          "
+          :title="settingsTab.name"
           :aria-label="settingsTab.name"
           :aria-pressed="activeTab === settingsTab.id"
           :data-sidebar-tab="settingsTab.id"
@@ -397,12 +402,6 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           @click="emit('select-tab', settingsTab.id)"
         >
           <component :is="settingsTab.icon" class="w-5 h-5" />
-          <span
-            v-if="pageFeatureIssues.length > 0"
-            class="pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive"
-            data-test="page-feature-health-dot"
-            aria-hidden="true"
-          ></span>
         </Button>
       </template>
 

@@ -59,6 +59,14 @@ body:
     validations:
       required: true
   - type: textarea
+    id: diagnostics
+    attributes:
+      label: 診斷資訊 / Diagnostics
+      description: |
+        選填。側邊欄「工具與資訊」→「功能狀態」→「複製診斷資訊」，貼在這裡。不含網址、搜尋條件與帳號。
+        Optional. In the sidebar, open Tools & Info → Feature Status → Copy diagnostics, then paste here. It leaves out the page address, search filters, and account.
+      render: text
+  - type: textarea
     id: extra
     attributes:
       label: 截圖或主控台錯誤 / Screenshots or console errors

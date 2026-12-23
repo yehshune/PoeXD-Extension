@@ -21,6 +21,9 @@ import {
 } from '@lucide/vue';
 import { usePageGuide } from './page-guide/usePageGuide';
 import SettingsSection from './settings/SettingsSection.vue';
+import FeatureStatusSection from './tools/FeatureStatusSection.vue';
+import { pageFeatureHealth } from '@/utils/page-feature-health';
+import type { FeatureSetting } from '@/utils/page-feature-status';
 import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
@@ -43,6 +46,15 @@ import {
   formatTimeWithOptionalDate,
   shouldApplyEconomyMetadata,
 } from './tools-pane-utils';
+
+const { active = true, featureStatusRequest = 0 } = defineProps<{
+  active?: boolean;
+  featureStatusRequest?: number;
+}>();
+
+const emit = defineEmits<{
+  'open-setting': [setting: FeatureSetting];
+}>();
 
 const startTour = () => usePageGuide().startTour();
 
@@ -217,6 +229,10 @@ const handleForceRefreshEconomy = async () => {
       force: true,
     });
 
+    pageFeatureHealth.setDataFailure(
+      'economy-rates',
+      res.success ? null : new Error('rates request failed'),
+    );
     if (res.success) {
       if (res.metadata) {
         applyEconomyMetadata(res.metadata);
@@ -234,6 +250,7 @@ const handleForceRefreshEconomy = async () => {
       });
     }
   } catch (err: any) {
+    pageFeatureHealth.setDataFailure('economy-rates', err);
     const errMsg = err?.message || t('tools.economy.errorUpdateFailed');
     economyError.value = errMsg;
     dispatchPoeEvent('poexd-toast', { message: errMsg });
@@ -401,6 +418,13 @@ onUnmounted(() => {
         </div>
       </template>
     </SettingsSection>
+
+    <FeatureStatusSection
+      :rates="priceConversionSupported ? cacheStatusState : 'unsupported'"
+      :active="active"
+      :reveal-request="featureStatusRequest"
+      @open-setting="emit('open-setting', $event)"
+    />
 
     <!-- 關於與資源：整合改版資訊與支持開發 -->
     <SettingsSection

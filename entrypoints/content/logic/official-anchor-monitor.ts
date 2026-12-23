@@ -9,7 +9,8 @@ import {
 } from '@/utils/official-page-anchors';
 import { parsePoeFetchResultBatch, type listenPoeEvent } from '@/utils/event-contracts';
 import { parseSearchResultSummary } from '@/utils/result-board/board-events';
-import { splitPoe2LocalePrefix } from '@/utils/trade-route-boundary';
+import { findWorkingFeatures } from '@/utils/page-feature-status';
+import { resolveTradePageKind } from '@/utils/trade-page-kind';
 import type { PageFeatureHealth, PageFeatureId } from '@/utils/page-feature-health';
 import type { Preferences } from '@/utils/preferences-contract';
 
@@ -23,20 +24,6 @@ export interface OfficialAnchorMonitorOptions {
   getHref: () => string;
   listen: typeof listenPoeEvent;
   doc?: Pick<Document, 'querySelector' | 'querySelectorAll'>;
-}
-
-/** 有搜尋表單與物品結果的頁面；即時搜尋、以物易物、歷史與設定頁的版面不同，不檢查 */
-export function isSearchFormUrl(href: string): boolean {
-  let pathname: string;
-  try {
-    pathname = new URL(href).pathname;
-  } catch {
-    return false;
-  }
-  const { tradePathname } = splitPoe2LocalePrefix(pathname);
-  return (
-    /^\/trade2?(?:\/?$|\/search(?:\/|$))/.test(tradePathname) && !/\/live\/?$/.test(tradePathname)
-  );
 }
 
 interface MissingAnchor {
@@ -72,7 +59,8 @@ export function startOfficialAnchorMonitor(
   let hasFetchedResults = false;
 
   const findMissing = (): MissingAnchor[] => {
-    if (!isSearchFormUrl(options.getHref())) return [];
+    // 即時搜尋、以物易物、歷史與設定頁的版面不同，不檢查
+    if (resolveTradePageKind(options.getHref()) !== 'search') return [];
     const missing = findMissingAnchors(doc, options.readPreferences());
     // 官方已收到結果卻沒有任何結果列：列結構改了
     const lostRows = hasFetchedResults && doc.querySelector(RESULT_ROW_SELECTOR) === null;
@@ -87,6 +75,11 @@ export function startOfficialAnchorMonitor(
       const seen = new Set(previous.map((item) => item.feature));
       const confirmed = findMissing().filter((item) => seen.has(item.feature));
       options.health.setMissing(confirmed);
+      // 結果列之後可能被官方換掉，趁還在頁面上時記下哪些功能確實生效
+      options.health.reportWorking(
+        resolveTradePageKind(options.getHref()),
+        findWorkingFeatures(doc),
+      );
       timer = null;
       if (confirmed.length > 0) confirmLater(confirmed, RECHECK_DELAY_MS);
     }, delayMs);

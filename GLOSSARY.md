@@ -210,3 +210,15 @@ _Avoid_: Watchlist, Price Alert, Price Tracker, Live Search
 **Price Sample (User-facing: 價格取樣)**:
 One point-in-time market measurement produced by sampling a **Price Watch** sorted by ascending price (fetching the top 10 listings by default, user-configurable), recording per-currency summary statistics (`total`, sample count, `min`, `p25`, `median`) rather than archiving raw listing items. See ADR-0026.
 _Avoid_: Price Point, Quote, Market Price
+
+**Feature Status (User-facing: 功能狀態)**:
+What the user can currently expect from each on-page feature, and from the data those features depend on, in the current tab. It is read from what has already happened on the page; checking it never sends a request. Each feature is in exactly one state:
+
+- **Working (正常)**: it has actually run successfully on this page. The absence of an error is not enough.
+- **Turned off (已關閉)**: the user disabled it in settings.
+- **Not checked yet (尚未檢查)**: it applies to this page but has had no chance to run, for example before any Trade result is shown.
+- **Not on this page (此頁不適用)**: this kind of page never offers it.
+- **Paused (暫停)**: it failed, or the place it needs on the official page cannot be found.
+
+Sidebar modules are outside Feature Status. The text the user copies for a bug report is the **Diagnostics (診斷資訊)**.
+_Avoid_: Health check, self-test, diagnostics panel

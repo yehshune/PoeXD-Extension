@@ -64,8 +64,6 @@ export const ZH_TW_MESSAGES = {
 
   // Page feature health
   'pageHealth.title': '部分頁內功能暫時無法使用',
-  'pageHealth.description':
-    '可能是官方頁面改版。側邊欄與其他功能不受影響；重新整理後仍出現，請複製診斷資訊回報。',
   'pageHealth.openAffixTable': '開啟詞綴表',
   'pageHealth.openResultBoard': '開啟結果看板',
   'pageHealth.copy': '複製診斷資訊',
@@ -96,6 +94,41 @@ export const ZH_TW_MESSAGES = {
   'pageHealth.feature.twoColumn': '雙欄版面',
   'pageHealth.feature.searchRecord': '搜尋紀錄',
   'pageHealth.feature.inputHelpers': '快捷鍵與數值輸入輔助',
+
+  // Feature status
+  'featureStatus.title': '功能狀態',
+  'featureStatus.open': '查看功能狀態',
+  'featureStatus.openSetting': '前往設定',
+  'featureStatus.openSettingFor': '前往「{name}」的設定',
+  'featureStatus.pausedDescription':
+    '暫停的功能可能是官方頁面改版，或資料一時載入失敗，其他功能不受影響。重新整理後仍暫停，請複製診斷資訊回報。',
+  'featureStatus.privacy':
+    '診斷資訊包含各功能狀態、錯誤細節、版本、瀏覽器與伺服器，不含網址、搜尋條件與帳號。',
+  'featureStatus.status.working': '正常',
+  'featureStatus.status.off': '已關閉',
+  'featureStatus.status.unchecked': '尚未檢查',
+  'featureStatus.status.paused': '暫停',
+  'featureStatus.status.notApplicable': '此頁不適用',
+  'featureStatus.summary.paused': '{count} 項暫停',
+  'featureStatus.summary.working': '{count} 項正常',
+  'featureStatus.summary.unchecked': '{count} 項尚未檢查',
+  'featureStatus.summary.off': '{count} 項已關閉',
+  'featureStatus.group.filters': '篩選區',
+  'featureStatus.group.results': '結果列',
+  'featureStatus.group.layout': '版面與輸入',
+  'featureStatus.group.data': '資料',
+  'featureStatus.data.tradeData': '市集資料',
+  'featureStatus.data.economyRates': '匯率',
+  'featureStatus.data.affixLexicon': '詞綴字典',
+  'featureStatus.hint.search': '搜尋後才會出現',
+  'featureStatus.hint.addAffix': '加入詞綴條件後才會出現',
+  'featureStatus.hint.pricedResult': '搜尋結果有可換算的標價時才會出現',
+  'featureStatus.hint.matchedMod': '結果有符合篩選條件的詞綴時才會出現',
+  'featureStatus.hint.wideWindow': '視窗夠寬時才會套用',
+  'featureStatus.hint.recordSearch': '搜尋後才會記錄',
+  'featureStatus.hint.loadRates': '選擇聯盟並搜尋後才會載入',
+  'featureStatus.note.bundledData': '使用內建資料',
+  'featureStatus.note.expiredRates': '使用先前的匯率，下次搜尋時更新',
 
   // Settings Pane - Sections
   'settings.group.officialPage': '官方交易頁',

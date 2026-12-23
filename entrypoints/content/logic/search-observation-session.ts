@@ -28,6 +28,8 @@ export interface SearchObservationSessionDependencies {
   version: PoeVersion;
   preferences: PreferencesModule;
   consumeCriteria: (searchId: string, criteria: unknown) => void;
+  /** 成功寫入一筆搜尋紀錄 */
+  onRecorded?: () => void;
   searchRecords?: SearchRecordClient;
   bookmarks?: BookmarkClient;
 }
@@ -282,6 +284,7 @@ class SearchObservationSession {
       recordsUse && this.historyModuleEnabled()
         ? await this.capture.captureSearchUse(observation)
         : await this.capture.captureEnrichment(observation);
+    if (outcome.ok) this.dependencies.onRecorded?.();
     if (
       outcome.ok &&
       !this.disposed &&

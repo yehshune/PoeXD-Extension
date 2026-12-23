@@ -208,6 +208,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     }),
     rememberPageLoadPreferences: vi.fn(),
     setActiveDisplayLocalePreference: vi.fn(() => 'en' as const),
+    isAffixLexiconReady: vi.fn(() => true),
     ensureAffixLexiconLoaded: vi.fn(async () => {
       order.push('load:affixLexicon');
     }),

@@ -87,6 +87,7 @@ const { focusRequest = null } = defineProps<{
 
 const emit = defineEmits<{
   ready: [];
+  'open-feature-status': [];
 }>();
 
 const version = getPoeVersion();
@@ -394,7 +395,10 @@ const openPobSharePermissionPage = () => {
 
     <template #scroll>
       <div ref="sectionsRef" class="flex flex-col gap-[var(--pxd-section-gap)]">
-        <PageFeatureHealthNotice v-if="!isSearching" />
+        <PageFeatureHealthNotice
+          v-if="!isSearching"
+          @open-feature-status="emit('open-feature-status')"
+        />
         <!-- 群組一：官方交易頁 -->
         <div
           v-show="!isSearching"

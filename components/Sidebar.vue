@@ -258,6 +258,13 @@ const openSettingsSection = (section: SettingsSectionId, rowId?: string) => {
   };
 };
 
+// 設定頁的暫停提示：切到工具與資訊並捲到功能狀態
+const featureStatusRequest = shallowRef(0);
+const openFeatureStatus = () => {
+  setActiveTab('tools');
+  featureStatusRequest.value += 1;
+};
+
 const { isArrivalActive } = useLiveSearchArrivalFeedback({
   pageRole: () => pageRole,
   initialArrivalSignal: Boolean(liveSearchConsole?.initialArrivalSignal),
@@ -642,6 +649,7 @@ onUnmounted(() => {
                   v-show="activeTab === 'settings'"
                   :focus-request="settingsFocusRequest"
                   @ready="settingsPaneReady = true"
+                  @open-feature-status="openFeatureStatus"
                 />
 
                 <!-- Outer-scroll pane: Tools 由外層 ScrollArea 擁有 scrolling -->
@@ -653,7 +661,13 @@ onUnmounted(() => {
                   <ScrollAreaViewport
                     class="h-full w-full min-h-0 p-[var(--pxd-pane-padding)] pb-[var(--pxd-pane-scroll-end-space)]"
                   >
-                    <ToolsPane v-if="isTabMounted('tools')" v-show="activeTab === 'tools'" />
+                    <ToolsPane
+                      v-if="isTabMounted('tools')"
+                      v-show="activeTab === 'tools'"
+                      :active="activeTab === 'tools'"
+                      :feature-status-request="featureStatusRequest"
+                      @open-setting="openSettingsSection($event.section, $event.rowId)"
+                    />
                   </ScrollAreaViewport>
                   <ScrollBar />
                   <ScrollAreaCorner />

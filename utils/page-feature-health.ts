@@ -1,5 +1,5 @@
 /**
- * 官方頁內功能的運作狀態：官方改版時只停用受影響的功能，並讓設定頁說明哪些功能暫停了。
+ * 官方頁內功能的運作狀態：官方改版時只停用受影響的功能，並讓「功能狀態」說明哪些功能正常或暫停了。
  *
  * 問題分兩種來源，各自獨立增減：
  * - `error`：功能執行時出錯（{@link createFeatureGuard}）
@@ -8,6 +8,7 @@
  * 狀態只存在這個分頁的記憶體，不寫入儲存空間、不上傳。
  */
 import type { I18nKey } from './i18n';
+import type { TradePageKind } from './trade-page-kind';
 
 export const PAGE_FEATURE_LABEL_KEYS = {
   'page-frame': 'pageHealth.feature.pageFrame',
@@ -45,12 +46,28 @@ export interface PageFeatureIssue {
   readonly detail: string;
 }
 
+/** 頁內功能依賴的資料 */
+export type PageDataId = 'trade-data' | 'economy-rates' | 'affix-lexicon';
+
+export interface PageDataFailure {
+  readonly id: PageDataId;
+  readonly detail: string;
+}
+
 export interface PageFeatureHealth {
   read(): readonly PageFeatureIssue[];
   /** 同一個功能只保留第一個錯誤 */
   reportError(feature: PageFeatureId, error: unknown): void;
   /** 以目前找不到的官方位置取代上一次的檢查結果 */
   setMissing(missing: readonly { feature: PageFeatureId; detail: string }[]): void;
+  /** 在這一類頁面上確實生效過的功能；換搜尋不清除，換到別類頁面重新算 */
+  readWorking(pageKind: TradePageKind): ReadonlySet<PageFeatureId>;
+  /** `pageKind` 為 null：與頁面種類無關，換到別類頁面仍算（例如只安裝一次的快捷鍵） */
+  reportWorking(pageKind: TradePageKind | null, features: readonly PageFeatureId[]): void;
+  /** 載入失敗的資料；與功能暫停分開，匯率一時抓不到不算官方改版 */
+  readDataFailures(): readonly PageDataFailure[];
+  /** `error` 為 null 表示載入成功，解除先前的失敗 */
+  setDataFailure(id: PageDataId, error: unknown): void;
   subscribe(listener: () => void): () => void;
 }
 
@@ -73,12 +90,26 @@ export function createPageFeatureHealth(): PageFeatureHealth {
   let errors: readonly PageFeatureIssue[] = [];
   let missing: readonly PageFeatureIssue[] = [];
   let issues: readonly PageFeatureIssue[] = [];
+  let working: {
+    readonly pageKind: TradePageKind | null;
+    readonly features: ReadonlySet<PageFeatureId>;
+  } = { pageKind: null, features: new Set() };
+  let workingEverywhere: ReadonlySet<PageFeatureId> = new Set();
+  let dataFailures: readonly PageDataFailure[] = [];
   const listeners = new Set<() => void>();
+
+  const notify = () => {
+    for (const listener of [...listeners]) listener();
+  };
+  const readWorking = (pageKind: TradePageKind): ReadonlySet<PageFeatureId> =>
+    working.pageKind === pageKind
+      ? new Set([...workingEverywhere, ...working.features])
+      : workingEverywhere;
 
   const publish = () => {
     const failed = new Set(errors.map((issue) => issue.feature));
     issues = [...errors, ...missing.filter((issue) => !failed.has(issue.feature))];
-    for (const listener of [...listeners]) listener();
+    notify();
   };
 
   return {
@@ -99,23 +130,34 @@ export function createPageFeatureHealth(): PageFeatureHealth {
       }));
       publish();
     },
+    readWorking,
+    reportWorking(pageKind, features) {
+      const known =
+        pageKind === null
+          ? workingEverywhere
+          : working.pageKind === pageKind
+            ? working.features
+            : new Set<PageFeatureId>();
+      if (features.every((feature) => known.has(feature))) return;
+      const next = new Set([...known, ...features]);
+      if (pageKind === null) workingEverywhere = next;
+      else working = { pageKind, features: next };
+      notify();
+    },
+    readDataFailures: () => dataFailures,
+    setDataFailure(id, error) {
+      const current = dataFailures.find((failure) => failure.id === id);
+      const detail = error === null ? undefined : describeError(error);
+      if (current?.detail === detail) return;
+      const others = dataFailures.filter((failure) => failure.id !== id);
+      dataFailures = detail === undefined ? others : [...others, { id, detail }];
+      notify();
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
   };
-}
-
-/** 回報問題用的診斷文字；不含網址與搜尋條件 */
-export function formatPageHealthDiagnostics(
-  issues: readonly PageFeatureIssue[],
-  env: { extensionVersion: string; gameVersion: string; hostname: string; userAgent: string },
-): string {
-  return [
-    `PoeXD ${env.extensionVersion} / ${env.gameVersion} / ${env.hostname}`,
-    env.userAgent,
-    ...issues.map(({ feature, reason, detail }) => `- ${feature} [${reason}] ${detail}`),
-  ].join('\n');
 }
 
 /** content script 內共用的單一實例（側邊欄與頁內功能在同一個 isolated world） */

@@ -66,8 +66,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
 
   // Page feature health
   'pageHealth.title': '部分页内功能暂时无法使用',
-  'pageHealth.description':
-    '可能是官方页面改版。侧边栏与其他功能不受影响；刷新后仍出现，请复制诊断信息反馈。',
   'pageHealth.openAffixTable': '打开词缀表',
   'pageHealth.openResultBoard': '打开结果看板',
   'pageHealth.copy': '复制诊断信息',
@@ -98,6 +96,41 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageHealth.feature.twoColumn': '双栏布局',
   'pageHealth.feature.searchRecord': '搜索记录',
   'pageHealth.feature.inputHelpers': '快捷键与数值输入辅助',
+
+  // Feature status
+  'featureStatus.title': '功能状态',
+  'featureStatus.open': '查看功能状态',
+  'featureStatus.openSetting': '前往设置',
+  'featureStatus.openSettingFor': '前往“{name}”的设置',
+  'featureStatus.pausedDescription':
+    '暂停的功能可能是官方页面改版，或数据一时加载失败，其他功能不受影响。刷新后仍暂停，请复制诊断信息反馈。',
+  'featureStatus.privacy':
+    '诊断信息包含各功能状态、错误细节、版本、浏览器与服务器，不含网址、搜索条件与账号。',
+  'featureStatus.status.working': '正常',
+  'featureStatus.status.off': '已关闭',
+  'featureStatus.status.unchecked': '尚未检查',
+  'featureStatus.status.paused': '暂停',
+  'featureStatus.status.notApplicable': '此页不适用',
+  'featureStatus.summary.paused': '{count} 项暂停',
+  'featureStatus.summary.working': '{count} 项正常',
+  'featureStatus.summary.unchecked': '{count} 项尚未检查',
+  'featureStatus.summary.off': '{count} 项已关闭',
+  'featureStatus.group.filters': '筛选区',
+  'featureStatus.group.results': '结果列表',
+  'featureStatus.group.layout': '布局与输入',
+  'featureStatus.group.data': '数据',
+  'featureStatus.data.tradeData': '市集数据',
+  'featureStatus.data.economyRates': '汇率',
+  'featureStatus.data.affixLexicon': '词缀词典',
+  'featureStatus.hint.search': '搜索后才会出现',
+  'featureStatus.hint.addAffix': '加入词缀条件后才会出现',
+  'featureStatus.hint.pricedResult': '搜索结果有可换算的标价时才会出现',
+  'featureStatus.hint.matchedMod': '结果有符合筛选条件的词缀时才会出现',
+  'featureStatus.hint.wideWindow': '窗口够宽时才会应用',
+  'featureStatus.hint.recordSearch': '搜索后才会记录',
+  'featureStatus.hint.loadRates': '选择赛季并搜索后才会加载',
+  'featureStatus.note.bundledData': '使用内置数据',
+  'featureStatus.note.expiredRates': '使用先前的汇率，下次搜索时更新',
 
   // Settings Pane - Sections
   'settings.group.officialPage': '官方交易页',

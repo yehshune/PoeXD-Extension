@@ -10,6 +10,7 @@ import { injectScript } from 'wxt/utils/inject-script';
 import { getPreferences, type Preferences } from '@/utils/preferences';
 import {
   ensureAffixLexiconLoaded,
+  isAffixLexiconReady,
   getHydratedModsByGroup,
   markAffixSelectorPrewarmed,
 } from '@/utils/affix-lexicon';
@@ -61,6 +62,7 @@ import {
   type PageFeatureHealth,
 } from '@/utils/page-feature-health';
 import { createDisposableStack, raceWithDispose } from './disposable-stack';
+import { resolveTradePageKind } from '@/utils/trade-page-kind';
 import { startOfficialAnchorMonitor } from './official-anchor-monitor';
 import { registerPageContextEvents } from './page-context-events';
 import { setKnownStats } from '@/utils/known-stats-store';
@@ -102,6 +104,7 @@ export interface ContentPageRuntimeDeps {
   rememberPageLoadPreferences: typeof rememberPageLoadPreferences;
   setActiveDisplayLocalePreference: typeof setActiveDisplayLocalePreference;
   ensureAffixLexiconLoaded: typeof ensureAffixLexiconLoaded;
+  isAffixLexiconReady: typeof isAffixLexiconReady;
   getHydratedModsByGroup: typeof getHydratedModsByGroup;
   markAffixSelectorPrewarmed: typeof markAffixSelectorPrewarmed;
   connectSearchObservationSession: typeof connectSearchObservationSession;
@@ -207,6 +210,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   rememberPageLoadPreferences,
   setActiveDisplayLocalePreference,
   ensureAffixLexiconLoaded,
+  isAffixLexiconReady,
   getHydratedModsByGroup,
   markAffixSelectorPrewarmed,
   connectSearchObservationSession,
@@ -334,6 +338,11 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         .ensureAffixLexiconLoaded(version)
         .then(() => {
           if (disposables.isDisposed) return;
+          // 載入函式把讀檔失敗當成沒有資料，不會拋出；是否真的備妥要另外確認
+          deps.pageFeatureHealth.setDataFailure(
+            'affix-lexicon',
+            deps.isAffixLexiconReady(version) ? null : new Error('affix lexicon unavailable'),
+          );
           filterEnhancements.refreshAffixDisplayLocale();
           if (role !== 'normal') return;
           // 官網載入完畢後，趁主執行緒閒置分兩段預熱：先組好詞綴 tier 快取，再讓隱藏的 FilterPane 預先掛載
@@ -431,6 +440,10 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           preferences,
           consumeCriteria: (searchId, criteria) =>
             resultPipeline.handleSearchQuery(searchId, criteria),
+          onRecorded: () =>
+            deps.pageFeatureHealth.reportWorking(resolveTradePageKind(deps.getCurrentHref()), [
+              'search-record',
+            ]),
         });
         disposables.add(cleanupSearchSession);
       } catch (error) {
@@ -461,6 +474,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         disposables.add(
           deps.installNumberInputWheelGuard(() => preferences.read().preventNumberInputWheel),
         );
+        deps.pageFeatureHealth.reportWorking(null, ['input-helpers']);
       });
 
       const readyReached = await raceWithDispose(disposables, (onComplete) =>

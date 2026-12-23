@@ -9,6 +9,7 @@ import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { getKnownStatsRef } from '@/utils/known-stats-store';
 import { resolvePageLocale } from '@/utils/locale-resolution';
+import { pageFeatureHealth } from '@/utils/page-feature-health';
 import { createPinnedItemClient, type PinnedItemClient } from '@/utils/pinned-item-client';
 import type { PobTextLexicon } from '@/utils/pob-item-text';
 import { loadPobTextLexicon } from '@/utils/pob-text-lexicon';
@@ -74,8 +75,15 @@ export async function fetchCurrencyRates(
       league,
       ...(realm ? { realm } : {}),
     });
-    return response?.success ? parseCurrencyRateSnapshot(response.data) : undefined;
-  } catch {
+    const rates = response?.success ? parseCurrencyRateSnapshot(response.data) : undefined;
+    // 只記失敗本身：背景傳回的訊息可能帶聯盟名稱，不放進診斷資訊
+    pageFeatureHealth.setDataFailure(
+      'economy-rates',
+      rates ? null : new Error(response?.success ? 'invalid rates' : 'rates request failed'),
+    );
+    return rates;
+  } catch (error) {
+    pageFeatureHealth.setDataFailure('economy-rates', error);
     return undefined;
   }
 }
