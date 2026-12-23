@@ -91,8 +91,7 @@ export function startOfficialAnchorMonitor(
       timer = null;
       if (appeared.length > 0) return confirmLater(missing, CONFIRM_DELAY_MS);
       if (confirmed.length === 0) return;
-      const nextDelay =
-        delayMs < RECHECK_DELAY_MS ? RECHECK_DELAY_MS : Math.min(delayMs * 2, MAX_RECHECK_DELAY_MS);
+      const nextDelay = Math.min(Math.max(RECHECK_DELAY_MS, delayMs * 2), MAX_RECHECK_DELAY_MS);
       confirmLater(confirmed, nextDelay);
     }, delayMs);
   };

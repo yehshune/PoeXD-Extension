@@ -1,7 +1,7 @@
 /** 讀取官方搜尋表單目前選的物品與分類。 */
 
 /** 官方各語言代表「沒有選」的選項 */
-export const ANY_OPTIONS = new Set([
+const ANY_OPTIONS = new Set([
   'Any',
   'Qualquer',
   'Все',

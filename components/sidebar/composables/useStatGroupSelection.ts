@@ -137,7 +137,10 @@ export function useStatGroupSelection({
     const changes = planned.flatMap(({ rowKey, tierIndex, ops }) =>
       ops.map((op) => ({ rowKey, tierIndex, op })),
     );
-    const adds = changes.filter(({ op }) => op.kind === 'add');
+    const adds = changes.filter(
+      (change): change is typeof change & { op: Extract<StatFilterOp, { kind: 'add' }> } =>
+        change.op.kind === 'add',
+    );
     const nextOwners = new Map(owners.value);
     const nextTiers = new Map(chosenTiers.value);
     // 新條件依操作順序附加在群組末端，與 add 操作一一對應；不用「沒見過的 bindingId」來找，
@@ -146,8 +149,7 @@ export function useStatGroupSelection({
     appended.forEach(({ bindingId, statId }, index) => {
       const change = adds[index];
       // 某個 add 沒寫進去時末端會混進舊條件，對不上詞綴的就不記
-      if (!bindingId || existingIds.has(bindingId) || change?.op.kind !== 'add') return;
-      if (change.op.statId !== statId) return;
+      if (!bindingId || existingIds.has(bindingId) || change?.op.statId !== statId) return;
       nextOwners.set(bindingId, change.rowKey);
       if (change.tierIndex !== undefined) nextTiers.set(bindingId, change.tierIndex);
     });

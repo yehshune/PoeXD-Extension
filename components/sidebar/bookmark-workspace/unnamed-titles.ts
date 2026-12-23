@@ -13,16 +13,19 @@ export function createUnnamedBookmarkTitles(
   source: ComputedRef<readonly Bookmark[]>,
   version: PoeVersion,
 ) {
-  const titleByUrl = shallowRef<ReadonlyMap<string, string>>(new Map());
   const locale = getActiveDisplayLocaleRef();
-  let titlesLocale = locale.value;
+  /** 標題與產生它們時的顯示語言 */
+  const titles = shallowRef<{ locale: string; byUrl: ReadonlyMap<string, string> }>({
+    locale: locale.value,
+    byUrl: new Map(),
+  });
   const titledCache = new WeakMap<Bookmark, Bookmark>();
 
   const isUnnamed = (bookmark: Bookmark) => isGenericTradePageTitle(bookmark.name, version);
 
   const withTitle = (bookmark: Bookmark): Bookmark => {
     if (!isUnnamed(bookmark)) return bookmark;
-    const name = titleByUrl.value.get(bookmark.url);
+    const name = titles.value.byUrl.get(bookmark.url);
     if (!name) return bookmark;
     const cached = titledCache.get(bookmark);
     if (cached?.name === name) return cached;
@@ -35,9 +38,9 @@ export function createUnnamedBookmarkTitles(
     [source, locale] as const,
     async ([bookmarks, currentLocale]) => {
       // 換語言時整批重新產生，新標題到齊前沿用舊的，列表不會先閃回未命名
-      const isRelocalizing = currentLocale !== titlesLocale;
+      const kept = titles.value.locale === currentLocale ? titles.value.byUrl : new Map();
       const urls = [...new Set(bookmarks.filter(isUnnamed).map((bookmark) => bookmark.url))].filter(
-        (url) => isRelocalizing || !titleByUrl.value.has(url),
+        (url) => !kept.has(url),
       );
       if (urls.length === 0) return;
       let cancelled = false;
@@ -48,8 +51,7 @@ export function createUnnamedBookmarkTitles(
         urls.map(async (url) => [url, await deriveSearchTitleFromUrl(url)] as const),
       );
       if (cancelled) return;
-      titleByUrl.value = new Map([...(isRelocalizing ? [] : titleByUrl.value), ...resolved]);
-      titlesLocale = currentLocale;
+      titles.value = { locale: currentLocale, byUrl: new Map([...kept, ...resolved]) };
     },
     { immediate: true },
   );
