@@ -147,6 +147,73 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
     usedBy: 'two-column-layout（詞綴篩選區）',
     offline: false,
   },
+  {
+    id: 'page-frame',
+    selector: '.content, #app:has(> main.trade__main)',
+    usedBy: 'trade-page-readiness（初始化起點）, sidebar-layout（側邊欄讓位）',
+    offline: false,
+  },
+  {
+    id: 'filter-form',
+    selector: '.search-advanced-items',
+    usedBy: 'filter-observer（篩選區所有功能的起點）',
+    offline: false,
+  },
+  {
+    id: 'stat-filter-group',
+    selector: '.search-advanced-pane.brown .filter-group',
+    usedBy: 'injected-controls（詞綴表按鈕）, filter-drag-drop, active-filters-bar',
+    offline: false,
+  },
+  {
+    id: 'stat-group-header',
+    selector: '.search-advanced-pane.brown .filter-group .filter-group-header',
+    usedBy: 'filter-drag-drop, active-filters-bar, injected-controls, hotkeys',
+    offline: false,
+  },
+  {
+    id: 'stat-group-header-remove',
+    selector: '.search-advanced-pane.brown .filter-group .filter-group-header .filter .remove-btn',
+    usedBy: 'injected-controls（傭兵群組按鈕的位置）',
+    offline: false,
+  },
+  {
+    id: 'stat-group-select',
+    selector: '.search-advanced-pane.brown .filter-group-select',
+    usedBy: 'hotkeys（新增群組選單的自動補 ~）',
+    offline: false,
+  },
+  {
+    id: 'stat-group-add-filter',
+    selector:
+      '.search-advanced-pane.brown .filter-group .filter-group-body .filter-padded .filter-select-mutate',
+    usedBy: 'injected-controls（詞綴表按鈕的位置）, filter-drag-drop（插入點）',
+    offline: false,
+  },
+  {
+    id: 'controls',
+    selector: '.search-panel .controls',
+    usedBy: 'send-to-console（送入主控台按鈕的位置）',
+    offline: false,
+  },
+  {
+    id: 'controls-left',
+    selector: '.search-panel .controls .controls-left',
+    usedBy: 'injected-controls（送入主控台按鈕的排版）',
+    offline: false,
+  },
+  {
+    id: 'livesearch-btn',
+    selector: '.search-panel .controls .livesearch-btn',
+    usedBy: 'live-search-console-host-guard, injected-controls',
+    offline: false,
+  },
+  {
+    id: 'result-layout-btn',
+    selector: '.results .row.row-total .layout-btn',
+    usedBy: 'result-board-quick-filters（避開官方版型按鈕）',
+    offline: false,
+  },
 ];
 
 /**

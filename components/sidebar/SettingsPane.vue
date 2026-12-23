@@ -24,6 +24,7 @@ import SettingsRow from './settings/SettingsRow.vue';
 import SettingsSection from './settings/SettingsSection.vue';
 import SettingsBackupMenu from './settings/SettingsBackupMenu.vue';
 import SidebarModuleSettings from './settings/SidebarModuleSettings.vue';
+import PageFeatureHealthNotice from './settings/PageFeatureHealthNotice.vue';
 import DataUpdateSettings from './settings/DataUpdateSettings.vue';
 import ResultModHighlightSettings from './settings/ResultModHighlightSettings.vue';
 import PriceConversionCurrencySettings from './settings/PriceConversionCurrencySettings.vue';
@@ -393,6 +394,7 @@ const openPobSharePermissionPage = () => {
 
     <template #scroll>
       <div ref="sectionsRef" class="flex flex-col gap-[var(--pxd-section-gap)]">
+        <PageFeatureHealthNotice v-if="!isSearching" />
         <!-- 群組一：官方交易頁 -->
         <div
           v-show="!isSearching"

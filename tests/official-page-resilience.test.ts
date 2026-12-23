@@ -1,0 +1,224 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  findMissingAnchors,
+  isSearchFormUrl,
+  startOfficialAnchorMonitor,
+} from '@/entrypoints/content/logic/official-anchor-monitor';
+import { createContentPageRuntime } from '@/entrypoints/content/logic/runtime';
+import { whenTradePageReady } from '@/entrypoints/content/logic/trade-page-readiness';
+import {
+  createFeatureGuard,
+  createPageFeatureHealth,
+  formatPageHealthDiagnostics,
+} from '@/utils/page-feature-health';
+import { OFFICIAL_PAGE_ANCHORS } from '@/utils/official-page-anchors';
+import { DEFAULT_PREFERENCES } from '@/utils/preferences';
+import {
+  RESULT_ROW_DOM,
+  RESULT_ROW_SELECTOR,
+  SEARCH_PAGE_DOM,
+} from '../e2e/official-page-contract';
+import { createFakeRuntimeHarness } from './helpers/content-page-runtime-harness';
+import {
+  RARE_ITEM,
+  createFakeHostHarness,
+  makeFetchDetail,
+  makePrefs,
+  makeRowHtml,
+  mountTradeDom,
+} from './helpers/result-enhancement-harness';
+
+const boom = () => {
+  throw new TypeError('官方結構改了');
+};
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  document.body.innerHTML = '';
+});
+
+describe('功能隔離', () => {
+  it('連續失敗三次才停用並清理，其他功能照常', () => {
+    const health = createPageFeatureHealth();
+    const guard = createFeatureGuard(health);
+    const cleanup = vi.fn();
+    const other = vi.fn();
+    for (let i = 0; i < 4; i++) {
+      guard.run('result-pin', boom, { cleanup });
+      guard.run('result-links', other);
+    }
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(other).toHaveBeenCalledTimes(4);
+    expect(health.read()).toEqual([
+      { feature: 'result-pin', reason: 'error', detail: 'TypeError: 官方結構改了' },
+    ]);
+  });
+
+  it('中間成功過就重新計數；不同步驟分開計數', async () => {
+    const health = createPageFeatureHealth();
+    const guard = createFeatureGuard(health);
+    guard.run('result-pin', boom);
+    guard.run('result-pin', boom);
+    guard.run('result-pin', () => {});
+    guard.run('result-pin', boom);
+    expect(health.read()).toEqual([]);
+
+    for (let i = 0; i < 3; i++) {
+      guard.run('result-price', () => {}, { step: 'row' });
+      await guard.runAsync('result-price', async () => boom(), { step: 'fetch' });
+    }
+    expect(health.read().map((issue) => issue.feature)).toEqual(['result-price']);
+  });
+
+  it('診斷資訊不含網址', () => {
+    const health = createPageFeatureHealth();
+    health.reportError('two-column', new Error('failed https://example.com/trade/search/abc?q=1'));
+    const text = formatPageHealthDiagnostics(health.read(), {
+      extensionVersion: '1.0.0',
+      gameVersion: 'poe2',
+      hostname: 'www.pathofexile.com',
+      userAgent: 'UA',
+    });
+    expect(text).toContain('- two-column [error] Error: failed <url>');
+    expect(text).not.toContain('abc');
+  });
+});
+
+describe('結果列', () => {
+  it('其中一個增強出錯時，後面的增強照常處理', async () => {
+    const { host } = createFakeHostHarness();
+    mountTradeDom(makeRowHtml('r1'));
+    await host.applyPreferences(makePrefs());
+    const adapters = host as unknown as Record<
+      'pobCopyAdapter' | 'similarButtonAdapter',
+      { refresh: () => void }
+    >;
+    vi.spyOn(adapters.pobCopyAdapter, 'refresh').mockImplementation(boom);
+    const later = vi.spyOn(adapters.similarButtonAdapter, 'refresh');
+
+    await host.handleFetchResponse(
+      makeFetchDetail('q1', [{ id: 'r1', item: RARE_ITEM, listing: {} }]),
+      'Standard',
+    );
+
+    expect(later).toHaveBeenCalled();
+    host.cleanup();
+  });
+});
+
+describe('初始化', () => {
+  it.each([
+    ['result-quick-filter', { mountResultBoardQuickFilterHost: vi.fn(boom) }],
+    ['filter-shortcuts', { mountFilterShortcutHost: vi.fn(boom) }],
+    ['result-similar', { installSimilarSearch: vi.fn(boom) }],
+    ['input-helpers', { initHotkeysAndTildeListeners: vi.fn(boom) }],
+    ['search-record', { connectSearchObservationSession: vi.fn(async () => boom()) }],
+  ] as const)('%s 安裝失敗時側邊欄仍掛載', async (feature, overrides) => {
+    const harness = createFakeRuntimeHarness(overrides as never);
+    const runtime = createContentPageRuntime({
+      ctx: { onInvalidated: vi.fn(), isInvalid: false } as never,
+      version: 'poe2',
+      deps: harness.deps,
+    });
+    void runtime.start();
+    await vi.waitFor(() => expect(harness.order).toContain('mount:sidebar'));
+    expect(harness.deps.pageFeatureHealth!.read()).toMatchObject([{ feature, reason: 'error' }]);
+    runtime.dispose();
+  });
+
+  it('官方容器改名時，逾時後仍繼續；容器先出現就取消逾時', () => {
+    vi.useFakeTimers();
+    const onReady = vi.fn();
+    whenTradePageReady(document, onReady, { timeoutMs: 1000 });
+    vi.advanceTimersByTime(999);
+    expect(onReady).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onReady).toHaveBeenCalledTimes(1);
+
+    const disposed = vi.fn();
+    const stop = whenTradePageReady(document, disposed, { timeoutMs: 1000 });
+    stop();
+    vi.advanceTimersByTime(2000);
+    expect(disposed).not.toHaveBeenCalled();
+  });
+});
+
+describe('官方位置監看', () => {
+  const ROW = '<div class="row" data-id="1"><span data-field="price"></span></div>';
+  const page = (rows = ROW, total = '<div class="row row-total"></div>') => `
+    <div class="content"><div class="search-panel"><div class="controls"></div></div>
+    <div class="search-advanced-items"></div>
+    <div class="results">${total}<div class="resultset">${rows}</div></div></div>`;
+
+  function start(href = 'https://www.pathofexile.com/trade2/search/poe2/Standard/abc') {
+    vi.useFakeTimers();
+    const health = createPageFeatureHealth();
+    const handlers = new Map<string, (detail: never) => void>();
+    const stop = startOfficialAnchorMonitor({
+      health,
+      readPreferences: () => DEFAULT_PREFERENCES,
+      getHref: () => href,
+      listen: ((name: string, handler: (detail: never) => void) => {
+        handlers.set(name, handler);
+        return () => handlers.delete(name);
+      }) as never,
+    });
+    return { health, stop, handlers };
+  }
+
+  it('契約清單涵蓋每個監看的選擇器', () => {
+    const known = new Set([
+      ...SEARCH_PAGE_DOM.map((check) => check.selector),
+      RESULT_ROW_SELECTOR,
+      ...RESULT_ROW_DOM.map((check) => `${RESULT_ROW_SELECTOR} ${check.selector}`),
+    ]);
+    const used = OFFICIAL_PAGE_ANCHORS.flatMap(({ selector, when }) =>
+      when ? [selector, when] : [selector],
+    );
+    expect(used.filter((selector) => !known.has(selector))).toEqual([]);
+  });
+
+  it('頁面完整時不回報', () => {
+    document.body.innerHTML = page();
+    expect(findMissingAnchors(document, DEFAULT_PREFERENCES)).toEqual([]);
+  });
+
+  it('位置持續消失才回報，重新出現後解除', () => {
+    document.body.innerHTML = page(ROW, '');
+    const first = start();
+    expect(first.health.read()).toEqual([]);
+    vi.advanceTimersByTime(2000);
+    expect(first.health.read().map((issue) => issue.feature)).toContain('result-ordering');
+    first.stop();
+
+    const second = start();
+    document.body.innerHTML = page();
+    vi.advanceTimersByTime(2000);
+    expect(second.health.read()).toEqual([]);
+    second.stop();
+  });
+
+  it('不是搜尋頁時不檢查', () => {
+    const { health, stop } = start('https://www.pathofexile.com/trade2/exchange/poe2/Standard');
+    vi.advanceTimersByTime(2000);
+    expect(health.read()).toEqual([]);
+    stop();
+  });
+
+  it.each([
+    ['https://www.pathofexile.com/trade', true],
+    ['https://www.pathofexile.com/trade/search/Standard/abc', true],
+    ['https://pathofexile2.com/br/trade/search/poe2/Standard', true],
+    ['https://www.pathofexile.com/trade2/search/poe2/Standard/abc/live', false],
+    ['https://www.pathofexile.com/trade2/history', false],
+    ['壞掉的網址', false],
+  ])('%s → %s', (href, expected) => {
+    expect(isSearchFormUrl(href)).toBe(expected);
+  });
+});

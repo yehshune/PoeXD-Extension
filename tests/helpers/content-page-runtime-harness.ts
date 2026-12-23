@@ -5,6 +5,7 @@ import type { ResultEnhancementPipeline } from '@/entrypoints/content/logic/resu
 import type { ContentPageRuntimeDeps } from '@/entrypoints/content/logic/runtime';
 import type { TwoColumnLayoutController } from '@/entrypoints/content/logic/two-column-layout';
 import { DEFAULT_PREFERENCES, type Preferences, type PreferencesModule } from '@/utils/preferences';
+import { createPageFeatureHealth } from '@/utils/page-feature-health';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 
 export function createDeferred<T = void>() {
@@ -164,6 +165,8 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
       dispose: vi.fn(() => order.push('cleanup:resultBoardQuickFilter')),
     })),
     installSaleHistoryCapture: vi.fn(() => () => {}),
+    pageFeatureHealth: createPageFeatureHealth(),
+    startOfficialAnchorMonitor: vi.fn(() => () => {}),
     mountFilterShortcutHost: vi.fn(() => ({
       sync: vi.fn(),
       syncPreferences: vi.fn(),

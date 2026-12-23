@@ -9,6 +9,10 @@ import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { NEXT_FRAME_APP_CSS_SELECTOR, TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
+import {
+  ADD_STAT_FILTER_SELECTOR,
+  STAT_FILTER_GROUP_SELECTOR,
+} from '@/utils/official-page-anchors';
 import { TWO_COLUMN_HIDE_HEADER_ATTR } from '@/utils/two-column-dom-contract';
 
 /**
@@ -19,9 +23,6 @@ const TYPE_FILTERS_TITLES = ['Type Filters', '類別過濾', '类型过滤器'] 
 
 /** 「詞綴表」按鈕寬度與右側間距；官方控制項讓出同樣寬度，兩者維持在同一列 */
 const AFFIX_TABLE_BUTTON_SPEC = { widthPx: 76, heightPx: 30, gapPx: 4, fontPx: 13 } as const;
-
-/** 官方「新增數值過濾」控制項：在群組內容最後一列（`.filter-padded`），既有詞綴列不含此控制項 */
-const ADD_STAT_FILTER_SELECTOR = '.filter-group-body .filter-padded .filter-select-mutate';
 
 export interface InjectedControlsOptions {
   version: PoeVersion;
@@ -338,7 +339,7 @@ function mercenaryButtonTitle(mode: MercenaryButtonMode): string {
 function resolveFilterGroupIndex(button: HTMLButtonElement, fallbackIndex: number): number {
   const groupEl = button.closest('.filter-group');
   if (!groupEl) return fallbackIndex;
-  const groups = Array.from(document.querySelectorAll('.search-advanced-pane.brown .filter-group'));
+  const groups = Array.from(document.querySelectorAll(STAT_FILTER_GROUP_SELECTOR));
   const currentIndex = groups.indexOf(groupEl);
   return currentIndex >= 0 ? currentIndex : fallbackIndex;
 }
@@ -440,7 +441,7 @@ export function createInjectedControls(options: InjectedControlsOptions): Inject
       return;
     }
 
-    const groups = document.querySelectorAll('.search-advanced-pane.brown .filter-group');
+    const groups = document.querySelectorAll(STAT_FILTER_GROUP_SELECTOR);
     groups.forEach((group, index) => {
       const isPoe1 = options.version === 'poe1';
       const isMercenary = isPoe1 && isMercenaryFilterGroup(group);
@@ -479,9 +480,7 @@ export function createInjectedControls(options: InjectedControlsOptions): Inject
 
         selectBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          const currentGroupsCount = document.querySelectorAll(
-            '.search-advanced-pane.brown .filter-group',
-          ).length;
+          const currentGroupsCount = document.querySelectorAll(STAT_FILTER_GROUP_SELECTOR).length;
           const targetIdx = currentGroupsCount > 0 ? currentGroupsCount - 1 : 0;
           dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: targetIdx });
         });

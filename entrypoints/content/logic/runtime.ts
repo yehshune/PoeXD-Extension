@@ -31,7 +31,6 @@ import {
   type TwoColumnLayoutController,
   type TwoColumnLayoutOptions,
 } from './two-column-layout';
-import { parseSearchResultSummary } from '@/utils/result-board/board-events';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
 import { getResultBoardRuntime, type ResultBoardRuntime } from './result-board-runtime';
 import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
@@ -55,6 +54,14 @@ import {
   createLiveSearchPrimarySession,
   type LiveSearchPrimarySession,
 } from './live-search-primary-session';
+import {
+  createFeatureGuard,
+  pageFeatureHealth,
+  type PageFeatureHealth,
+} from '@/utils/page-feature-health';
+import { createDisposableStack, raceWithDispose } from './disposable-stack';
+import { startOfficialAnchorMonitor } from './official-anchor-monitor';
+import { registerPageContextEvents } from './page-context-events';
 import { setKnownStats } from '@/utils/known-stats-store';
 import { setLiveTradeData, setMarketLiveTradeData } from '@/utils/trade-label-resolver';
 import { startMarketLiveLabelsSync } from '@/utils/market-live-labels';
@@ -127,6 +134,9 @@ export interface ContentPageRuntimeDeps {
   mountFilterShortcutHost: typeof mountFilterShortcutHost;
   /** Market Analytics：轉送官方 history 回應並替 Background 代送同源請求（ADR-0025） */
   installSaleHistoryCapture: (version: PoeVersion) => () => void;
+  /** 頁內功能的運作狀態；一個功能出錯或找不到官方位置時，其他功能與側邊欄照常 */
+  pageFeatureHealth: PageFeatureHealth;
+  startOfficialAnchorMonitor: typeof startOfficialAnchorMonitor;
 }
 
 export interface ContentPageRuntimeInput {
@@ -238,135 +248,15 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   mountResultBoardQuickFilterHost,
   mountFilterShortcutHost,
   installSaleHistoryCapture: (version) => installSaleHistoryCapture({ version }),
+  pageFeatureHealth,
+  startOfficialAnchorMonitor,
 };
-
-interface DisposableStack {
-  readonly isDisposed: boolean;
-  add(cleanup: (() => void) | null | undefined): () => void;
-  dispose(): void;
-}
-
-function createDisposableStack(): DisposableStack {
-  let disposed = false;
-  const cleanups: (() => void)[] = [];
-
-  return {
-    get isDisposed() {
-      return disposed;
-    },
-    add(cleanup) {
-      if (!cleanup) return () => {};
-      if (disposed) {
-        cleanup();
-        return () => {};
-      }
-      let active = true;
-      const runOnce = () => {
-        if (!active) return;
-        active = false;
-        cleanup();
-      };
-      cleanups.push(runOnce);
-      return runOnce;
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      const pending = cleanups.splice(0).reverse();
-      for (const cleanup of pending) {
-        cleanup();
-      }
-    },
-  };
-}
-
-function raceWithDispose(
-  disposables: DisposableStack,
-  subscribe: (onComplete: () => void, onCancel: () => void) => (() => void) | void,
-): Promise<boolean> {
-  if (disposables.isDisposed) return Promise.resolve(false);
-  return new Promise<boolean>((resolve) => {
-    let settled = false;
-    const finish = (completed: boolean) => {
-      if (settled) return;
-      settled = true;
-      resolve(completed);
-    };
-    const stop = subscribe(
-      () => finish(true),
-      () => finish(false),
-    );
-    disposables.add(() => {
-      stop?.();
-      finish(false);
-    });
-  });
-}
-
-function registerPageContextEvents(
-  version: PoeVersion,
-  resultPipeline: ResultEnhancementPipeline,
-  deps: ContentPageRuntimeDeps,
-): () => void {
-  const cleanups: (() => void)[] = [];
-
-  cleanups.push(
-    deps.listenPoeEvent('poexd-fetch-response', async (detail) => {
-      try {
-        await resultPipeline.handleFetchResponse(detail, deps.getTradeLeague());
-      } catch (error) {
-        console.error('[PoeXD] 解析攔截資料失敗:', error);
-      }
-    }),
-    deps.listenPoeEvent('poexd-search-result-summary', (detail) => {
-      const summary = parseSearchResultSummary(detail);
-      if (summary) resultPipeline.handleSearchResultSummary(summary.searchId);
-    }),
-  );
-  // 舊版把 known stats 存在 chrome.storage（數 MB），改存記憶體後清掉
-  void deps.removeLegacyKnownStats().catch(() => undefined);
-  // 即時市集資料（ADR-0014）：頁面送來的內容不可信，parse 內完整驗證；
-  // 遊戲版本與頁面語系由這裡自行判斷，不採用頁面送來的值
-  cleanups.push(
-    deps.listenPoeEvent('poexd-live-trade-data', (detail) => {
-      const payload = deps.parsePoeLiveTradeData(detail);
-      if (!payload) {
-        console.warn('[PoeXD] 即時市集資料格式不符，改用打包資料');
-        return;
-      }
-      const { knownStats, rawPropertyFilters, ...labels } = payload;
-      // known stats 由同一份即時資料推導，不再另外接收一份序列化的 knownStatsFlat
-      if (knownStats) deps.setKnownStats(knownStats);
-      if (rawPropertyFilters) deps.setLivePropertyFilterCatalog(version, rawPropertyFilters);
-      deps.setLiveTradeData(version, { pageLocale: deps.resolvePageLocale(), ...labels });
-    }),
-  );
-  // 市集漢化啟用時，背景從目標服官方 API 更新的快取也供側邊欄標籤使用（ADR-0012）
-  let currentPathname: string | undefined;
-  try {
-    currentPathname = new URL(deps.getCurrentHref()).pathname;
-  } catch {
-    currentPathname = undefined;
-  }
-  cleanups.push(
-    deps.startMarketLiveLabelsSync({
-      version,
-      hostname: deps.getHostname(),
-      pathname: currentPathname,
-      browserLocale: deps.detectBrowserLocale(),
-      readStorage: deps.readLocalStorage,
-      subscribeStorage: deps.subscribeLocalStorage,
-      apply: (snapshot) => deps.setMarketLiveTradeData(version, snapshot),
-    }),
-  );
-
-  return () => cleanups.forEach((cleanup) => cleanup());
-}
 
 export function createContentPageRuntime(input: ContentPageRuntimeInput): ContentPageRuntime {
   const { ctx, version } = input;
   const deps: ContentPageRuntimeDeps = { ...DEFAULT_DEPS, ...input.deps };
   const disposables = createDisposableStack();
+  const guard = createFeatureGuard(deps.pageFeatureHealth);
   let startPromise: Promise<void> | null = null;
 
   const dispose = () => {
@@ -470,13 +360,15 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       deps.syncToastPreferences(preferences.read());
 
       const syncTwoColumnLayout = (snapshot: Readonly<Preferences>, role?: TradePageRole) => {
-        twoColumnLayout.applyConfig({
-          ...(role !== undefined ? { pageRole: role } : {}),
-          preferredFilterWidth: snapshot.twoColumnFilterWidth,
-          maxWidth: snapshot.twoColumnMaxWidth,
-          autoHideHeader: twoColumnLayoutAllowed && snapshot.enableAutoHideOfficialHeader,
-          enabled: twoColumnLayoutAllowed && snapshot.enableTwoColumnLayout,
-        });
+        guard.install('two-column', () =>
+          twoColumnLayout.applyConfig({
+            ...(role !== undefined ? { pageRole: role } : {}),
+            preferredFilterWidth: snapshot.twoColumnFilterWidth,
+            maxWidth: snapshot.twoColumnMaxWidth,
+            autoHideHeader: twoColumnLayoutAllowed && snapshot.enableAutoHideOfficialHeader,
+            enabled: twoColumnLayoutAllowed && snapshot.enableTwoColumnLayout,
+          }),
+        );
       };
 
       const applyPreferences = async (
@@ -495,21 +387,25 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           await deps.ensureAffixLexiconLoaded(version);
           if (disposables.isDisposed) return;
         }
-        filterEnhancements.updatePureBackgroundClass(snapshot.enablePureBackground);
-        filterEnhancements.setTierHelperEnabled(snapshot.enableTierHelper);
-        filterEnhancements.setAffixSelectorEnabled(snapshot.enableAffixSelector);
-        filterEnhancements.setSendToConsoleEnabled(snapshot.sidebarModuleLiveSearch);
-        filterEnhancements.refreshAffixDisplayLocale();
+        guard.install('search-form', () => {
+          filterEnhancements.updatePureBackgroundClass(snapshot.enablePureBackground);
+          filterEnhancements.setTierHelperEnabled(snapshot.enableTierHelper);
+          filterEnhancements.setAffixSelectorEnabled(snapshot.enableAffixSelector);
+          filterEnhancements.setSendToConsoleEnabled(snapshot.sidebarModuleLiveSearch);
+          filterEnhancements.refreshAffixDisplayLocale();
+        });
         await resultPipeline.applyPreferences(snapshot);
         if (disposables.isDisposed) return;
-        const resultBoardEnabled = resultBoardAllowed && snapshot.sidebarModuleResultBoard;
-        resultBoard.setEnabled(resultBoardEnabled);
-        resultBoard.ensureShortcut();
-        resultBoardQuickFilterHost?.syncAppearance(snapshot);
-        if (!resultBoardEnabled) resultBoardQuickFilterHost?.close();
+        guard.install('result-quick-filter', () => {
+          const resultBoardEnabled = resultBoardAllowed && snapshot.sidebarModuleResultBoard;
+          resultBoard.setEnabled(resultBoardEnabled);
+          resultBoard.ensureShortcut();
+          resultBoardQuickFilterHost?.syncAppearance(snapshot);
+          if (!resultBoardEnabled) resultBoardQuickFilterHost?.close();
+        });
         syncTwoColumnLayout(snapshot);
-        twoColumnLayout.refreshLocale();
-        filterShortcutHost?.syncPreferences(snapshot);
+        guard.install('two-column', () => twoColumnLayout.refreshLocale());
+        guard.install('filter-shortcuts', () => filterShortcutHost?.syncPreferences(snapshot));
       };
 
       disposables.add(() => deps.syncSmartSearchEnabled(false));
@@ -528,19 +424,26 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         }),
       );
 
-      const cleanupSearchSession = await deps.connectSearchObservationSession({
-        version,
-        preferences,
-        consumeCriteria: (searchId, criteria) =>
-          resultPipeline.handleSearchQuery(searchId, criteria),
-      });
-      disposables.add(cleanupSearchSession);
+      try {
+        const cleanupSearchSession = await deps.connectSearchObservationSession({
+          version,
+          preferences,
+          consumeCriteria: (searchId, criteria) =>
+            resultPipeline.handleSearchQuery(searchId, criteria),
+        });
+        disposables.add(cleanupSearchSession);
+      } catch (error) {
+        console.error('[PoeXD] 連接搜尋紀錄失敗:', error);
+        deps.pageFeatureHealth.reportError('search-record', error);
+      }
       if (disposables.isDisposed) return;
 
       disposables.add(
         deps.watchTradePageMode((mode) => {
-          resultPipeline.setPageMode(mode);
-          filterEnhancements.setEditorEnabled(mode === 'search');
+          guard.install('result-rows', () => resultPipeline.setPageMode(mode));
+          guard.install('search-form', () =>
+            filterEnhancements.setEditorEnabled(mode === 'search'),
+          );
         }),
       );
 
@@ -551,15 +454,19 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       const cancelPageLoadGate = disposables.add(() => pageLoadGate.cancel());
 
       disposables.add(registerPageContextEvents(version, resultPipeline, deps));
-      disposables.add(deps.initHotkeysAndTildeListeners(preferences));
-      disposables.add(
-        deps.installNumberInputWheelGuard(() => preferences.read().preventNumberInputWheel),
-      );
+      guard.install('input-helpers', () => {
+        disposables.add(deps.initHotkeysAndTildeListeners(preferences));
+        disposables.add(
+          deps.installNumberInputWheelGuard(() => preferences.read().preventNumberInputWheel),
+        );
+      });
 
       const readyReached = await raceWithDispose(disposables, (onComplete) =>
         deps.whenTradePageReady(onComplete, { isDisposed: () => disposables.isDisposed }),
       );
       if (!readyReached || disposables.isDisposed) return;
+      // 等不到官方容器而逾時的頁面，也可能是後來才出現的驗證頁
+      if (deps.isCloudflareChallenge()) return;
 
       // 掛載前還要等攔截器與頁面角色：先依儲存的版面讓出位置，掛載時頁面才不會位移
       void deps
@@ -589,32 +496,41 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       if (disposables.isDisposed) return;
 
       resultBoardAllowed = pageRole === 'normal';
-      resultBoard.setEnabled(resultBoardAllowed && preferences.read().sidebarModuleResultBoard);
-      if (resultBoardAllowed) {
-        resultBoardQuickFilterHost = deps.mountResultBoardQuickFilterHost({
+      guard.install('result-quick-filter', () => {
+        resultBoard.setEnabled(resultBoardAllowed && preferences.read().sidebarModuleResultBoard);
+        if (!resultBoardAllowed) return;
+        const host = deps.mountResultBoardQuickFilterHost({
           ctx,
           runtime: resultBoard as ResultBoardRuntime,
         });
-        resultBoardQuickFilterHost.syncAppearance(preferences.read());
+        resultBoardQuickFilterHost = host;
         disposables.add(() => {
-          resultBoardQuickFilterHost?.dispose();
+          host.dispose();
           resultBoardQuickFilterHost = null;
         });
-        filterShortcutHost = deps.mountFilterShortcutHost({
-          ctx,
-          version,
-          preferences,
-          activeFiltersBar: filterEnhancements.activeFiltersBar,
-        });
-        disposables.add(() => {
-          filterShortcutHost?.dispose();
-          filterShortcutHost = null;
+        host.syncAppearance(preferences.read());
+      });
+      if (pageRole === 'normal') {
+        guard.install('filter-shortcuts', () => {
+          const host = deps.mountFilterShortcutHost({
+            ctx,
+            version,
+            preferences,
+            activeFiltersBar: filterEnhancements.activeFiltersBar,
+          });
+          filterShortcutHost = host;
+          disposables.add(() => {
+            host.dispose();
+            filterShortcutHost = null;
+          });
         });
       }
       twoColumnLayoutAllowed = pageRole === 'normal';
       syncTwoColumnLayout(preferences.read(), pageRole);
-      resultPipeline.setPageRole(pageRole);
-      resultPipeline.init();
+      guard.install('result-rows', () => {
+        resultPipeline.setPageRole(pageRole);
+        resultPipeline.init();
+      });
       let liveSearchSession: LiveSearchPrimarySession | null = null;
       if (pageRole === 'live-search-primary') {
         liveSearchSession = deps.createLiveSearchPrimarySession({
@@ -628,19 +544,21 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       }
 
       // 找相似（ADR-0020）在一般搜尋頁與線上搜尋主控台皆提供
-      disposables.add(
-        deps.installSimilarSearch({
-          ctx,
-          version,
-          pageRole,
-          pipeline: resultPipeline,
-          cache: resultCache,
-          preferences,
-          getLeague: () =>
-            liveSearchSession?.console.primaryController?.read().runtimeLeague ??
-            liveSearchSession?.console.sourceController?.read().selectedLeague ??
-            deps.getTradeLeague(),
-        }),
+      guard.install('result-similar', () =>
+        disposables.add(
+          deps.installSimilarSearch({
+            ctx,
+            version,
+            pageRole,
+            pipeline: resultPipeline,
+            cache: resultCache,
+            preferences,
+            getLeague: () =>
+              liveSearchSession?.console.primaryController?.read().runtimeLeague ??
+              liveSearchSession?.console.sourceController?.read().selectedLeague ??
+              deps.getTradeLeague(),
+          }),
+        ),
       );
 
       // 側邊欄一進官方頁就掛載（版面已先預留，掛載時頁面不位移）
@@ -659,7 +577,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
 
       // 所有初始化期間註冊的監聽都已補送完畢，之後的事件即時處理即可
       releaseEarlyEvents();
-      filterEnhancements.initialize();
+      guard.install('search-form', () => filterEnhancements.initialize());
 
       if (pageRole === 'normal') {
         // 詞綴字典約 3.6 MB，解析會佔住主執行緒：等官方頁面載完首批結果再預載；
@@ -668,6 +586,14 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           void pageLoadGate.ready.then(onComplete, onCancel);
         });
         if (!gateCompleted || disposables.isDisposed) return;
+        disposables.add(
+          deps.startOfficialAnchorMonitor({
+            health: deps.pageFeatureHealth,
+            readPreferences: () => preferences.read(),
+            getHref: deps.getCurrentHref,
+            listen: deps.listenPoeEvent,
+          }),
+        );
       } else {
         cancelPageLoadGate();
       }

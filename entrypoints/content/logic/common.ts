@@ -1,4 +1,5 @@
 import { type PoeVersion } from '@/utils/trade-context';
+import { createFeatureGuard } from '@/utils/page-feature-health';
 import { registerTierSlotRefresher } from '@/utils/tier-slot-registry';
 import { syncPageThemeBridge, cleanupPageThemeBridge } from '@/lib/theme/page-theme-bridge';
 import { createTierDomainService } from './tier-domain-service';
@@ -51,21 +52,41 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
     getCurrentGeneration: () => generation,
   });
 
+  const guard = createFeatureGuard();
+  const syncAffixButtons = () =>
+    guard.run('filter-affix-button', () => injectedControls.injectFilterGroupButtons(), {
+      cleanup: () => injectedControls.cleanFilterGroupButtons(),
+    });
+  const syncSendToConsole = () =>
+    guard.run('send-to-console', () => injectSendToConsoleButton(version), {
+      cleanup: cleanSendToConsoleButtons,
+    });
+  const syncTierSlots = (gen: number) =>
+    void guard.runAsync('filter-tier', () => tierSlotController.sync(gen), {
+      cleanup: () => tierSlotController.clear(),
+    });
+
   const filterObserver = createFilterObserver({
     isCurrentGeneration,
     onRefresh: (gen: number) => {
       if (affixSelectorEnabled) {
-        injectedControls.injectFilterGroupButtons();
+        syncAffixButtons();
       }
       if (sendToConsoleEnabled) {
-        injectSendToConsoleButton(version);
+        syncSendToConsole();
       }
       if (tierHelperEnabled) {
-        void tierSlotController.sync(gen);
+        syncTierSlots(gen);
       }
-      filterDragDrop.sync();
-      activeFiltersBar.sync();
-      injectStatGroupTemplateSlots();
+      guard.run('filter-reorder', () => filterDragDrop.sync(), {
+        cleanup: () => filterDragDrop.cleanup(),
+      });
+      guard.run('filter-active-bar', () => activeFiltersBar.sync(), {
+        cleanup: () => activeFiltersBar.cleanup(),
+      });
+      guard.run('stat-group-button', injectStatGroupTemplateSlots, {
+        cleanup: cleanStatGroupTemplateSlots,
+      });
     },
   });
 
@@ -131,7 +152,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
       if (!enabled) {
         tierSlotController.clear();
       } else if (initialized && editorEnabled) {
-        void tierSlotController.sync(generation);
+        syncTierSlots(generation);
       }
     },
 
@@ -141,7 +162,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
       if (!enabled) {
         injectedControls.cleanFilterGroupButtons();
       } else if (initialized && editorEnabled) {
-        injectedControls.injectFilterGroupButtons();
+        syncAffixButtons();
       }
     },
 
@@ -151,7 +172,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
       if (!enabled) {
         cleanSendToConsoleButtons();
       } else if (initialized && editorEnabled) {
-        injectSendToConsoleButton(version);
+        syncSendToConsole();
       }
     },
 
@@ -164,7 +185,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
       updateSendToConsoleButtonsLocale();
       activeFiltersBar.refreshLocale();
       if (initialized && editorEnabled && tierHelperEnabled) {
-        void tierSlotController.sync(generation);
+        syncTierSlots(generation);
       }
     },
   };
