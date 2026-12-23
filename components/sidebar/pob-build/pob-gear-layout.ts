@@ -63,6 +63,19 @@ const CELL_SLOTS: Readonly<Record<string, GearCellId>> = {
   Belt: 'belt',
 };
 
+/**
+ * 部位固定的背包格數（頭、手、腳 2×2，身體 2×3，腰帶 2×1，項鍊與戒指 1×1）。
+ * 武器與副手的尺寸依物品而異，其他部位不在裝備欄裡，都回傳 undefined。
+ */
+export function fixedSlotSize(
+  slot: string | undefined,
+): { width: number; height: number } | undefined {
+  const cell = slot && Object.hasOwn(CELL_SLOTS, slot) ? CELL_SLOTS[slot] : undefined;
+  if (!cell || cell === 'weapon1' || cell === 'weapon2') return undefined;
+  const { width, height } = GEAR_CELLS[cell];
+  return { width, height };
+}
+
 export type WeaponCellId = 'weapon1' | 'weapon2';
 /** 一組武器的主手與副手 */
 export type WeaponSet<T> = Partial<Record<WeaponCellId, T>>;

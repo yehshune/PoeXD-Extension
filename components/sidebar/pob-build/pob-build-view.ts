@@ -24,6 +24,7 @@ import type { ModLineTranslator } from '@/utils/pob-mod-translator';
 import type { StatMatcher } from '@/utils/pob-stat-matcher';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradePrice } from '@/utils/trade-price-filter';
+import { fixedSlotSize } from './pob-gear-layout';
 
 export interface ShoppingRow extends ShoppingEntry {
   done: boolean;
@@ -230,7 +231,8 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
     if (!image) return {};
     return {
       icon: image.url,
-      iconSize: { width: image.width, height: image.height },
+      // 傳奇的尺寸要靠底材補，PoB 的底材名稱可能不在圖片資料裡；部位固定的不必依賴它
+      iconSize: fixedSlotSize(entry.slot) ?? { width: image.width, height: image.height },
       ...(image.layers ? { iconLayers: image.layers } : {}),
       ...(image.foulborn ? { iconFoulborn: true } : {}),
     };
