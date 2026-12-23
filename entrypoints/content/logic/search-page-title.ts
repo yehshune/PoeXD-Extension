@@ -24,7 +24,7 @@ export interface SearchPageTitleDependencies {
   bookmarks?: BookmarkClient;
   deriveTitle?: (url: string) => Promise<string>;
   /** 解析搜尋條件要載入約 3.6 MB 的詞綴字典，等官方頁面完成首次載入再開始 */
-  waitForPageLoad?: () => Promise<void>;
+  waitForInitialPageLoad?: () => Promise<void>;
 }
 
 function searchKey(url: string): string | null {
@@ -37,7 +37,7 @@ export function installSearchPageTitle(dependencies: SearchPageTitleDependencies
     version,
     preferences,
     deriveTitle = deriveSearchTitleFromUrl,
-    waitForPageLoad = () => initialPageLoadSignal.wait(),
+    waitForInitialPageLoad = () => initialPageLoadSignal.wait(),
   } = dependencies;
   const bookmarkClient = dependencies.bookmarks ?? createChromeBookmarkClient(version);
 
@@ -70,7 +70,7 @@ export function installSearchPageTitle(dependencies: SearchPageTitleDependencies
     if (criteria.key === criteriaKey) return;
     criteria = { key: criteriaKey, title: '' };
     const isCurrent = () => !disposed && criteria.key === criteriaKey;
-    void waitForPageLoad()
+    void waitForInitialPageLoad()
       .then(async () => {
         if (!isCurrent()) return;
         const title = await deriveTitle(href);

@@ -80,4 +80,23 @@ describe('unnamed bookmark titles', () => {
     expect(titles.bookmarks.value[0].name).toBe(previous);
     await vi.waitFor(() => expect(derive).toHaveBeenCalledWith(unnamed.url));
   });
+
+  it('產生途中列表又變動時，重來只補還沒產生的標題', async () => {
+    const first = bookmark('first', '未命名網頁', urlOf({ name: 'Headhunter' }));
+    const second = bookmark('second', '未命名網頁', urlOf({ name: 'Mageblood' }));
+    const derive = vi.mocked(deriveSearchTitleFromUrl);
+    derive.mockClear();
+    const source = shallowRef<readonly Bookmark[]>([first, second]);
+    const titles = createUnnamedBookmarkTitles(
+      computed(() => source.value),
+      'poe1',
+    );
+    stop = titles.stop;
+    // 第一輪還沒做完列表就變動，這一輪作廢
+    source.value = [first, second];
+    await vi.waitFor(() =>
+      expect(titles.bookmarks.value.every((item) => item.name !== '未命名網頁')).toBe(true),
+    );
+    expect(derive.mock.calls.length).toBeLessThanOrEqual(2);
+  });
 });

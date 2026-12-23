@@ -19,7 +19,7 @@ import type { Preferences } from '@/utils/preferences-contract';
 const CONFIRM_DELAY_MS = 2000;
 /** 已回報缺少位置時，第一次複查的間隔（頁面載入特別慢，或官方換到別的頁面）；之後逐次加倍 */
 const RECHECK_DELAY_MS = 5000;
-const MAX_RECHECK_DELAY_MS = 60_000;
+const MAX_RECHECK_DELAY_MS = 30_000;
 
 export interface OfficialAnchorMonitorOptions {
   health: PageFeatureHealth;

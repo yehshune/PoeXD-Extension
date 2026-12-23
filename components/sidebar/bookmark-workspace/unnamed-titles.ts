@@ -34,24 +34,53 @@ export function createUnnamedBookmarkTitles(
     return titled;
   };
 
+  /**
+   * 目前語言累積中的標題與產生中的網址。書籤列表在產生途中又變動時，這一輪會作廢重來；
+   * 已產生與產生中的都沿用，重來時只補還沒有的，忙碌的列表也能做完。
+   */
+  const createDraft = (draftLocale: string, seed: Iterable<[string, string]> = []) => ({
+    locale: draftLocale,
+    byUrl: new Map(seed),
+    running: new Map<string, Promise<void>>(),
+  });
+  let draft = createDraft(titles.value.locale);
+
+  /** 產生一個網址的標題；同一個網址正在產生時共用同一份 */
+  const derive = (pending: typeof draft, url: string) => {
+    const running = pending.running.get(url);
+    if (running) return running;
+    const job = deriveSearchTitleFromUrl(url).then((title) => {
+      pending.running.delete(url);
+      // 產生途中又換了語言（草稿已換新），這個標題是哪個語言說不準，不留
+      if (draft === pending) pending.byUrl.set(url, title);
+    });
+    pending.running.set(url, job);
+    return job;
+  };
+
   const stop = watch(
     [source, locale] as const,
     async ([bookmarks, currentLocale]) => {
       // 換語言時整批重新產生，新標題到齊前沿用舊的，列表不會先閃回未命名
-      const kept = titles.value.locale === currentLocale ? titles.value.byUrl : new Map();
+      if (draft.locale !== currentLocale) {
+        draft = createDraft(
+          currentLocale,
+          titles.value.locale === currentLocale ? titles.value.byUrl : [],
+        );
+      }
+      const pending = draft;
       const urls = [...new Set(bookmarks.filter(isUnnamed).map((bookmark) => bookmark.url))].filter(
-        (url) => !kept.has(url),
+        (url) => !pending.byUrl.has(url),
       );
-      if (urls.length === 0) return;
       let cancelled = false;
       onWatcherCleanup(() => {
         cancelled = true;
       });
-      const resolved = await Promise.all(
-        urls.map(async (url) => [url, await deriveSearchTitleFromUrl(url)] as const),
-      );
+      await Promise.all(urls.map((url) => derive(pending, url)));
       if (cancelled) return;
-      titles.value = { locale: currentLocale, byUrl: new Map([...kept, ...resolved]) };
+      const shown = titles.value;
+      if (shown.locale === pending.locale && shown.byUrl.size === pending.byUrl.size) return;
+      titles.value = { locale: pending.locale, byUrl: new Map(pending.byUrl) };
     },
     { immediate: true },
   );

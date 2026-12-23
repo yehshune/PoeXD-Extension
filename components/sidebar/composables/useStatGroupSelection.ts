@@ -143,16 +143,20 @@ export function useStatGroupSelection({
     );
     const nextOwners = new Map(owners.value);
     const nextTiers = new Map(chosenTiers.value);
-    // 新條件依操作順序附加在群組末端，與 add 操作一一對應；不用「沒見過的 bindingId」來找，
-    // 因為原本未標記的條件寫入後才拿到 bindingId，會被誤當成新條件而讓對應錯位
+    // 新條件依操作順序附加在群組末端，依序與同詞綴的 add 對應；不用「沒見過的 bindingId」來找，
+    // 因為原本未標記的條件寫入後才拿到 bindingId，會被誤當成新條件而讓對應錯位。
+    // 某個 add 沒寫進去時末端會混進舊條件，舊條件與對不上詞綴的 add 都跳過
     const appended = adds.length > 0 ? filters.slice(-adds.length) : [];
-    appended.forEach(({ bindingId, statId }, index) => {
-      const change = adds[index];
-      // 某個 add 沒寫進去時末端會混進舊條件，對不上詞綴的就不記
-      if (!bindingId || existingIds.has(bindingId) || change?.op.statId !== statId) return;
+    let nextAdd = 0;
+    for (const { bindingId, statId } of appended) {
+      if (!bindingId || existingIds.has(bindingId)) continue;
+      while (nextAdd < adds.length && adds[nextAdd].op.statId !== statId) nextAdd += 1;
+      const change = adds[nextAdd];
+      if (!change) break;
+      nextAdd += 1;
       nextOwners.set(bindingId, change.rowKey);
       if (change.tierIndex !== undefined) nextTiers.set(bindingId, change.tierIndex);
-    });
+    }
     changes.forEach(({ op, tierIndex }) => {
       if (op.kind === 'update' && tierIndex !== undefined) nextTiers.set(op.bindingId, tierIndex);
     });

@@ -235,8 +235,11 @@ describe('官方位置監看', () => {
     expect(checksAfter(5000)).toBe(true);
     expect(checksAfter(9999)).toBe(false);
     expect(checksAfter(1)).toBe(true);
-    vi.advanceTimersByTime(20_000 + 40_000);
-    expect(checksAfter(59_999)).toBe(false);
+    vi.advanceTimersByTime(20_000);
+    expect(checksAfter(29_999)).toBe(false);
+    expect(checksAfter(1)).toBe(true);
+    // 到上限後維持同一間隔；官方恢復時最晚 30 秒內清掉提示
+    expect(checksAfter(29_999)).toBe(false);
     expect(checksAfter(1)).toBe(true);
     expect(monitor.health.read().map((issue) => issue.feature)).toContain('result-ordering');
     monitor.stop();

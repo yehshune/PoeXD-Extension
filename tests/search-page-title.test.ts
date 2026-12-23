@@ -66,7 +66,7 @@ function install(
       },
     } as any,
     deriveTitle,
-    waitForPageLoad: () => options.pageLoad ?? Promise.resolve(),
+    waitForInitialPageLoad: () => options.pageLoad ?? Promise.resolve(),
   });
   return {
     deriveTitle,
