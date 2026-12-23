@@ -25,6 +25,7 @@ import LiveSearchPrimaryPane from './sidebar/LiveSearchPrimaryPane.vue';
 import LiveSearchConsoleSettingsPane from './sidebar/LiveSearchConsoleSettingsPane.vue';
 import TemporarySearchDialog from './sidebar/TemporarySearchDialog.vue';
 import UpdateNotice from './sidebar/UpdateNotice.vue';
+import SeasonalHeaderEffect from './sidebar/seasonal/SeasonalHeaderEffect.vue';
 import SidebarNavRail, { type LiveSearchPrimaryTab } from './sidebar/layout/SidebarNavRail.vue';
 import { SIDEBAR_NAV_TABS } from './sidebar/sidebar-module-presentation';
 import SidebarGlobalDialog from './sidebar/layout/SidebarGlobalDialog.vue';
@@ -531,8 +532,9 @@ onUnmounted(() => {
           >
             <!-- 頂部標題區 -->
             <div
-              class="content-header h-[var(--pxd-sidebar-header-height)] px-[var(--pxd-pane-padding)] border-b border-border flex items-center justify-between gap-[var(--pxd-space-sm)] bg-background min-w-0"
+              class="content-header relative isolate h-[var(--pxd-sidebar-header-height)] px-[var(--pxd-pane-padding)] border-b border-border flex items-center justify-between gap-[var(--pxd-space-sm)] bg-background min-w-0"
             >
+              <SeasonalHeaderEffect :visible="sidebarStateReady && !showCollapsedTab" />
               <div
                 class="header-left flex items-center gap-[var(--pxd-space-sm)] min-w-0 shrink overflow-hidden"
               >
