@@ -160,18 +160,6 @@ onUnmounted(() => {
         data-pob-build-empty-state
       >
         <template #icon><ShoppingCart /></template>
-        <template #actions>
-          <Button
-            variant="default"
-            size="sm"
-            class="font-bold"
-            data-pob-build-empty-import
-            @click="editing.importDialog.openImport"
-          >
-            <Plus />
-            <span class="ml-1.5">{{ t('pobBuild.addBuildBtn') }}</span>
-          </Button>
-        </template>
       </SidebarEmptyState>
 
       <SidebarFilterEmptyState

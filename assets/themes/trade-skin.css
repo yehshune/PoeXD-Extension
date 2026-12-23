@@ -236,20 +236,13 @@
   border-color: var(--pxd-o-divider);
 }
 
-/* 品牌字與面板標題用官方小型大寫字 */
-:host([data-poexd-theme]) .app-title,
-[data-poexd-theme] .app-title {
-  font-family: var(--pxd-o-font);
-  font-weight: 400;
-  color: var(--pxd-o-title);
-  text-shadow: var(--pxd-o-title-shadow);
-}
-
+/* 面板標題用官方小型大寫字 */
 :host([data-poexd-theme]) .active-tab-title,
 [data-poexd-theme] .active-tab-title {
   font-family: var(--pxd-o-font);
   font-weight: 400;
-  color: var(--pxd-o-tab-fg);
+  color: var(--pxd-o-title);
+  text-shadow: var(--pxd-o-title-shadow);
 }
 
 /* 側欄導覽：未選中透明，選中是官方分頁的實心主色塊 */
@@ -506,7 +499,7 @@
 :host([data-poexd-theme]) [data-settings-nav-target],
 [data-poexd-theme] [data-settings-nav-target] {
   min-height: 26px;
-  padding: 2px var(--pxd-space-sm);
+  padding: 2px var(--pxd-space-xs);
   font-size: var(--pxd-font-body);
   border: 0;
   border-bottom: 2px solid transparent;
@@ -680,8 +673,7 @@
 :host([data-poexd-theme]) [data-settings-row-lead] > div > div:first-child > :is(label, span),
 [data-poexd-theme] [data-settings-row-lead] > div > div:first-child > :is(label, span) {
   font-family: var(--pxd-o-font);
-  color: var(--pxd-o-title);
-  text-shadow: var(--pxd-o-title-shadow);
+  color: var(--pxd-o-text);
 }
 
 /* 子設定避免過度縮排（側欄窄），統一以細左引導線＋小幅內縮呈現父子歸屬 */

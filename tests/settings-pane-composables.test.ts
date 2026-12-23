@@ -53,11 +53,6 @@ describe('useThemeCustomEditor', () => {
     );
 
     expect(result.hasActiveThemeOverride.value).toBe(false);
-    expect(result.getThemeSwatchColors(presetId)).toEqual({
-      background: THEME_PRESETS[presetId].background,
-      primary: THEME_PRESETS[presetId].primary,
-    });
-    expect(result.getThemeSwatchColors('custom')).toBeNull();
 
     // Dragging color input previews immediately and schedules debounced save
     const inputEl = document.createElement('input');

@@ -56,7 +56,8 @@ export function findThemeHost(): HTMLElement | null {
     return activeThemeHost;
   }
   if (typeof document !== 'undefined') {
-    return document.querySelector(`[${THEME_ATTRIBUTE}]`) as HTMLElement | null;
+    // 設定頁的主題預覽也掛主題屬性，不能當成 host
+    return document.querySelector<HTMLElement>(`[${THEME_ATTRIBUTE}]:not([data-theme-preview])`);
   }
   return null;
 }

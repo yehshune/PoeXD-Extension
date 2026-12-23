@@ -349,7 +349,7 @@ const openPobSharePermissionPage = () => {
           v-else
           data-settings-nav
           :aria-label="t('settings.nav.ariaLabel')"
-          class="flex min-w-0 flex-1 flex-wrap items-center gap-[var(--pxd-space-xs)]"
+          class="flex min-w-0 flex-1 flex-wrap items-center gap-x-[2px] gap-y-[var(--pxd-space-xs)]"
         >
           <button
             v-for="item in SECTION_NAV_ITEMS"

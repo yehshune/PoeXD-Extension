@@ -408,7 +408,7 @@ function resetAllFilters(): void {
           </div>
 
           <div
-            class="order-2 ml-auto flex shrink-0 items-center gap-[var(--pxd-space-sm)] @[460px]:order-3"
+            class="order-2 ml-auto flex shrink-0 items-center gap-[var(--pxd-space-xs)] @[460px]:order-3"
           >
             <ResultBoardOverrideFilter
               v-if="version === 'poe2' && availableOverrideMetrics.length > 0"

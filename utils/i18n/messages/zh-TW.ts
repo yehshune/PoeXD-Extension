@@ -194,6 +194,7 @@ export const ZH_TW_MESSAGES = {
   'settings.theme.option.celadon-haze': '霧青淺綠',
   'settings.theme.option.morandi-ash': '淺灰紫調',
   'settings.theme.option.custom': '自訂',
+  'settings.theme.previewItem': '末日頭環',
   'settings.theme.custom.toggle': '自訂配色',
   'settings.theme.custom.background': '背景色',
   'settings.theme.custom.foreground': '文字色',
@@ -243,16 +244,16 @@ export const ZH_TW_MESSAGES = {
 
   // Settings Pane - Search & Hotkeys
   'settings.hotkeys.enable': '啟用網頁快捷鍵',
-  'settings.hotkeys.focusLabel': '聚焦搜尋欄快捷鍵',
-  'settings.hotkeys.clearLabel': '清除並聚焦搜尋欄快捷鍵',
+  'settings.hotkeys.focusLabel': '聚焦搜尋欄',
+  'settings.hotkeys.clearLabel': '清除並聚焦搜尋欄',
   'settings.hotkeys.placeholder': '按任意鍵設定',
   'settings.hotkeys.recording': '錄製中...',
   'settings.hotkeys.titleRecording': '請按下欲設定的按鍵（按 Backspace 可清除，Esc 取消）',
   'settings.hotkeys.titleRebind': '點擊以重新錄製快捷鍵',
   'settings.hotkeys.titleBind': '點擊以錄製快捷鍵',
   'settings.hotkeys.clearTitle': '清除快捷鍵',
-  'settings.hotkeys.clearNamedAria': '清除{label}',
-  'settings.hotkeys.toggleSidebarLabel': '展開／收合側邊欄快捷鍵',
+  'settings.hotkeys.clearNamedAria': '清除{label}快捷鍵',
+  'settings.hotkeys.toggleSidebarLabel': '展開／收合側邊欄',
   'settings.hotkeys.conflictCleared': '快捷鍵 {key} 重複，已清除「{cleared}」',
 
   // Settings Pane - Trade Features
@@ -1237,6 +1238,7 @@ export const ZH_TW_MESSAGES = {
   'bookmark.action.newFolder': '新建資料夾',
   'bookmark.action.importExport': '匯入／匯出',
   'bookmark.empty.noBookmarks': '尚無書籤資料',
+  'bookmark.empty.hint': '按上方「新建資料夾」開始整理，或匯入現有的書籤',
   'bookmark.empty.noMatch': '找不到相符的書籤',
   'bookmark.dialog.newFolderTitle': '新增資料夾',
   'bookmark.dialog.renameFolderTitle': '重新命名資料夾',

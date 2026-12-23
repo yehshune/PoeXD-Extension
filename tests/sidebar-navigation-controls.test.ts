@@ -359,9 +359,9 @@ describe('Sidebar Navigation Controls Migration', () => {
       // Action semantic contract: MUST NOT have aria-pressed
       expect(actionBtn?.hasAttribute('aria-pressed')).toBe(false);
 
-      // Template presentation: outline variant and divider separation
+      // Template presentation: same quiet variant as the tabs, separated by the divider
       expect(navRailSource).toMatch(
-        /<div[\s\S]*?class="nav-divider[\s\S]*?<Button[\s\S]*?variant="outline"[\s\S]*?data-sidebar-action="open-live-search"/,
+        /<div[\s\S]*?class="nav-divider[\s\S]*?<Button[\s\S]*?variant="ghost"[\s\S]*?data-sidebar-action="open-live-search"/,
       );
     });
 
@@ -785,23 +785,6 @@ describe('Sidebar Navigation Controls Migration', () => {
       });
 
       cleanupRightPreview();
-    });
-  });
-
-  describe('Header version rendering', () => {
-    it('renders the version from chrome.runtime.getManifest and omits it when unavailable', async () => {
-      const { container: withoutManifest } = await mountSidebar();
-      expect(withoutManifest.querySelector('.app-version')).toBeNull();
-      app.unmount();
-      app = null;
-
-      (globalThis as any).chrome.runtime.getManifest = vi.fn(() => ({ version: '1.4.0' }));
-      try {
-        const { container: withManifest } = await mountSidebar();
-        expect(withManifest.querySelector('.app-version')?.textContent?.trim()).toBe('v1.4.0');
-      } finally {
-        delete (globalThis as any).chrome.runtime.getManifest;
-      }
     });
   });
   describe('Sidebar Modules', () => {

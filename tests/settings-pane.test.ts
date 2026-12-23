@@ -65,7 +65,7 @@ describe('SettingsHotkeyInput Unit & Recording Semantics', () => {
           return () =>
             h(SettingsHotkeyInput, {
               modelValue: hotkey.value,
-              ariaLabel: '測試快捷鍵',
+              ariaLabel: '測試',
               'onUpdate:modelValue': (val: string) => {
                 hotkey.value = val;
               },
@@ -1693,7 +1693,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
     // 3. Hotkey preference: hotkeyClear recording
     const clearInput = container.querySelector(
-      'input[aria-label="清除並聚焦搜尋欄快捷鍵"]',
+      'input[aria-label="清除並聚焦搜尋欄"]',
     ) as HTMLInputElement;
     expect(clearInput).not.toBeNull();
     clearInput.dispatchEvent(
@@ -2070,11 +2070,9 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
   it('clears the conflicting hotkey and dispatches a toast when focus and clear hotkeys collide', async () => {
     const { container } = await mountSettingsPane();
 
-    const focusInput = container.querySelector<HTMLInputElement>(
-      'input[aria-label="聚焦搜尋欄快捷鍵"]',
-    )!;
+    const focusInput = container.querySelector<HTMLInputElement>('input[aria-label="聚焦搜尋欄"]')!;
     const clearInput = container.querySelector<HTMLInputElement>(
-      'input[aria-label="清除並聚焦搜尋欄快捷鍵"]',
+      'input[aria-label="清除並聚焦搜尋欄"]',
     )!;
 
     const { listenPoeEvent } = await import('@/utils/event-contracts');

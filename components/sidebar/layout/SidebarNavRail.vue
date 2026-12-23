@@ -255,28 +255,28 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
         <Button
           v-if="showLiveSearchInRail"
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon-lg"
           :title="t('sidebar.nav.openLiveSearch')"
           :aria-label="t('sidebar.nav.openLiveSearch')"
           data-sidebar-action="open-live-search"
           @click="emit('open-live-search')"
         >
-          <Radio class="w-5 h-5 text-primary" />
+          <Radio class="w-5 h-5" />
         </Button>
 
         <!-- 開啟市集統計入口 (Action，非 pane tab) -->
         <Button
           v-if="showMarketAnalyticsInRail"
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon-lg"
           :title="t('sidebar.nav.openMarketAnalytics')"
           :aria-label="t('sidebar.nav.openMarketAnalytics')"
           data-sidebar-action="open-market-analytics"
           @click="emit('open-market-analytics')"
         >
-          <ChartColumn class="w-5 h-5 text-primary" />
+          <ChartColumn class="w-5 h-5" />
         </Button>
 
         <!-- 小視窗高度時把放不下的按鈕收進選單 Popover -->
@@ -338,7 +338,7 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
               data-sidebar-overflow-action="open-live-search"
               @click="runOverflowAction('open-live-search')"
             >
-              <Radio class="shrink-0 text-primary" aria-hidden="true" />
+              <Radio class="shrink-0" aria-hidden="true" />
               <span class="truncate">{{ t('sidebar.nav.openLiveSearch') }}</span>
             </Button>
             <Button
@@ -350,7 +350,7 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
               data-sidebar-overflow-action="open-market-analytics"
               @click="runOverflowAction('open-market-analytics')"
             >
-              <ChartColumn class="shrink-0 text-primary" aria-hidden="true" />
+              <ChartColumn class="shrink-0" aria-hidden="true" />
               <span class="truncate">{{ t('sidebar.nav.openMarketAnalytics') }}</span>
             </Button>
           </PopoverContent>

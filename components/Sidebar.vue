@@ -551,25 +551,14 @@ onUnmounted(() => {
                   :size="'var(--pxd-brand-icon-expanded-size)'"
                   class="text-primary shrink-0"
                 />
-                <div class="flex items-baseline gap-[var(--pxd-space-sm)] min-w-0 shrink">
-                  <span
-                    class="app-title pxd-header-title text-[length:var(--pxd-font-heading)] font-bold text-primary tracking-[1px] shrink-0"
-                    >PoeXD</span
-                  >
-                  <span
-                    v-if="appVersion"
-                    class="app-version pxd-header-version text-[length:var(--pxd-font-caption)] text-muted-foreground shrink-0"
-                    >{{ appVersion }}</span
-                  >
-                </div>
-              </div>
-              <div class="flex min-w-0 shrink items-center gap-[var(--pxd-space-xs)]">
                 <span
-                  class="active-tab-title text-[length:var(--pxd-font-section-title)] font-medium text-foreground whitespace-nowrap shrink-0 min-w-0 truncate"
+                  class="active-tab-title text-[length:var(--pxd-font-heading)] font-medium text-foreground whitespace-nowrap min-w-0 truncate"
                   :title="activeTabName"
                 >
                   {{ activeTabName }}
                 </span>
+              </div>
+              <div class="flex shrink-0 items-center">
                 <Button
                   v-if="pageRole === 'normal'"
                   type="button"

@@ -458,7 +458,7 @@ describe('BookmarkPane SidebarPane integration and SortableJS contract', () => {
     expect(freshBookmarkSource).toContain('gap-[var(--pxd-space-sm)]');
     expect(freshBookmarkSource).toContain('pb-[var(--pxd-space-md)]');
     // "新建資料夾" button uses size="sm" without density geometry
-    expect(freshBookmarkSource).toContain('variant="default"');
+    expect(freshBookmarkSource).toContain('variant="outline"');
     expect(freshBookmarkSource).toContain('size="sm"');
     // "全部展開" button uses standard sm size without min-width override
     expect(freshBookmarkSource).not.toContain('min-w-[calc(72px');

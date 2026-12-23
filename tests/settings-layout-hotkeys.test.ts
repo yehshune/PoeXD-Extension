@@ -67,7 +67,7 @@ describe('SearchHotkeysSettings', () => {
     await nextTick();
     const inputs = container.querySelectorAll<HTMLInputElement>('input');
     const focusInput = [...inputs].find(
-      (input) => input.getAttribute('aria-label') === '聚焦搜尋欄快捷鍵',
+      (input) => input.getAttribute('aria-label') === '聚焦搜尋欄',
     )!;
     focusInput.focus();
     focusInput.dispatchEvent(
@@ -76,7 +76,7 @@ describe('SearchHotkeysSettings', () => {
     await nextTick();
     expect(onUpdate).toHaveBeenCalledWith({ hotkeyFocus: 'Alt+s', hotkeyToggleSidebar: '' });
     expect(toasts).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('展開／收合側邊欄快捷鍵') }),
+      expect.objectContaining({ message: expect.stringContaining('展開／收合側邊欄') }),
     );
     stopToasts();
   });

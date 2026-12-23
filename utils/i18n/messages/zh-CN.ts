@@ -196,6 +196,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.theme.option.celadon-haze': '雾青浅绿',
   'settings.theme.option.morandi-ash': '浅灰紫调',
   'settings.theme.option.custom': '自定义',
+  'settings.theme.previewItem': '末日头环',
   'settings.theme.custom.toggle': '自定义配色',
   'settings.theme.custom.background': '背景色',
   'settings.theme.custom.foreground': '文字色',
@@ -245,16 +246,16 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
 
   // Settings Pane - Search & Hotkeys
   'settings.hotkeys.enable': '启用网页快捷键',
-  'settings.hotkeys.focusLabel': '聚焦搜索栏快捷键',
-  'settings.hotkeys.clearLabel': '清除并聚焦搜索栏快捷键',
+  'settings.hotkeys.focusLabel': '聚焦搜索栏',
+  'settings.hotkeys.clearLabel': '清除并聚焦搜索栏',
   'settings.hotkeys.placeholder': '按任意键设置',
   'settings.hotkeys.recording': '录制中...',
   'settings.hotkeys.titleRecording': '请按下要设置的按键（按 Backspace 可清除，Esc 取消）',
   'settings.hotkeys.titleRebind': '点击以重新录制快捷键',
   'settings.hotkeys.titleBind': '点击以录制快捷键',
   'settings.hotkeys.clearTitle': '清除快捷键',
-  'settings.hotkeys.clearNamedAria': '清除{label}',
-  'settings.hotkeys.toggleSidebarLabel': '展开／收起侧边栏快捷键',
+  'settings.hotkeys.clearNamedAria': '清除{label}快捷键',
+  'settings.hotkeys.toggleSidebarLabel': '展开／收起侧边栏',
   'settings.hotkeys.conflictCleared': '快捷键 {key} 重复，已清除「{cleared}」',
 
   // Settings Pane - Trade Features
@@ -1239,6 +1240,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'bookmark.action.newFolder': '新建资料夹',
   'bookmark.action.importExport': '导入／导出',
   'bookmark.empty.noBookmarks': '尚无书签数据',
+  'bookmark.empty.hint': '按上方「新建资料夹」开始整理，或导入现有的书签',
   'bookmark.empty.noMatch': '找不到相符的书签',
   'bookmark.dialog.newFolderTitle': '新增资料夹',
   'bookmark.dialog.renameFolderTitle': '重命名资料夹',

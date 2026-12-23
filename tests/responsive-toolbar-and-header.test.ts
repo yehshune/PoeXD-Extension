@@ -71,7 +71,7 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
   });
 
   describe('1. Sidebar Top Header & Tab Title (Item 1)', () => {
-    it('renders mounted Sidebar header with @container inline-size, dynamic manifest version, and non-wrapping active-tab-title', async () => {
+    it('renders mounted Sidebar header with @container inline-size, and non-wrapping active-tab-title', async () => {
       const { container } = mountVue(Sidebar);
       await flushPromises();
 
@@ -85,24 +85,13 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
       expect(headerLeft.className).toContain('min-w-0');
       expect(headerLeft.className).toContain('overflow-hidden');
 
-      const title = container.querySelector<HTMLElement>('.pxd-header-title')!;
-      const version = container.querySelector<HTMLElement>('.pxd-header-version')!;
-      expect(title.textContent?.trim()).toBe('PoeXD');
-      expect(version.textContent?.trim()).toBe('v2.3.4');
-
-      const tabTitle = container.querySelector<HTMLElement>('.active-tab-title')!;
+      // 目前頁名是標頭唯一的標題；版本號只留在「工具與資訊」
+      const tabTitle = headerLeft.querySelector<HTMLElement>('.active-tab-title')!;
+      expect(headerLeft.textContent?.trim()).toBe(tabTitle.textContent?.trim());
+      expect(container.querySelector('.content-header')?.textContent).not.toContain('v2.3.4');
       expect(tabTitle.className).toContain('whitespace-nowrap');
       expect(tabTitle.className).toContain('truncate');
       expect(tabTitle.getAttribute('title')).toBe(tabTitle.textContent?.trim());
-    });
-
-    it('defines container queries in main.css to hide version and title on small container widths', () => {
-      expect(mainCssSource).toMatch(
-        /@container\s*\(max-width:\s*320px\)\s*\{\s*\.pxd-header-version\s*\{\s*display:\s*none\s*!important;\s*\}\s*\}/,
-      );
-      expect(mainCssSource).toMatch(
-        /@container\s*\(max-width:\s*250px\)\s*\{\s*\.pxd-header-title\s*\{\s*display:\s*none\s*!important;\s*\}\s*\}/,
-      );
     });
   });
 

@@ -725,23 +725,10 @@
 }
 
 /* ==========================================================================
-   Responsive Sidebar & Pane Toolbar Container Queries
+   Responsive Pane Toolbar Container Queries
    ========================================================================== */
 
-/* 1. Sidebar Header (PoeXD Brand & Tab Title) */
-@container (max-width: 320px) {
-  .pxd-header-version {
-    display: none !important;
-  }
-}
-
-@container (max-width: 250px) {
-  .pxd-header-title {
-    display: none !important;
-  }
-}
-
-/* 2. Top Controls Toolbar (Bookmark, PobBuild, Affix Group)
+/* Top Controls Toolbar (Bookmark, PobBuild, Affix Group)
    以 em（相對於容器繼承的 --pxd-font-secondary，100% 基準 13px → 23em ≈ 299px）
    讓門檻隨 UI Scale 等比縮放（110% → 330px、120% → 358px） */
 @container (max-width: 23em) {

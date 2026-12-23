@@ -42,7 +42,8 @@ function handleSelectThreshold(count: number): void {
       data-board-seller-filter-toggle
       @click="emit('toggle')"
     >
-      <Users />
+      <!-- 預設側欄寬度下讓出圖示的位置，工具列才能維持一行 -->
+      <Users class="hidden @[27em]:block" />
       {{ t('resultBoard.officialFilter.sellerCountActive', { count: threshold }) }}
     </Button>
     <Popover v-model:open="open">

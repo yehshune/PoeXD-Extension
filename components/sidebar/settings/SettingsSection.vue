@@ -63,7 +63,7 @@ function handleToggleCollapse() {
     >
       <component
         :is="icon"
-        class="size-[var(--control-icon-default,16px)] shrink-0 text-primary"
+        class="size-[var(--control-icon-default,16px)] shrink-0 text-muted-foreground"
         aria-hidden="true"
       />
       <h3

@@ -205,6 +205,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.theme.option.celadon-haze': 'Soft Sage',
   'settings.theme.option.morandi-ash': 'Soft Lilac',
   'settings.theme.option.custom': 'Custom',
+  'settings.theme.previewItem': 'Doom Crown',
   'settings.theme.custom.toggle': 'Customize colors',
   'settings.theme.custom.background': 'Background',
   'settings.theme.custom.foreground': 'Text',
@@ -254,16 +255,16 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   // Settings Pane - Search & Hotkeys
   'settings.hotkeys.enable': 'Enable page hotkeys',
-  'settings.hotkeys.focusLabel': 'Focus search box hotkey',
-  'settings.hotkeys.clearLabel': 'Clear & focus search box hotkey',
+  'settings.hotkeys.focusLabel': 'Focus search box',
+  'settings.hotkeys.clearLabel': 'Clear & focus search box',
   'settings.hotkeys.placeholder': 'Press any key',
   'settings.hotkeys.recording': 'Recording...',
   'settings.hotkeys.titleRecording': 'Press a key to bind (Backspace to clear, Esc to cancel)',
   'settings.hotkeys.titleRebind': 'Click to re-record hotkey',
   'settings.hotkeys.titleBind': 'Click to record hotkey',
   'settings.hotkeys.clearTitle': 'Clear hotkey',
-  'settings.hotkeys.clearNamedAria': 'Clear {label}',
-  'settings.hotkeys.toggleSidebarLabel': 'Show or hide sidebar hotkey',
+  'settings.hotkeys.clearNamedAria': 'Clear {label} hotkey',
+  'settings.hotkeys.toggleSidebarLabel': 'Show or hide sidebar',
   'settings.hotkeys.conflictCleared': 'Hotkey {key} conflicted and cleared "{cleared}"',
 
   // Settings Pane - Trade Features
@@ -1308,6 +1309,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmark.action.newFolder': 'New Folder',
   'bookmark.action.importExport': 'Import / Export',
   'bookmark.empty.noBookmarks': 'No bookmarks yet',
+  'bookmark.empty.hint': 'Create a folder above to get started, or import existing bookmarks',
   'bookmark.empty.noMatch': 'No matching bookmarks',
   'bookmark.dialog.newFolderTitle': 'New Folder',
   'bookmark.dialog.renameFolderTitle': 'Rename Folder',

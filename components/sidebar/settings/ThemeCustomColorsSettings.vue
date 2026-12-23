@@ -4,10 +4,12 @@ import { ChevronDown } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import SettingsRow from './SettingsRow.vue';
+import ThemePresetCard from './ThemePresetCard.vue';
 import { THEME_LABELS } from './settings-ui-metadata';
 import { useSettingsGroupVisibility } from './settings-search';
 import { THEME_CUSTOM_COLOR_ROWS, useThemeCustomEditor } from './useThemeCustomEditor';
 import { findThemeHost } from '@/lib/theme/page-theme-bridge';
+import { resolveThemeEffectiveValues } from '@/lib/theme/theme-contract';
 import { THEME_IDS, type Preferences, type ThemeId } from '@/utils/preferences-contract';
 import { t } from '@/utils/i18n';
 
@@ -46,7 +48,6 @@ const {
   getThemeHexDisplayValue,
   handleThemeHexTextInput,
   handleThemeHexTextBlur,
-  getThemeSwatchColors,
   copyActiveThemeJson,
   importCustomThemeJson,
 } = useThemeCustomEditor({
@@ -61,7 +62,7 @@ const themePresetItems = computed(() =>
   THEME_IDS.map((id) => ({
     id,
     label: THEME_LABELS[id],
-    swatch: getThemeSwatchColors(id),
+    values: resolveThemeEffectiveValues(id, themeCustomOverrides),
   })),
 );
 
@@ -79,34 +80,21 @@ const isThemeCustomExpanded = computed(
 
 <template>
   <SettingsRow :label="t('settings.theme.label')" layout="stack">
-    <div class="flex flex-wrap gap-[var(--pxd-space-xs)]" data-test="theme-preset-group">
-      <Button
+    <div
+      class="grid grid-cols-3 gap-[var(--pxd-space-sm)]"
+      role="group"
+      :aria-label="t('settings.theme.label')"
+      data-test="theme-preset-group"
+    >
+      <ThemePresetCard
         v-for="preset in themePresetItems"
         :key="preset.id"
-        type="button"
-        :variant="theme === preset.id ? 'default' : 'outline'"
-        size="sm"
-        :aria-pressed="theme === preset.id"
-        :data-custom-preset="preset.id"
-        class="gap-[var(--control-gap-sm)] px-[var(--input-padding-x-sm)]"
-        @click="selectThemePreset(preset.id)"
-      >
-        <span
-          v-if="preset.swatch"
-          class="inline-flex items-center -space-x-1 shrink-0"
-          aria-hidden="true"
-        >
-          <span
-            class="size-2.5 rounded-full border border-border/80"
-            :style="{ backgroundColor: preset.swatch.background }"
-          />
-          <span
-            class="size-2.5 rounded-full border border-border/80"
-            :style="{ backgroundColor: preset.swatch.primary }"
-          />
-        </span>
-        <span>{{ preset.label }}</span>
-      </Button>
+        :theme-id="preset.id"
+        :label="preset.label"
+        :values="preset.values"
+        :selected="theme === preset.id"
+        @select="selectThemePreset(preset.id)"
+      />
     </div>
   </SettingsRow>
 

@@ -59,7 +59,7 @@ const describedBy = computed(() => (description ? descriptionId : undefined));
     :data-settings-row-highlighted="highlighted ? 'true' : undefined"
     :data-settings-row-layout="layout"
     :class="[
-      'flex min-w-0 flex-col gap-[var(--pxd-space-xs)] rounded-sm outline outline-1 outline-offset-[3px] transition-[outline-color] duration-300',
+      'group/row flex min-w-0 flex-col gap-[var(--pxd-space-xs)] rounded-sm outline outline-1 outline-offset-[3px] transition-[outline-color] duration-300',
       nested ? 'pl-[var(--pxd-space-lg)]' : '',
       highlighted ? 'outline-primary/70' : 'outline-transparent',
     ]"
@@ -100,7 +100,11 @@ const describedBy = computed(() => (description ? descriptionId : undefined));
               :aria-label="t('settings.details.toggleAria', { label })"
               :title="t('settings.details.toggleAria', { label })"
               class="inline-flex size-[calc(var(--control-icon-sm,14px)+6px)] shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              :class="detailsOpen ? 'text-primary' : 'text-muted-foreground/70'"
+              :class="
+                detailsOpen
+                  ? 'text-primary'
+                  : 'text-muted-foreground/55 group-focus-within/row:text-muted-foreground group-hover/row:text-muted-foreground'
+              "
               @click="detailsOpen = !detailsOpen"
             >
               <Info class="size-[var(--control-icon-sm,14px)]" />

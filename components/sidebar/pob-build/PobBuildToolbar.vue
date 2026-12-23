@@ -55,6 +55,7 @@ watch(
     </Button>
 
     <Button
+      v-if="hasBuilds"
       variant="outline"
       size="sm"
       class="font-bold shrink-0"
@@ -70,11 +71,11 @@ watch(
     </Button>
 
     <Button
+      v-if="hasBuilds || isSearchVisible"
       :variant="isSearchVisible ? 'default' : 'outline'"
       size="icon-sm"
       class="shrink-0"
       data-pob-build-search-toggle
-      :disabled="!hasBuilds && !isSearchVisible"
       :title="isSearchVisible ? t('bookmark.search.closeTooltip') : t('pobBuild.searchTooltip')"
       @click="emit('toggleSearch')"
     >

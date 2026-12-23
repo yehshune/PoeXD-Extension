@@ -10,8 +10,6 @@ import {
 } from 'vue';
 import {
   DEFAULT_THEME_OVERRIDES_JSON,
-  THEME_PRESETS,
-  isPresetThemeId,
   parseCustomThemeOverride,
   parseCustomThemeValues,
   parseThemeImportJson,
@@ -230,16 +228,6 @@ export function useThemeCustomEditor({
     flushPendingColorSave();
   };
 
-  const getThemeSwatchColors = (
-    themeId: ThemeId,
-  ): { background: string; primary: string } | null => {
-    if (isPresetThemeId(themeId)) {
-      const preset = THEME_PRESETS[themeId];
-      return { background: preset.background, primary: preset.primary };
-    }
-    return null;
-  };
-
   const copyActiveThemeJson = async () => {
     const payload = JSON.stringify(activeThemeValues.value, null, 2);
     try {
@@ -314,7 +302,6 @@ export function useThemeCustomEditor({
     getThemeHexDisplayValue,
     handleThemeHexTextInput,
     handleThemeHexTextBlur,
-    getThemeSwatchColors,
     copyActiveThemeJson,
     importCustomThemeJson,
   };

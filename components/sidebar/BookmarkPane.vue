@@ -335,6 +335,7 @@ provide(BOOKMARK_PANE_CONTEXT_KEY, {
         </Button>
         <div class="flex items-center gap-[var(--pxd-space-sm)] shrink-0">
           <Button
+            v-if="groups.length"
             variant="outline"
             size="sm"
             class="font-bold"
@@ -505,14 +506,12 @@ provide(BOOKMARK_PANE_CONTEXT_KEY, {
             <SidebarEmptyState
               v-else-if="groups.length === 0"
               :message="t('bookmark.empty.noBookmarks')"
+              :hint="t('bookmark.empty.hint')"
               class="empty-state"
               key="empty"
             >
               <template #icon><BookmarkIcon /></template>
               <template #actions>
-                <Button variant="default" size="sm" @click="addGroup()">
-                  {{ t('bookmark.action.newFolder') }}
-                </Button>
                 <Button variant="secondary" size="sm" @click="openImportDialog">
                   {{ t('bookmark.transfer.import') }}
                 </Button>
