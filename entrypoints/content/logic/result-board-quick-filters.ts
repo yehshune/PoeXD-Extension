@@ -4,6 +4,7 @@
  * - 比照左側 `.poexd-total-controls` 依 `.row.row-total` 實際寬度自動切換精簡純圖示按鈕，
  *   以 `ResizeObserver` 與視窗／側欄寬度事件即時響應雙欄分隔線拖曳、收合與視窗縮放。
  */
+import { restoreOfficialClasses } from '@/utils/official-class-compat';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import {
@@ -319,6 +320,7 @@ export class ResultBoardQuickFiltersController {
 
   /** 掛載或更新官方結果數列的快速篩選按鈕組，並綁定寬度觀測以即時切換小圖示模式 */
   ensure(): void {
+    restoreOfficialClasses(this.doc);
     const rowTotal = this.doc.querySelector<HTMLElement>('.row.row-total');
     if (!rowTotal) {
       this.disconnectRowObserver();

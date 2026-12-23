@@ -56,6 +56,7 @@ import {
 } from './live-search-primary-session';
 import {
   createFeatureGuard,
+  isExtensionContextInvalidated,
   pageFeatureHealth,
   type PageFeatureHealth,
 } from '@/utils/page-feature-health';
@@ -433,6 +434,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         });
         disposables.add(cleanupSearchSession);
       } catch (error) {
+        if (isExtensionContextInvalidated(error)) throw error;
         console.error('[PoeXD] 連接搜尋紀錄失敗:', error);
         deps.pageFeatureHealth.reportError('search-record', error);
       }
@@ -575,6 +577,18 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       disposables.add(stopSidebarPreferences);
       if (disposables.isDisposed) return;
 
+      // 主控台頁的搜尋表單與結果由擴充接管，不檢查
+      const anchorMonitor =
+        pageRole === 'normal'
+          ? deps.startOfficialAnchorMonitor({
+              health: deps.pageFeatureHealth,
+              readPreferences: () => preferences.read(),
+              getHref: deps.getCurrentHref,
+              listen: deps.listenPoeEvent,
+            })
+          : null;
+      disposables.add(() => anchorMonitor?.stop());
+
       // 所有初始化期間註冊的監聽都已補送完畢，之後的事件即時處理即可
       releaseEarlyEvents();
       guard.install('search-form', () => filterEnhancements.initialize());
@@ -586,14 +600,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           void pageLoadGate.ready.then(onComplete, onCancel);
         });
         if (!gateCompleted || disposables.isDisposed) return;
-        disposables.add(
-          deps.startOfficialAnchorMonitor({
-            health: deps.pageFeatureHealth,
-            readPreferences: () => preferences.read(),
-            getHref: deps.getCurrentHref,
-            listen: deps.listenPoeEvent,
-          }),
-        );
+        anchorMonitor?.check();
       } else {
         cancelPageLoadGate();
       }
@@ -607,7 +614,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       releaseEarlyEvents();
       // 初始化失敗時不能讓等待訊號的功能永遠卡住
       deps.markInitialPageLoadLoaded();
-      if (error?.message?.includes('Extension context invalidated')) {
+      if (isExtensionContextInvalidated(error)) {
         console.warn('[PoeXD] 擴充功能已被重新載入，請重新整理網頁以繼續使用。');
       } else {
         console.error('[PoeXD] 初始化過程發生未知錯誤:', error);

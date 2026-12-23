@@ -166,7 +166,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     })),
     installSaleHistoryCapture: vi.fn(() => () => {}),
     pageFeatureHealth: createPageFeatureHealth(),
-    startOfficialAnchorMonitor: vi.fn(() => () => {}),
+    startOfficialAnchorMonitor: vi.fn(() => ({ check: vi.fn(), stop: vi.fn() })),
     mountFilterShortcutHost: vi.fn(() => ({
       sync: vi.fn(),
       syncPreferences: vi.fn(),

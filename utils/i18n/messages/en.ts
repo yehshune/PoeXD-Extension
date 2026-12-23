@@ -68,6 +68,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageHealth.title': 'Some on-page features are unavailable',
   'pageHealth.description':
     'The official page may have changed. The sidebar and other features still work. If this stays after a reload, copy the diagnostics and report it.',
+  'pageHealth.openAffixTable': 'Open affix table',
+  'pageHealth.openResultBoard': 'Open result board',
   'pageHealth.copy': 'Copy diagnostics',
   'pageHealth.report': 'Report issue',
   'pageHealth.copied': 'Diagnostics copied',

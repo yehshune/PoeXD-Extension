@@ -49,6 +49,9 @@ function fixture(name: string): string {
   return readFileSync(resolve(FIXTURE_DIR, name), 'utf8');
 }
 
+/** 官方搜尋頁替身的原始 HTML，供改版情境改寫後回放 */
+export const TRADE_SEARCH_HTML = fixture('trade-search.html');
+
 interface FetchFixture {
   result: {
     id: string;
@@ -181,7 +184,7 @@ function replay(
   const path = url.pathname;
   // Trade root 是線上搜尋主控台開啟的頁面，替身頁在這裡只掛官方 store、不自動搜尋
   if (/^\/trade\/?$/.test(path) || /^\/trade2?\/search\//.test(path)) {
-    return { html: fixture('trade-search.html') };
+    return { html: TRADE_SEARCH_HTML };
   }
   if (/^\/api\/trade2?\/data\/leagues$/.test(path)) return { json: TRADE_LEAGUES };
   if (method === 'POST' && path.startsWith('/api/trade/search/')) {

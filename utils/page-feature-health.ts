@@ -55,10 +55,17 @@ export interface PageFeatureHealth {
 
 const MAX_DETAIL_LENGTH = 200;
 
+/** 擴充更新或重新載入後，舊頁面的 chrome API 全部失效；這不是官方改版，重新整理即可 */
+export function isExtensionContextInvalidated(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('Extension context invalidated');
+}
+
 function describeError(error: unknown): string {
   const text = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-  // 錯誤訊息可能帶網址，網址裡有搜尋條件，不放進診斷資訊
-  return text.replace(/https?:\/\/\S+/g, '<url>').slice(0, MAX_DETAIL_LENGTH);
+  // 錯誤訊息可能帶網址或 API 路徑，裡面有搜尋條件，不放進診斷資訊
+  return text
+    .replace(/(?:https?:\/\/|\/api\/|\/trade2?\/)\S+/g, '<url>')
+    .slice(0, MAX_DETAIL_LENGTH);
 }
 
 export function createPageFeatureHealth(): PageFeatureHealth {
@@ -134,7 +141,7 @@ export interface FeatureGuard {
     action: () => Promise<void> | void,
     options?: FeatureRunOptions,
   ): Promise<void>;
-  /** 執行只做一次的安裝：出錯立即記錄並回傳 undefined */
+  /** 執行只做一次的安裝：出錯立即記錄並回傳 undefined；擴充已被重新載入時照樣拋出 */
   install<T>(feature: PageFeatureId, action: () => T): T | undefined;
 }
 
@@ -146,7 +153,7 @@ export function createFeatureGuard(health: PageFeatureHealth = pageFeatureHealth
     `${feature}/${step}`;
 
   const fail = (feature: PageFeatureId, error: unknown, options: FeatureRunOptions) => {
-    if (suspended.has(feature)) return;
+    if (suspended.has(feature) || isExtensionContextInvalidated(error)) return;
     console.error(`[PoeXD] 頁內功能「${feature}」執行失敗:`, error);
     const key = stepKey(feature, options);
     const count = (failures.get(key) ?? 0) + 1;
@@ -184,6 +191,7 @@ export function createFeatureGuard(health: PageFeatureHealth = pageFeatureHealth
       try {
         return action();
       } catch (error) {
+        if (isExtensionContextInvalidated(error)) throw error;
         console.error(`[PoeXD] 頁內功能「${feature}」安裝失敗:`, error);
         health.reportError(feature, error);
         return undefined;

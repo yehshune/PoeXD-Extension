@@ -68,6 +68,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageHealth.title': '部分页内功能暂时无法使用',
   'pageHealth.description':
     '可能是官方页面改版。侧边栏与其他功能不受影响；刷新后仍出现，请复制诊断信息反馈。',
+  'pageHealth.openAffixTable': '打开词缀表',
+  'pageHealth.openResultBoard': '打开结果看板',
   'pageHealth.copy': '复制诊断信息',
   'pageHealth.report': '反馈问题',
   'pageHealth.copied': '已复制诊断信息',

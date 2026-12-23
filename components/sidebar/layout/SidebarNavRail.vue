@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
+import { usePageFeatureIssues } from '../composables/usePageFeatureIssues';
 import { computeVisibleUpperCount } from './nav-rail-overflow';
 
 const props = withDefaults(
@@ -54,6 +55,8 @@ const emit = defineEmits<{
   'select-primary-tab': [tab: LiveSearchPrimaryTab];
   'open-custom-search': [];
 }>();
+
+const pageFeatureIssues = usePageFeatureIssues();
 
 const collapseSlotEl = useTemplateRef<HTMLElement>('collapseSlotEl');
 const navBodyEl = useTemplateRef<HTMLElement>('navBodyEl');
@@ -380,7 +383,12 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           type="button"
           variant="ghost"
           size="icon-lg"
-          :title="settingsTab.name"
+          class="relative"
+          :title="
+            pageFeatureIssues.length > 0
+              ? `${settingsTab.name} · ${t('pageHealth.title')}`
+              : settingsTab.name
+          "
           :aria-label="settingsTab.name"
           :aria-pressed="activeTab === settingsTab.id"
           :data-sidebar-tab="settingsTab.id"
@@ -389,6 +397,12 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           @click="emit('select-tab', settingsTab.id)"
         >
           <component :is="settingsTab.icon" class="w-5 h-5" />
+          <span
+            v-if="pageFeatureIssues.length > 0"
+            class="pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive"
+            data-test="page-feature-health-dot"
+            aria-hidden="true"
+          ></span>
         </Button>
       </template>
 

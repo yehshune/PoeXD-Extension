@@ -1,4 +1,5 @@
 import { type PoeVersion } from '@/utils/trade-context';
+import { restoreOfficialClasses } from '@/utils/official-class-compat';
 import { createFeatureGuard } from '@/utils/page-feature-health';
 import { registerTierSlotRefresher } from '@/utils/tier-slot-registry';
 import { syncPageThemeBridge, cleanupPageThemeBridge } from '@/lib/theme/page-theme-bridge';
@@ -69,6 +70,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
   const filterObserver = createFilterObserver({
     isCurrentGeneration,
     onRefresh: (gen: number) => {
+      restoreOfficialClasses();
       if (affixSelectorEnabled) {
         syncAffixButtons();
       }

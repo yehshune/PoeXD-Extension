@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick } from 'vue';
 import PageFeatureHealthNotice from '@/components/sidebar/settings/PageFeatureHealthNotice.vue';
+import { listenPoeEvent } from '@/utils/event-contracts';
 import { pageFeatureHealth } from '@/utils/page-feature-health';
 
 afterEach(() => {
@@ -31,6 +32,27 @@ describe('PageFeatureHealthNotice', () => {
     pageFeatureHealth.setMissing([]);
     await nextTick();
     expect(notice()).toBeNull();
+    app.unmount();
+  });
+
+  it('頁內按鈕掛不上時可從提示開啟同一個功能', async () => {
+    const container = document.createElement('div');
+    const app = createApp(PageFeatureHealthNotice);
+    app.mount(container);
+    const opened = vi.fn();
+    const stop = listenPoeEvent('poexd-open-result-board', opened);
+
+    pageFeatureHealth.setMissing([
+      { feature: 'result-quick-filter', detail: '.row-total' },
+      { feature: 'result-price', detail: '.price' },
+    ]);
+    await nextTick();
+    const actions = container.querySelectorAll<HTMLElement>('[data-fallback-action]');
+    expect(actions).toHaveLength(1);
+    actions[0]!.click();
+    expect(opened).toHaveBeenCalledTimes(1);
+
+    stop();
     app.unmount();
   });
 });

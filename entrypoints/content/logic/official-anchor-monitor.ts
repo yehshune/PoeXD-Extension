@@ -1,6 +1,6 @@
 /**
- * 監看頁內功能依賴的官方位置是否還在：頁面載入後與每批結果送達後各檢查一次。
- * 官方重繪時位置會短暫消失，所以隔一段時間連續兩次都找不到才回報；之後找到了就自動解除。
+ * 監看頁內功能依賴的官方位置是否還在：頁面載入後（由呼叫端觸發）與每批結果送達後各檢查一次。
+ * 官方重繪時位置會短暫消失，所以隔一段時間連續兩次都找不到才回報；回報後持續複查，找到了就解除。
  */
 import {
   OFFICIAL_PAGE_ANCHORS,
@@ -14,6 +14,8 @@ import type { PageFeatureHealth, PageFeatureId } from '@/utils/page-feature-heal
 import type { Preferences } from '@/utils/preferences-contract';
 
 const CONFIRM_DELAY_MS = 2000;
+/** 已回報缺少位置時，多久複查一次（頁面載入特別慢，或官方換到別的頁面） */
+const RECHECK_DELAY_MS = 5000;
 
 export interface OfficialAnchorMonitorOptions {
   health: PageFeatureHealth;
@@ -56,7 +58,14 @@ export function findMissingAnchors(
     .map(({ feature, selector }) => ({ feature, detail: selector }));
 }
 
-export function startOfficialAnchorMonitor(options: OfficialAnchorMonitorOptions): () => void {
+export interface OfficialAnchorMonitor {
+  check(): void;
+  stop(): void;
+}
+
+export function startOfficialAnchorMonitor(
+  options: OfficialAnchorMonitorOptions,
+): OfficialAnchorMonitor {
   const doc = options.doc ?? document;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let currentSearchId: string | null = null;
@@ -72,15 +81,17 @@ export function startOfficialAnchorMonitor(options: OfficialAnchorMonitorOptions
       : missing;
   };
 
-  const check = () => {
-    const first = findMissing();
+  const confirmLater = (previous: readonly MissingAnchor[], delayMs: number) => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
+      const seen = new Set(previous.map((item) => item.feature));
+      const confirmed = findMissing().filter((item) => seen.has(item.feature));
+      options.health.setMissing(confirmed);
       timer = null;
-      const seen = new Set(first.map((item) => item.feature));
-      options.health.setMissing(findMissing().filter((item) => seen.has(item.feature)));
-    }, CONFIRM_DELAY_MS);
+      if (confirmed.length > 0) confirmLater(confirmed, RECHECK_DELAY_MS);
+    }, delayMs);
   };
+  const check = () => confirmLater(findMissing(), CONFIRM_DELAY_MS);
 
   const stops = [
     // 只有官方搜尋的結果才應該出現在結果列（釘選更新等請求不會）
@@ -97,11 +108,13 @@ export function startOfficialAnchorMonitor(options: OfficialAnchorMonitorOptions
       check();
     }),
   ];
-  check();
 
-  return () => {
-    stops.forEach((stop) => stop());
-    if (timer) clearTimeout(timer);
-    timer = null;
+  return {
+    check,
+    stop() {
+      stops.forEach((stop) => stop());
+      if (timer) clearTimeout(timer);
+      timer = null;
+    },
   };
 }

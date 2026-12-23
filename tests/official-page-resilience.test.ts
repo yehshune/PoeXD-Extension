@@ -76,6 +76,17 @@ describe('功能隔離', () => {
     expect(health.read().map((issue) => issue.feature)).toEqual(['result-price']);
   });
 
+  it('擴充被重新載入不算官方改版', () => {
+    const health = createPageFeatureHealth();
+    const guard = createFeatureGuard(health);
+    const invalidated = () => {
+      throw new Error('Extension context invalidated.');
+    };
+    for (let i = 0; i < 4; i++) guard.run('result-pin', invalidated);
+    expect(() => guard.install('two-column', invalidated)).toThrow('Extension context');
+    expect(health.read()).toEqual([]);
+  });
+
   it('診斷資訊不含網址', () => {
     const health = createPageFeatureHealth();
     health.reportError('two-column', new Error('failed https://example.com/trade/search/abc?q=1'));
@@ -160,7 +171,7 @@ describe('官方位置監看', () => {
     vi.useFakeTimers();
     const health = createPageFeatureHealth();
     const handlers = new Map<string, (detail: never) => void>();
-    const stop = startOfficialAnchorMonitor({
+    const { check, stop } = startOfficialAnchorMonitor({
       health,
       readPreferences: () => DEFAULT_PREFERENCES,
       getHref: () => href,
@@ -169,6 +180,7 @@ describe('官方位置監看', () => {
         return () => handlers.delete(name);
       }) as never,
     });
+    check();
     return { health, stop, handlers };
   }
 
@@ -195,13 +207,30 @@ describe('官方位置監看', () => {
     expect(first.health.read()).toEqual([]);
     vi.advanceTimersByTime(2000);
     expect(first.health.read().map((issue) => issue.feature)).toContain('result-ordering');
-    first.stop();
 
-    const second = start();
     document.body.innerHTML = page();
+    vi.advanceTimersByTime(5000);
+    expect(first.health.read()).toEqual([]);
+    first.stop();
+  });
+
+  it('官方送回結果卻沒有任何結果列時回報', () => {
+    document.body.innerHTML = page('<div class="item-v2"></div>');
+    const { health, handlers, stop } = start();
+    const fetched = (searchId: string) =>
+      handlers.get('poexd-fetch-response')!(
+        makeFetchDetail(searchId, [{ id: 'r1', item: RARE_ITEM, listing: {} }]) as never,
+      );
+    handlers.get('poexd-search-result-summary')!(
+      JSON.stringify({ searchId: 'q1', total: 1, resultCount: 1 }) as never,
+    );
+    fetched('other');
     vi.advanceTimersByTime(2000);
-    expect(second.health.read()).toEqual([]);
-    second.stop();
+    expect(health.read()).toEqual([]);
+    fetched('q1');
+    vi.advanceTimersByTime(2000);
+    expect(health.read().map((issue) => issue.feature)).toEqual(['result-rows']);
+    stop();
   });
 
   it('不是搜尋頁時不檢查', () => {

@@ -11,6 +11,7 @@ import { parsePoeFetchResultBatch } from '@/utils/event-contracts';
 import { isSameCurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import { createPobItemExporter } from '@/utils/pob-item-export';
+import { restoreOfficialClasses } from '@/utils/official-class-compat';
 import {
   createFeatureGuard,
   type FeatureRunOptions,
@@ -302,7 +303,11 @@ export class ResultEnhancementHost {
     this.activeSearchId = undefined;
     this.hasSimilarMarksView = false;
     for (const enhancer of this.enhancers) {
-      this.guard.install(enhancer.feature, () => enhancer.cleanup());
+      try {
+        enhancer.cleanup();
+      } catch (error) {
+        console.error(`[PoeXD] 清理「${enhancer.feature}」失敗:`, error);
+      }
     }
   }
 
@@ -533,6 +538,7 @@ export class ResultEnhancementHost {
     this.pendingRoots.clear();
     this.pendingRows.clear();
 
+    restoreOfficialClasses(this.port.doc);
     const isSearchNormal = this.isSearchNormal();
     const active = this.enhancers.filter(
       (enhancer) => isSearchNormal || enhancer.scope === 'always',

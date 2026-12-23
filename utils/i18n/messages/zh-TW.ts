@@ -66,6 +66,8 @@ export const ZH_TW_MESSAGES = {
   'pageHealth.title': '部分頁內功能暫時無法使用',
   'pageHealth.description':
     '可能是官方頁面改版。側邊欄與其他功能不受影響；重新整理後仍出現，請複製診斷資訊回報。',
+  'pageHealth.openAffixTable': '開啟詞綴表',
+  'pageHealth.openResultBoard': '開啟結果看板',
   'pageHealth.copy': '複製診斷資訊',
   'pageHealth.report': '回報問題',
   'pageHealth.copied': '已複製診斷資訊',

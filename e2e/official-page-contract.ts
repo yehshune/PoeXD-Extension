@@ -151,13 +151,13 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
     id: 'page-frame',
     selector: '.content, #app:has(> main.trade__main)',
     usedBy: 'trade-page-readiness（初始化起點）, sidebar-layout（側邊欄讓位）',
-    offline: false,
+    offline: true,
   },
   {
     id: 'filter-form',
     selector: '.search-advanced-items',
     usedBy: 'filter-observer（篩選區所有功能的起點）',
-    offline: false,
+    offline: true,
   },
   {
     id: 'stat-filter-group',
@@ -194,25 +194,25 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
     id: 'controls',
     selector: '.search-panel .controls',
     usedBy: 'send-to-console（送入主控台按鈕的位置）',
-    offline: false,
+    offline: true,
   },
   {
     id: 'controls-left',
     selector: '.search-panel .controls .controls-left',
     usedBy: 'injected-controls（送入主控台按鈕的排版）',
-    offline: false,
+    offline: true,
   },
   {
     id: 'livesearch-btn',
     selector: '.search-panel .controls .livesearch-btn',
     usedBy: 'live-search-console-host-guard, injected-controls',
-    offline: false,
+    offline: true,
   },
   {
     id: 'result-layout-btn',
     selector: '.results .row.row-total .layout-btn',
     usedBy: 'result-board-quick-filters（避開官方版型按鈕）',
-    offline: false,
+    offline: true,
   },
 ];
 
@@ -368,6 +368,16 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     const count = document.querySelectorAll(check.selector).length;
     results.push({ id: check.id, ok: count > 0, detail: `${check.selector} → ${count}` });
   }
+
+  // 擴充找回並補上類別的元素（utils/official-class-compat.ts）代表官方已改名，不能算通過
+  const restored = Array.from(document.querySelectorAll('[data-poexd-restored-class]')).map(
+    (element) => element.getAttribute('data-poexd-restored-class'),
+  );
+  results.push({
+    id: 'restored-classes',
+    ok: restored.length === 0,
+    detail: restored.length === 0 ? '沒有補過的類別' : `官方已改名：${restored.join(', ')}`,
+  });
 
   const rows = Array.from(document.querySelectorAll(input.rowSelector));
   for (const check of input.row) {
