@@ -781,7 +781,6 @@ export const ZH_TW_MESSAGES = {
   'filterPane.dialog.syncOfficialCategory': '同時套用到官方道具過濾',
   'filterPane.header.syncCategoryTitle': '將官方市集的物品種類設為「{category}」',
   'filterPane.header.syncCategoryToast': '已將市集物品種類設為：{category}',
-  'filterPane.header.targetGroup': '加入群組 {index}',
 
   'modItem.select.title': '加入目標群組；取消勾選即移除',
   'modItem.select.aria': '加入此詞綴',
@@ -804,6 +803,8 @@ export const ZH_TW_MESSAGES = {
   'modItem.badge.mutexTitle':
     '與已選的「{mods}」屬於同一互斥群組，無法同時出現在同一物品上（不影響勾選與套用）',
   'modItem.tagFilterTitle': '左鍵依「{tag}」篩選・右鍵排除',
+  'filterPane.filters.label': '篩選',
+  'filterPane.filters.title': '物品等級與詞綴標籤',
   'filterPane.tagFilter.label': '標籤',
   'filterPane.tagFilter.title': '依詞綴標籤篩選（左鍵包含・右鍵排除）',
   'filterPane.tagFilter.header': '詞綴標籤',

@@ -189,7 +189,6 @@ describe('詞綴選擇器：勾選與官方條件即時同步', () => {
 
     targetGroupIndex.value = 1;
     await expect.poll(() => stateOf('最大生命')).toBe('unchecked');
-    expect(host.querySelector('[data-affix-target-group]')?.textContent).toBe('加入群組 2');
     checkbox(row('最大生命')).click();
     await expect.poll(() => official.group(1)).toHaveLength(1);
     expect(official.group(0)).toHaveLength(1);

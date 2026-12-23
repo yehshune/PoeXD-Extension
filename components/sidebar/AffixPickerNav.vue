@@ -6,8 +6,9 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { getAffinityNavTier } from '@/utils/affinity-registry';
 import { t } from '@/utils/i18n';
 
-const { categories, generation } = defineProps<{
-  targetGroupIndex: number;
+const { compact, categories, generation } = defineProps<{
+  /** 單欄：前後綴與次要控件一排，大類自成一排左右捲動 */
+  compact: boolean;
   categories: readonly CategoryGroup[];
   activeCategory: string;
   /** 各大類已加入的詞綴數 */
@@ -21,7 +22,8 @@ const emit = defineEmits<{
 }>();
 
 const rootRef = useTemplateRef<HTMLElement>('rootRef');
-defineExpose({ root: rootRef });
+const toolsSlotRef = useTemplateRef<HTMLElement>('toolsSlotRef');
+defineExpose({ root: rootRef, toolsSlot: toolsSlotRef });
 
 const GENERATION_OPTIONS = ['all', 'prefix', 'suffix'] as const satisfies GenerationFilter[];
 
@@ -37,43 +39,54 @@ const shouldShowDivider = (index: number): boolean => {
   if (!prev || !curr) return false;
   return getAffinityNavTier(prev.affinity) !== getAffinityNavTier(curr.affinity);
 };
+
+/** 大類放不下時，直向滾輪也能左右捲動 */
+const handleCategoryWheel = (event: WheelEvent) => {
+  const list = event.currentTarget;
+  if (!compact || !(list instanceof HTMLElement) || list.scrollWidth <= list.clientWidth) return;
+  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  event.preventDefault();
+  list.scrollLeft += event.deltaY;
+};
 </script>
 
 <template>
-  <!-- 不隨清單捲動：目標群組、前後綴切換，以及大類快速跳轉（放不下時換到下一排） -->
+  <!-- 不隨清單捲動：前後綴切換與大類快速跳轉 -->
   <div
     ref="rootRef"
     class="affix-nav mb-[var(--pxd-space-sm)] flex shrink-0 flex-wrap items-center gap-x-[var(--pxd-space-md)] gap-y-[var(--pxd-space-xs)]"
   >
-    <div class="flex shrink-0 items-center gap-[var(--pxd-space-sm)]">
-      <span
-        data-affix-target-group
-        class="text-[length:var(--pxd-font-caption)] text-primary tabular-nums"
-        >{{ t('filterPane.header.targetGroup', { index: targetGroupIndex + 1 }) }}</span
+    <ToggleGroup
+      :model-value="generation"
+      type="single"
+      variant="outline"
+      size="sm"
+      :aria-label="t('filterPane.generation.aria')"
+      @update:model-value="handleGenerationChange"
+    >
+      <ToggleGroupItem
+        v-for="option in GENERATION_OPTIONS"
+        :key="option"
+        :value="option"
+        :data-generation-option="option"
+        class="select-none"
       >
-      <ToggleGroup
-        :model-value="generation"
-        type="single"
-        variant="outline"
-        size="sm"
-        :aria-label="t('filterPane.generation.aria')"
-        @update:model-value="handleGenerationChange"
-      >
-        <ToggleGroupItem
-          v-for="option in GENERATION_OPTIONS"
-          :key="option"
-          :value="option"
-          :data-generation-option="option"
-          class="select-none"
-        >
-          {{ t(`filterPane.generation.${option}`) }}
-        </ToggleGroupItem>
-      </ToggleGroup>
-    </div>
-    <!-- 大類最多顯示兩排 -->
+        {{ t(`filterPane.generation.${option}`) }}
+      </ToggleGroupItem>
+    </ToggleGroup>
+    <!-- 單欄時放篩選與收合（由 FilterPane 傳送過來） -->
+    <div ref="toolsSlotRef" class="flex min-w-0 flex-1 empty:hidden" />
+    <!-- 寬面板最多顯示兩排；單欄固定一排 -->
     <div
       v-if="categories.length > 0"
-      class="pxd-scrollbar flex max-h-[calc(var(--control-height-sm,28px)*2+2px)] min-w-[min(100%,24em)] flex-1 flex-wrap items-center gap-[2px] overflow-y-auto"
+      data-affix-categories
+      class="flex items-center gap-[2px]"
+      :class="
+        compact
+          ? 'w-full overflow-x-auto pr-6 [scrollbar-width:none] [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]'
+          : 'pxd-scrollbar max-h-[calc(var(--control-height-sm,28px)*2+2px)] min-w-[min(100%,24em)] flex-1 flex-wrap overflow-y-auto'
+      "
+      @wheel="handleCategoryWheel"
     >
       <template v-for="(cat, idx) in categories" :key="cat.label">
         <div

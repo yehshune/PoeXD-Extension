@@ -9,6 +9,7 @@ import FilterPane from '@/components/sidebar/FilterPane.vue';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 
 const source = readFileSync('components/sidebar/FilterPane.vue', 'utf8');
+const itemLevelSource = readFileSync('components/sidebar/AffixItemLevelFilter.vue', 'utf8');
 const affixSectionSource = readFileSync('components/sidebar/FilterAffixSection.vue', 'utf8');
 
 // Mock chrome extension APIs
@@ -69,7 +70,6 @@ describe('FilterPane Controls Row (Static Contracts)', () => {
     expect(source).not.toContain('search-wrapper');
     expect(source).not.toContain('.clear-btn {');
     expect(source).not.toContain('.clear-btn:hover');
-    expect(source).not.toContain('class="clear-btn"');
     expect(source).not.toMatch(/class="[^"]*(?<![\w-])clear-btn(?![\w-])/);
     expect(source).not.toContain('batch-actions-group');
     expect(source).not.toContain('.poe-input {');
@@ -101,9 +101,9 @@ describe('FilterPane Controls Row (Static Contracts)', () => {
     // Clear search button
     expect(source).toMatch(/<Button[^>]*size="icon-sm"[^>]*@click="clearSearchQuery"/);
     // Item Level Range Inputs & Clear button
-    expect(source).toMatch(/<Input[^>]*id="filter-pane-item-level-min"[^>]*size="sm"/);
-    expect(source).toMatch(/<Input[^>]*id="filter-pane-item-level-max"[^>]*size="sm"/);
-    expect(source).toMatch(/<Button[^>]*size="icon-sm"[^>]*@click="clearItemLevelFilter"/);
+    expect(itemLevelSource).toMatch(/<Input[^>]*id="filter-pane-item-level-min"[^>]*size="sm"/);
+    expect(itemLevelSource).toMatch(/<Input[^>]*id="filter-pane-item-level-max"[^>]*size="sm"/);
+    expect(itemLevelSource).toMatch(/<Button[^>]*size="icon-sm"[^>]*@click="emit\('clear'\)"/);
 
     // No geometry overrides or focus suppression in top controls
     expect(source).not.toContain('size-5');

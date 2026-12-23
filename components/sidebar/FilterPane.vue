@@ -22,6 +22,7 @@ import { hasAnyOfficialId } from './utils';
 import type { ModGroup, ModTier } from './types';
 import { provideFilterAffixListContext, type ExistingNote } from './filter-affix-context';
 import AffixActiveTagChips from './AffixActiveTagChips.vue';
+import AffixItemLevelFilter from './AffixItemLevelFilter.vue';
 import AffixPickerNav from './AffixPickerNav.vue';
 import AffixTagFilterControl from './AffixTagFilterControl.vue';
 import FilterAffixSection from './FilterAffixSection.vue';
@@ -34,6 +35,7 @@ import { useFilterNavigation } from './composables/useFilterNavigation';
 import { useSearchBoxFallback } from './composables/useSearchBoxFallback';
 import { useStatGroupSelection } from './composables/useStatGroupSelection';
 import { useAffixPickerPreferences } from './composables/useAffixPickerPreferences';
+import { useCompactPane } from './composables/useCompactPane';
 import { useOfficialCategorySync } from './composables/useOfficialCategorySync';
 import { useItemTypeSelector } from './composables/useItemTypeSelector';
 import { getTradeMapping } from './mapping-registry';
@@ -301,9 +303,15 @@ watch(
   { immediate: true },
 );
 
+const navToolsSlot = shallowRef<HTMLElement | null>(null);
 const setNavRef = (nav: unknown) => {
-  navAnchorsRef.value = (nav as InstanceType<typeof AffixPickerNav> | null)?.root ?? null;
+  const instance = nav as InstanceType<typeof AffixPickerNav> | null;
+  navAnchorsRef.value = instance?.root ?? null;
+  navToolsSlot.value = instance?.toolsSlot ?? null;
 };
+const paneRef = useTemplateRef<HTMLElement>('paneRef');
+const isNarrow = useCompactPane(paneRef);
+const isCompact = computed(() => isNarrow.value && navToolsSlot.value !== null);
 
 watch(
   [() => isOpen, loading],
@@ -442,6 +450,7 @@ provideFilterAffixListContext({
 
 <template>
   <div
+    ref="paneRef"
     class="filter-pane-container absolute top-[var(--pxd-pane-padding)] left-[var(--pxd-pane-padding)] right-[var(--pxd-pane-padding)] bottom-[var(--pxd-pane-padding)] flex flex-col text-[length:calc(13px*var(--pxd-ui-scale,1))]"
   >
     <div class="tab-pane @container/pane flex flex-col h-full box-border">
@@ -462,7 +471,7 @@ provideFilterAffixListContext({
         <AffixPickerNav
           :ref="setNavRef"
           v-model:generation="generationFilter"
-          :target-group-index="targetGroupIndex"
+          :compact="isCompact"
           :categories="groupedAffixes"
           :active-category="currentActiveCategory"
           :selected-counts="statGroup.selectedCountByAffinity.value"
@@ -623,129 +632,101 @@ provideFilterAffixListContext({
                 </Button>
               </div>
 
-              <!-- 物品等級區間篩選輸入框 (下限 ~ 上限，帶有一鍵清空打叉按鈕) -->
-              <div
-                class="control-item item-level flex shrink-0 items-center gap-[var(--pxd-space-xs)]"
-                :title="t('filterPane.itemLevel.title')"
-              >
-                <span
-                  class="text-[length:var(--pxd-font-caption)] text-muted-foreground whitespace-nowrap select-none"
+              <!-- 次要控件：寬面板與搜尋框同一排，單欄時移到前後綴那一排 -->
+              <Teleport :to="navToolsSlot" :disabled="!isCompact">
+                <div
+                  :class="
+                    isCompact ? 'ml-auto flex items-center gap-[var(--pxd-space-xs)]' : 'contents'
+                  "
                 >
-                  {{ t('filterPane.itemLevel.label') }}
-                </span>
-                <div class="flex items-center gap-[var(--pxd-space-xs)]">
-                  <Input
-                    id="filter-pane-item-level-min"
-                    v-model="itemLevelMin"
-                    type="number"
-                    min="1"
-                    max="100"
-                    step="1"
-                    size="sm"
-                    :aria-label="t('filterPane.itemLevel.minAria')"
-                    :placeholder="t('filterPane.itemLevel.minPlaceholder')"
-                    class="w-[50px] text-center [appearance:textfield] [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none"
-                    :class="
-                      isInvalidItemLevelRange
-                        ? 'border-destructive/70 focus-visible:ring-destructive'
-                        : ''
-                    "
+                  <AffixItemLevelFilter
+                    v-if="!isCompact"
+                    v-model:min="itemLevelMin"
+                    v-model:max="itemLevelMax"
+                    :active="hasItemLevelFilter"
+                    :invalid="isInvalidItemLevelRange"
+                    @clear="clearItemLevelFilter"
                   />
-                  <span
-                    class="text-[length:var(--pxd-font-caption)] text-muted-foreground select-none"
+                  <!-- 詞綴標籤篩選與顯示設定；單欄時連同物等一起收進「篩選」 -->
+                  <AffixTagFilterControl
+                    :compact="isCompact"
+                    :extra-active-count="hasItemLevelFilter ? 1 : 0"
+                    :available-tag-groups="availableTagGroups"
+                    :selected-tags="selectedTags"
+                    :excluded-tags="excludedTags"
+                    :tag-match-mode="tagMatchMode"
+                    :show-mod-tags="preferences.showAffixModTags"
+                    @toggle-tag="toggleTagFilter"
+                    @toggle-exclude-tag="toggleExcludeTagFilter"
+                    @clear-tags="clearTagFilter"
+                    @update:tag-match-mode="(mode) => (tagMatchMode = mode)"
+                    @update:show-mod-tags="(show) => setPreference({ showAffixModTags: show })"
                   >
-                    ~
-                  </span>
-                  <Input
-                    id="filter-pane-item-level-max"
-                    v-model="itemLevelMax"
-                    type="number"
-                    min="1"
-                    max="100"
-                    step="1"
-                    size="sm"
-                    :aria-label="t('filterPane.itemLevel.maxAria')"
-                    :placeholder="t('filterPane.itemLevel.maxPlaceholder')"
-                    class="w-[50px] text-center [appearance:textfield] [&::-webkit-outer-spin-button]:m-0 [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:m-0 [&::-webkit-inner-spin-button]:appearance-none"
-                    :class="
-                      isInvalidItemLevelRange
-                        ? 'border-destructive/70 focus-visible:ring-destructive'
-                        : ''
-                    "
-                  />
-                  <Button
-                    v-if="hasItemLevelFilter"
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    :title="t('filterPane.itemLevel.clearTitle')"
-                    @click="clearItemLevelFilter"
+                    <template #item-level
+                      ><AffixItemLevelFilter
+                        v-model:min="itemLevelMin"
+                        v-model:max="itemLevelMax"
+                        :active="hasItemLevelFilter"
+                        :invalid="isInvalidItemLevelRange"
+                        @clear="clearItemLevelFilter"
+                    /></template>
+                  </AffixTagFilterControl>
+
+                  <!-- 輔助操作：搜尋時顯示全選符合；一律提供全部收合／全部展開 -->
+                  <div
+                    class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]"
+                    :class="{ 'ml-auto': !isCompact }"
                   >
-                    <X />
-                  </Button>
+                    <Button
+                      v-if="canSelectAllFiltered && filteredItems.length > 0"
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      class="font-normal"
+                      data-filter-action="toggle-all-filtered"
+                      :title="
+                        isAllFilteredSelected
+                          ? t('filterPane.actions.removeAllTitle')
+                          : t('filterPane.actions.selectAllTitle')
+                      "
+                      @click="statGroup.toggleAll(filteredItems)"
+                    >
+                      {{
+                        isAllFilteredSelected
+                          ? t('filterPane.actions.removeAllFiltered', {
+                              count: filteredItems.length,
+                            })
+                          : t('filterPane.actions.selectAllFiltered', {
+                              count: filteredItems.length,
+                            })
+                      }}
+                    </Button>
+                    <Button
+                      v-if="!isEmpty"
+                      type="button"
+                      variant="ghost"
+                      :size="isCompact ? 'icon-sm' : 'sm'"
+                      data-filter-action="toggle-all-categories"
+                      class="font-normal gap-1"
+                      :title="
+                        hasAnyExpandedCategory
+                          ? t('filterPane.actions.collapseAllTitle')
+                          : t('filterPane.actions.expandAllTitle')
+                      "
+                      @click="toggleAllCategories"
+                    >
+                      <ChevronsDownUp
+                        v-if="hasAnyExpandedCategory"
+                        class="size-[var(--control-icon-sm,14px)] shrink-0"
+                      />
+                      <ChevronsUpDown v-else class="size-[var(--control-icon-sm,14px)] shrink-0" />
+                      <span :class="{ 'sr-only': isCompact }">{{
+                        hasAnyExpandedCategory ? t('common.collapseAll') : t('common.expandAll')
+                      }}</span>
+                    </Button>
+                  </div>
                 </div>
-              </div>
-
-              <!-- 詞綴標籤篩選與顯示設定 Popover -->
-              <AffixTagFilterControl
-                :available-tag-groups="availableTagGroups"
-                :selected-tags="selectedTags"
-                :excluded-tags="excludedTags"
-                :tag-match-mode="tagMatchMode"
-                :show-mod-tags="preferences.showAffixModTags"
-                @toggle-tag="toggleTagFilter"
-                @toggle-exclude-tag="toggleExcludeTagFilter"
-                @clear-tags="clearTagFilter"
-                @update:tag-match-mode="(mode) => (tagMatchMode = mode)"
-                @update:show-mod-tags="(show) => setPreference({ showAffixModTags: show })"
-              />
-
-              <!-- 右側輔助操作：搜尋時顯示全選符合；一律提供全部收合／全部展開 -->
-              <div class="ml-auto flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
-                <Button
-                  v-if="canSelectAllFiltered && filteredItems.length > 0"
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  class="font-normal"
-                  data-filter-action="toggle-all-filtered"
-                  :title="
-                    isAllFilteredSelected
-                      ? t('filterPane.actions.removeAllTitle')
-                      : t('filterPane.actions.selectAllTitle')
-                  "
-                  @click="statGroup.toggleAll(filteredItems)"
-                >
-                  {{
-                    isAllFilteredSelected
-                      ? t('filterPane.actions.removeAllFiltered', { count: filteredItems.length })
-                      : t('filterPane.actions.selectAllFiltered', { count: filteredItems.length })
-                  }}
-                </Button>
-                <Button
-                  v-if="!isEmpty"
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  data-filter-action="toggle-all-categories"
-                  class="font-normal gap-1"
-                  :title="
-                    hasAnyExpandedCategory
-                      ? t('filterPane.actions.collapseAllTitle')
-                      : t('filterPane.actions.expandAllTitle')
-                  "
-                  @click="toggleAllCategories"
-                >
-                  <ChevronsDownUp
-                    v-if="hasAnyExpandedCategory"
-                    class="size-[var(--control-icon-sm,14px)] shrink-0"
-                  />
-                  <ChevronsUpDown v-else class="size-[var(--control-icon-sm,14px)] shrink-0" />
-                  <span>{{
-                    hasAnyExpandedCategory ? t('common.collapseAll') : t('common.expandAll')
-                  }}</span>
-                </Button>
-              </div>
+              </Teleport>
             </div>
             <!-- 面板排不下前後綴兩欄時才出現（由 sidebar-layout 標示），位置在關閉鈕左邊 -->
             <Button
@@ -754,7 +735,7 @@ provideFilterAffixListContext({
               variant="ghost"
               size="icon-sm"
               data-filter-action="toggle-maximize"
-              class="absolute top-[11px] right-[calc(var(--pxd-pane-padding)+var(--control-height-sm,28px))] text-muted-foreground"
+              class="absolute top-[var(--pxd-space-sm)] right-[calc(var(--pxd-pane-padding)+var(--control-height-sm,28px))] text-muted-foreground"
               :aria-pressed="preferences.affixPickerMaximized"
               :aria-label="maximizeLabel"
               :title="maximizeLabel"

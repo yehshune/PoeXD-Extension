@@ -714,7 +714,7 @@ onUnmounted(() => {
               'left-[var(--poexd-affix-panel-left,0px)] inset-y-0 flex h-auto max-h-none w-[var(--poexd-affix-panel-width,100vw)] max-w-none flex-col gap-0 rounded-none p-0',
               affixDemoMode ? 'pointer-events-none select-none' : '',
             ]"
-            close-class="right-[var(--pxd-pane-padding)] top-[11px]"
+            close-class="right-[var(--pxd-pane-padding)] top-[var(--pxd-space-sm)]"
             @pointer-down-outside="(e) => e.preventDefault()"
             @interact-outside="(e) => e.preventDefault()"
             @escape-key-down="(e) => e.preventDefault()"

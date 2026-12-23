@@ -783,7 +783,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'filterPane.dialog.syncOfficialCategory': '同时应用到官方道具过滤',
   'filterPane.header.syncCategoryTitle': '将官方市集的物品种类设为「{category}」',
   'filterPane.header.syncCategoryToast': '已将市集物品种类设为：{category}',
-  'filterPane.header.targetGroup': '加入群组 {index}',
 
   'modItem.select.title': '加入目标群组；取消勾选即移除',
   'modItem.select.aria': '加入此词缀',
@@ -806,6 +805,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'modItem.badge.mutexTitle':
     '与已选的「{mods}」属于同一互斥群组，无法同时出现在同一物品上（不影响勾选与套用）',
   'modItem.tagFilterTitle': '左键按「{tag}」筛选・右键排除',
+  'filterPane.filters.label': '筛选',
+  'filterPane.filters.title': '物品等级与词缀标签',
   'filterPane.tagFilter.label': '标签',
   'filterPane.tagFilter.title': '按词缀标签筛选（左键包含・右键排除）',
   'filterPane.tagFilter.header': '词缀标签',

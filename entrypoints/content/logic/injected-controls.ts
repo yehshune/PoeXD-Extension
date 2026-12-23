@@ -105,7 +105,11 @@ export function injectCustomStyles(): void {
     }
     /* 詞綴選擇器正在加入的群組 */
     .poexd-affix-table-btn[aria-pressed='true'] {
-      box-shadow: inset 0 0 0 1px currentColor !important;
+      color: oklch(0.18 0 0) !important;
+      background-color: oklch(0.78 0.1 75) !important;
+    }
+    .filter-group:has(.poexd-affix-table-btn[aria-pressed='true']) {
+      box-shadow: -3px 0 0 oklch(0.78 0.1 75) !important;
     }
     .poexd-affix-table-btn + .filter-select-mutate {
       width: calc(100% - ${AFFIX_TABLE_BUTTON_SPEC.widthPx + AFFIX_TABLE_BUTTON_SPEC.gapPx}px) !important;

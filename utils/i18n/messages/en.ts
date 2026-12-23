@@ -837,7 +837,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'filterPane.dialog.syncOfficialCategory': 'Also apply to official item filter',
   'filterPane.header.syncCategoryTitle': 'Set official trade item category to "{category}"',
   'filterPane.header.syncCategoryToast': 'Trade item category set to: {category}',
-  'filterPane.header.targetGroup': 'Adding to group {index}',
 
   'modItem.select.title': 'Add to the target group; uncheck to remove',
   'modItem.select.aria': 'Add this mod',
@@ -862,6 +861,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'modItem.badge.mutexTitle':
     'Shares a mod group with selected "{mods}" and cannot roll together on one item (does not block selection or applying)',
   'modItem.tagFilterTitle': 'Left-click to filter by "{tag}" · Right-click to exclude',
+  'filterPane.filters.label': 'Filters',
+  'filterPane.filters.title': 'Item level and mod tags',
   'filterPane.tagFilter.label': 'Tags',
   'filterPane.tagFilter.title': 'Filter by mod tags (Left-click include · Right-click exclude)',
   'filterPane.tagFilter.header': 'Mod Tags',
