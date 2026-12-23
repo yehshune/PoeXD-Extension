@@ -25,7 +25,6 @@ import LiveSearchPrimaryPane from './sidebar/LiveSearchPrimaryPane.vue';
 import LiveSearchConsoleSettingsPane from './sidebar/LiveSearchConsoleSettingsPane.vue';
 import TemporarySearchDialog from './sidebar/TemporarySearchDialog.vue';
 import UpdateNotice from './sidebar/UpdateNotice.vue';
-import SidebarPinChoice from './sidebar/layout/SidebarPinChoice.vue';
 import SidebarNavRail, { type LiveSearchPrimaryTab } from './sidebar/layout/SidebarNavRail.vue';
 import { SIDEBAR_NAV_TABS } from './sidebar/sidebar-module-presentation';
 import SidebarGlobalDialog from './sidebar/layout/SidebarGlobalDialog.vue';
@@ -68,7 +67,7 @@ import {
   usesSidebarPaneScroll,
   type SettingsSectionId,
 } from '@/utils/sidebar-modules';
-import type { ReleaseHighlightAction, SettingsFocusRequest } from '@/utils/release-highlights';
+import type { SettingsFocusRequest } from '@/utils/release-highlights';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
@@ -233,8 +232,6 @@ const {
   updateNoticeVersion,
   updateNoticeHighlights,
   dismissUpdateNotice,
-  showPinChoice,
-  choosePinning,
 } = useSidebarOnboarding({
   pageRole: () => pageRole,
   sidebarStateReady,
@@ -243,8 +240,6 @@ const {
   appVersion,
   gameVersion: version,
   onStartTour: () => pageGuide.startTour(),
-  guideActive: () => pageGuide.state.mode !== 'idle',
-  onPinChoice: setSidebarPinned,
 });
 
 // 改版提示的新功能按鈕：切到系統設定分頁並捲到對應區塊或設定列
@@ -285,19 +280,6 @@ const handleOpenMarketAnalytics = async () => {
     await extensionMessaging.sendMessage('marketAnalytics:openPage', undefined);
   } catch (err) {
     console.error('[PoeXD Sidebar] 開啟市集統計失敗:', err);
-  }
-};
-
-/** 改版提示上不在設定裡的新功能（ReleaseHighlight 的 `action`） */
-const runReleaseHighlightAction = (action: ReleaseHighlightAction) => {
-  switch (action) {
-    case 'open-market-analytics':
-      void handleOpenMarketAnalytics();
-      return;
-    default: {
-      const unhandled: never = action;
-      console.warn('[PoeXD Sidebar] 未處理的改版提示動作:', unhandled);
-    }
   }
 };
 
@@ -603,14 +585,7 @@ onUnmounted(() => {
                     :highlights="updateNoticeHighlights"
                     @dismiss="dismissUpdateNotice"
                     @open-section="openSettingsSection"
-                    @run-action="runReleaseHighlightAction"
                   />
-                </div>
-                <div
-                  v-if="showPinChoice"
-                  class="shrink-0 px-[var(--pxd-pane-padding)] pt-[var(--pxd-pane-padding)]"
-                >
-                  <SidebarPinChoice @choose="choosePinning" />
                 </div>
                 <!-- 分頁第一次在展開的側邊欄顯示時才掛載，之後以 v-show 保留狀態 -->
                 <BookmarkPane

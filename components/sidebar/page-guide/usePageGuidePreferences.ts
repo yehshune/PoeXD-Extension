@@ -50,6 +50,9 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
     setupWritable.marketTranslationResultBilingual =
       snapshot.marketTranslationResultBilingual === true;
     setupWritable.sidebarPosition = snapshot.sidebarPosition ?? DEFAULT_PREFERENCES.sidebarPosition;
+    setupWritable.sidebarPinned = snapshot.sidebarPinned !== false;
+    setupWritable.sidebarHotkey =
+      snapshot.enableHotkeys === false ? '' : (snapshot.hotkeyToggleSidebar ?? '');
     setupWritable.fontSizeScale = snapshot.fontSizeScale ?? DEFAULT_PREFERENCES.fontSizeScale;
     setupWritable.compactDensity = snapshot.densityScale === 0.8;
     setupWritable.enableTwoColumnLayout = snapshot.enableTwoColumnLayout === true;
@@ -130,6 +133,9 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
   const setSidebarPosition = (value: SidebarPosition) =>
     updatePreference({ sidebarPosition: value }, '側邊欄位置');
 
+  const setSidebarPinned = (value: boolean) =>
+    updatePreference({ sidebarPinned: value }, '側邊欄釘住');
+
   const setFontSizeScale = (value: number) =>
     updatePreference({ fontSizeScale: clampFontSizeScale(value) }, '字體大小');
 
@@ -183,6 +189,7 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
     setMarketTranslationBilingual,
     setMarketTranslationResultBilingual,
     setSidebarPosition,
+    setSidebarPinned,
     setFontSizeScale,
     setCompactDensity,
     setEnableTwoColumnLayout,

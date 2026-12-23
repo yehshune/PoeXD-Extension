@@ -48,117 +48,136 @@ export interface PageGuideTourStep {
   /**
    * 步驟開放互動的範圍：
    * - `'sidebar'`：僅開放操作擴充側欄／微縮拉耳，於側欄下方蓋整面無挖洞黑幕封鎖官方頁面；
-   * - `'page'`：開放直接檢視與操作官方頁面（不蓋遮罩）。
+   * - `'page'`：設定步驟用。頁面與側欄都不壓暗、可直接操作，改了馬上看得到；
+   *   說明框固定在側欄對側的視窗下角，切換步驟時按鈕位置不變。
    */
   interactive?: PageGuideScope;
   when?: PageGuideStepCondition;
 }
 
+/** 設定導覽，以及「工具與資訊」裡可單獨觀看的功能介紹 */
+export type PageGuideTourId = 'setup' | 'sidebar' | 'affixes' | 'filter-shortcuts' | 'results';
+
 /**
- * 初始導覽：先調整語言、漢化與側欄外觀（後面的說明會用選好的語言顯示），
- * 再介紹功能。結果列一律用示意結果列說明，不依賴目前頁面有沒有搜尋結果。
+ * setup 是第一次展開側邊欄時自動開始的設定導覽，只調整設定，不介紹功能；
+ * 語言排第一步，後面的說明會用選好的語言顯示。
+ * 其他是功能介紹，由使用者自己挑。結果列一律用示意結果列說明，不依賴目前頁面有沒有搜尋結果。
  */
-export const PAGE_GUIDE_TOUR_STEPS: readonly PageGuideTourStep[] = Object.freeze([
-  {
-    id: 'locale',
-    titleKey: 'pageGuide.tour.locale.title',
-    bodyKey: 'pageGuide.tour.locale.body',
-    setup: 'locale',
-  },
-  {
-    id: 'market-translation',
-    titleKey: 'pageGuide.tour.marketTranslation.title',
-    bodyKey: 'pageGuide.tour.marketTranslation.body',
-    setup: 'market-translation',
-    when: 'market-translation-offer',
-  },
-  {
-    id: 'appearance',
-    targetId: 'sidebar-panel',
-    titleKey: 'pageGuide.tour.appearance.title',
-    bodyKey: 'pageGuide.tour.appearance.body',
-    setup: 'appearance',
-    // 讓使用者能直接拖曳側欄內側邊緣調整寬度，同時封鎖背後官方頁面
-    interactive: 'sidebar',
-  },
-  {
-    id: 'sidebar',
-    targetId: 'sidebar-nav',
-    titleKey: 'pageGuide.tour.sidebar.title',
-    bodyKey: 'pageGuide.tour.sidebar.body',
-  },
-  {
-    id: 'collapse',
-    targetId: 'sidebar-collapse',
-    // 進入步驟時直接收合側邊欄，讓使用者實際看到貼邊 20px 微縮拉耳並可直接移入、點擊或上下拖曳
-    scope: 'page',
-    titleKey: 'pageGuide.tour.collapse.title',
-    bodyKey: 'pageGuide.tour.collapse.body',
-    interactive: 'sidebar',
-  },
-  {
-    id: 'page-layout',
-    scope: 'page',
-    needs: 'filters',
-    titleKey: 'pageGuide.tour.pageLayout.title',
-    bodyKey: 'pageGuide.tour.pageLayout.body',
-    setup: 'page-layout',
-    // 保持整張官方頁面明亮且可直接滑過頂部 Logo 或拖曳雙欄分隔線
-    interactive: 'page',
-  },
-  {
-    id: 'affix-selector',
-    targetId: 'affix-selector',
-    titleKey: 'pageGuide.tour.affixSelector.title',
-    bodyKey: 'pageGuide.tour.affixSelector.body',
-    setup: 'demo-replay',
-    demo: 'affix-selector',
-  },
-  {
-    id: 'tier',
-    targetId: 'tier-trigger',
-    titleKey: 'pageGuide.tour.tier.title',
-    bodyKey: 'pageGuide.tour.tier.body',
-    demo: 'tier-menu',
-    demoTargetId: 'tier-menu',
-  },
-  {
-    id: 'filter-shortcuts',
-    targetId: 'filter-shortcut-bar',
-    titleKey: 'pageGuide.tour.filterShortcuts.title',
-    bodyKey: 'pageGuide.tour.filterShortcuts.body',
-    // 關閉時仍顯示此步，讓使用者直接在說明框開啟快捷篩選列
-    setup: 'filter-shortcuts',
-    when: 'trade-search-form',
-  },
-  {
-    id: 'result-actions',
-    targetId: 'mock-result-actions',
-    titleKey: 'pageGuide.tour.resultActions.title',
-    bodyKey: 'pageGuide.tour.resultActions.body',
-    setup: 'result-features',
-    demoFocus: 'actions',
-  },
-  {
-    id: 'result-mods',
-    targetId: 'mock-result-mods',
-    titleKey: 'pageGuide.tour.resultMods.title',
-    bodyKey: 'pageGuide.tour.resultMods.body',
-    setup: 'result-features',
-    demoFocus: 'mods',
-  },
-  {
-    id: 'result-price',
-    targetId: 'mock-result-price',
-    titleKey: 'pageGuide.tour.resultPrice.title',
-    bodyKey: 'pageGuide.tour.resultPrice.body',
-    setup: 'result-features',
-    demoFocus: 'price',
-  },
-  {
-    id: 'settings',
-    targetId: 'sidebar-settings-tab',
-    titleKey: 'pageGuide.tour.settings.title',
-    bodyKey: 'pageGuide.tour.settings.body',
-  },
-]);
+export const PAGE_GUIDE_TOURS = Object.freeze<
+  Record<PageGuideTourId, readonly PageGuideTourStep[]>
+>({
+  setup: [
+    {
+      id: 'locale',
+      titleKey: 'pageGuide.tour.locale.title',
+      bodyKey: 'pageGuide.tour.locale.body',
+      setup: 'locale',
+      interactive: 'page',
+    },
+    {
+      id: 'market-translation',
+      titleKey: 'pageGuide.tour.marketTranslation.title',
+      bodyKey: 'pageGuide.tour.marketTranslation.body',
+      setup: 'market-translation',
+      interactive: 'page',
+      when: 'market-translation-offer',
+    },
+    {
+      id: 'appearance',
+      targetId: 'sidebar-panel',
+      titleKey: 'pageGuide.tour.appearance.title',
+      bodyKey: 'pageGuide.tour.appearance.body',
+      setup: 'appearance',
+      interactive: 'page',
+    },
+    {
+      id: 'page-layout',
+      scope: 'page',
+      needs: 'filters',
+      titleKey: 'pageGuide.tour.pageLayout.title',
+      bodyKey: 'pageGuide.tour.pageLayout.body',
+      setup: 'page-layout',
+      // 保持整張官方頁面明亮且可直接滑過頂部 Logo 或拖曳雙欄分隔線
+      interactive: 'page',
+    },
+    {
+      id: 'finish',
+      targetId: 'sidebar-settings-tab',
+      titleKey: 'pageGuide.tour.finish.title',
+      bodyKey: 'pageGuide.tour.finish.body',
+      interactive: 'page',
+    },
+  ],
+  sidebar: [
+    {
+      id: 'sidebar',
+      targetId: 'sidebar-nav',
+      titleKey: 'pageGuide.tour.sidebar.title',
+      bodyKey: 'pageGuide.tour.sidebar.body',
+    },
+    {
+      id: 'collapse',
+      targetId: 'sidebar-collapse',
+      // 進入步驟時直接收合側邊欄，讓使用者實際看到貼邊 20px 微縮拉耳並可直接移入、點擊或上下拖曳
+      scope: 'page',
+      titleKey: 'pageGuide.tour.collapse.title',
+      bodyKey: 'pageGuide.tour.collapse.body',
+      interactive: 'sidebar',
+    },
+  ],
+  affixes: [
+    {
+      id: 'affix-selector',
+      targetId: 'affix-selector',
+      titleKey: 'pageGuide.tour.affixSelector.title',
+      bodyKey: 'pageGuide.tour.affixSelector.body',
+      setup: 'demo-replay',
+      demo: 'affix-selector',
+    },
+    {
+      id: 'tier',
+      targetId: 'tier-trigger',
+      titleKey: 'pageGuide.tour.tier.title',
+      bodyKey: 'pageGuide.tour.tier.body',
+      demo: 'tier-menu',
+      demoTargetId: 'tier-menu',
+    },
+  ],
+  'filter-shortcuts': [
+    {
+      id: 'filter-shortcuts',
+      targetId: 'filter-shortcut-bar',
+      titleKey: 'pageGuide.tour.filterShortcuts.title',
+      bodyKey: 'pageGuide.tour.filterShortcuts.body',
+      // 關閉時仍顯示此步，讓使用者直接在說明框開啟快捷篩選列
+      setup: 'filter-shortcuts',
+      when: 'trade-search-form',
+    },
+  ],
+  results: [
+    {
+      id: 'result-actions',
+      targetId: 'mock-result-actions',
+      titleKey: 'pageGuide.tour.resultActions.title',
+      bodyKey: 'pageGuide.tour.resultActions.body',
+      setup: 'result-features',
+      demoFocus: 'actions',
+    },
+    {
+      id: 'result-mods',
+      targetId: 'mock-result-mods',
+      titleKey: 'pageGuide.tour.resultMods.title',
+      bodyKey: 'pageGuide.tour.resultMods.body',
+      setup: 'result-features',
+      demoFocus: 'mods',
+    },
+    {
+      id: 'result-price',
+      targetId: 'mock-result-price',
+      titleKey: 'pageGuide.tour.resultPrice.title',
+      bodyKey: 'pageGuide.tour.resultPrice.body',
+      setup: 'result-features',
+      demoFocus: 'price',
+    },
+  ],
+});

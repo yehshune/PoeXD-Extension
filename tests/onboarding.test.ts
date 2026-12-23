@@ -9,7 +9,6 @@ import {
   dismissUpdate,
   markTourStarted,
   markExpandHintSeen,
-  markPinChoiceMade,
   parseOnboardingState,
   shouldOfferMarketTranslation,
   type OnboardingStorageArea,
@@ -40,7 +39,6 @@ describe('createInstallOnboardingState', () => {
     expect(createInstallOnboardingState('install', '1.5.0')).toEqual({
       tourPending: true,
       expandHintPending: true,
-      pinChoicePending: true,
       lastSeenVersion: '1.5.0',
     });
   });
@@ -280,37 +278,6 @@ describe('shouldOfferMarketTranslation', () => {
     expect(
       shouldOfferMarketTranslation({ hostname: 'www.pathofexile.com', displayLocale: 'en' }),
     ).toBe(false);
-  });
-});
-
-describe('Sidebar Pinning choice', () => {
-  it('is cleared once the user chooses, and never offered to existing users', () => {
-    const initial = createInstallOnboardingState('install', '1.5.0')!;
-    expect(markPinChoiceMade(initial)).not.toHaveProperty('pinChoicePending');
-    expect(initial.pinChoicePending).toBe(true);
-    expect(
-      parseOnboardingState({ tourPending: false, expandHintPending: false }),
-    ).not.toHaveProperty('pinChoicePending');
-  });
-
-  it('survives an update that arrives before the tour was started', () => {
-    const current = createInstallOnboardingState('install', '1.5.0')!;
-    const updated = createUpdateOnboardingState({
-      reason: 'update',
-      version: '1.6.0',
-      previousVersion: '1.5.0',
-      current,
-    });
-    expect(updated?.pinChoicePending).toBe(true);
-  });
-
-  it('is persisted by the store', async () => {
-    const area = createArea({
-      [ONBOARDING_STORAGE_KEY]: createInstallOnboardingState('install', '1.5.0'),
-    });
-    await createOnboardingStore(area).update(markPinChoiceMade);
-    expect(area.values[ONBOARDING_STORAGE_KEY]).not.toHaveProperty('pinChoicePending');
-    expect(area.set).toHaveBeenCalledTimes(1);
   });
 });
 

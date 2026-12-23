@@ -289,7 +289,7 @@ describe('useSidebarOnboarding', () => {
       expandHintPending: true,
       tourPending: true,
       updatePending: true,
-      lastSeenVersion: '1.15.0',
+      lastSeenVersion: '1.19.0',
     };
     const listeners = new Set<(next: OnboardingState) => void>();
     const updateCalls: number[] = [];
@@ -318,7 +318,7 @@ describe('useSidebarOnboarding', () => {
         sidebarStateReady,
         preferencesReady,
         isCollapsed,
-        appVersion: 'v1.15.1',
+        appVersion: 'v1.19.0',
         onStartTour,
         store,
       }),
@@ -352,84 +352,11 @@ describe('useSidebarOnboarding', () => {
     expect(listeners.size).toBe(0);
   });
 
-  it('offers the Sidebar Pinning choice after the tour, once, to fresh installs only', async () => {
-    let state: OnboardingState = {
-      ...NO_ONBOARDING,
-      tourPending: true,
-      pinChoicePending: true,
-    };
-    const store: OnboardingStore = {
-      read: vi.fn(async () => state),
-      update: vi.fn(async (mutate) => {
-        state = mutate(state);
-        return state;
-      }),
-      subscribe: vi.fn(() => () => {}),
-    };
-    const isCollapsed = shallowRef(true);
-    const guideActive = shallowRef(false);
-    const onPinChoice = vi.fn();
-    const { result, unmount } = withSetup(() =>
-      useSidebarOnboarding({
-        pageRole: 'normal',
-        sidebarStateReady: true,
-        preferencesReady: true,
-        isCollapsed,
-        appVersion: 'v1.15.1',
-        onStartTour: () => {
-          guideActive.value = true;
-        },
-        guideActive,
-        onPinChoice,
-        store,
-      }),
-    );
-    await flushPromises();
-    expect(result.showPinChoice.value).toBe(false);
-
-    // 第一次展開先跑導覽，導覽結束才出現選擇卡片
-    isCollapsed.value = false;
-    await flushPromises();
-    expect(result.showPinChoice.value).toBe(false);
-    guideActive.value = false;
-    await nextTick();
-    expect(result.showPinChoice.value).toBe(true);
-
-    result.choosePinning(false);
-    await flushPromises();
-    expect(onPinChoice).toHaveBeenCalledWith(false);
-    expect(result.showPinChoice.value).toBe(false);
-    expect(state.pinChoicePending).toBeUndefined();
-    unmount();
-  });
-
-  it('never offers the Sidebar Pinning choice to users without onboarding state', async () => {
-    const store: OnboardingStore = {
-      read: vi.fn(async () => NO_ONBOARDING),
-      update: vi.fn(async () => NO_ONBOARDING),
-      subscribe: vi.fn(() => () => {}),
-    };
-    const { result, unmount } = withSetup(() =>
-      useSidebarOnboarding({
-        pageRole: 'normal',
-        sidebarStateReady: true,
-        preferencesReady: true,
-        isCollapsed: false,
-        appVersion: 'v1.15.1',
-        onStartTour: vi.fn(),
-        store,
-      }),
-    );
-    await flushPromises();
-    expect(result.showPinChoice.value).toBe(false);
-    unmount();
-  });
-
   it('keeps a game-specific highlight pending for the other game after dismissing elsewhere', async () => {
     let state: OnboardingState = {
       ...NO_ONBOARDING,
       updatePending: true,
-      lastSeenVersion: '1.18.0',
+      lastSeenVersion: '1.19.0',
       highlightsSinceVersion: '1.17.1',
     };
     const store: OnboardingStore = {
@@ -447,7 +374,7 @@ describe('useSidebarOnboarding', () => {
         sidebarStateReady: true,
         preferencesReady: true,
         isCollapsed: false,
-        appVersion: 'v1.18.0',
+        appVersion: 'v1.19.0',
         gameVersion,
         onStartTour: vi.fn(),
         store,
@@ -455,9 +382,13 @@ describe('useSidebarOnboarding', () => {
     );
     await flushPromises();
 
-    // PoE 1：1.18 只有 PoE 2 專屬項目，提示照常顯示但沒有項目
+    // PoE 1：只看到共用項目
     expect(result.showUpdateNotice.value).toBe(true);
-    expect(result.updateNoticeHighlights.value).toEqual([]);
+    expect(result.updateNoticeHighlights.value.map((h) => h.id)).toEqual([
+      'sidebar-pinning',
+      'affix-selector',
+      'conversion-currency',
+    ]);
     result.dismissUpdateNotice();
     await flushPromises();
     expect(state).toMatchObject({ updatePending: true, updateDismissedOn: 'poe1' });
@@ -476,6 +407,33 @@ describe('useSidebarOnboarding', () => {
     await flushPromises();
     expect(state).not.toHaveProperty('updatePending');
     expect(state).not.toHaveProperty('updateDismissedOn');
+    expect(result.showUpdateNotice.value).toBe(false);
+  });
+
+  it('stays silent for updates without anything worth introducing, such as a bug-fix release', async () => {
+    const store: OnboardingStore = {
+      read: vi.fn(async () => ({
+        ...NO_ONBOARDING,
+        updatePending: true,
+        lastSeenVersion: '1.19.1',
+        highlightsSinceVersion: '1.19.0',
+      })),
+      update: vi.fn(async () => NO_ONBOARDING),
+      subscribe: vi.fn(() => () => {}),
+    };
+    const { result } = withSetup(() =>
+      useSidebarOnboarding({
+        pageRole: 'normal',
+        sidebarStateReady: true,
+        preferencesReady: true,
+        isCollapsed: false,
+        appVersion: 'v1.19.1',
+        gameVersion: 'poe2',
+        onStartTour: vi.fn(),
+        store,
+      }),
+    );
+    await flushPromises();
     expect(result.showUpdateNotice.value).toBe(false);
   });
 

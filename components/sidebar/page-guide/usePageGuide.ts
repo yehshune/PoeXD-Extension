@@ -19,9 +19,10 @@ import {
   type PageGuideTargetId,
 } from './page-guide-targets';
 import {
-  PAGE_GUIDE_TOUR_STEPS,
+  PAGE_GUIDE_TOURS,
   type PageGuideDemoFocus,
   type PageGuideStepCondition,
+  type PageGuideTourId,
   type PageGuideTourStep,
 } from './page-guide-tour';
 import { usePageGuideDemoRunner } from './usePageGuideDemoRunner';
@@ -46,6 +47,7 @@ const DEMO_TARGET_RETRY_MS = 50;
 export type GuideMode = 'idle' | 'point' | 'tour' | 'preview';
 
 export interface PageGuideSessionOptions {
+  /** 測試用：不論開始哪一段導覽都播放這些步驟 */
   steps?: readonly PageGuideTourStep[];
 }
 
@@ -65,7 +67,6 @@ export function createPageGuideSession(
   initialHost?: PageGuideHost,
   options: PageGuideSessionOptions = {},
 ) {
-  const steps = options.steps ?? PAGE_GUIDE_TOUR_STEPS;
   const scope = effectScope(true);
 
   const session = scope.run(() => {
@@ -82,16 +83,19 @@ export function createPageGuideSession(
       demoFocus: null as PageGuideDemoFocus | null,
     });
     const elementWritable = shallowRef<Element | null>(null);
+    const activeSteps = shallowRef(options.steps ?? PAGE_GUIDE_TOURS.setup);
 
     let activeDemoAction: PageGuideDemoAction | null = null;
     let pendingDemoStatFilter: { promise: Promise<boolean>; token: number } | null = null;
     let pointTimer: ReturnType<typeof setTimeout> | undefined;
     let runToken = 0;
     let expandOnTourExit = false;
+    /** 側欄目前的收合狀態是導覽造成的；使用者在導覽中自己收起時不幫忙展開 */
+    let collapsedByTour = false;
 
     const currentStep = computed(() =>
       stateWritable.mode === 'tour'
-        ? (steps.find((step) => step.id === stateWritable.stepId) ?? null)
+        ? (activeSteps.value.find((step) => step.id === stateWritable.stepId) ?? null)
         : null,
     );
 
@@ -205,7 +209,7 @@ export function createPageGuideSession(
     const visibleSteps = computed(() => {
       // 依賴 attachedHost 以在 attach/detach 後重新評估環境條件
       void attachedHost.value;
-      return steps.filter((step) => !step.when || isConditionMet(step.when));
+      return activeSteps.value.filter((step) => !step.when || isConditionMet(step.when));
     });
 
     const locate = async (targetId: PageGuideTargetId, token: number): Promise<Element | null> => {
@@ -232,6 +236,7 @@ export function createPageGuideSession(
         (scopeKind === 'sidebar' && collapsed) || (scopeKind === 'page' && !collapsed);
       if (!needsToggle) return;
       bridge.toggleCollapse();
+      collapsedByTour = !collapsed;
       await bridge.wait(SIDEBAR_LAYOUT_TRANSITION_MS + 80);
     };
 
@@ -250,8 +255,9 @@ export function createPageGuideSession(
       runToken += 1;
       reset();
       if (wasTour) {
-        const shouldExpand = expandOnTourExit;
+        const shouldExpand = expandOnTourExit && collapsedByTour;
         expandOnTourExit = false;
+        collapsedByTour = false;
         if (shouldExpand && bridge.isCollapsed()) {
           bridge.toggleCollapse();
         }
@@ -358,7 +364,12 @@ export function createPageGuideSession(
       return index >= 0 ? index : stateWritable.stepIndex;
     };
 
-    const startTour = async () => {
+    const startTour = async (tourId: PageGuideTourId = 'setup') => {
+      activeSteps.value = options.steps ?? PAGE_GUIDE_TOURS[tourId];
+      if (visibleSteps.value.length === 0) {
+        bridge.notify(t('pageGuide.point.notFound'));
+        return;
+      }
       if (stateWritable.mode !== 'tour') {
         expandOnTourExit = !bridge.isCollapsed();
       }
@@ -468,6 +479,7 @@ export function createPageGuideSession(
       setMarketTranslation: prefs.setMarketTranslation,
       setMarketTranslationBilingual: prefs.setMarketTranslationBilingual,
       setMarketTranslationResultBilingual: prefs.setMarketTranslationResultBilingual,
+      setSidebarPinned: prefs.setSidebarPinned,
       setSidebarPosition: prefs.setSidebarPosition,
       setFontSizeScale: prefs.setFontSizeScale,
       setCompactDensity: prefs.setCompactDensity,

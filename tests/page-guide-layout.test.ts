@@ -9,7 +9,6 @@ import {
   expandTargetRectForCallouts,
   isWideGuideSetupLayout,
   placeAffixDemoBubble,
-  placePageLayoutBubble,
   rectsOverlap,
   resolveGuideBubbleWidthPx,
   resolveMockShowcaseLayout,
@@ -307,32 +306,6 @@ describe('affix-demo & collapse-demo bubble placement helpers', () => {
     );
     expect(left).toBe(780);
   });
-
-  it('places page-layout bubble at bottom-right and leaves extra margin when sidebar is on the right', () => {
-    expect(
-      placePageLayoutBubble({ width: 360, height: 240 }, { width: 1440, height: 900 }, 'left'),
-    ).toEqual({
-      top: 636,
-      left: 1056,
-      placement: 'bottom',
-    });
-
-    expect(
-      placePageLayoutBubble({ width: 360, height: 240 }, { width: 1440, height: 900 }, 'right'),
-    ).toEqual({
-      top: 636,
-      left: 1004,
-      placement: 'bottom',
-    });
-
-    expect(
-      placePageLayoutBubble({ width: 360, height: 240 }, { width: 380, height: 260 }, 'right'),
-    ).toEqual({
-      top: 8,
-      left: 8,
-      placement: 'bottom',
-    });
-  });
 });
 
 describe('equality & overlap predicates', () => {
@@ -365,9 +338,7 @@ describe('equality & overlap predicates', () => {
 });
 
 describe('resolveGuideBubbleWidthPx, isWideGuideSetupLayout & resolveMockShowcaseLayout', () => {
-  it('assigns 360px to standard steps, 500px to market-translation, and 520px/360px to stacked/side result steps', () => {
-    expect(resolveGuideBubbleWidthPx('market-translation')).toBe(500);
-    expect(resolveGuideBubbleWidthPx('locale')).toBe(360);
+  it('assigns 360px to standard steps and 520px/360px to stacked/side result steps', () => {
     expect(resolveGuideBubbleWidthPx('sidebar')).toBe(360);
     expect(resolveGuideBubbleWidthPx('result-actions', 'stack')).toBe(520);
     expect(resolveGuideBubbleWidthPx('result-actions', 'side')).toBe(360);

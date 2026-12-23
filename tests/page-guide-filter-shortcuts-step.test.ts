@@ -7,7 +7,7 @@ import {
   type PageGuideHost,
 } from '@/components/sidebar/page-guide/usePageGuide';
 import {
-  PAGE_GUIDE_TOUR_STEPS,
+  PAGE_GUIDE_TOURS,
   type PageGuideTourStep,
 } from '@/components/sidebar/page-guide/page-guide-tour';
 import { getPageGuideTarget } from '@/components/sidebar/page-guide/page-guide-targets';
@@ -40,7 +40,7 @@ function createFakeHost(
   };
 }
 
-const filterShortcutsStep = PAGE_GUIDE_TOUR_STEPS.find((step) => step.id === 'filter-shortcuts')!;
+const filterShortcutsStep = PAGE_GUIDE_TOURS['filter-shortcuts'][0]!;
 
 const steps: PageGuideTourStep[] = [
   {
@@ -53,14 +53,12 @@ const steps: PageGuideTourStep[] = [
 ];
 
 describe('filter shortcuts tour step', () => {
-  it('points at the filter shortcut bar host, includes its toggle setup, and follows the tier step', () => {
+  it('points at the filter shortcut bar host, includes its toggle setup', () => {
     expect(filterShortcutsStep.targetId).toBe('filter-shortcut-bar');
     expect(filterShortcutsStep.setup).toBe('filter-shortcuts');
     expect(getPageGuideTarget('filter-shortcut-bar').selectors).toEqual([
       'poexd-filter-shortcut-bar',
     ]);
-    const ids = PAGE_GUIDE_TOUR_STEPS.map((step) => step.id);
-    expect(ids.indexOf('filter-shortcuts')).toBe(ids.indexOf('tier') + 1);
   });
 
   it('stays in the tour when the bar is disabled so the user can turn it on from the step', async () => {
@@ -128,6 +126,23 @@ describe('filter shortcuts tour step', () => {
 
     await guide.startTour();
     expect(guide.stepCount.value).toBe(1);
+
+    guide.dispose();
+  });
+
+  it('explains instead of opening an empty guide when the page has no bar', async () => {
+    const notify = vi.fn();
+    const guide = createPageGuideSession({
+      ...createFakeHost(
+        await createTestPreferences(),
+        'https://www.pathofexile.com/trade2/exchange/poe2/Standard',
+      ),
+      notify,
+    });
+
+    await guide.startTour('filter-shortcuts');
+    expect(guide.state.mode).toBe('idle');
+    expect(notify).toHaveBeenCalledTimes(1);
 
     guide.dispose();
   });

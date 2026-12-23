@@ -62,6 +62,9 @@ export interface PageGuideSetupState {
   readonly marketTranslationResultBilingual: boolean;
   readonly reloadRequired: boolean;
   readonly sidebarPosition: SidebarPosition;
+  readonly sidebarPinned: boolean;
+  /** 展開或收合側邊欄的快捷鍵；停用快捷鍵或未設定時為空字串 */
+  readonly sidebarHotkey: string;
   readonly fontSizeScale: number;
   readonly compactDensity: boolean;
   readonly enableTwoColumnLayout: boolean;
@@ -88,6 +91,8 @@ export function createInitialSetupState(): MutablePageGuideSetupState {
     marketTranslationResultBilingual: DEFAULT_PREFERENCES.marketTranslationResultBilingual,
     reloadRequired: false,
     sidebarPosition: DEFAULT_PREFERENCES.sidebarPosition,
+    sidebarPinned: DEFAULT_PREFERENCES.sidebarPinned,
+    sidebarHotkey: DEFAULT_PREFERENCES.hotkeyToggleSidebar,
     fontSizeScale: DEFAULT_PREFERENCES.fontSizeScale,
     compactDensity: DEFAULT_PREFERENCES.densityScale === 0.8,
     enableTwoColumnLayout: DEFAULT_PREFERENCES.enableTwoColumnLayout,
@@ -135,3 +140,21 @@ export const RESULT_FEATURE_TOGGLES: Readonly<
   ],
   price: [{ key: 'enablePriceComparison', labelKey: 'settings.priceComparison.label' }],
 });
+
+/** 側邊欄顯示方式：常駐（釘住）或浮在頁面上，需要時才打開 */
+export const SIDEBAR_PINNING_CHOICES: readonly {
+  pinned: boolean;
+  labelKey: I18nKey;
+  descriptionKey: I18nKey;
+}[] = Object.freeze([
+  {
+    pinned: true,
+    labelKey: 'pageGuide.setup.pinning.pinned',
+    descriptionKey: 'pageGuide.setup.pinning.pinnedDescription',
+  },
+  {
+    pinned: false,
+    labelKey: 'pageGuide.setup.pinning.floating',
+    descriptionKey: 'pageGuide.setup.pinning.floatingDescription',
+  },
+]);

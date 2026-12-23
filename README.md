@@ -23,7 +23,7 @@
 | Microsoft Edge            | [Edge 附加元件](https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb)                                                                           |
 | 手動安裝（不會自動更新）  | 到 [Releases](https://github.com/yehshune/PoeXD-Extension/releases) 下載 `chromium.zip` 解壓縮，在 `chrome://extensions/` 開啟「開發人員模式」→「載入未封裝項目」選擇該資料夾 |
 
-商店版會自動更新，建議優先使用；Firefox 目前尚未上架。安裝後開啟[官方交易網站](https://www.pathofexile.com/trade)（亦支援 PoE 2 新網域 `pathofexile2.com`、台服、騰訊服與韓服），點擊視窗側邊的貼邊收合拉耳即可展開側邊欄並開始導覽，詳見[第一次使用](https://yehshune.github.io/poexd/#first-run)。
+商店版會自動更新，建議優先使用；Firefox 目前尚未上架。安裝後開啟[官方交易網站](https://www.pathofexile.com/trade)（亦支援 PoE 2 新網域 `pathofexile2.com`、台服、騰訊服與韓服），點擊視窗側邊的貼邊收合拉耳（或按 `F2`）即可展開側邊欄並開始設定導覽，詳見[第一次使用](https://yehshune.github.io/poexd/#first-run)。
 
 ## 功能一覽
 

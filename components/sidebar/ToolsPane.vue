@@ -8,20 +8,10 @@ import {
   RELEASES_PAGE_URL,
   SUPPORT_PAGE_URL,
 } from '@/utils/support-links';
-import {
-  Coins,
-  Compass,
-  ExternalLink,
-  Heart,
-  Info,
-  MessageCircle,
-  Newspaper,
-  Play,
-  RefreshCw,
-} from '@lucide/vue';
-import { usePageGuide } from './page-guide/usePageGuide';
+import { Coins, ExternalLink, Heart, Info, MessageCircle, Newspaper, RefreshCw } from '@lucide/vue';
 import SettingsSection from './settings/SettingsSection.vue';
 import FeatureStatusSection from './tools/FeatureStatusSection.vue';
+import GuideSection from './tools/GuideSection.vue';
 import { pageFeatureHealth } from '@/utils/page-feature-health';
 import type { FeatureSetting } from '@/utils/page-feature-status';
 import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
@@ -55,8 +45,6 @@ const { active = true, featureStatusRequest = 0 } = defineProps<{
 const emit = defineEmits<{
   'open-setting': [setting: FeatureSetting];
 }>();
-
-const startTour = () => usePageGuide().startTour();
 
 const version = getPoeVersion();
 const displayVersion = computed(() => (version === 'poe2' ? 'PoE 2' : 'PoE 1'));
@@ -306,28 +294,7 @@ onUnmounted(() => {
 
 <template>
   <div class="flex flex-col gap-[var(--pxd-section-gap)]">
-    <!-- 使用導覽：隨時可以重看初始導覽 -->
-    <SettingsSection
-      section-id="tools-tour"
-      :title="t('tools.tour.title')"
-      :icon="Compass"
-      :collapsible="false"
-      :divided="false"
-    >
-      <p class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground">
-        {{ t('tools.tour.description') }}
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        data-tools-action="start-tour"
-        class="w-full"
-        @click="startTour"
-      >
-        <Play aria-hidden="true" />
-        {{ t('tools.tour.start') }}
-      </Button>
-    </SettingsSection>
+    <GuideSection />
 
     <!-- 價格換算資料 -->
     <SettingsSection

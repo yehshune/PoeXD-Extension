@@ -5,7 +5,7 @@ import {
   getPageGuideTarget,
   PAGE_GUIDE_TARGETS,
 } from '@/components/sidebar/page-guide/page-guide-targets';
-import { PAGE_GUIDE_TOUR_STEPS } from '@/components/sidebar/page-guide/page-guide-tour';
+import { PAGE_GUIDE_TOURS } from '@/components/sidebar/page-guide/page-guide-tour';
 
 function setVisible(el: Element, visible: boolean) {
   const size = visible ? 10 : 0;
@@ -244,29 +244,38 @@ describe('findPageGuideElement', () => {
   });
 });
 
+const ALL_STEPS = Object.values(PAGE_GUIDE_TOURS).flat();
+
 describe('page guide tour', () => {
   it('only points at known targets', () => {
-    for (const step of PAGE_GUIDE_TOUR_STEPS) {
+    for (const step of ALL_STEPS) {
       if (step.targetId) expect(PAGE_GUIDE_TARGETS).toHaveProperty(step.targetId);
     }
   });
 
   it('only leaves setup steps without a target', () => {
-    const untargeted = PAGE_GUIDE_TOUR_STEPS.filter((step) => !step.targetId);
+    const untargeted = ALL_STEPS.filter((step) => !step.targetId);
     expect(untargeted.every((step) => step.setup)).toBe(true);
   });
 
-  it('starts with the language step so later steps use the chosen language', () => {
-    expect(PAGE_GUIDE_TOUR_STEPS[0]?.setup).toBe('locale');
+  it('only adjusts settings in the setup tour, language first, without covering the page', () => {
+    expect(PAGE_GUIDE_TOURS.setup.map((step) => step.id)).toEqual([
+      'locale',
+      'market-translation',
+      'appearance',
+      'page-layout',
+      'finish',
+    ]);
+    expect(PAGE_GUIDE_TOURS.setup.every((step) => step.interactive === 'page')).toBe(true);
   });
 
   it('teaches result features on the mock row instead of waiting for real results', () => {
-    const resultSteps = PAGE_GUIDE_TOUR_STEPS.filter((step) => step.demoFocus);
+    const resultSteps = ALL_STEPS.filter((step) => step.demoFocus);
     expect(resultSteps.map((step) => step.demoFocus)).toEqual(['actions', 'mods', 'price']);
     expect(resultSteps.every((step) => step.targetId?.startsWith('mock-result-'))).toBe(true);
     expect(resultSteps.every((step) => step.setup === 'result-features')).toBe(true);
     expect(
-      PAGE_GUIDE_TOUR_STEPS.some(
+      ALL_STEPS.some(
         (step) => step.targetId && getPageGuideTarget(step.targetId).needs === 'results',
       ),
     ).toBe(false);

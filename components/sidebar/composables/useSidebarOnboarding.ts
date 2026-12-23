@@ -10,13 +10,12 @@ import {
   type MaybeRefOrGetter,
 } from 'vue';
 import { watchEffectOnce } from './watch-effect-once';
-import { getReleaseHighlights } from '@/utils/release-highlights';
+import { getReleaseHighlights, MAX_RELEASE_HIGHLIGHTS } from '@/utils/release-highlights';
 import {
   NO_ONBOARDING,
   createChromeOnboardingStore,
   dismissUpdate,
   markExpandHintSeen,
-  markPinChoiceMade,
   markTourStarted,
   type OnboardingState,
   type OnboardingStore,
@@ -37,10 +36,6 @@ export interface UseSidebarOnboardingOptions {
   appVersion: string;
   gameVersion?: MaybeRefOrGetter<PoeVersion>;
   onStartTour: () => void;
-  /** 頁面導覽進行中；導覽會開著側邊欄指頁面，釘住選擇卡片等導覽結束才出現 */
-  guideActive?: MaybeRefOrGetter<boolean>;
-  /** 使用者在釘住選擇卡片上選了常駐（true）或需要時打開（false） */
-  onPinChoice?: (pinned: boolean) => void;
   store?: OnboardingStore;
 }
 
@@ -56,8 +51,6 @@ export function useSidebarOnboarding({
   appVersion,
   gameVersion,
   onStartTour,
-  guideActive = false,
-  onPinChoice,
   store,
 }: UseSidebarOnboardingOptions) {
   const onboardingStore = store ?? createChromeOnboardingStore();
@@ -71,16 +64,6 @@ export function useSidebarOnboarding({
   );
   // 僅初次安裝尚未展開過時保持展開提示；其餘時候（包含導覽中）皆維持真實貼邊 20px 微縮拉耳，滑鼠移入再滑出
   const isCollapsedTabExpanded = computed(() => showExpandHint.value);
-
-  // 全新安裝的使用者第一次打開側邊欄時，選擇要常駐還是需要時打開；舊使用者沒有這筆狀態
-  const showPinChoice = computed(
-    () =>
-      toValue(pageRole) === 'normal' &&
-      !toValue(isCollapsed) &&
-      !toValue(guideActive) &&
-      !onboarding.value.tourPending &&
-      onboarding.value.pinChoicePending === true,
-  );
 
   const currentGameVersion = () => toValue(gameVersion);
   const updateNoticeVersion = computed(
@@ -96,15 +79,12 @@ export function useSidebarOnboarding({
   // 依目前遊戲版本篩選；已在另一版本關閉過時只留本版本專屬項目
   const updateNoticeHighlights = computed(() => {
     const game = currentGameVersion();
-    if (onboarding.value.updateDismissedOn && game) {
-      return allUpdateHighlights.value.filter((highlight) => highlight.version === game);
-    }
-    return getReleaseHighlights(
-      updateNoticeVersion.value,
-      undefined,
-      onboarding.value.highlightsSinceVersion,
-      game,
-    );
+    const onlyGameSpecific = Boolean(onboarding.value.updateDismissedOn && game);
+    return allUpdateHighlights.value
+      .filter(({ version }) =>
+        onlyGameSpecific ? version === game : !version || !game || version === game,
+      )
+      .slice(0, MAX_RELEASE_HIGHLIGHTS);
   });
   const showUpdateNotice = computed(() => {
     if (
@@ -114,13 +94,12 @@ export function useSidebarOnboarding({
     ) {
       return false;
     }
-    if (onboarding.value.updateDismissedOn) {
-      return (
-        onboarding.value.updateDismissedOn !== currentGameVersion() &&
-        updateNoticeHighlights.value.length > 0
-      );
-    }
-    return true;
+    // 沒有值得介紹的新功能（例如只修正錯誤的小版）就不跳提示
+    return (
+      updateNoticeHighlights.value.length > 0 &&
+      (!onboarding.value.updateDismissedOn ||
+        onboarding.value.updateDismissedOn !== currentGameVersion())
+    );
   });
 
   // 依序寫入：store.update 是「讀取→修改→寫回」，同時送出的兩筆更新會互相蓋掉
@@ -176,11 +155,6 @@ export function useSidebarOnboarding({
     updateOnboarding((state) => dismissUpdate(state, { dismissedOn: game, otherVersionPending }));
   };
 
-  const choosePinning = (pinned: boolean) => {
-    updateOnboarding(markPinChoiceMade);
-    onPinChoice?.(pinned);
-  };
-
   const hydrate = () => {
     if (disposed || stopStoreSubscription) return;
     stopStoreSubscription = onboardingStore.subscribe((state) => {
@@ -217,7 +191,5 @@ export function useSidebarOnboarding({
     updateNoticeVersion,
     updateNoticeHighlights,
     dismissUpdateNotice,
-    showPinChoice,
-    choosePinning,
   };
 }

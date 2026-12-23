@@ -27,7 +27,6 @@ import {
   computeSidebarCalloutMetrics,
   expandTargetRectForCallouts,
   placeAffixDemoBubble,
-  placePageLayoutBubble,
   resolveResizeHandleSide,
   sameCollapsedTabIndicator,
   sameGuideRect,
@@ -284,16 +283,11 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
     const needsCalloutFollowUp = syncSidebarCalloutMetrics(nextCallouts);
     const box = bubble.value;
     let nextBubblePosition: GuideBubblePosition | null = null;
-    if (box) {
+    // 設定步驟的說明框由 CSS 固定在視窗下角（見 PageGuideHost），不需要計算位置
+    if (box && step.value?.interactive !== 'page') {
       const bubbleSize = { width: box.offsetWidth, height: box.offsetHeight };
       if (guide.demoState.affixMode) {
         nextBubblePosition = placeAffixDemoBubble(spotlight, bubbleSize, viewport);
-      } else if (step.value?.id === 'page-layout') {
-        nextBubblePosition = placePageLayoutBubble(
-          bubbleSize,
-          viewport,
-          guide.setup.sidebarPosition,
-        );
       } else if (nextCollapseIndicator) {
         const container = toValue(options.portalTarget) ?? document;
         const calloutRect = readRect(
@@ -548,7 +542,7 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
     },
   );
 
-  // 切換步驟或切換詞綴示範面板時讓說明框平滑滑移至新位置（例如第 5 步滑往第 6 步右下角），拖曳調整時維持零延遲
+  // 切換步驟或切換詞綴示範面板時讓說明框平滑滑移至新位置（例如側邊欄功能滑往收合與拖曳），拖曳調整時維持零延遲
   watch(
     [() => guide.state.stepId, () => guide.demoState.affixMode],
     ([stepId, affixMode], [prevStepId, prevAffixMode]) => {

@@ -442,29 +442,9 @@ export function placeAffixDemoBubble(
   };
 }
 
-/**
- * 官方頁面版面步驟：固定浮在視窗右下方，避開頂部官方標頭、左側篩選欄與雙欄分隔線，
- * 讓使用者切換開關時整頁變化不被遮擋且說明框不跳動。
- */
-export function placePageLayoutBubble(
-  bubbleSize: GuideSize,
-  viewport: GuideSize,
-  sidebarPosition: 'left' | 'right',
-): GuideBubblePosition {
-  // 側欄在右側時預留 76px，完整避開滑出後的 64px 拉耳＋邊距
-  const rightInset = sidebarPosition === 'right' ? 76 : 24;
-  const bottomInset = 24;
-  const maxLeft = Math.max(8, viewport.width - bubbleSize.width - 8);
-  const maxTop = Math.max(8, viewport.height - bubbleSize.height - 8);
-  return {
-    top: Math.max(8, Math.min(viewport.height - bubbleSize.height - bottomInset, maxTop)),
-    left: Math.max(8, Math.min(viewport.width - bubbleSize.width - rightInset, maxLeft)),
-    placement: 'bottom',
-  };
-}
-
 export const GUIDE_BUBBLE_STANDARD_WIDTH = 360;
-const GUIDE_BUBBLE_MARKET_WIDTH = 500;
+/** 設定導覽各步驟同寬，切換時說明框不會忽大忽小 */
+export const GUIDE_BUBBLE_SETUP_WIDTH = 420;
 const GUIDE_BUBBLE_RESULT_WIDE_WIDTH = 520;
 const GUIDE_WIDE_LAYOUT_MIN_WIDTH = 480;
 const GUIDE_WIDE_LAYOUT_MAX_FONT_SCALE = 1.05;
@@ -481,12 +461,11 @@ export function isWideGuideSetupLayout(
   );
 }
 
-/** 依步驟內容與示意結果列排版模式決定導覽氣泡目標寬度：一般步驟 360px、中文市集 500px、上下堆疊結果步驟 520px */
+/** 依步驟內容與示意結果列排版模式決定導覽氣泡目標寬度：一般步驟 360px、上下堆疊結果步驟 520px */
 export function resolveGuideBubbleWidthPx(
   stepId: string | null | undefined,
   mockLayoutMode: MockShowcaseLayoutMode = 'stack',
 ): number {
-  if (stepId === 'market-translation') return GUIDE_BUBBLE_MARKET_WIDTH;
   if (stepId === 'result-actions' || stepId === 'result-mods') {
     return mockLayoutMode === 'side' ? GUIDE_BUBBLE_STANDARD_WIDTH : GUIDE_BUBBLE_RESULT_WIDE_WIDTH;
   }

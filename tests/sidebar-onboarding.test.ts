@@ -3,9 +3,9 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, onMounted } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
+import { usePageGuide } from '@/components/sidebar/page-guide/usePageGuide';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { ONBOARDING_STORAGE_KEY } from '@/utils/onboarding';
-import { extensionMessaging } from '@/utils/extension-protocol';
 import { selectRekaOption } from './helpers/vue-test';
 
 vi.mock('@/components/sidebar/FilterPane.vue', () => ({
@@ -253,12 +253,13 @@ describe('Sidebar first-install onboarding', () => {
     expect(updatePreferencesSpy).toHaveBeenCalledWith({ sidebarPosition: 'right' });
     expect(queryDoc('[data-setup-action="pure-background"]')).toBeNull();
 
-    // sidebar → collapse（會觸發側欄收合過場 310ms）→ page-layout
-    await clickNext();
+    queryDoc('[data-setup-pinning="floating"]')!.click();
+    await settle();
+    expect(updatePreferencesSpy).toHaveBeenCalledWith({ sidebarPinned: false });
+
+    // page-layout（會觸發側欄收合過場）
     await clickNext();
     await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
-    await clickNext();
-    await settle();
     expect(queryDoc('[data-setup-kind="page-layout"]')).not.toBeNull();
     expect(mockStorage.isCollapsed_poe2).toBe(true);
 
@@ -357,14 +358,15 @@ describe('Sidebar first-install onboarding', () => {
   it('collapses into the real micro edge tab with static drag rails on the collapse step and re-expands on previous', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
+    await mountSidebar({ isCollapsed_poe2: false });
+    await usePageGuide().startTour('sidebar');
+    await settle();
 
     const expandBtn = query('[data-sidebar-action="expand"]')!;
     expandBtn.getBoundingClientRect = () =>
       ({ top: 140, bottom: 174, left: -50, right: 14, width: 64, height: 34 }) as DOMRect;
 
-    // locale → market translation → appearance → sidebar → collapse
-    for (let i = 0; i < 4; i += 1) await clickNext();
+    await clickNext();
     await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     await settle();
@@ -396,13 +398,10 @@ describe('Sidebar first-install onboarding', () => {
 
   it('toggles result features from the mock result steps', async () => {
     snapshot = { ...snapshot, displayLocale: 'en' };
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
-    // locale → appearance → sidebar → collapse → page-layout → affix → tier → filter shortcuts → result actions
-    // 官方頁面與詞綴／階級步驟會收合側欄或向頁面要示範並等畫面更新，每步多等一下
-    for (let i = 0; i < 8; i += 1) {
-      await clickNext();
-      await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
-    }
+    await mountSidebar({ isCollapsed_poe2: false });
+    await usePageGuide().startTour('results');
+    await settle();
+    await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
     expect(queryDoc('[data-setup-kind="result-features"]')).not.toBeNull();
     expect(queryDoc('[data-poexd-guide-mock]')).not.toBeNull();
     // 進到官方頁面步驟時自動收合側邊欄，讓示意結果列有完整視窗空間
@@ -420,7 +419,7 @@ describe('Sidebar first-install onboarding', () => {
   });
 
   it('shows per-icon callouts beside each sidebar nav button on the sidebar step', async () => {
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
+    await mountSidebar({ isCollapsed_poe2: false });
     const nav = query('.sidebar-nav')!;
     nav.getBoundingClientRect = () =>
       ({ top: 0, bottom: 800, left: 320, right: 368, width: 48, height: 800 }) as DOMRect;
@@ -430,8 +429,8 @@ describe('Sidebar first-install onboarding', () => {
         ({ top, bottom: top + 36, left: 326, right: 362, width: 36, height: 36 }) as DOMRect;
     });
 
-    // locale → market-translation → appearance → sidebar
-    for (let i = 0; i < 3; i += 1) await clickNext();
+    await usePageGuide().startTour('sidebar');
+    await settle();
     expect(bubbleTitle()).toBe('側邊欄功能');
     await new Promise((r) => requestAnimationFrame(() => r(undefined)));
     await settle();
@@ -517,7 +516,8 @@ describe('Sidebar first-install onboarding', () => {
     expect(callout!.dataset.calloutSide).toBe('right');
     expect(callout!.style.left).toBe('400px');
     expect(callout!.textContent).toContain('拖曳這裡調整寬度');
-    expect(query('[data-page-guide-underlay-blocker]')).not.toBeNull();
+    // 設定步驟不壓暗也不擋住頁面
+    expect(query('[data-page-guide-underlay-blocker]')).toBeNull();
     expect(document.querySelector('[data-page-guide-spotlight]')).toBeNull();
     expect(document.querySelector('[data-page-guide-ring]')).toBeNull();
 
@@ -545,7 +545,7 @@ describe('Sidebar first-install onboarding', () => {
       tourPending: false,
       expandHintPending: false,
       updatePending: true,
-      lastSeenVersion: '1.6.1',
+      lastSeenVersion: '1.19.0',
     };
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: versionUpdate, isCollapsed_poe2: true });
     // Does not show collapsed hint dot for updates
@@ -557,7 +557,7 @@ describe('Sidebar first-install onboarding', () => {
 
     const notice = query('[data-onboarding-update]');
     expect(notice).not.toBeNull();
-    expect(notice!.textContent).toContain('v1.6.1');
+    expect(notice!.textContent).toContain('v1.19.0');
     const releaseLink = query(
       '[data-onboarding-action="release-notes"]',
     ) as HTMLAnchorElement | null;
@@ -572,9 +572,6 @@ describe('Sidebar first-install onboarding', () => {
       expect(query('[data-onboarding-update]')).not.toBeNull();
     }
 
-    // Highlights belong to another release series, so no jump buttons for v1.6.1
-    expect(query('[data-onboarding-highlight]')).toBeNull();
-
     // Dismissing once hides it permanently
     query('[data-onboarding-action="dismiss-update"]')!.click();
     await settle();
@@ -582,7 +579,7 @@ describe('Sidebar first-install onboarding', () => {
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toEqual({
       tourPending: false,
       expandHintPending: false,
-      lastSeenVersion: '1.6.1',
+      lastSeenVersion: '1.19.0',
     });
   });
 
@@ -592,27 +589,28 @@ describe('Sidebar first-install onboarding', () => {
         tourPending: false,
         expandHintPending: false,
         updatePending: true,
-        lastSeenVersion: '1.12.0',
+        lastSeenVersion: '1.19.0',
       },
       isCollapsed_poe2: false,
     });
     await settle();
-    expect(query('[data-onboarding-highlight="theme"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-onboarding-highlight]')).toHaveLength(3);
+    expect(query('[data-onboarding-update]')!.textContent).toContain('勾選後直接加入搜尋條件');
 
     // Jumps open the matching settings section and keep the notice visible
     query('[data-sidebar-tab="history"]')!.click();
     await settle();
-    query('[data-onboarding-highlight="modules"]')!.click();
+    query('[data-onboarding-highlight="sidebar-pinning"]')!.click();
     await settle();
     expect(query('[data-sidebar-tab="settings"]')!.getAttribute('aria-pressed')).toBe('true');
     expect(query('[data-test-settings-focus]')!.getAttribute('data-test-settings-focus')).toBe(
-      'modules:1',
+      'pageLayout:1',
     );
-    query('[data-onboarding-highlight="modules"]')!.click();
+    query('[data-onboarding-highlight="sidebar-pinning"]')!.click();
     await settle();
     // Clicking the same jump again issues a new request so the section re-highlights
     expect(query('[data-test-settings-focus]')!.getAttribute('data-test-settings-focus')).toBe(
-      'modules:2',
+      'pageLayout:2',
     );
     expect(query('[data-onboarding-update]')).not.toBeNull();
   });
@@ -623,38 +621,17 @@ describe('Sidebar first-install onboarding', () => {
         tourPending: false,
         expandHintPending: false,
         updatePending: true,
-        lastSeenVersion: '1.17.0',
-        highlightsSinceVersion: '1.16.0',
+        lastSeenVersion: '1.19.0',
+        highlightsSinceVersion: '1.18.1',
       },
       isCollapsed_poe2: false,
     });
     await settle();
-    query('[data-onboarding-highlight="filter-shortcuts"]')!.click();
+    query('[data-onboarding-highlight="affix-selector"]')!.click();
     await settle();
     const focus = query('[data-test-settings-focus]')!;
     expect(focus.getAttribute('data-test-settings-focus')).toBe('searchHotkeys:1');
-    expect(focus.getAttribute('data-test-settings-focus-row')).toBe('enable-filter-shortcuts');
-  });
-
-  it('opens Market Analytics from its highlight instead of jumping to settings', async () => {
-    await mountSidebar({
-      [ONBOARDING_STORAGE_KEY]: {
-        tourPending: false,
-        expandHintPending: false,
-        updatePending: true,
-        lastSeenVersion: '1.17.0',
-        highlightsSinceVersion: '1.16.0',
-      },
-      isCollapsed_poe2: false,
-    });
-    await settle();
-    const sendSpy = vi.spyOn(extensionMessaging, 'sendMessage').mockResolvedValueOnce(true as any);
-    query('[data-onboarding-highlight="market-analytics"]')!.click();
-    await settle();
-    expect(sendSpy).toHaveBeenCalledWith('marketAnalytics:openPage', undefined);
-    expect(query('[data-sidebar-tab="settings"]')!.getAttribute('aria-pressed')).not.toBe('true');
-    expect(query('[data-onboarding-update]')).not.toBeNull();
-    sendSpy.mockRestore();
+    expect(focus.getAttribute('data-test-settings-focus-row')).toBe('enable-affix-selector');
   });
 
   it('starts the tour when the install state arrives after the sidebar mounted', async () => {

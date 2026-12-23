@@ -29,7 +29,32 @@ test.describe('啟動', () => {
       await page.goto(TRADE2_SEARCH_URL);
       const sidebar = page.locator('poexd-sidebar-container');
       await sidebar.getByRole('button', { name: 'Expand panel' }).click();
-      await expect(sidebar.locator('[data-page-guide-blocker]')).toBeVisible();
+      const guide = sidebar.locator('[data-page-guide-bubble]');
+      await expect(guide).toHaveAttribute('data-step-id', 'locale');
+
+      // 設定導覽固定在同一處：一路按「下一步」走到完成，按鈕不移動
+      const next = guide.locator('[data-page-guide-action="next"]');
+      const before = await next.boundingBox();
+      await next.click();
+      await expect(guide).toHaveAttribute('data-step-id', 'appearance');
+      const after = await next.boundingBox();
+      expect(after?.x).toBeCloseTo(before?.x ?? 0, 0);
+      expect(after?.y).toBeCloseTo(before?.y ?? 0, 0);
+      await next.click();
+      await expect(guide).toHaveAttribute('data-step-id', 'page-layout');
+      await next.click();
+      await expect(guide).toHaveAttribute('data-step-id', 'finish');
+      await expect(guide).toContainText('F2');
+      await guide.locator('[data-page-guide-action="done"]').click();
+      await expect(guide).toHaveCount(0);
+
+      // 預設快捷鍵 F2 開關側邊欄
+      const nav = sidebar.locator('[data-sidebar-tab="settings"]');
+      await expect(nav).toBeInViewport();
+      await page.keyboard.press('F2');
+      await expect(nav).not.toBeInViewport();
+      await page.keyboard.press('F2');
+      await expect(nav).toBeInViewport();
     });
   });
 

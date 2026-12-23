@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, PanelLeft, PanelRight, RotateCcw } from '@lucide/vue';
+import { ChevronDown, PanelLeft, PanelRight, Pin, PinOff, RotateCcw } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,7 +21,11 @@ import { resolvePreferredChineseLocale } from '@/utils/locale-resolution';
 import { SIDEBAR_POSITIONS, type DisplayLocalePreference } from '@/utils/preferences-contract';
 import { RESULT_MOD_HIGHLIGHT_PALETTES } from '@/utils/result-mod-highlight';
 import type { PageGuideDemoFocus, PageGuideSetupKind } from './page-guide-tour';
-import { PAGE_GUIDE_LOCALE_CHOICES, RESULT_FEATURE_TOGGLES } from './page-guide-setup';
+import {
+  PAGE_GUIDE_LOCALE_CHOICES,
+  RESULT_FEATURE_TOGGLES,
+  SIDEBAR_PINNING_CHOICES,
+} from './page-guide-setup';
 import { usePageGuide, type PageGuideSession } from './usePageGuide';
 
 const props = defineProps<{
@@ -41,6 +45,11 @@ const setup = computed(() => guide.setup);
 const isWideGrid = computed(() => Boolean(props.wide));
 
 const POSITION_ICONS = { left: PanelLeft, right: PanelRight } as const;
+
+const pinningDescription = computed(() => {
+  const choice = SIDEBAR_PINNING_CHOICES.find(({ pinned }) => pinned === setup.value.sidebarPinned);
+  return choice ? t(choice.descriptionKey) : '';
+});
 
 const featureToggles = computed(() => (props.focus ? RESULT_FEATURE_TOGGLES[props.focus] : []));
 const selectedLocaleLabel = computed(() => {
@@ -278,6 +287,36 @@ const gridSwitchRowClass =
             {{ t(`settings.sidebarPosition.option.${position}`) }}
           </Button>
         </div>
+      </div>
+
+      <div class="flex flex-col gap-[var(--pxd-space-md)]">
+        <span :class="rowLabelClass">{{ t('pageGuide.setup.pinning.label') }}</span>
+        <div
+          role="radiogroup"
+          :aria-label="t('pageGuide.setup.pinning.label')"
+          :class="[segmentClass, 'grid-cols-2']"
+        >
+          <Button
+            v-for="choice in SIDEBAR_PINNING_CHOICES"
+            :key="String(choice.pinned)"
+            type="button"
+            size="sm"
+            role="radio"
+            :variant="setup.sidebarPinned === choice.pinned ? 'default' : 'outline'"
+            :aria-checked="setup.sidebarPinned === choice.pinned"
+            :data-setup-pinning="choice.pinned ? 'pinned' : 'floating'"
+            @click="void guide.setSidebarPinned(choice.pinned)"
+          >
+            <component :is="choice.pinned ? Pin : PinOff" />
+            {{ t(choice.labelKey) }}
+          </Button>
+        </div>
+        <p
+          aria-live="polite"
+          class="m-0 text-[length:var(--pxd-font-caption)] leading-snug text-muted-foreground"
+        >
+          {{ pinningDescription }}
+        </p>
       </div>
 
       <div class="flex flex-col gap-[var(--pxd-space-xs)]">

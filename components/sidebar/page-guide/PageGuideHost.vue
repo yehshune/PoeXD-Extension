@@ -21,6 +21,7 @@ import { t } from '@/utils/i18n';
 import PageGuideOfficialResult from './PageGuideOfficialResult.vue';
 import PageGuideSetupControls from './PageGuideSetupControls.vue';
 import {
+  GUIDE_BUBBLE_SETUP_WIDTH,
   isWideGuideSetupLayout,
   resolveGuideBubbleWidthPx,
   type MockShowcaseLayoutMode,
@@ -71,8 +72,17 @@ const isTour = computed(() => mode.value === 'tour');
 const isPreview = computed(() => mode.value === 'preview');
 const isLastStep = computed(() => guide.stepNumber.value >= guide.stepCount.value);
 const bubbleWidthPx = computed(() =>
-  resolveGuideBubbleWidthPx(step.value?.id, mockLayoutMode.value),
+  usesInteractivePageFrame.value
+    ? GUIDE_BUBBLE_SETUP_WIDTH
+    : resolveGuideBubbleWidthPx(step.value?.id, mockLayoutMode.value),
 );
+const stepBody = computed(() => {
+  if (!step.value) return '';
+  const key = guide.setup.sidebarHotkey;
+  return step.value.id === 'finish' && !key
+    ? t('pageGuide.tour.finish.bodyWithoutHotkey')
+    : t(step.value.bodyKey, { key });
+});
 const isWideSetupLayout = computed(() => {
   const effectiveWidth = Math.min(bubbleWidthPx.value, Math.max(0, viewportWidth.value - 16));
   return isWideGuideSetupLayout(effectiveWidth, guide.setup.fontSizeScale);
@@ -85,7 +95,7 @@ const progressPercent = computed(() => {
 const isInteractive = computed(() => isTour.value && Boolean(step.value?.interactive));
 /** 僅開放操作擴充側欄／微縮拉耳、同時於 #poexd-app-root 內側欄之前蓋整面無挖洞黑幕封鎖官方頁 */
 const usesUnderlayBackdrop = computed(() => isTour.value && step.value?.interactive === 'sidebar');
-/** 開放直接操作官方頁面時，仍保留不擋點擊的輕量遮罩與全視窗主色外框，維持導覽進行中的視覺連續性 */
+/** 設定步驟：不壓暗也不擋點擊，只用全視窗主色外框表示導覽進行中，說明框固定在視窗下角 */
 const usesInteractivePageFrame = computed(() => isTour.value && step.value?.interactive === 'page');
 const showReload = computed(() => isTour.value && isLastStep.value && guide.setup.reloadRequired);
 const demoCursor = computed(() => (isTour.value ? guide.setup.demoCursor : null));
@@ -175,6 +185,15 @@ const spotlightStyle = computed(() => {
 });
 
 const bubbleStyle = computed(() => {
+  if (usesInteractivePageFrame.value) {
+    // 以下緣對齊並放在側欄對側：步驟內容高度不同時，「下一步」仍停在原處
+    return {
+      bottom: '24px',
+      [guide.setup.sidebarPosition === 'right' ? 'left' : 'right']: '24px',
+      width: `min(${bubbleWidthPx.value}px, calc(100vw - 48px))`,
+      maxHeight: 'calc(100vh - 48px)',
+    };
+  }
   const position = bubblePosition.value;
   const widthStyle = isTour.value
     ? { width: `min(${bubbleWidthPx.value}px, calc(100vw - 16px))` }
@@ -228,16 +247,15 @@ const previewBarStyle = computed(() => {
         :class="ringRect || spotlightRect ? 'bg-transparent' : 'bg-black/72'"
       />
 
-      <!-- 開放直接檢視與操作官方頁面的步驟：不擋點擊，以輕量遮罩與全視窗主色框線維持導覽進行中的視覺連續性 -->
       <div
         v-if="usesInteractivePageFrame"
         data-page-guide-page-frame
         aria-hidden="true"
-        class="pointer-events-none fixed inset-0 z-(--pxd-z-guide-ring) bg-black/20 shadow-[inset_0_0_0_2px_var(--primary)]"
+        class="pointer-events-none fixed inset-0 z-(--pxd-z-guide-ring) shadow-[inset_0_0_0_2px_var(--primary)]"
       />
 
       <div
-        v-if="isTour && spotlightRect && !usesUnderlayBackdrop"
+        v-if="isTour && spotlightRect && !isInteractive"
         data-page-guide-spotlight
         class="pointer-events-none fixed z-(--pxd-z-guide-ring) rounded-md shadow-[0_0_0_9999px_rgb(0_0_0/0.72)]"
         :style="spotlightStyle"
@@ -248,9 +266,7 @@ const previewBarStyle = computed(() => {
         data-page-guide-ring
         class="pointer-events-none fixed z-(--pxd-z-guide-ring) rounded-md border-2 border-primary"
         :class="[
-          isTour && !spotlightRect && !usesUnderlayBackdrop
-            ? 'shadow-[0_0_0_9999px_rgb(0_0_0/0.72)]'
-            : '',
+          isTour && !spotlightRect && !isInteractive ? 'shadow-[0_0_0_9999px_rgb(0_0_0/0.72)]' : '',
           ringTransitioning
             ? [
                 'motion-safe:transition-[top,left,width,height] motion-safe:duration-200',
@@ -266,7 +282,7 @@ const previewBarStyle = computed(() => {
         />
       </div>
 
-      <!-- 第 3 步：標示可拖曳調整寬度的側欄內側邊緣 -->
+      <!-- 側邊欄設定步驟：標示可拖曳調整寬度的側欄內側邊緣 -->
       <template v-if="resizeIndicator">
         <div
           data-page-guide-resize-handle
@@ -324,7 +340,7 @@ const previewBarStyle = computed(() => {
         </div>
       </template>
 
-      <!-- 第 5 步：微縮拉耳旁的靜態上下拖曳軌道與就地標註 -->
+      <!-- 收合步驟：微縮拉耳旁的靜態上下拖曳軌道與就地標註 -->
       <template v-if="collapseIndicator">
         <div
           v-if="collapseIndicator.upperRail"
@@ -385,7 +401,7 @@ const previewBarStyle = computed(() => {
         </div>
       </template>
 
-      <!-- 第 4 步：側邊欄各功能圖示旁就地標註 -->
+      <!-- 側邊欄功能步驟：各功能圖示旁就地標註 -->
       <div
         v-for="callout in sidebarCallouts"
         :key="callout.id"
@@ -423,9 +439,9 @@ const previewBarStyle = computed(() => {
         :data-step-id="step.id"
         :data-interactive-page="usesInteractivePageFrame ? 'true' : undefined"
         role="dialog"
-        aria-modal="true"
+        :aria-modal="usesInteractivePageFrame ? undefined : true"
         :aria-label="t('pageGuide.nav.aria')"
-        class="fixed z-(--pxd-z-guide-overlay) flex flex-col gap-[var(--pxd-space-xl)] overflow-hidden rounded-md border bg-popover p-[var(--pxd-pane-padding)] text-popover-foreground"
+        class="fixed z-(--pxd-z-guide-overlay) flex flex-col gap-[var(--pxd-space-xl)] overflow-x-hidden overflow-y-auto rounded-md border bg-popover p-[var(--pxd-pane-padding)] text-popover-foreground"
         :class="[
           usesInteractivePageFrame ? 'border-primary shadow-xl' : 'border-border shadow-lg',
           bubbleTransitioning
@@ -459,6 +475,7 @@ const previewBarStyle = computed(() => {
           </h2>
           <div class="flex shrink-0 items-center gap-[var(--pxd-space-md)]">
             <span
+              v-if="guide.stepCount.value > 1"
               data-page-guide-counter
               class="text-[length:var(--pxd-font-secondary)] tabular-nums text-muted-foreground"
             >
@@ -483,7 +500,7 @@ const previewBarStyle = computed(() => {
         </div>
         <div class="flex flex-col gap-[var(--pxd-space-lg)]">
           <p class="m-0 text-[length:var(--pxd-font-body)] leading-[1.6] text-foreground">
-            {{ t(step.bodyKey) }}
+            {{ stepBody }}
           </p>
           <PageGuideSetupControls
             v-if="step.setup"
@@ -527,6 +544,7 @@ const previewBarStyle = computed(() => {
             </Button>
             <span v-if="!isLastStep" aria-hidden="true" class="h-3.5 w-px bg-border" />
             <span
+              v-if="guide.stepCount.value > 1"
               data-page-guide-shortcuts
               :title="t('pageGuide.nav.shortcutHint')"
               class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
