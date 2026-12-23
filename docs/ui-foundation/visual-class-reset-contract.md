@@ -146,7 +146,7 @@ PoeXD 介面由三個互不越權的維度正交驅動：
    - Trigger (`.poexd-tier-trigger`)：absolute inset stretch (`position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important;`)，外層高度隨 PoE 官方 table-cell rendered height 自適應。
 2. **Filter Select Button (`HOST_FILTER_SELECT_BUTTON_SPEC`)**：
    - 傭兵技能按鈕：正方形尺寸 28px × 28px、圖示 14px，固定方角。
-   - 詞綴表按鈕（`.poexd-affix-table-btn`）另採官方 `.btn` 外觀，固定 76px × 30px，緊貼「新增數值過濾」左側並由該控制項讓出寬度。
+   - 詞綴表按鈕（`.poexd-affix-table-btn`）另採官方 `.btn` 外觀，固定 76px × 30px，緊貼「新增數值過濾」右側並由該控制項讓出寬度。
 3. **Category Select Button (`HOST_CATEGORY_BUTTON_SPEC`)**：
    - 高度 20px、字級 11px、行高 18px、水平 padding 8px、垂直 padding 2px、外部間距 `margin-left: 8px`，固定方角。
 

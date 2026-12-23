@@ -32,13 +32,13 @@ describe('官方表單的「詞綴表」按鈕', () => {
     return controls;
   };
 
-  it('每個群組各一顆，緊貼在新增數值過濾左側，不在刪除鈕旁', () => {
+  it('每個群組各一顆，緊貼在新增數值過濾右側，不在刪除鈕旁', () => {
     inject();
     const buttons = Array.from(document.querySelectorAll('.poexd-affix-table-btn'));
     expect(buttons).toHaveLength(2);
     for (const button of buttons) {
       expect(button.textContent).toBe('詞綴表');
-      expect(button.nextElementSibling?.classList.contains('filter-select-mutate')).toBe(true);
+      expect(button.previousElementSibling?.classList.contains('filter-select-mutate')).toBe(true);
     }
     expect(document.querySelector('.filter-group-header .poexd-affix-table-btn')).toBeNull();
   });
@@ -53,7 +53,9 @@ describe('官方表單的「詞綴表」按鈕', () => {
     controls.injectFilterGroupButtons();
     const restored = document.querySelectorAll('.poexd-affix-table-btn');
     expect(restored).toHaveLength(2);
-    expect(restored[1].nextElementSibling?.classList.contains('filter-select-mutate')).toBe(true);
+    expect(restored[1].previousElementSibling?.classList.contains('filter-select-mutate')).toBe(
+      true,
+    );
   });
 });
 

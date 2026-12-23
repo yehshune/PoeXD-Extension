@@ -21,7 +21,7 @@ import { TWO_COLUMN_HIDE_HEADER_ATTR } from '@/utils/two-column-dom-contract';
  */
 const TYPE_FILTERS_TITLES = ['Type Filters', '類別過濾', '类型过滤器'] as const;
 
-/** 「詞綴表」按鈕寬度與右側間距；官方控制項讓出同樣寬度，兩者維持在同一列 */
+/** 「詞綴表」按鈕寬度與左側間距；官方控制項讓出同樣寬度，兩者維持在同一列 */
 const AFFIX_TABLE_BUTTON_SPEC = { widthPx: 76, heightPx: 30, gapPx: 4, fontPx: 13 } as const;
 
 export interface InjectedControlsOptions {
@@ -95,7 +95,7 @@ export function injectCustomStyles(): void {
       width: ${AFFIX_TABLE_BUTTON_SPEC.widthPx}px !important;
       min-width: 0 !important;
       height: ${AFFIX_TABLE_BUTTON_SPEC.heightPx}px !important;
-      margin: 0 ${AFFIX_TABLE_BUTTON_SPEC.gapPx}px 0 0 !important;
+      margin: 0 0 0 ${AFFIX_TABLE_BUTTON_SPEC.gapPx}px !important;
       padding: 0 !important;
       font-size: ${AFFIX_TABLE_BUTTON_SPEC.fontPx}px !important;
       box-sizing: border-box !important;
@@ -112,8 +112,12 @@ export function injectCustomStyles(): void {
     .filter-group:has(.poexd-affix-table-btn[aria-pressed='true']) {
       box-shadow: -3px 0 0 oklch(0.78 0.1 75) !important;
     }
-    .poexd-affix-table-btn + .filter-select-mutate {
+    .filter-select-mutate:has(+ .poexd-affix-table-btn) {
       width: calc(100% - ${AFFIX_TABLE_BUTTON_SPEC.widthPx + AFFIX_TABLE_BUTTON_SPEC.gapPx}px) !important;
+    }
+    /* 官方下拉箭頭以整列定位，不移開會蓋住按鈕並攔走點擊 */
+    .filter-select-mutate:has(+ .poexd-affix-table-btn) > .multiselect__select {
+      right: ${AFFIX_TABLE_BUTTON_SPEC.widthPx + AFFIX_TABLE_BUTTON_SPEC.gapPx}px !important;
     }
 
     .poexd-tier-trigger-slot {
@@ -392,16 +396,16 @@ function createAffixTableButton(fallbackGroupIndex: number): HTMLButtonElement {
   return button;
 }
 
-/** 詞綴表按鈕緊貼在官方「新增數值過濾」左側；傭兵群組不提供 */
+/** 詞綴表按鈕緊貼在官方「新增數值過濾」右側；傭兵群組不提供 */
 function syncAffixTableButton(group: Element, index: number, wanted: boolean): void {
   const control = group.querySelector(ADD_STAT_FILTER_SELECTOR);
   let isInPlace = false;
   group.querySelectorAll('.poexd-affix-table-btn').forEach((button) => {
-    if (wanted && control && button.nextElementSibling === control) isInPlace = true;
+    if (wanted && control && button.previousElementSibling === control) isInPlace = true;
     else button.remove();
   });
   if (wanted && control && !isInPlace) {
-    control.insertAdjacentElement('beforebegin', createAffixTableButton(index));
+    control.insertAdjacentElement('afterend', createAffixTableButton(index));
   }
 }
 
