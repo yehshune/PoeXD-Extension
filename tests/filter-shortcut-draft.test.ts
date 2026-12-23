@@ -64,6 +64,9 @@ describe('filter shortcut draft number parsing', () => {
   it('reads comma, full-width comma and space separated lists with dedupe', () => {
     expect(parseShortcutValuesText('1, 5，10 10 20')).toEqual({ ok: true, value: [1, 5, 10, 20] });
     expect(parseShortcutValuesText('-5, -2')).toEqual({ ok: true, value: [-5, -2] });
+    // 空白分隔的負數是清單，不是範圍
+    expect(parseShortcutValuesText('-5 -3')).toEqual({ ok: true, value: [-5, -3] });
+    expect(parseShortcutValuesText('10 -5')).toEqual({ ok: true, value: [10, -5] });
     expect(parseShortcutValuesText('1-3, 10')).toEqual({ ok: true, value: [1, 2, 3, 10] });
   });
 

@@ -303,6 +303,7 @@ export function createResultBoardWorkspace(
       secondaryView: official.secondaryView,
       sellerView: official.sellerView,
       sellerStripView: official.sellerStripView,
+      sellerStripLoad: official.sellerStripLoad,
     },
     sellers: {
       list: built.sellers,

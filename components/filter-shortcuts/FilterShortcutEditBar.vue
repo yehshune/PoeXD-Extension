@@ -79,13 +79,14 @@ const chips = computed(() =>
     );
     const iconUrl = resolveShortcutIcon(item.field, item.icon, gameVersion)?.url ?? null;
     const compact = iconOnly && iconUrl !== null;
+    const name = getCatalogFieldLabel(item.field, gameVersion);
     return {
       item,
       key: filterShortcutKey(item),
-      name: getCatalogFieldLabel(item.field, gameVersion),
+      name,
       text: compact ? null : label.chipText,
       valueText: label.valueText,
-      condition: label.conditionText ?? getCatalogFieldLabel(item.field, gameVersion),
+      condition: label.conditionText ?? name,
       compact,
       iconUrl,
     };

@@ -1262,6 +1262,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'sidebar.header.expandDraggable': '展开面板（可上下拖动调整位置）',
   'sidebar.header.resetWidth': '重置宽度',
   'sidebar.header.resizeWidth': '拖拽以调整宽度',
+  'sidebar.seasonal.newYearGreeting': '新年快乐',
   'sidebar.trash.hint': '拖拽至此处删除',
   'sidebar.trash.releaseHint': '松开以删除',
   'sidebar.trash.tooltip': '拖拽书签或资料夹至此删除',

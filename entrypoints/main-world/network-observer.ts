@@ -1,4 +1,8 @@
-import { takeEarlyTradeRequests, type EarlyTradeRequest } from '@/utils/early-trade-requests';
+import {
+  readFetchUrl,
+  takeEarlyTradeRequests,
+  type EarlyTradeRequest,
+} from '@/utils/early-trade-requests';
 import { parseTradeHistoryUrl } from '@/utils/market-analytics/trade-history-url';
 import {
   serializePoeFetchResponse,
@@ -232,12 +236,7 @@ export function installFetchInterceptor(bridge: MainWorldBridge, win: Window = w
   };
 
   win.fetch = async function (...args: Parameters<typeof originalFetch>) {
-    const url =
-      typeof args[0] === 'string'
-        ? args[0]
-        : args[0] && (args[0] as Request).url
-          ? (args[0] as Request).url
-          : '';
+    const url = readFetchUrl(args[0]);
 
     const isSearch = isOfficialTradeSearchEndpoint(url);
     if (isSearch && consoleSearchGuardActive) {

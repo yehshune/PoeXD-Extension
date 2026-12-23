@@ -357,6 +357,7 @@ describe('next batch in the workspace', () => {
         isDirect: true,
         hasSecondary: true,
         hasSeller: false,
+        sellerStripVisible: false,
         running: false,
         canLoadMore,
         hasSearchId: true,
