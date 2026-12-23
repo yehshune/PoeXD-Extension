@@ -130,19 +130,22 @@ export function useStatGroupSelection({
     });
 
   const recordOrigins = (
-    added: readonly StatGroupFilterEntry[],
+    filters: readonly StatGroupFilterEntry[],
+    existingIds: ReadonlySet<string | null>,
     planned: readonly PlannedChange[],
   ) => {
-    // 新條件依操作順序附加在群組末端，與 add 操作一一對應
     const changes = planned.flatMap(({ rowKey, tierIndex, ops }) =>
       ops.map((op) => ({ rowKey, tierIndex, op })),
     );
     const adds = changes.filter(({ op }) => op.kind === 'add');
     const nextOwners = new Map(owners.value);
     const nextTiers = new Map(chosenTiers.value);
-    added.forEach(({ bindingId }, index) => {
+    // 新條件依操作順序附加在群組末端，與 add 操作一一對應；不用「沒見過的 bindingId」來找，
+    // 因為原本未標記的條件寫入後才拿到 bindingId，會被誤當成新條件而讓對應錯位
+    const appended = adds.length > 0 ? filters.slice(-adds.length) : [];
+    appended.forEach(({ bindingId }, index) => {
       const change = adds[index];
-      if (!bindingId || !change) return;
+      if (!bindingId || existingIds.has(bindingId) || !change) return;
       nextOwners.set(bindingId, change.rowKey);
       if (change.tierIndex !== undefined) nextTiers.set(bindingId, change.tierIndex);
     });
@@ -160,7 +163,10 @@ export function useStatGroupSelection({
     const category = toValue(selectedType);
     queue = queue
       .then(async () => {
-        const groupIndex = session === startedSession ? await refresh() : null;
+        // 面板已關閉或改選另一組：這次點選作廢，不是寫入失敗
+        if (session !== startedSession) return;
+        const groupIndex = await refresh();
+        if (session !== startedSession) return;
         if (groupIndex === null) {
           notifyFailure();
           return;
@@ -179,10 +185,7 @@ export function useStatGroupSelection({
           notifyFailure();
           return;
         }
-        recordOrigins(
-          outcome.data.filters.filter((entry) => !existingIds.has(entry.bindingId)),
-          planned,
-        );
+        recordOrigins(outcome.data.filters, existingIds, planned);
         if (session === startedSession) entries.value = outcome.data.filters;
       })
       .catch((error: unknown) => {
