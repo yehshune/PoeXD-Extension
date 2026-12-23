@@ -43,7 +43,9 @@ interface StatCondition {
 }
 
 const isPresent = (value: unknown): value is number | string =>
-  typeof value === 'number' ? Number.isFinite(value) : typeof value === 'string' && value.trim() !== '';
+  typeof value === 'number'
+    ? Number.isFinite(value)
+    : typeof value === 'string' && value.trim() !== '';
 
 function formatRange(min: unknown, max: unknown, unit = ''): string {
   if (isPresent(min) && isPresent(max)) return `${min}–${max}${unit}`;
