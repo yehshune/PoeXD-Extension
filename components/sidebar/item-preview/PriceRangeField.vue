@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, nextTick, reactive, watch } from 'vue';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -72,14 +72,16 @@ function onInput(bound: PriceBound, event: Event): void {
 }
 
 /** 輸入完成：0 或負數等於不限，無效文字還原成目前的條件 */
-function onChange(bound: PriceBound, event: Event): void {
+async function onChange(bound: PriceBound, event: Event): Promise<void> {
   const { commit, value } = parseNumericEvent(event, false);
   const next = commit ? (value !== null && value > 0 ? value : undefined) : price?.[bound];
   const input = event.target as HTMLInputElement;
+  update({ [bound]: next });
+  // 方向鍵會在同一瞬間觸發輸入與確認：先讓輸入框收到打的文字，再換成確認後的，才會真的更新
+  await nextTick();
   drafts[bound] = textOf(next);
   // 文字沒變時 Vue 不會重繪，直接清掉輸入框殘留的無效文字
   if (input.value !== drafts[bound]) input.value = drafts[bound];
-  update({ [bound]: next });
 }
 </script>
 

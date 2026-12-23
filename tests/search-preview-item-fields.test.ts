@@ -156,6 +156,16 @@ describe('搜尋條件面板的類別與價格', () => {
     });
   });
 
+  it('方向鍵同時觸發輸入與確認時，0 也會清空', async () => {
+    await mount({});
+    const input = query<HTMLInputElement>('[data-price-bound="min"]')!;
+    input.value = '0';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await flushPromises();
+    expect(input.value).toBe('');
+  });
+
   it('每個選單打開時都登記，避免面板被誤判成點到外面而關閉', async () => {
     await mount({
       status: { option: 'securable' },
