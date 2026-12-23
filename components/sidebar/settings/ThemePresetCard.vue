@@ -37,7 +37,7 @@ const themeVariables = computed(() => ({
     @click="emit('select')"
   >
     <span
-      data-theme-preview
+      data-poexd-theme-preview
       :data-poexd-theme="themeId"
       :data-poexd-color-scheme="colorScheme"
       :style="themeVariables"
