@@ -7,6 +7,7 @@ import {
   watch,
   type MaybeRefOrGetter,
 } from 'vue';
+import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
 import type { HistoryEntry } from '@/utils/search-records';
 import type { PoeVersion } from '@/utils/trade-context';
 import { deriveHistoryCriteriaHintsBatch } from '../history-presentation';
@@ -68,6 +69,9 @@ export function useHistoryCriteriaHints(options: UseHistoryCriteriaHintsOptions)
     onRegisterRelease?.(release);
 
     try {
+      // 解析提示要解壓每筆網址並載入數 MB 的字典；紀錄頁一開就會算，等官方首屏載完再做
+      await initialPageLoadSignal.wait();
+      if (disposed || isCancelled?.()) return;
       const updates = await deriveHistoryCriteriaHintsBatch(pending, options.version);
       if (!disposed && !isCancelled?.()) {
         Object.assign(criteriaHintByUrl, updates);

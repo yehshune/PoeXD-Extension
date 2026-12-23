@@ -9,7 +9,11 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    setupFiles: ['./tests/setup/browser-locale.ts', './tests/setup/vue-cleanup.ts'],
+    setupFiles: [
+      './tests/setup/browser-locale.ts',
+      './tests/setup/vue-cleanup.ts',
+      './tests/setup/initial-page-load.ts',
+    ],
     coverage: {
       provider: 'v8',
       include: [

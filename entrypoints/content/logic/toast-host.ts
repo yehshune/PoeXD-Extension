@@ -214,6 +214,13 @@ export function initToastHost(
 
   const mountToastUi = async () => {
     if (typeof document === 'undefined') return;
+    // content runtime 在 document_start 階段就建立提示宿主，那時 body 可能還沒出現
+    if (!document.body && document.readyState === 'loading') {
+      await new Promise<void>((resolve) => {
+        document.addEventListener('DOMContentLoaded', () => resolve(), { once: true });
+      });
+      if (disposed) return;
+    }
 
     if (typeof createShadowRootUi === 'function' && ctx) {
       const ui = await createShadowRootUi(ctx, {
@@ -253,7 +260,9 @@ export function initToastHost(
     }
   };
 
-  void mountToastUi();
+  void mountToastUi().catch((error: unknown) => {
+    console.warn('[PoeXD] 提示訊息掛載失敗:', error);
+  });
 
   const removeListener = listenPoeEvent('poexd-toast', showToast);
 
