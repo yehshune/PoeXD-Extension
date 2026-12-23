@@ -241,6 +241,24 @@ describe('官方位置監看', () => {
     stop();
   });
 
+  it.each([
+    ['使用者清除搜尋，結果區被清空', '<div class="results"></div>', []],
+    ['結果區容器不見了', '', ['result-rows']],
+  ])('收到結果後%s', (_, results, expected) => {
+    document.body.innerHTML = page();
+    const { health, handlers, stop } = start();
+    handlers.get('poexd-search-result-summary')!(
+      JSON.stringify({ searchId: 'q1', total: 1, resultCount: 1 }) as never,
+    );
+    document.querySelector('.results')!.outerHTML = results;
+    handlers.get('poexd-fetch-response')!(
+      makeFetchDetail('q1', [{ id: 'r1', item: RARE_ITEM, listing: {} }]) as never,
+    );
+    vi.advanceTimersByTime(2000);
+    expect(health.read().map((issue) => issue.feature)).toEqual(expected);
+    stop();
+  });
+
   it('不是搜尋頁時不檢查', () => {
     const { health, stop } = start('https://www.pathofexile.com/trade2/exchange/poe2/Standard');
     vi.advanceTimersByTime(2000);

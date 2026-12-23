@@ -11,6 +11,7 @@ import { parsePoeFetchResultBatch, type listenPoeEvent } from '@/utils/event-con
 import { parseSearchResultSummary } from '@/utils/result-board/board-events';
 import { findWorkingFeatures } from '@/utils/page-feature-status';
 import { resolveTradePageKind } from '@/utils/trade-page-kind';
+import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import type { PageFeatureHealth, PageFeatureId } from '@/utils/page-feature-health';
 import type { Preferences } from '@/utils/preferences-contract';
 
@@ -62,8 +63,10 @@ export function startOfficialAnchorMonitor(
     // 即時搜尋、以物易物、歷史與設定頁的版面不同，不檢查
     if (resolveTradePageKind(options.getHref()) !== 'search') return [];
     const missing = findMissingAnchors(doc, options.readPreferences());
-    // 官方已收到結果卻沒有任何結果列：列結構改了
-    const lostRows = hasFetchedResults && doc.querySelector(RESULT_ROW_SELECTOR) === null;
+    // 官方已收到結果卻沒有任何結果列：列結構改了。使用者按「清除」時官方會清空整個結果區，不算
+    const isCleared = doc.querySelector(TRADE_RESULTS_SELECTOR)?.childElementCount === 0;
+    const lostRows =
+      hasFetchedResults && !isCleared && doc.querySelector(RESULT_ROW_SELECTOR) === null;
     return lostRows
       ? [...missing, { feature: 'result-rows', detail: RESULT_ROW_SELECTOR }]
       : missing;
