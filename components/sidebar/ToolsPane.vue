@@ -296,96 +296,6 @@ onUnmounted(() => {
   <div class="flex flex-col gap-[var(--pxd-section-gap)]">
     <GuideSection />
 
-    <!-- 價格換算資料 -->
-    <SettingsSection
-      section-id="tools-economy"
-      :title="t('tools.economy.title')"
-      :icon="Coins"
-      :collapsible="false"
-      :divided="false"
-    >
-      <!-- 尚未有公開匯率來源的網域（例如騰訊服）不提供價格換算，也不取得或更新資料 -->
-      <p
-        v-if="!priceConversionSupported"
-        class="price-conversion-unsupported m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground"
-      >
-        {{
-          currentRealmLabel
-            ? t('tools.economy.unsupportedRealmWithLabel', {
-                realm: currentRealmLabel,
-              })
-            : t('tools.economy.unsupportedRealm', { realm: '' })
-        }}
-      </p>
-      <template v-else>
-        <dl data-tools-economy-status class="m-0 flex flex-col gap-[var(--pxd-space-sm)]">
-          <div class="flex min-w-0 items-baseline justify-between gap-[var(--pxd-space-md)]">
-            <dt class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
-              {{ t('tools.economy.dataScopeLabel') }}
-            </dt>
-            <dd
-              class="m-0 min-w-0 truncate text-right text-[length:var(--pxd-font-caption)] font-medium text-foreground"
-            >
-              {{ dataScopeDisplay }}
-            </dd>
-          </div>
-          <div class="flex min-w-0 items-baseline justify-between gap-[var(--pxd-space-md)]">
-            <dt class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
-              {{ t('tools.economy.cacheStatusLabel') }}
-            </dt>
-            <dd
-              :data-cache-state="cacheStatusState"
-              class="m-0 flex min-w-0 items-center justify-end gap-1.5 text-right text-[length:var(--pxd-font-caption)] font-medium tabular-nums"
-              :class="cacheStatusTextClass"
-            >
-              <span
-                class="size-2 shrink-0 rounded-full"
-                :class="cacheStatusDotClass"
-                aria-hidden="true"
-              ></span>
-              <span class="min-w-0 truncate">{{ cacheStatusDisplay }}</span>
-            </dd>
-          </div>
-          <div class="flex min-w-0 items-baseline justify-between gap-[var(--pxd-space-md)]">
-            <dt class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
-              {{ t('tools.economy.lastUpdatedLabel') }}
-            </dt>
-            <dd
-              :title="lastUpdateTooltip"
-              class="m-0 min-w-0 text-right text-[length:var(--pxd-font-caption)] font-medium tabular-nums"
-              :class="economyMetadata.updatedAt ? 'text-foreground' : 'text-muted-foreground'"
-            >
-              {{ lastUpdateDisplay }}
-            </dd>
-          </div>
-        </dl>
-
-        <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-          <Button
-            variant="outline"
-            size="default"
-            class="w-full"
-            :disabled="!currentLeague || isRefreshingEconomy"
-            @click="handleForceRefreshEconomy"
-          >
-            <RefreshCw :class="{ 'animate-spin': isRefreshingEconomy }" aria-hidden="true" />
-            {{ isRefreshingEconomy ? t('common.updating') : t('common.updateNow') }}
-          </Button>
-          <p v-if="economyError" class="m-0 text-[length:var(--pxd-font-caption)] text-destructive">
-            {{ economyError }}
-          </p>
-        </div>
-
-        <!-- 低權重說明 -->
-        <div
-          class="flex flex-col gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground/80"
-        >
-          <p class="m-0">{{ economySourceDescription }}</p>
-          <p class="m-0">{{ t('tools.economy.autoRefetchHint') }}</p>
-        </div>
-      </template>
-    </SettingsSection>
-
     <FeatureStatusSection
       :rates="priceConversionSupported ? cacheStatusState : 'unsupported'"
       :active="active"
@@ -533,6 +443,96 @@ onUnmounted(() => {
           {{ t('tools.support.description') }}
         </p>
       </div>
+    </SettingsSection>
+
+    <!-- 價格換算資料 -->
+    <SettingsSection
+      section-id="tools-economy"
+      :title="t('tools.economy.title')"
+      :icon="Coins"
+      :collapsible="false"
+      :divided="false"
+    >
+      <!-- 尚未有公開匯率來源的網域（例如騰訊服）不提供價格換算，也不取得或更新資料 -->
+      <p
+        v-if="!priceConversionSupported"
+        class="price-conversion-unsupported m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground"
+      >
+        {{
+          currentRealmLabel
+            ? t('tools.economy.unsupportedRealmWithLabel', {
+                realm: currentRealmLabel,
+              })
+            : t('tools.economy.unsupportedRealm', { realm: '' })
+        }}
+      </p>
+      <template v-else>
+        <dl data-tools-economy-status class="m-0 flex flex-col gap-[var(--pxd-space-sm)]">
+          <div class="flex min-w-0 items-baseline justify-between gap-[var(--pxd-space-md)]">
+            <dt class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
+              {{ t('tools.economy.dataScopeLabel') }}
+            </dt>
+            <dd
+              class="m-0 min-w-0 truncate text-right text-[length:var(--pxd-font-caption)] font-medium text-foreground"
+            >
+              {{ dataScopeDisplay }}
+            </dd>
+          </div>
+          <div class="flex min-w-0 items-baseline justify-between gap-[var(--pxd-space-md)]">
+            <dt class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
+              {{ t('tools.economy.cacheStatusLabel') }}
+            </dt>
+            <dd
+              :data-cache-state="cacheStatusState"
+              class="m-0 flex min-w-0 items-center justify-end gap-1.5 text-right text-[length:var(--pxd-font-caption)] font-medium tabular-nums"
+              :class="cacheStatusTextClass"
+            >
+              <span
+                class="size-2 shrink-0 rounded-full"
+                :class="cacheStatusDotClass"
+                aria-hidden="true"
+              ></span>
+              <span class="min-w-0 truncate">{{ cacheStatusDisplay }}</span>
+            </dd>
+          </div>
+          <div class="flex min-w-0 items-baseline justify-between gap-[var(--pxd-space-md)]">
+            <dt class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
+              {{ t('tools.economy.lastUpdatedLabel') }}
+            </dt>
+            <dd
+              :title="lastUpdateTooltip"
+              class="m-0 min-w-0 text-right text-[length:var(--pxd-font-caption)] font-medium tabular-nums"
+              :class="economyMetadata.updatedAt ? 'text-foreground' : 'text-muted-foreground'"
+            >
+              {{ lastUpdateDisplay }}
+            </dd>
+          </div>
+        </dl>
+
+        <div class="flex flex-col gap-[var(--pxd-space-xs)]">
+          <Button
+            variant="outline"
+            size="default"
+            class="w-full"
+            :disabled="!currentLeague || isRefreshingEconomy"
+            @click="handleForceRefreshEconomy"
+          >
+            <RefreshCw :class="{ 'animate-spin': isRefreshingEconomy }" aria-hidden="true" />
+            {{ isRefreshingEconomy ? t('common.updating') : t('common.updateNow') }}
+          </Button>
+          <p v-if="economyError" class="m-0 text-[length:var(--pxd-font-caption)] text-destructive">
+            {{ economyError }}
+          </p>
+        </div>
+
+        <!-- 低權重說明 -->
+        <div
+          class="flex flex-col gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground/80"
+        >
+          <p class="m-0">{{ economySourceDescription }}</p>
+          <p class="m-0">{{ t('tools.economy.autoRefetchHint') }}</p>
+        </div>
+      </template>
     </SettingsSection>
   </div>
 </template>
