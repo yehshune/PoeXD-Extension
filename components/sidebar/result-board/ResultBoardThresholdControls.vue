@@ -31,9 +31,15 @@ function presetBinding(preset: number): Record<string, string> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-[var(--pxd-space-sm)]">
+  <div class="flex w-max max-w-full flex-wrap items-center gap-[var(--pxd-space-sm)]">
+    <ResultBoardMinCountStepper
+      :model-value="threshold"
+      :min="MIN_OFFICIAL_SELLER_COUNT"
+      @update:model-value="emit('select', $event)"
+    />
+
     <div
-      class="flex flex-wrap items-center gap-[var(--pxd-space-xs)]"
+      class="flex items-center gap-[var(--pxd-space-xs)]"
       role="group"
       data-board-official-seller-presets
     >
@@ -43,18 +49,13 @@ function presetBinding(preset: number): Record<string, string> {
         :variant="active && threshold === preset ? 'default' : 'outline'"
         size="sm"
         class="tabular-nums"
+        :aria-label="t('resultBoard.filter.minCountShort', { count: preset })"
         :aria-pressed="active && threshold === preset"
         v-bind="presetBinding(preset)"
         @click="emit('select', preset)"
       >
-        {{ t('resultBoard.filter.minCountShort', { count: preset }) }}
+        ≥ {{ preset }}
       </Button>
     </div>
-
-    <ResultBoardMinCountStepper
-      :model-value="threshold"
-      :min="MIN_OFFICIAL_SELLER_COUNT"
-      @update:model-value="emit('select', $event)"
-    />
   </div>
 </template>

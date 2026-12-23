@@ -12,6 +12,7 @@ import type {
   TierLadder,
   WeaponModePreference,
 } from '@/utils/similar-item-search';
+import { isRare } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import { translateItemName } from '@/utils/trade-stat-dictionary';
 import type { SimilarSessionPreferences } from './similar-search-host';
@@ -105,6 +106,7 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * 面板標題的來源物品名稱，用顯示語系書寫。`typeLine` 可能帶品質或魔法詞綴（`Superior …`），
  * 整串查不到時改用基底名稱；基底也沒有翻譯才維持原文。
+ * 稀有物品的隨機名稱沒有翻譯，基底已翻譯時略過，避免中英混排。
  */
 export function nameOf(item: unknown, version: PoeVersion): string {
   if (!isRecord(item)) return '';
@@ -115,7 +117,11 @@ export function nameOf(item: unknown, version: PoeVersion): string {
   const translatedBase = translateItemName(baseType, version);
   const typeLabel =
     translatedLine === typeLine && translatedBase !== baseType ? translatedBase : translatedLine;
-  return [translateItemName(textOf(item.name), version), typeLabel].filter(Boolean).join(' ');
+  const name = textOf(item.name);
+  const translatedName = translateItemName(name, version);
+  const isUntranslatedRareName =
+    isRare(item) && translatedName === name && typeLabel !== typeLine && typeLabel !== baseType;
+  return [isUntranslatedRareName ? '' : translatedName, typeLabel].filter(Boolean).join(' ');
 }
 
 /** 草稿目前的武器比較偏好：不比較時是 `none` */

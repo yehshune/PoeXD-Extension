@@ -119,7 +119,7 @@ export const SORT_CONTROLS_CSS = `
       }
       .poexd-total-controls .poexd-btn-label {
         display: inline-block;
-        max-width: 160px;
+        max-width: 208px;
         overflow: hidden;
         text-overflow: ellipsis;
         letter-spacing: 0;
@@ -526,16 +526,14 @@ export const SORT_CONTROLS_CSS = `
         padding-top: 8px;
       }
       .poexd-total-controls .poexd-sort-popover .poexd-popover-group-label {
-        padding: 0 4px 4px;
-        font-size: 11px;
-        letter-spacing: 0.01em;
+        padding: 0 8px 2px;
       }
       .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="general"]:not([data-poexd-hidden="1"]),
       .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="weapon"]:not([data-poexd-hidden="1"]),
       .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="armour"]:not([data-poexd-hidden="1"]) {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 4px;
+        gap: 2px 4px;
       }
       .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="general"] > .poexd-popover-group-label,
       .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="weapon"] > .poexd-popover-group-label,
@@ -548,17 +546,6 @@ export const SORT_CONTROLS_CSS = `
         padding: 4px 8px;
         gap: 6px;
         font-size: 12.5px;
-        border: 1px solid oklch(0.92 0.01 80 / 0.06);
-        background: oklch(0.18 0.006 250 / 0.5);
-        border-radius: 2px;
-      }
-      .poexd-total-controls .poexd-sort-popover .poexd-popover-item:hover {
-        background: oklch(0.3 0.026 76 / 0.65);
-        border-color: oklch(0.858 0.068 82.8 / 0.25);
-      }
-      .poexd-total-controls .poexd-sort-popover .poexd-popover-item.poexd-selected {
-        background: oklch(0.28 0.026 76 / 0.72);
-        border-color: oklch(0.858 0.068 82.8 / 0.42);
       }
       .poexd-total-controls .poexd-sort-popover .poexd-popover-right {
         gap: 4px;

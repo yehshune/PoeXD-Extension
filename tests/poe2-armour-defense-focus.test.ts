@@ -216,14 +216,14 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
     // 點「護盾」聚焦 -> 按鈕變「最佳護盾」、存入 storage、並重新以 ES 最佳化配符
     focusRow2.querySelector<HTMLButtonElement>('[data-segment-val="es"]')!.click();
     expect(rowTotal.querySelector('.poexd-armour-btn .poexd-btn-label')?.textContent).toBe(
-      '最佳護盾',
+      '符文：最佳護盾',
     );
     expect(mem.current?.armourDefenseFocus).toEqual(['es']);
 
     // 再點「閃避」集滿當前批次全部 2 種防禦 -> 自動回歸預設「最佳防禦」
     focusRow2.querySelector<HTMLButtonElement>('[data-segment-val="evasion"]')!.click();
     expect(rowTotal.querySelector('.poexd-armour-btn .poexd-btn-label')?.textContent).toBe(
-      '最佳防禦',
+      '符文：最佳防禦',
     );
     expect(mem.current?.armourDefenseFocus).toBeUndefined();
   });

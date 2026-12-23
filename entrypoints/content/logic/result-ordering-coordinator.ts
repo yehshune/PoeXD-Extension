@@ -480,7 +480,11 @@ export class ResultOrderingCoordinator {
       buttonLabel: currentSortOpt.shortLabel,
       options: sortOptions.map((opt) => ({
         ...toSortMenuOption(opt),
-        onSelect: () => this.setSortMode(opt.key),
+        // 排序是單選，選完就收起，避免選單蓋住剛排好的前幾筆
+        onSelect: () => {
+          this.setSortMode(opt.key);
+          closeOpenPopovers(this.doc);
+        },
       })),
     });
     return specs;

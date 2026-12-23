@@ -206,7 +206,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       '→242',
     );
     expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
-      '電傷 1–20',
+      '符文：電傷 1–20',
     );
 
     // 切回「高階」階級驗證高階元素點傷試算
@@ -220,7 +220,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       '→258',
     );
     expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
-      '火傷 13–16',
+      '符文：火傷 13–16',
     );
 
     // 選擇高階冰川符文（9–15 冰，均傷 12）x 2 孔 x 2.0 APS = +48 eDPS -> 總 DPS 248
@@ -267,10 +267,10 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
         ?.textContent,
     ).toBe('→680');
     expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
-      '電傷 1–30',
+      '符文：電傷 1–30',
     );
     expect(rowTotal.querySelector('.poexd-armour-btn .poexd-btn-label')?.textContent).toBe(
-      '防禦 18%',
+      '符文：防禦 18%',
     );
 
     // 不應再注入裝備下方打孔潛力標籤，改由自訂即時懸停拆解卡呈現完整孔數拆解（移除原生 title）
@@ -337,7 +337,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       weaponPopover.querySelector('[data-value="phys_pct"]')?.classList.contains('poexd-selected'),
     ).toBe(true);
     expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
-      '物傷 18%',
+      '符文：物傷 18%',
     );
     expect(
       weaponPopover
@@ -465,6 +465,19 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     );
     expect(sortBtn.getAttribute('aria-expanded')).toBe('false');
 
+    // 排序是單選，選完即收起，不蓋住剛排好的結果
+    sortBtn.click();
+    rowTotal
+      .querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_dps"]')!
+      .click();
+    expect(sortBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // 符文選單常要連續調整階級與混插，選完維持開啟
+    const weaponBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-weapon-btn')!;
+    weaponBtn.click();
+    rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover [data-value="fire_flat"]')!.click();
+    expect(weaponBtn.getAttribute('aria-expanded')).toBe('true');
+
     // 視窗／側邊欄寬度縮小至低於 760px 時即時切換為精簡純圖示模式，放大後恢復
     const controls = rowTotal.querySelector<HTMLElement>('.poexd-total-controls')!;
     let width = 700;
@@ -549,7 +562,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
 
     // 1. 結構化 ? 問號說明卡片
     const helpTip = rowTotal.querySelector('.poexd-weapon-popover .poexd-popover-help-tip')!;
-    expect(helpTip.querySelector('.poexd-help-title')?.textContent).toBe('武器覆寫目標');
+    expect(helpTip.querySelector('.poexd-help-title')?.textContent).toBe('武器試算符文');
     expect(helpTip.querySelector('.poexd-help-tier')?.textContent).toBe('完美');
     const itemTitles = Array.from(helpTip.querySelectorAll('.poexd-help-item-title')).map(
       (el) => el.textContent,
@@ -591,17 +604,19 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     inline.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
     const popover = document.querySelector<HTMLElement>('.poexd-override-popover')!;
     expect(popover).not.toBeNull();
-    // 武器應以三段階梯表同時呈現總 DPS、物理 DPS 與物理大傷（從 0% 品質無符起算）
+    // 武器應以三段階梯表同時呈現總 DPS、物理 DPS 與單次物理傷害（從 0% 品質無符起算）
     const stageRows = Array.from(popover.querySelectorAll('.poexd-override-stage-row')).map((r) =>
       Array.from(r.children).map((c) => c.textContent?.trim()),
     );
     expect(stageRows).toEqual([
-      ['', '總 DPS', '物理 DPS', '物理大傷'],
+      ['', '總 DPS', '物理 DPS', '單次物理'],
       ['無符無品', '250', '250', '166.67'],
       ['插符文後', '350', '350', '233.33'],
       ['20% 品質', '420', '420', '280'],
     ]);
-    expect(popover.querySelector('.poexd-override-stage-meta')?.textContent).toContain('總單下');
+    expect(popover.querySelector('.poexd-override-stage-meta')?.textContent).toContain(
+      '單次總傷害',
+    );
     expect(popover.querySelector('.poexd-override-stage-meta')?.textContent).toContain('攻速 1.5');
     // 純物理武器（元素 DPS = 0）不應顯示多餘的元素單下行
     expect(popover.querySelectorAll('.poexd-override-stage-meta')).toHaveLength(1);
@@ -618,10 +633,10 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       document.querySelectorAll('.poexd-override-popover .poexd-override-stage-meta'),
     ).map((el) => el.textContent);
     expect(elemMetas).toHaveLength(2);
-    expect(elemMetas[1]).toBe('元素 61.5 DPS（單下 41）');
+    expect(elemMetas[1]).toBe('元素 61.5 DPS（單次 41）');
     removeResultHoverCard(document);
 
-    // 武器排序分組採 2×3 對稱順序（左 DPS／右單下），並含元素大傷 potential_edph
+    // 武器排序分組採 2×3 對稱順序（左 DPS／右單次傷害），並含單次元素傷害 potential_edph
     const weaponSortKeys = Array.from(
       rowTotal.querySelectorAll(
         '.poexd-sort-popover .poexd-popover-group[data-group="weapon"] .poexd-popover-item',
@@ -639,7 +654,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       .querySelector<HTMLButtonElement>('.poexd-sort-popover [data-value="potential_edph"]')!
       .click();
     expect(rowTotal.querySelector('.poexd-sort-btn .poexd-btn-label')?.textContent).toBe(
-      '元素大傷',
+      '單次元素傷害',
     );
     rowTotal
       .querySelector<HTMLButtonElement>('.poexd-sort-popover [data-value="default"]')!

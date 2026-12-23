@@ -157,7 +157,7 @@ const statusTagText = computed(() => {
 });
 
 const headerContext = computed(() =>
-  [state.sourceName, scopeTagText.value, statusTagText.value]
+  [...new Set([state.sourceName, scopeTagText.value, statusTagText.value])]
     .filter((part): part is string => Boolean(part))
     .join(' · '),
 );

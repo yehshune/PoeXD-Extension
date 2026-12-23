@@ -636,11 +636,9 @@ function blurTarget(event: Event): void {
               emit('update', (current) => setPropertyEnabled(current, property.id, value === true))
           "
         />
-        <span
-          class="min-w-0 truncate"
-          :class="property.enabled ? 'text-foreground' : 'opacity-60'"
-          >{{ propertyLabel(property) }}</span
-        >
+        <span class="min-w-0 truncate" :class="property.enabled ? 'text-foreground' : ''">{{
+          propertyLabel(property)
+        }}</span>
         <span
           :class="[
             STAT_GRID_NUMBER_CLASS,

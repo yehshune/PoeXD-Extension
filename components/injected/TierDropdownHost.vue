@@ -470,14 +470,21 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
             </DropdownMenuItem>
 
             <!-- 分類選擇導引 (無特定類別時) -->
-            <DropdownMenuItem
-              v-else-if="item.type === 'trigger_modal'"
-              size="sm"
-              class="shrink-0 justify-center text-primary font-medium cursor-pointer hover:bg-accent/50 focus:bg-transparent focus-visible:bg-accent/50 focus:text-primary"
-              @select="view.slot.onSelect(item)"
-            >
-              {{ item.label }}
-            </DropdownMenuItem>
+            <template v-else-if="item.type === 'trigger_modal'">
+              <p
+                data-slot="tier-category-hint"
+                class="m-0 px-[var(--pxd-space-xs)] pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+              >
+                {{ t('tierDropdown.selectCategoryHint') }}
+              </p>
+              <DropdownMenuItem
+                size="sm"
+                class="shrink-0 justify-center text-primary font-medium cursor-pointer hover:bg-accent/50 focus:bg-transparent focus-visible:bg-accent/50 focus:text-primary"
+                @select="view.slot.onSelect(item)"
+              >
+                {{ item.label }}
+              </DropdownMenuItem>
+            </template>
           </template>
 
           <TierTuningBar

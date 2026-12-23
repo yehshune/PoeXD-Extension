@@ -177,10 +177,7 @@ function blurTarget(event: Event): void {
       @update:model-value="(value) => emit('toggle', value === true)"
     />
 
-    <div
-      class="flex min-w-0 items-center gap-[var(--pxd-space-xs)]"
-      :class="isIgnored ? 'opacity-60' : ''"
-    >
+    <div class="flex min-w-0 items-center gap-[var(--pxd-space-xs)]">
       <StatDomainMenu
         v-if="canSwitchDomain"
         data-stat-domain-trigger

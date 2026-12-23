@@ -26,8 +26,8 @@ const STAT_FIELD_PREFIX = 'stat.';
 const STAT_ID_ATTR = 'data-poexd-stat-id';
 /** 右側 6px 邊距 + 與官方 P/S 標籤之間保留 6px 間距 */
 const QUICK_FILTER_OFFSET_EXTRA_PX = 12;
-/** 尚未排版時的偏移：兩顆 22px 按鈕加外框共 46px，再加上面的間距 */
-const QUICK_FILTER_FALLBACK_OFFSET_PX = 58;
+/** 尚未排版時的偏移：兩顆 30px 按鈕加外框共 62px，再加上面的間距 */
+const QUICK_FILTER_FALLBACK_OFFSET_PX = 74;
 /** 按鈕只顯示符號（各語言相同），完整說明在 title 與 aria-label */
 export const QUICK_FILTER_GLYPHS: Readonly<Record<QuickStatFilterGroupKind, string>> = {
   and: '+',

@@ -409,7 +409,7 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
 
       ${TRADE_ROOT_SELECTOR} .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:hover > .lc.l,
       ${TRADE_ROOT_SELECTOR} .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}[${PAGE_GUIDE_REVEAL_ATTR}] > .lc.l {
-        right: var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 58px) !important;
+        right: var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 74px) !important;
       }
 
       .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS} {
@@ -418,7 +418,9 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         align-items: center !important;
         justify-content: center !important;
         box-sizing: border-box !important;
-        width: 22px !important;
+        position: relative !important;
+        /* 官方詞綴行高 19px 且上下緊貼，高度已到上限，只能加寬 */
+        width: 30px !important;
         height: 17px !important;
         padding: 0 !important;
         margin: 0 !important;
@@ -432,6 +434,13 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         line-height: 1 !important;
         cursor: pointer !important;
         transition: background-color 0.12s ease, color 0.12s ease !important;
+      }
+
+      /* 外框的 1px 也算進點擊範圍，讓整行高度都點得到 */
+      .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}::after {
+        content: '' !important;
+        position: absolute !important;
+        inset: -1px !important;
       }
 
       .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[${RESULT_MOD_QUICK_FILTER_GROUP_ATTR}="and"]:hover:not(:disabled) {

@@ -550,11 +550,11 @@ describe('ResultEnhancementHost', () => {
     await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
 
     const styleEl = document.getElementById('poexd-result-mod-quick-filter-style');
-    expect(styleEl?.textContent).toContain(`var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 58px)`);
+    expect(styleEl?.textContent).toContain(`var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 74px)`);
     expect(styleEl?.textContent).not.toContain('112px');
     expect(
       document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
-    ).toBe('58px');
+    ).toBe('74px');
 
     // 符號不隨語系改變，說明文字放在 title
     const readNotButton = () =>
@@ -569,7 +569,7 @@ describe('ResultEnhancementHost', () => {
     expect(readNotButton()?.getAttribute('title')).not.toBe(zhTwTitle);
     expect(
       document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
-    ).toBe('58px');
+    ).toBe('74px');
 
     // 有實際量測寬度時以 ceil(width) + 12 精準計算
     const sample = document.querySelector<HTMLElement>(
