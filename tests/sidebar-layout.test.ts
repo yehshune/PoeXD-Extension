@@ -382,13 +382,19 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
       document.querySelector<HTMLElement>('[data-affix-panel]')?.dataset.affixPanel;
     expect(panelMode()).toBe('dock');
 
+    // 停靠在側邊欄那一側，頁面讓出同一邊
+    const hostStyle = document.querySelector<HTMLElement>('[data-affix-panel]')!.style;
+    expect(hostStyle.getPropertyValue('--poexd-host-right')).toBe('0px');
+    expect(document.getElementById('poexd-layout-style')!.textContent).toMatch(
+      /margin-right: [1-9]\d*px/,
+    );
+
     // 雙欄狀態晚視窗縮放一步才改變，此時條件只佔左欄
     paneWidth = 200;
     document.documentElement.setAttribute('data-poexd-two-column', 'active');
     layoutCleanups.push(() => document.documentElement.removeAttribute('data-poexd-two-column'));
     await expect.poll(panelMode).toBe('cover');
-    // 停靠時外框縮到左側；改成蓋住後要回到側邊欄原本的位置
-    const hostStyle = document.querySelector<HTMLElement>('[data-affix-panel]')!.style;
+    // 停靠時外框縮成面板大小；改成蓋住後要回到側邊欄原本的位置
     expect(hostStyle.getPropertyValue('--poexd-host-left')).toBe('auto');
     expect(hostStyle.getPropertyValue('--poexd-host-width')).toBe('420px');
   });

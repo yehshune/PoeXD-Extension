@@ -17,6 +17,7 @@ import {
   markTargetGroup,
   measureAffixPanelPlacement,
   returnFocusToTargetGroup,
+  type AffixPanelSide,
 } from './affix-panel-layout';
 import { appendShadowHostStyle } from './shadow-host-style';
 import { collapsedTabTopCss } from '@/utils/collapsed-tab-position';
@@ -531,6 +532,8 @@ export async function mountSidebarLayout(
   let affixPanelGroup: number | null = null;
   /** 面板停靠時推開頁面的寬度 */
   let affixDockWidth = 0;
+  /** 面板開啟期間所在的一側，避免縮放視窗時左右跳動；關閉後重新決定 */
+  let affixPanelSide: AffixPanelSide | null = null;
   let affixPanelMaximized = initialPreferences.affixPickerMaximized ?? false;
   let currentScale = initialPreferences.fontSizeScale ?? 1;
   let currentDensity = initialPreferences.densityScale ?? 1;
@@ -604,7 +607,7 @@ export async function mountSidebarLayout(
     const metrics = resolvePageLayoutMetrics({
       collapsed: currentCollapsed && affixDockWidth === 0,
       pinned: currentPinned || affixDockWidth > 0,
-      position: affixDockWidth > 0 ? 'left' : currentPosition,
+      position: affixDockWidth > 0 ? (affixPanelSide ?? 'left') : currentPosition,
       width: affixDockWidth || effectiveWidth,
       frameWidth,
       naturalContentWidth: affixDockWidth > 0 ? null : natural.width,
@@ -628,6 +631,7 @@ export async function mountSidebarLayout(
     affixDockWidth = 0;
     updatePageLayout();
     if (affixPanelGroup === null) {
+      affixPanelSide = null;
       wrapper.removeAttribute('data-affix-panel');
       wrapper.removeAttribute('data-affix-can-maximize');
       return;
@@ -635,11 +639,14 @@ export async function mountSidebarLayout(
     const placement = measureAffixPanelPlacement({
       scale: currentScale,
       maximized: affixPanelMaximized,
+      currentSide: affixPanelSide,
       reservedSidebar:
         currentPinned && !currentCollapsed
           ? { width: resolveEffectiveWidth(), position: currentPosition }
           : null,
     });
+    // 放大成整頁時記住原本那一側，還原後回到同一邊
+    affixPanelSide = placement.side ?? affixPanelSide;
     wrapper.setAttribute('data-affix-panel', placement.mode);
     wrapper.toggleAttribute('data-affix-can-maximize', placement.canMaximize);
     wrapper.style.setProperty('--poexd-affix-panel-left', `${placement.left}px`);
@@ -650,8 +657,8 @@ export async function mountSidebarLayout(
     // 側邊欄已隱藏，外框縮成面板大小才不會擋住頁面；共用對話框開著時維持滿版
     if (isModalActive) return;
     wrapper.style.setProperty('--poexd-host-width', `${placement.width}px`);
-    wrapper.style.setProperty('--poexd-host-left', '0px');
-    wrapper.style.setProperty('--poexd-host-right', 'auto');
+    wrapper.style.setProperty('--poexd-host-left', placement.side === 'right' ? 'auto' : '0px');
+    wrapper.style.setProperty('--poexd-host-right', placement.side === 'right' ? '0px' : 'auto');
   };
   const updateLayout = () => {
     updateWrapper();

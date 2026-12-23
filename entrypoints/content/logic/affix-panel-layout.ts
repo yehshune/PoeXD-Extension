@@ -19,13 +19,17 @@ interface HorizontalRect {
   bottom: number;
 }
 
+export type AffixPanelSide = 'left' | 'right';
+
 /**
  * - `cover`：蓋在頁面上，不推頁
- * - `dock`：停靠左側，頁面往右讓出面板寬度
+ * - `dock`：停靠在側邊欄那一側（沒有側邊欄時為左側），頁面讓出面板寬度
  * - `full`：視窗太窄或使用者選擇放大，蓋住整頁
  */
 export interface AffixPanelPlacement {
   mode: 'cover' | 'dock' | 'full';
+  /** 面板在詞綴條件的哪一側；蓋住整頁時為 null */
+  side: AffixPanelSide | null;
   left: number;
   width: number;
   /** 並排時排不下兩欄，提供放大按鈕 */
@@ -41,58 +45,81 @@ export interface AffixPanelPlacementInput {
   itemPane: HorizontalRect | null;
   statPane: HorizontalRect | null;
   /** 側邊欄正在推開頁面時的寬度與位置 */
-  reservedSidebar: { width: number; position: 'left' | 'right' } | null;
+  reservedSidebar: { width: number; position: AffixPanelSide } | null;
   /** 使用者選擇放大；並排就排得下兩欄時不生效 */
   maximized: boolean;
+  /** 面板開著時目前在哪一側；剛開啟時為 null */
+  currentSide: AffixPanelSide | null;
 }
 
-/** 依官方條件區塊目前的實際排列決定並排位置，不寫死視窗寬度 */
-function resolveBesidePlacement({
+interface CoverCandidate {
+  side: AffixPanelSide;
+  left: number;
+  width: number;
+  minWidth: number;
+}
+
+/**
+ * 詞綴條件兩側能蓋住的範圍，預設側在前；側邊欄在哪一側就一併蓋住。
+ * 官方左右兩半時預設蓋物品條件，其餘（雙欄或上下排列）預設蓋詞綴條件右側。
+ */
+function resolveCoverCandidates({
   viewportWidth,
   scale,
   itemPane,
   statPane,
   reservedSidebar,
-}: AffixPanelPlacementInput): BasePlacement {
-  if (itemPane && statPane) {
-    // 側邊欄在左側展開時一併蓋住，面板才放得下前後綴兩欄；在右側時不相鄰，維持只蓋物品條件
+}: AffixPanelPlacementInput): CoverCandidate[] {
+  if (!statPane) return [];
+  const minWidth = DOCK_WIDTH * scale;
+  const right: CoverCandidate = {
+    side: 'right',
+    left: statPane.right,
+    width: Math.min(viewportWidth - statPane.right, MAX_BESIDE_WIDTH * scale),
+    minWidth,
+  };
+  const isSideBySide =
+    itemPane !== null &&
+    itemPane.right <= statPane.left + 1 &&
+    itemPane.top < statPane.bottom &&
+    statPane.top < itemPane.bottom;
+  if (isSideBySide) {
     const left = reservedSidebar?.position === 'left' ? 0 : itemPane.left;
-    const width = itemPane.right - left;
-    const isSideBySide =
-      itemPane.right <= statPane.left + 1 &&
-      itemPane.top < statPane.bottom &&
-      statPane.top < itemPane.bottom;
-    if (isSideBySide && width >= MIN_PANEL_WIDTH) {
-      return { mode: 'cover', left, width };
-    }
+    return [{ side: 'left', left, width: itemPane.right - left, minWidth: MIN_PANEL_WIDTH }, right];
   }
-  if (statPane) {
-    // 雙欄版面：條件在左欄，右側是結果，面板蓋在結果上
-    const rightInset = reservedSidebar?.position === 'right' ? reservedSidebar.width : 0;
-    const available = viewportWidth - rightInset - statPane.right;
-    if (available >= DOCK_WIDTH * scale) {
-      return {
-        mode: 'cover',
-        left: statPane.right,
-        width: Math.min(available, MAX_BESIDE_WIDTH * scale),
-      };
-    }
-  }
+  return [right, { side: 'left', left: 0, width: statPane.left, minWidth }];
+}
 
+/** 開著時留在原本那一側；否則預設側優先，只有它排不下兩欄而另一側排得下時才換邊 */
+function pickCoverCandidate(input: AffixPanelPlacementInput): CoverCandidate | undefined {
+  const usable = resolveCoverCandidates(input).filter(({ width, minWidth }) => width >= minWidth);
+  return (
+    usable.find(({ side }) => side === input.currentSide) ??
+    usable.find(({ width }) => width >= TWO_COLUMN_PANEL_WIDTH * input.scale) ??
+    usable[0]
+  );
+}
+
+/** 依官方條件區塊目前的實際排列決定並排位置，不寫死視窗寬度 */
+function resolveBesidePlacement(input: AffixPanelPlacementInput): BasePlacement {
+  const cover = pickCoverCandidate(input);
+  if (cover) return { mode: 'cover', side: cover.side, left: cover.left, width: cover.width };
+
+  const { viewportWidth, scale, reservedSidebar } = input;
   const maxDockWidth = viewportWidth - MIN_PAGE_WIDTH;
-  // 側邊欄開著時沿用它佔用的寬度，頁面不必再重排一次
+  // 側邊欄開著時沿用它的位置與寬度，頁面不必再重排一次
   const wanted = Math.max(DOCK_WIDTH * scale, reservedSidebar?.width ?? 0);
   const width = Math.round(Math.min(wanted, maxDockWidth));
-  return width >= MIN_PANEL_WIDTH
-    ? { mode: 'dock', left: 0, width }
-    : { mode: 'full', left: 0, width: viewportWidth };
+  if (width < MIN_PANEL_WIDTH) return { mode: 'full', side: null, left: 0, width: viewportWidth };
+  const side = reservedSidebar?.position ?? 'left';
+  return { mode: 'dock', side, left: side === 'right' ? viewportWidth - width : 0, width };
 }
 
 export function resolveAffixPanelPlacement(input: AffixPanelPlacementInput): AffixPanelPlacement {
   const beside = resolveBesidePlacement(input);
   const canMaximize = beside.mode !== 'full' && beside.width < TWO_COLUMN_PANEL_WIDTH * input.scale;
   return canMaximize && input.maximized
-    ? { mode: 'full', left: 0, width: input.viewportWidth, canMaximize }
+    ? { mode: 'full', side: null, left: 0, width: input.viewportWidth, canMaximize }
     : { ...beside, canMaximize };
 }
 
@@ -134,7 +161,7 @@ export function keepTargetGroupInView(groupIndex: number, applyLayout: () => voi
 
 /** 量測目前頁面並決定面板位置；呼叫前頁面必須是沒有停靠面板時的版面 */
 export function measureAffixPanelPlacement(
-  input: Pick<AffixPanelPlacementInput, 'scale' | 'reservedSidebar' | 'maximized'>,
+  input: Pick<AffixPanelPlacementInput, 'scale' | 'reservedSidebar' | 'maximized' | 'currentSide'>,
 ): AffixPanelPlacement {
   return resolveAffixPanelPlacement({
     ...input,

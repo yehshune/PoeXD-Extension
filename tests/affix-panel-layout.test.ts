@@ -23,6 +23,7 @@ const place = (overrides: Partial<AffixPanelPlacementInput>) =>
     statPane: rect(621, 150, 616, 140),
     reservedSidebar: null,
     maximized: false,
+    currentSide: null,
     ...overrides,
   });
 
@@ -53,7 +54,31 @@ describe('詞綴選擇器面板的位置', () => {
     ).toMatchObject({ mode: 'cover', left: 5, width: 396 });
   });
 
-  it('官方上下排列時停靠左側；側邊欄開著就沿用它的寬度', () => {
+  it('預設側排不下兩欄而另一側排得下時才換邊', () => {
+    const halves = { itemPane: rect(5, 150, 396), statPane: rect(401, 150, 396, 140) };
+    const sidebar = { width: 700, position: 'right' as const };
+    // 右側較寬但仍排不下兩欄：留在預設側
+    expect(place({ ...halves, viewportWidth: 1400 })).toMatchObject({ side: 'left' });
+    expect(place({ ...halves, viewportWidth: 1500, reservedSidebar: sidebar })).toMatchObject({
+      mode: 'cover',
+      side: 'right',
+      left: 797,
+      width: 703,
+    });
+    // 兩側都排得下：右側再寬也不換
+    expect(place({ viewportWidth: 2200 })).toMatchObject({ side: 'left', width: 616 });
+  });
+
+  it('開著時留在原本那一側，直到那一側放不下', () => {
+    const halves = { itemPane: rect(5, 150, 396), statPane: rect(401, 150, 396, 140) };
+    expect(place({ ...halves, viewportWidth: 1500, currentSide: 'left' })).toMatchObject({
+      side: 'left',
+    });
+    expect(place({ viewportWidth: 1700, currentSide: 'right' })).toMatchObject({ side: 'right' });
+    expect(place({ currentSide: 'right' })).toMatchObject({ side: 'left' });
+  });
+
+  it('官方上下排列時停靠左側；側邊欄開著就蓋住它，不推頁', () => {
     expect(place({ viewportWidth: 1024, ...stacked(1000) })).toMatchObject({
       mode: 'dock',
       left: 0,
@@ -65,7 +90,24 @@ describe('詞綴選擇器面板的位置', () => {
         ...stacked(780, 460),
         reservedSidebar: { width: 453, position: 'left' },
       }),
-    ).toMatchObject({ mode: 'dock', left: 0, width: 453 });
+    ).toMatchObject({ mode: 'cover', left: 0, width: 460 });
+    expect(
+      place({
+        viewportWidth: 1256,
+        ...stacked(780),
+        reservedSidebar: { width: 453, position: 'right' },
+      }),
+    ).toMatchObject({ mode: 'cover', left: 785, width: 471 });
+  });
+
+  it('側邊欄太窄蓋不下面板時，停靠在側邊欄那一側', () => {
+    expect(
+      place({
+        viewportWidth: 1100,
+        ...stacked(730),
+        reservedSidebar: { width: 360, position: 'right' },
+      }),
+    ).toMatchObject({ mode: 'dock', side: 'right', left: 710, width: 390 });
   });
 
   it('停靠寬度跟著介面縮放，但一定留下可操作的頁面寬度', () => {
@@ -81,12 +123,12 @@ describe('詞綴選擇器面板的位置', () => {
     });
   });
 
-  it('雙欄版面的條件在左欄，面板改蓋右側結果並避開右邊的側邊欄', () => {
+  it('雙欄版面的條件在左欄，面板改蓋右側結果，連同右邊的側邊欄', () => {
     const twoColumn = { viewportWidth: 1700, ...stacked(480) };
     expect(place(twoColumn)).toMatchObject({ mode: 'cover', left: 485, width: 1020 });
     expect(
       place({ ...twoColumn, reservedSidebar: { width: 500, position: 'right' } }),
-    ).toMatchObject({ mode: 'cover', width: 715 });
+    ).toMatchObject({ mode: 'cover', left: 485, width: 1020 });
   });
 
   it('讀不到官方條件區塊時仍有位置', () => {
@@ -98,6 +140,7 @@ describe('詞綴選擇器面板的位置', () => {
     expect(place(narrow)).toMatchObject({ mode: 'dock', canMaximize: true });
     expect(place({ ...narrow, maximized: true })).toEqual({
       mode: 'full',
+      side: null,
       left: 0,
       width: 1024,
       canMaximize: true,
