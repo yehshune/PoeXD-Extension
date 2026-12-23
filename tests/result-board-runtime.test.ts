@@ -808,7 +808,7 @@ describe('ResultBoardRuntime', () => {
       loadAction: {
         running: false,
         canLoadMore: true,
-        label: '下 20 筆',
+        label: '再載入 20 筆',
         stopLabel: '停止',
         onLoad,
         onStop,
@@ -818,7 +818,7 @@ describe('ResultBoardRuntime', () => {
     const banner = document.querySelector('.poexd-board-sync-banner')!;
     const loadBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-load]')!;
     const resetBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!;
-    expect(loadBtn.textContent).toBe('下 20 筆');
+    expect(loadBtn.textContent).toBe('再載入 20 筆');
     expect(resetBtn).not.toBeNull();
 
     loadBtn.click();
@@ -833,7 +833,7 @@ describe('ResultBoardRuntime', () => {
       loadAction: {
         running: true,
         canLoadMore: true,
-        label: '下 20 筆',
+        label: '再載入 20 筆',
         stopLabel: '停止',
         onLoad,
         onStop,
@@ -851,7 +851,7 @@ describe('ResultBoardRuntime', () => {
       loadAction: {
         running: false,
         canLoadMore: false,
-        label: '下 20 筆',
+        label: '再載入 20 筆',
         stopLabel: '停止',
         onLoad,
         onStop,

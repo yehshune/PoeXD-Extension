@@ -37,7 +37,7 @@ import {
   type PopoverAnchorRect,
   type ResultBoardQuickFilterAppearance,
 } from './result-board-overlay-mount';
-import { resetActiveSort } from './result-sort-banner';
+import { restoreOfficialResults } from './result-sort-banner';
 import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime';
 
 export {
@@ -261,11 +261,7 @@ export function mountResultBoardQuickFilterHost(
     selectLoadPreset: official.selectLoadPreset,
     clearSecondary: () => store.resetSecondaryFilters(),
     closeRanking: official.closeSellerRanking,
-    restoreOfficial: () => {
-      store.handleOfficialBannerReset();
-      // 「恢復官方結果」要連擴充排序一起還原
-      resetActiveSort(doc);
-    },
+    restoreOfficial: () => restoreOfficialResults(doc, () => store.handleOfficialBannerReset()),
   };
 
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {

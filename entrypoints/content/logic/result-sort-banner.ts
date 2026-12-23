@@ -111,8 +111,9 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
   return banner;
 }
 
-/** 還原官方排序；沒有作用中的擴充排序時不做事 */
-export function resetActiveSort(doc: Document): void {
+/** 「恢復官方結果」：重設看板篩選，並連作用中的擴充排序一起還原 */
+export function restoreOfficialResults(doc: Document, resetFilter: () => void): void {
+  resetFilter();
   const banner = doc.querySelector<HTMLElement>(`.${SORT_BANNER_CLASS}`);
   if (banner) bannerResetHandlers.get(banner)?.();
 }

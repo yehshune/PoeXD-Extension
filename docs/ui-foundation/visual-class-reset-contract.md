@@ -133,6 +133,7 @@ PoeXD 介面由三個互不越權的維度正交驅動：
 **市集頁面內嵌控件的層級上限**：上述嵌在官方頁面文件流裡的控件，`z-index` 一律低於官方下拉選單（multiselect 展開層 `z-index: 5`），讓官方選單往下展開時能蓋過它們；不需要層級的控件不設 `z-index`（`auto`），不建立堆疊層級。目前的例外與數值：
 
 - 快捷篩選列 Shadow Host 平時 `z-index: auto`；開啟「固定顯示」（`data-poexd-sticky`）時為 `position: sticky; z-index: 3`，高於官方數值輸入框與按鈕（`z-index: 2`），仍低於官方下拉選單。單欄且篩選區展開時，官方 `.controls` 以同一層級一起貼在畫面底端（`<html data-poexd-filter-shortcut-dock>`），快捷列停在它上方；篩選區收合時兩者都不固定。
+- 賣家數量排行列 Shadow Host（`poexd-result-board-seller-strip`）為 `position: sticky; z-index: 4`，捲動時蓋過結果列，仍低於官方下拉選單。
 - 詞綴快速篩選按鈕 `z-index: 1`，只為蓋過所在結果列。
 - 需要浮在頁面最上層的選單與彈窗（例如快捷篩選的選值彈窗）一律傳送到 PoeXD 頂層浮動層，不靠提高內嵌控件的層級。
 
@@ -277,7 +278,7 @@ PoeXD 有少數 UI 直接注入 PoE 官方 document DOM，無法透過 Shadow DO
 - **host-page placement / geometry / stacking 屬 integration concern**：注入宿主頁面的定位（`position: fixed`、`getBoundingClientRect()` 錨定等）與 host-page stacking（如 `zIndex = '999999'`）屬於官方網頁 DOM 整合邊界，不等同 Shadow DOM 內部 `portalRoot` 的 Dialog semantic stacking contract。
 - **絕非第二個 Theme system**：Page Theme Bridge 僅是向官方宿主 DOM 投影 ShadowHost 主題變數的唯讀橋樑，宿主注入 UI 本身也是純粹的 Theme 消費者。
 - **嚴禁輸出 Scale / Density tokens**：Page Theme Bridge 僅向 Light DOM 投影色彩、陰影與邊框可見度等 Theme 語意變數，絕不得輸出 `--control-height-*`、`--control-font-*` 或 `--pxd-space-*`（維持 Host-integrated buttons 之 Scale/Density Invariant 契約）。
-- **純 DOM Enhancement 與獨立例外**：純標記或背景裝飾（如 `body.poexd-pure-bg` 獨立色值 `#060607`、`.content` 佈局讓位）以及 §2.2 所列 **Result-Native PoE Controls**（`.poexd-result-mod-btn`、詞綴數值範圍常駐顯示 `[data-poexd-result-mod-ranges]`、懸停詞綴橫向對齊高亮 `[data-poexd-result-mod-hover-guide]`、符文覆寫試算 `.poexd-total-controls` / `.poexd-stat-badges`、結果列左上角工具列 `.poexd-left-actions` / `.poexd-left-actions-btn` / `.poexd-similar-btn`、找相似列標記 `.poexd-similar-badge` / `[data-poexd-similar-mark]`、結果列價格換算 `.poexd-price-comparison`）為原生融入例外，不透過 Theme Bridge 處理。
+- **純 DOM Enhancement 與獨立例外**：純標記或背景裝飾（如 `body.poexd-pure-bg` 獨立色值 `#060607`、`.content` 佈局讓位）以及 §2.2 所列 **Result-Native PoE Controls**（`.poexd-result-mod-btn`、詞綴數值範圍常駐顯示 `[data-poexd-result-mod-ranges]`、懸停詞綴橫向對齊高亮 `[data-poexd-result-mod-hover-guide]`、符文試算 `.poexd-total-controls` / `.poexd-stat-badges`、結果列左上角工具列 `.poexd-left-actions` / `.poexd-left-actions-btn` / `.poexd-similar-btn`、找相似列標記 `.poexd-similar-badge` / `[data-poexd-similar-mark]`、結果列價格換算 `.poexd-price-comparison`）為原生融入例外，不透過 Theme Bridge 處理。
 
 **目前 Page Theme Bridge Consumers 清單 (Light DOM)**：
 

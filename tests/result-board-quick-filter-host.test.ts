@@ -597,19 +597,19 @@ describe('result-board-quick-filter-host', () => {
     const loadBtn = strip.querySelector<HTMLButtonElement>('[data-board-strip-load]')!;
     const menuBtn = strip.querySelector<HTMLButtonElement>('[data-board-strip-load-menu]')!;
     expect(loadBtn.textContent?.trim()).toBe('載入更多 4/100');
-    expect(loadBtn.title).toContain('下 10 筆');
+    expect(loadBtn.title).toContain('再載入 10 筆');
 
     loadBtn.click();
     expect(loadBatchesSpy).toHaveBeenCalledWith(1);
 
-    // 透過右側箭頭切換預設為「下 30 筆」並立即載入
+    // 透過右側箭頭切換預設為「再載入 30 筆」並立即載入
     menuBtn.click();
     await flush();
     strip.querySelector<HTMLElement>('[data-board-strip-load-option="30"]')!.click();
     await flush();
     expect(runtime.filters.getState().loadPreset).toBe(30);
     expect(loadBatchesSpy).toHaveBeenCalledWith(3);
-    expect(loadBtn.title).toContain('下 30 筆');
+    expect(loadBtn.title).toContain('再載入 30 筆');
 
     // 再切換為「載入全部」並確認二次篩選彈窗也無重複載入列
     menuBtn.click();

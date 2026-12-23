@@ -112,7 +112,7 @@ describe('Pinned Items — PoE 2 符文覆寫即時重算與白名單相容性',
     expect(physSummary?.valueText).toBe('280');
     expect(physSummary?.diffText).toBe('+80');
     expect(physSummary?.isDown).toBe(false);
-    expect(physSummary?.effectiveCostText).toContain('落地總成本');
+    expect(physSummary?.effectiveCostText).toContain('總花費');
 
     // 切換為高階暴風符文（+15.5 電 * 2 孔 * 2.0 APS = +62）
     const lightningConfig: RuneOverrideSelection = {

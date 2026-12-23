@@ -83,7 +83,7 @@ describe('詞綴選擇器：官方沒選類別時沿用上次的選擇', () => {
     expect(prompt()).not.toBeNull();
 
     await vi.waitFor(() => expect(document.activeElement).toBe(query('[data-filter-search]')));
-    query('[data-filter-action="pick-type"]')!.click();
+    query('[data-slot="affix-type-required"] button')!.click();
     await pick('鞋子');
     expect(typeLabel()).toBe('鞋子');
     expect(prompt()).toBeNull();

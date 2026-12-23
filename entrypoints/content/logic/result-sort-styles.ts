@@ -2,7 +2,7 @@
  * 結果列頂部工具列（`.poexd-total-controls`）、分組選單與「擴充排序中」橫條（`.poexd-sort-banner`）樣式。
  *
  * 與右側快速篩選鈕（`.poexd-board-filter-btn`）及「看板篩選中」橫條（`.poexd-board-sync-banner`）共用同一套
- * 暗石板中性階與古銅暖金強調色（全數以 oklch() 定義，遵守無 raw hex 契約）。
+ * 官方暗色與古銅暖金強調色；選單面板則與二次篩選面板同為暖褐底（全數以 oklch() 定義，遵守無 raw hex 契約）。
  */
 import {
   RESULT_STATUS_BAR_CLASS,
@@ -16,8 +16,8 @@ const COMBINED_SORT_BANNER = `.${RESULT_STATUS_BAR_CLASS}[${RESULT_STATUS_COMBIN
 export const SORT_CONTROLS_CSS = `
       .poexd-total-controls {
         /* 與二次篩選、賣家數量面板（預設主題）同色 */
-        --poexd-sort-panel: rgb(26 23 20);
-        --poexd-sort-panel-border: rgb(45 42 38);
+        --poexd-sort-panel: oklch(0.207 0.008 67.4);
+        --poexd-sort-panel-border: oklch(0.287 0.008 75.2);
         --poexd-sort-border-strong: oklch(0.52 0.04 76);
         --poexd-sort-hairline: oklch(0.92 0.01 80 / 0.1);
         --poexd-sort-fg: oklch(0.92 0.01 80);
@@ -684,7 +684,7 @@ export const SORT_CONTROLS_CSS = `
         outline: 1px solid oklch(0.858 0.068 82.8);
         outline-offset: 1px;
       }
-      /* 與篩選狀態併列：筆數已由篩選段顯示，重設鈕改成與「清除賣家篩選」同款的小標籤 */
+      /* 與篩選狀態併列：筆數已由篩選段顯示，重設鈕改成與「清除二次篩選」同款的小標籤 */
       ${COMBINED_SORT_BANNER} .poexd-sort-banner-sep,
       ${COMBINED_SORT_BANNER} .poexd-sort-banner-scope,
       ${COMBINED_SORT_BANNER} .poexd-sort-banner-reset-full {

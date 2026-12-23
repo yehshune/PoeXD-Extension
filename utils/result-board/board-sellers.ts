@@ -161,7 +161,7 @@ function summarize(
     totalInstantBuyoutCount: totalBuyable.length,
     soldCount,
     allSold,
-    stashTabCount: stashTabCountOf(activeEntries),
+    stashTabCount: stashTabCountOf(availableBuyable.length > 0 ? availableBuyable : activeEntries),
     total: sumPrices(
       availableBuyable.map((entry) => entry.price),
       rates,

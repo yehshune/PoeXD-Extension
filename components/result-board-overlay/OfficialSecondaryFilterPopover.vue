@@ -157,7 +157,8 @@ onMounted(async () => {
               :model-value="keyword"
               size="sm"
               :placeholder="t('resultBoard.filter.keyword')"
-              class="w-full focus-visible:ring-0 focus-visible:outline-none! pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
+              focus-style="border"
+              class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
               data-board-official-keyword
               @update:model-value="keyword = String($event ?? '')"
               @keydown.esc="
@@ -189,7 +190,8 @@ onMounted(async () => {
               :model-value="priceMin"
               size="sm"
               inputmode="decimal"
-              class="w-[5.2em] tabular-nums focus-visible:ring-0 focus-visible:outline-none!"
+              focus-style="border"
+              class="w-[5.2em] tabular-nums"
               :placeholder="t('resultBoard.filter.priceMin')"
               data-board-official-price-min
               @update:model-value="priceMin = String($event ?? '')"
@@ -199,7 +201,8 @@ onMounted(async () => {
               :model-value="priceMax"
               size="sm"
               inputmode="decimal"
-              class="w-[5.2em] tabular-nums focus-visible:ring-0 focus-visible:outline-none!"
+              focus-style="border"
+              class="w-[5.2em] tabular-nums"
               :placeholder="t('resultBoard.filter.priceMax')"
               data-board-official-price-max
               @update:model-value="priceMax = String($event ?? '')"

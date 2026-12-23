@@ -21,6 +21,7 @@ import {
 } from '@lucide/vue';
 import { ConfigProvider } from 'reka-ui';
 import { Button } from '@/components/ui/button';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -315,7 +316,7 @@ const progressRatio = computed(() =>
           class="m-0 box-border flex h-[var(--control-height-sm)] max-w-full shrink-0 items-center gap-[var(--pxd-space-xs)] border-0 border-b-2 border-solid bg-transparent px-[var(--pxd-space-sm)] text-[length:inherit] text-muted-foreground tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
           :class="[
             chip.selected ? 'border-primary text-foreground' : 'border-transparent',
-            isSoleSeller ? '' : 'cursor-pointer hover:bg-accent hover:text-foreground',
+            isSoleSeller ? '' : 'cursor-pointer hover:bg-accent hover:text-accent-foreground',
             chip.allSold ? 'opacity-55' : '',
             !isRailExpanded && overflowedAccounts.has(chip.seller.account) ? 'invisible' : '',
           ]"
@@ -474,77 +475,80 @@ const progressRatio = computed(() =>
     </div>
 
     <!-- 選定賣家的倉庫操作；展開很多物品時只在列內捲動，不把官方結果整個蓋住 -->
-    <div
+    <ScrollArea
       v-if="!collapsed && selectedSeller"
-      class="pxd-scrollbar flex max-h-[45vh] flex-col divide-y divide-border/70 overflow-y-auto border-0 border-t border-solid border-border/70"
+      class="border-0 border-t border-solid border-border/70"
+      viewport-class="max-h-[45vh]"
       data-board-strip-selected-seller
       :data-board-strip-selected-account="selectedSeller.account"
     >
-      <div
-        v-if="isSelectedOverflowed || (showSelectedPickedSummary && selectedPickedTotal)"
-        class="flex flex-wrap items-center gap-x-[var(--pxd-space-sm)] pt-[var(--pxd-space-xs)]"
-      >
-        <span v-if="isSelectedOverflowed" class="min-w-0 truncate text-foreground">
-          {{ sellerIdentityTitle(selectedSeller) }}
-        </span>
-        <span
-          v-if="showSelectedPickedSummary && selectedPickedTotal"
-          class="inline-flex items-center gap-[var(--pxd-space-xs)] tabular-nums text-primary"
-          data-board-strip-picked-summary
-        >
-          <span>{{ pickedPrefix }}</span>
-          <BoardTotalAmount
-            :total="selectedPickedTotal"
-            :currencies="sellerStripView.currencies"
-            :rates="sellerStripView.rates"
-            :conversion-currency="sellerStripView.conversionCurrency"
-          />
-        </span>
-      </div>
-      <OfficialSellerStashRow
-        v-for="(group, index) in selectedSellerStashSections"
-        :key="group.key"
-        :group="group"
-        :currencies="sellerStripView.currencies"
-        :marks="sellerStripView.marks"
-        :is-picked="isPicked"
-        :travel-states="sellerStripView.travelStates"
-        :multi-tab="selectedSellerStashSections.length > 1"
-        @pick="strip.togglePickedEntry($event)"
-        @pick-group="handlePickGroup"
-        @locate="strip.locate($event)"
-        @travel-group="strip.travelEntries($event)"
-      >
-        <!-- 只有第一列放賣家操作，其餘列保留同寬空位讓按鈕上下對齊 -->
+      <div class="flex flex-col divide-y divide-border/70">
         <div
-          class="flex shrink-0 items-center"
-          :class="index === 0 ? '' : 'invisible'"
-          :inert="index === 0 ? undefined : true"
+          v-if="isSelectedOverflowed || (showSelectedPickedSummary && selectedPickedTotal)"
+          class="flex flex-wrap items-center gap-x-[var(--pxd-space-sm)] pt-[var(--pxd-space-xs)]"
         >
-          <Button
-            v-if="!isSoleSeller"
-            variant="ghost"
-            size="icon-sm"
-            :title="t('resultBoard.officialFilter.clearSelectedSeller')"
-            :aria-label="t('resultBoard.officialFilter.clearSelectedSeller')"
-            data-board-strip-clear-seller
-            @click="strip.selectSellerAccount(null)"
+          <span v-if="isSelectedOverflowed" class="min-w-0 truncate text-foreground">
+            {{ sellerIdentityTitle(selectedSeller) }}
+          </span>
+          <span
+            v-if="showSelectedPickedSummary && selectedPickedTotal"
+            class="inline-flex items-center gap-[var(--pxd-space-xs)] tabular-nums text-primary"
+            data-board-strip-picked-summary
           >
-            <Users />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            :title="t('resultBoard.action.hideSeller')"
-            :aria-label="t('resultBoard.action.hideSeller')"
-            data-board-strip-hide-seller
-            @click="strip.hideSeller(selectedSeller.account)"
-          >
-            <EyeOff />
-          </Button>
+            <span>{{ pickedPrefix }}</span>
+            <BoardTotalAmount
+              :total="selectedPickedTotal"
+              :currencies="sellerStripView.currencies"
+              :rates="sellerStripView.rates"
+              :conversion-currency="sellerStripView.conversionCurrency"
+            />
+          </span>
         </div>
-      </OfficialSellerStashRow>
-    </div>
+        <OfficialSellerStashRow
+          v-for="(group, index) in selectedSellerStashSections"
+          :key="group.key"
+          :group="group"
+          :currencies="sellerStripView.currencies"
+          :marks="sellerStripView.marks"
+          :is-picked="isPicked"
+          :travel-states="sellerStripView.travelStates"
+          :multi-tab="selectedSellerStashSections.length > 1"
+          @pick="strip.togglePickedEntry($event)"
+          @pick-group="handlePickGroup"
+          @locate="strip.locate($event)"
+          @travel-group="strip.travelEntries($event)"
+        >
+          <!-- 只有第一列放賣家操作，其餘列保留同寬空位讓按鈕上下對齊 -->
+          <div
+            class="flex shrink-0 items-center"
+            :class="index === 0 ? '' : 'invisible'"
+            :inert="index === 0 ? undefined : true"
+          >
+            <Button
+              v-if="!isSoleSeller"
+              variant="ghost"
+              size="icon-sm"
+              :title="t('resultBoard.officialFilter.clearSelectedSeller')"
+              :aria-label="t('resultBoard.officialFilter.clearSelectedSeller')"
+              data-board-strip-clear-seller
+              @click="strip.selectSellerAccount(null)"
+            >
+              <Users />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              :title="t('resultBoard.action.hideSeller')"
+              :aria-label="t('resultBoard.action.hideSeller')"
+              data-board-strip-hide-seller
+              @click="strip.hideSeller(selectedSeller.account)"
+            >
+              <EyeOff />
+            </Button>
+          </div>
+        </OfficialSellerStashRow>
+      </div>
+    </ScrollArea>
 
     <div
       v-if="progressRatio !== null"

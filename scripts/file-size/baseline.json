@@ -1,5 +1,5 @@
 {
-  "components/sidebar/FilterPane.vue": 821,
+  "components/sidebar/FilterPane.vue": 818,
   "components/sidebar/pob-workspace/builds.ts": 926,
   "components/sidebar/typeMaps.ts": 876,
   "entrypoints/content/logic/live-search-primary-runtime.ts": 1316,
@@ -13,8 +13,8 @@
   "tests/bookmark-preview.test.ts": 1449,
   "tests/bookmark-transfer.test.ts": 1444,
   "tests/extension-messaging-transport.test.ts": 816,
-  "tests/filter-controls.test.ts": 827,
-  "tests/filter-type-dialog.test.ts": 1054,
+  "tests/filter-controls.test.ts": 824,
+  "tests/filter-type-dialog.test.ts": 1053,
   "tests/history-pane-contract.test.ts": 977,
   "tests/live-search-fetch-rate-gate.test.ts": 1446,
   "tests/live-search-primary-runtime.test.ts": 1296,

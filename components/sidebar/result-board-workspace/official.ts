@@ -153,6 +153,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
         buildOfficialFilterSyncPayload({
           matchedIds: view.matchedIds,
           totalCount,
+          isDirect: currentMode === 'direct',
           hasSecondary: activeSecondaryCount.value > 0,
           hasSeller: sellerFilterActive.value,
           running,

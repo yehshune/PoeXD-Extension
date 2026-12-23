@@ -22,11 +22,13 @@ import {
   type SvgIconSpec,
 } from '@/utils/safe-dom';
 
-import { resetActiveSort } from './result-sort-banner';
+import { restoreOfficialResults } from './result-sort-banner';
 import {
   attachStatusSegment,
   detachStatusSegment,
+  RESULT_STATUS_BAR_CLASS,
   RESULT_STATUS_BAR_STYLES,
+  RESULT_STATUS_COMBINED_ATTR,
 } from './result-status-bar';
 
 export const SYNC_BANNER_CLASS = 'poexd-board-sync-banner';
@@ -40,6 +42,8 @@ const SYNC_LOAD_BTN_ATTR = 'data-board-sync-load';
 const SYNC_LOAD_MENU_BTN_ATTR = 'data-board-sync-load-menu';
 const SYNC_LOAD_OPTION_ATTR = 'data-board-sync-load-option';
 const SYNC_RESET_BTN_ATTR = 'data-board-sync-reset';
+/** 只有二次篩選時標在橫條上：「清除二次篩選」已等於恢復，沒有與排序並列就不再顯示恢復鈕 */
+const SYNC_SECONDARY_ONLY_ATTR = 'data-board-sync-secondary-only';
 const SYNC_CLEAR_SECONDARY_ATTR = 'data-board-sync-clear-secondary';
 const SYNC_CLEAR_BTN_CLASS = 'poexd-board-sync-clear-btn';
 const SYNC_DELTA_ATTR = 'data-board-sync-delta';
@@ -170,6 +174,9 @@ export const SYNC_BANNER_STYLES = `
   .${SYNC_BANNER_CLASS} button[hidden] {
     display: none;
   }
+  .${RESULT_STATUS_BAR_CLASS}:not([${RESULT_STATUS_COMBINED_ATTR}]) > .${SYNC_BANNER_CLASS}[${SYNC_SECONDARY_ONLY_ATTR}] button[${SYNC_RESET_BTN_ATTR}] {
+    display: none;
+  }
   .${SYNC_BANNER_CLASS} button:hover {
     background: oklch(0.35 0.01 250);
   }
@@ -288,6 +295,7 @@ export class ResultBoardSyncBannerController {
       if (!attachStatusSegment(this.doc, banner, 'filter')) return;
     }
 
+    banner.toggleAttribute(SYNC_SECONDARY_ONLY_ATTR, filter.secondaryOnly === true);
     this.syncSummaryAndEffects(banner, filter);
     this.syncActions(banner, filter);
   }
@@ -319,11 +327,9 @@ export class ResultBoardSyncBannerController {
     const resetBtn = this.doc.createElement('button');
     resetBtn.type = 'button';
     resetBtn.setAttribute(SYNC_RESET_BTN_ATTR, '');
-    resetBtn.addEventListener('click', () => {
-      this.currentFilter?.onReset();
-      // 同一列上的「恢復官方結果」要連排序一起還原
-      resetActiveSort(this.doc);
-    });
+    resetBtn.addEventListener('click', () =>
+      restoreOfficialResults(this.doc, () => this.currentFilter?.onReset()),
+    );
     actions.append(resetBtn);
 
     const progress = this.doc.createElement('div');

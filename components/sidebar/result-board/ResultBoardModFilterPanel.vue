@@ -98,8 +98,12 @@ function optionTooltip(opt: BoardModOption): string {
   return metaParts.length > 0 ? `${opt.label} (${metaParts.join(' · ')})` : opt.label;
 }
 
+/** 已限定階級的條件一律顯示階級，即使其他條件讓各階級都變成 0 件 */
 function hasVisibleTiers(opt: BoardModOption): boolean {
-  return opt.hasTiers && opt.tierCounts[3] > 0;
+  return (
+    opt.hasTiers &&
+    (opt.tierCounts[3] > 0 || conditionByKey.value.get(opt.key)?.maxTier !== undefined)
+  );
 }
 
 /** 沒有物品的階級不列出；已選的階級即使變成 0 件仍保留，才看得到目前條件 */
@@ -246,7 +250,8 @@ function resetPickerFilters(): void {
             :model-value="query"
             size="sm"
             :placeholder="t('resultBoard.modFilter.searchPlaceholder')"
-            class="w-full focus-visible:ring-0 focus-visible:outline-none! pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
+            focus-style="border"
+            class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
             data-board-mod-picker-search
             @update:model-value="query = String($event ?? '')"
             @keydown.esc="

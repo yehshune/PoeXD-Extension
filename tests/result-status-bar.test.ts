@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ResultBoardSyncBannerController } from '@/entrypoints/content/logic/result-board-sync-banner';
+import {
+  ResultBoardSyncBannerController,
+  SYNC_BANNER_STYLES,
+} from '@/entrypoints/content/logic/result-board-sync-banner';
 import { removeSortBanner, upsertSortBanner } from '@/entrypoints/content/logic/result-sort-banner';
 import {
   RESULT_STATUS_BAR_CLASS,
@@ -24,12 +27,13 @@ describe('結果標題下方的共用狀態列', () => {
       clearLabel: '清除排序',
       onReset: onSortReset,
     });
-  const showFilter = () =>
+  const showFilter = (secondaryOnly = false) =>
     banner.upsert({
       matchedIds: new Set(['a']),
       totalCount: 100,
       onReset: onFilterReset,
       onClearSecondary,
+      secondaryOnly,
     });
 
   beforeEach(() => {
@@ -44,8 +48,8 @@ describe('結果標題下方的共用狀態列', () => {
   });
 
   it.each([
-    ['先排序再篩選', [showSort, showFilter]],
-    ['先篩選再排序', [showFilter, showSort]],
+    ['先排序再篩選', [showSort, () => showFilter()]],
+    ['先篩選再排序', [() => showFilter(), showSort]],
   ])('%s：只有一列，排序在左、篩選在右', (_name, steps) => {
     steps.forEach((step) => step());
     expect(bars()).toHaveLength(1);
@@ -78,6 +82,26 @@ describe('結果標題下方的共用狀態列', () => {
     document.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!.click();
     expect(onFilterReset).toHaveBeenCalledTimes(1);
     expect(onSortReset).toHaveBeenCalledTimes(2);
+  });
+
+  it('只有二次篩選時不重複顯示「恢復官方結果」，與排序並列時才顯示', () => {
+    const style = document.createElement('style');
+    style.textContent = SYNC_BANNER_STYLES;
+    document.body.append(style);
+    const resetDisplay = () =>
+      getComputedStyle(document.querySelector('[data-board-sync-reset]')!).display;
+
+    // 側邊欄同步時，恢復只停止同步，和清除二次篩選不同，所以要保留
+    showFilter(false);
+    expect(resetDisplay()).not.toBe('none');
+    banner.clear();
+
+    showFilter(true);
+    expect(resetDisplay()).toBe('none');
+    showSort();
+    expect(resetDisplay()).not.toBe('none');
+    removeSortBanner(document);
+    expect(resetDisplay()).toBe('none');
   });
 
   it('官方結果區不存在時不掛載', () => {

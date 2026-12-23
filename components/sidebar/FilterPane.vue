@@ -20,10 +20,10 @@ import AffixItemLevelFilter from './AffixItemLevelFilter.vue';
 import AffixListActions from './AffixListActions.vue';
 import AffixPickerNav from './AffixPickerNav.vue';
 import AffixTagFilterControl from './AffixTagFilterControl.vue';
-import AffixTypeRequiredPrompt from './AffixTypeRequiredPrompt.vue';
 import FilterAffixSection from './FilterAffixSection.vue';
 import ItemTypeSelectorPanel from './ItemTypeSelectorPanel.vue';
 import SyncOfficialCategoryCheckbox from './SyncOfficialCategoryCheckbox.vue';
+import SidebarEmptyState from './layout/SidebarEmptyState.vue';
 import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
 import { useProgressiveAffixRender } from './composables/useProgressiveAffixRender';
 import { useAffixFilter } from './composables/useAffixFilter';
@@ -113,6 +113,12 @@ const { syncableOfficialCategory, syncOfficialCategory, syncOfficialCategoryForT
     lastPickedType: () => (isLoaded.value ? preferences.value.affixPickerType : ''),
     onTypeAutoSwitched: () => clearSearchQuery(),
   });
+
+const syncCategoryTitle = computed(() =>
+  t('filterPane.header.syncCategoryTitle', {
+    category: syncableOfficialCategory.value?.label ?? '',
+  }),
+);
 
 const {
   isTypePopoverOpen,
@@ -216,20 +222,15 @@ const getExistingNote = (modId: string, affinity: string): ExistingNote | null =
 };
 
 const expandedKeys = shallowRef<Set<string>>(new Set());
-const toggleExpand = (key: string) => {
-  const next = new Set(expandedKeys.value);
-  if (next.has(key)) {
-    next.delete(key);
-  } else {
-    next.add(key);
-  }
-  expandedKeys.value = next;
-};
 const expandMod = (key: string) => {
-  if (expandedKeys.value.has(key)) return;
-  const next = new Set(expandedKeys.value);
-  next.add(key);
-  expandedKeys.value = next;
+  if (!expandedKeys.value.has(key)) expandedKeys.value = new Set([...expandedKeys.value, key]);
+};
+const toggleExpand = (key: string) => {
+  if (expandedKeys.value.has(key)) {
+    expandedKeys.value = new Set([...expandedKeys.value].filter((item) => item !== key));
+  } else {
+    expandMod(key);
+  }
 };
 
 const fullModById = computed(() => new Map(currentTypeGroups.value.map((m) => [m.id, m])));
@@ -556,16 +557,8 @@ provideFilterAffixListContext({
                     size="icon-sm"
                     data-filter-action="sync-official-category"
                     class="shrink-0 text-muted-foreground"
-                    :title="
-                      t('filterPane.header.syncCategoryTitle', {
-                        category: syncableOfficialCategory.label,
-                      })
-                    "
-                    :aria-label="
-                      t('filterPane.header.syncCategoryTitle', {
-                        category: syncableOfficialCategory.label,
-                      })
-                    "
+                    :title="syncCategoryTitle"
+                    :aria-label="syncCategoryTitle"
                     @click="syncOfficialCategory"
                   >
                     <ArrowUpRight class="size-[var(--control-icon-sm,14px)]" />
@@ -732,10 +725,17 @@ provideFilterAffixListContext({
                 :expanded="expandedCategories.has(cat.label)"
               />
 
-              <AffixTypeRequiredPrompt
+              <SidebarEmptyState
                 v-if="!selectedType && isLoaded && !loading"
-                @pick="setSelectDialogOpen(true)"
-              />
+                data-slot="affix-type-required"
+                :message="t('filterPane.typeRequired')"
+              >
+                <template #actions>
+                  <Button size="sm" @click="setSelectDialogOpen(true)">
+                    {{ t('common.selectItemCategory') }}
+                  </Button>
+                </template>
+              </SidebarEmptyState>
 
               <SidebarFilterEmptyState
                 v-else-if="isEmpty && selectedType"

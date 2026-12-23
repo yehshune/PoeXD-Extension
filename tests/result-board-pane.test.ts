@@ -1409,20 +1409,20 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     unmount = () => app.unmount();
     await flush();
 
-    // 預設為「下 10 筆」
+    // 預設為「再載入 10 筆」
     const actionBtn = container.querySelector<HTMLButtonElement>('[data-board-load-action]')!;
-    expect(actionBtn.textContent?.trim()).toBe('下 10 筆');
+    expect(actionBtn.textContent?.trim()).toBe('再載入 10 筆');
     actionBtn.click();
     expect(loadBatchesSpy).toHaveBeenCalledWith(1);
 
-    // 切換為「下 30 筆」並記住
+    // 切換為「再載入 30 筆」並記住
     container.querySelector<HTMLElement>('[data-board-load-preset]')!.click();
     await flush();
     document.querySelector<HTMLElement>('[data-board-load-option="30"]')!.click();
     await flush();
     expect(storageData.resultBoardLoadPreset_poe1).toBe(30);
     expect(loadBatchesSpy).toHaveBeenCalledWith(3);
-    expect(actionBtn.textContent?.trim()).toBe('下 30 筆');
+    expect(actionBtn.textContent?.trim()).toBe('再載入 30 筆');
 
     // 切換為「載入全部」
     container.querySelector<HTMLElement>('[data-board-load-preset]')!.click();

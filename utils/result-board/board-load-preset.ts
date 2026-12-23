@@ -32,6 +32,8 @@ export interface OfficialFilterSync {
   totalCount: number;
   onReset: () => void;
   onClearSecondary?: () => void;
+  /** 官方直接模式只開了二次篩選：清除二次篩選就等於恢復官方結果 */
+  secondaryOnly?: boolean;
   /** 賣家數量排行列顯示中：載入、清除與恢復都由該列提供，不再另外顯示篩選橫條 */
   sellerRankingVisible?: boolean;
   loadAction?: OfficialFilterBannerLoadAction;
@@ -89,6 +91,8 @@ export function buildBannerLoadAction(input: {
 export function buildOfficialFilterSyncPayload(input: {
   matchedIds: ReadonlySet<string>;
   totalCount: number;
+  /** 篩選直接在官方頁設定，而不是從側邊欄看板同步過來 */
+  isDirect: boolean;
   hasSecondary: boolean;
   hasSeller: boolean;
   running: boolean;
@@ -107,6 +111,7 @@ export function buildOfficialFilterSyncPayload(input: {
     totalCount: input.totalCount,
     onReset: input.onReset,
     onClearSecondary: input.hasSecondary ? input.onClearSecondary : undefined,
+    secondaryOnly: input.isDirect && input.hasSecondary && !input.hasSeller,
     sellerRankingVisible: input.hasSeller,
     loadAction: buildBannerLoadAction({
       running: input.running,
