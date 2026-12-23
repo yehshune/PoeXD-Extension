@@ -139,8 +139,6 @@ const filteredHistory = computed(() => {
   });
 });
 
-const groupedHistory = computed(() => groupHistoryEntriesByTime(filteredHistory.value));
-
 const invalidHistoryEntries = computed(() =>
   history.value.filter((h) => getUrlMeta(h.url).isLegacy),
 );
@@ -153,8 +151,11 @@ const disambiguationEntryIds = computed(() =>
 
 const groupedHistoryViews = computed(() => {
   void relativeTimeTick.value;
+  // 分組與列上的時間用同一個時間點計算，頁面開著跨過午夜時才不會對不起來
+  const nowMs = Date.now();
   return buildGroupedHistoryViews({
-    groups: groupedHistory.value,
+    groups: groupHistoryEntriesByTime(filteredHistory.value, nowMs),
+    nowMs,
     getUrlMeta,
     matchedById: matchedBookmarkByHistoryId.value,
     disambiguationIds: disambiguationEntryIds.value,

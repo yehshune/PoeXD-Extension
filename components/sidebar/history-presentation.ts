@@ -114,7 +114,7 @@ export function formatHistoryTimestamp(
     : `${date.getFullYear()}-${formatMonthDay(date)}`;
 }
 
-/** 完整日期與時刻，供滑過時間時查看 */
+/** 完整日期與時刻，供滑過名稱時查看 */
 export function formatHistoryFullTime(timestamp?: number | string): string {
   const date = toValidDate(timestamp);
   return date ? `${date.getFullYear()}-${formatMonthDay(date)} ${formatClock(date)}` : '';

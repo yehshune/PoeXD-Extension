@@ -69,6 +69,13 @@ const handleRowFocusIn = (event: FocusEvent) => {
   handleFocusIn(event);
 };
 
+/** 滑過時右側的時間與狀態會換成操作按鈕，完整時間與失效說明因此放在名稱的提示裡 */
+const linkTitle = computed(() =>
+  [row.name, row.fullTime, row.isLegacy ? t('history.invalidTooltip') : '']
+    .filter(Boolean)
+    .join('\n'),
+);
+
 const showRowActions = computed(() => actionsActivated.value || isMenuOpen || isPreviewActive);
 
 const rowStateClass = computed(() =>
@@ -113,7 +120,7 @@ const handleMenuOpenChange = (open: boolean) => {
           @click.prevent="emit('primaryClick', row.entry, $event)"
           :class="row.isCurrent ? 'text-primary font-semibold' : 'text-foreground'"
           class="min-w-0 truncate text-[length:var(--pxd-font-body)] hover:text-primary no-underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          :title="row.name"
+          :title="linkTitle"
         >
           {{ row.name }}
         </a>
@@ -154,7 +161,6 @@ const handleMenuOpenChange = (open: boolean) => {
         <span
           v-if="row.isLegacy"
           class="legacy-search-badge shrink-0 text-[length:var(--pxd-font-micro)] text-destructive"
-          :title="t('history.invalidTooltip')"
           >{{ t('common.invalid') }}</span
         >
         <span
@@ -168,7 +174,6 @@ const handleMenuOpenChange = (open: boolean) => {
         </span>
         <span
           data-test="history-timestamp"
-          :title="row.fullTime"
           class="shrink-0 text-right leading-none tabular-nums text-[length:var(--pxd-font-micro)] text-muted-foreground"
         >
           {{ row.formattedTime }}
