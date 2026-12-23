@@ -55,6 +55,8 @@ export interface TradeSearchPreviewContext {
     domain: string,
     allowed: readonly string[],
   ) => void;
+  readonly onRelaxBounds: () => void;
+  readonly onClearBounds: () => void;
   readonly onResetTune: () => void;
   readonly onOverwriteBookmark: () => void;
 }

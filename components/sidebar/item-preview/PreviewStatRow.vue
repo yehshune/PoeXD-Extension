@@ -10,9 +10,11 @@ import {
   shouldShowStatDomainBadge,
   STAT_DOMAIN_BADGE_CLASS,
 } from '@/utils/stat-domain';
+import type { TierLadder, TierLadderStep } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import StatDomainMenu from '../stat-domain/StatDomainMenu.vue';
 import { PREVIEW_BOUND_INPUT_CLASS, PREVIEW_STAT_ROW_CLASS } from './preview-classes';
+import StatTierSelect from './StatTierSelect.vue';
 
 export type PreviewStatBound = 'min' | 'max';
 export interface PreviewStatBounds {
@@ -21,8 +23,8 @@ export interface PreviewStatBounds {
 }
 
 /**
- * 物品預覽的一列詞綴（PoB 物品預覽、書籤／歷史搜尋預覽共用）：勾選、網域標籤（可切換時為
- * 選單）、詞綴文字與下限／上限。兩邊各自把資料轉成這些 props，事件再轉回各自的調整方式。
+ * 搜尋條件面板的一列詞綴（PoB、書籤／歷史共用）：勾選、網域標籤（可切換時為
+ * 選單）、詞綴文字、原值、階級與下限／上限。兩邊各自把資料轉成這些 props，事件再轉回各自的調整方式。
  * 額外屬性（例如 data-*）套在列的根元素上。
  */
 const {
@@ -41,6 +43,8 @@ const {
   showWeight = false,
   weight,
   boundsDisabled = false,
+  ladder,
+  sourceValue,
   rangeText = '',
   dimmed = false,
 } = defineProps<{
@@ -68,6 +72,10 @@ const {
   /** 詞綴的權重值 */
   weight?: number | string;
   boundsDisabled?: boolean;
+  /** 同類別詞綴的階級表；有的話可以直接把門檻設成某一階 */
+  ladder?: TierLadder;
+  /** 裝備原本的數值（PoB）；顯示在輸入框前對照 */
+  sourceValue?: number;
   /** 不能編輯時顯示的範圍文字 */
   rangeText?: string;
   /** 未帶入搜尋時淡化 */
@@ -120,6 +128,28 @@ function commitBound(bound: PreviewStatBound, event: Event): void {
 function handleBoundInput(bound: PreviewStatBound, event: Event): void {
   const parsed = parseNumericEvent(event, true);
   if (parsed.commit) emit('commit-bound', bound, parsed.value);
+}
+
+const isNegativeLadder = computed(() => (ladder?.steps[0]?.floor ?? 0) < 0);
+/** 門檻：一般詞綴看下限，負數詞綴（越低越好）看上限 */
+const tierThreshold = computed(() => {
+  const raw = isNegativeLadder.value ? bounds?.max : bounds?.min;
+  const value = raw === undefined || raw === '' ? Number.NaN : Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+});
+
+/** 套用一階的門檻；另一側的界線和它矛盾時一併清掉，否則搜尋不會有結果 */
+function selectTier({ floor }: TierLadderStep): void {
+  const [bound, other]: [PreviewStatBound, PreviewStatBound] = isNegativeLadder.value
+    ? ['max', 'min']
+    : ['min', 'max'];
+  const opposite = bounds?.[other];
+  const conflicts =
+    opposite !== undefined &&
+    opposite !== '' &&
+    (isNegativeLadder.value ? Number(opposite) > floor : Number(opposite) < floor);
+  if (conflicts) emit('commit-bound', other, null);
+  emit('commit-bound', bound, floor);
 }
 
 function commitWeight(event: Event): void {
@@ -206,6 +236,21 @@ function blurTarget(event: Event): void {
         @keydown.enter.prevent="blurTarget"
       />
       <template v-if="bounds">
+        <span
+          v-if="sourceValue !== undefined"
+          data-stat-source-value
+          class="shrink-0 whitespace-nowrap text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
+          :title="t('searchPreview.sourceValueTitle')"
+          >{{ t('searchPreview.sourceValue', { value: sourceValue }) }}</span
+        >
+        <span v-if="ladder" class="inline-flex w-12 shrink-0">
+          <StatTierSelect
+            :ladder="ladder"
+            :threshold="tierThreshold"
+            :disabled="boundsDisabled"
+            @select="selectTier"
+          />
+        </span>
         <Input
           v-for="bound in BOUNDS"
           :key="bound"

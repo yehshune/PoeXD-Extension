@@ -46,7 +46,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'common.saveFailed': 'Save Failed',
   'common.openNewTab': 'Open in new tab',
   'common.openSearch': 'Open Search',
-  'common.searchPreview': 'Search Preview',
+  'common.searchPreview': 'Search Criteria',
   'common.invalid': 'Invalid',
   'common.sendToConsole': 'Send to LiveSearch Console',
   'common.sendToConsoleFailed': 'Failed to send to console',
@@ -502,7 +502,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.bookmarkBtnPosition.option.bottom': 'Bottom',
 
   'settings.searchEntryClickAction.option.open': 'Open Search',
-  'settings.searchEntryClickAction.option.preview': 'Toggle Preview',
+  'settings.searchEntryClickAction.option.preview': 'Show Search Criteria',
 
   'bookmark.settings.title': 'Bookmark settings',
   'bookmark.settings.clickActionLabel': 'Left-click bookmark',
@@ -725,7 +725,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.searchTooltip': 'Filter list items',
   'pobBuild.searchPlaceholder': 'Search gear or gems',
   'pobBuild.noMatch': 'No items matching "{query}"',
-  'pobBuild.toggleModsTitle': 'Preview & tune mods',
+  'pobBuild.toggleModsTitle': 'View & tune search criteria',
   'pobBuild.statusInstantBuyout': 'Instant Buyout',
   'pobBuild.searchCurrentBtn': 'Open Search',
   'pobBuild.openNewTabTitle': 'Open search in a new tab',
@@ -780,8 +780,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.mods.saveSelection': 'Save Criteria',
   'pobBuild.mods.saveSelectionTitle': 'Save these tuned criteria to this shopping item',
   'pobBuild.mods.reset': 'Reset',
-  'pobBuild.mods.relaxBounds': '-10%',
-  'pobBuild.mods.relaxBoundsTitle': 'Relax enabled mod values by 10%',
   'pobBuild.itemFilters.title': 'Item filters',
   'pobBuild.itemFilters.links': 'Links',
   'pobBuild.itemFilters.linksAny': 'Any',
@@ -819,8 +817,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.searchSettings.linksSix': '6L only',
   'pobBuild.searchSettings.linksNone': 'None',
   'pobBuild.searchSettings.hint':
-    'Applies to every item in this build; conditions changed in an item preview stay as they are.',
-  'pobBuild.mods.clearBoundsTitle': 'Clear min/max values on all enabled mods',
+    'Applies to every item in this build; conditions changed on a single item stay as they are.',
   'pobBuild.error.tooMany':
     'The maximum number of saved builds is reached. Delete a build you no longer need first',
   'pobBuild.error.empty': 'Paste a PoB export code first',
@@ -1435,7 +1432,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   // Search Preview & Criteria Overlay Popovers
   'searchPreview.loading': 'Parsing criteria...',
   'searchPreview.decodeFailed':
-    'This search uses a URL format that cannot be parsed offline; criteria preview unavailable.',
+    'This search uses a URL format that cannot be parsed offline; its criteria cannot be shown.',
   'searchPreview.emptyCriteria': '(No other affix constraints)',
   'searchPreview.section.stats': 'Stat Criteria',
   'searchPreview.section.fields': 'Other Filters',
@@ -1627,7 +1624,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmark.row.invalidNoticeTooltip':
     'Legacy search hash is deprecated by official trade site. This bookmark will open an empty search. Please search again and re-bookmark.',
   'bookmark.row.openSearch': 'Open Search',
-  'bookmark.row.previewSearch': 'Preview search criteria',
+  'bookmark.row.previewSearch': 'View search criteria',
   'bookmark.row.copyLink': 'Copy link',
   'bookmark.row.overwriteWithCurrent': 'Overwrite with current search',
   'bookmark.row.changeCover': 'Change Cover',
@@ -1748,9 +1745,14 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'searchPreview.action.overwriteBookmarkTitle': 'Save these tuned criteria back to this bookmark',
   'searchPreview.action.resetTune': 'Reset',
   'searchPreview.action.resetTuneTitle': 'Reset to original criteria',
+  'searchPreview.action.relaxBounds': 'Relax 10%',
+  'searchPreview.action.relaxBoundsTitle': 'Relax the values of all enabled mods by 10%',
+  'searchPreview.action.clearBoundsTitle': 'Clear min/max values on all enabled mods',
+  'searchPreview.sourceValue': 'was {value}',
+  'searchPreview.sourceValueTitle': 'Original value on the item',
   'searchPreview.statusUnset': 'Not specified',
   'statGroupTemplate.empty.noMatch': 'No stat templates matching "{query}"',
-  'statGroupTemplate.action.preview': 'Preview stat template',
+  'statGroupTemplate.action.preview': 'View stat template',
   'statGroupTemplate.action.overlayTitle':
     'Add all stat groups from this template to current search',
   'statGroupTemplate.trash.release': 'Release to delete stat template',
@@ -2630,6 +2632,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.column.source': 'Source',
   'similarSearch.column.tier': 'Tier',
   'similarSearch.tierSelectTitle': "Pick a tier: sets the threshold to that tier's minimum",
+  'similarSearch.relaxTitle': 'Lower the tolerance by 10%; customized thresholds stay as they are',
   'similarSearch.tierSourceMark': 'source',
   'similarSearch.valuelessBound': 'Must exist',
   'similarSearch.toleranceCustomTitle': 'Custom tolerance (50–100%)',

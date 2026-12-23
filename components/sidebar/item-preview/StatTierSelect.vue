@@ -8,7 +8,7 @@ import { t } from '@/utils/i18n';
 import { tierOfThreshold, type TierLadder, type TierLadderStep } from '@/utils/similar-item-search';
 
 /**
- * 找相似草稿的階級欄：顯示目前門檻落在哪一階，打開後列出同裝備類別的每一階範圍，
+ * 詞綴的階級選單（找相似與搜尋條件面板共用）：顯示目前門檻落在哪一階，打開後列出同裝備類別的每一階範圍，
  * 選一階就把門檻設成該階下限（負數詞綴為上限）。沒有階級表時只顯示來源物品的階級。
  */
 const {

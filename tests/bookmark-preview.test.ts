@@ -852,18 +852,18 @@ describe('Bookmark hover preview Runtime Tooltip & DOM contract', () => {
         true,
       );
       expect(visibleRows()).toBe(3);
-      expect(toggleAll().textContent).toContain('全部收合');
+      expect(toggleAll().getAttribute('aria-label')).toContain('全部收合');
 
       toggles()[1].click();
       await nextTick();
       expect(toggles()[1].getAttribute('aria-expanded')).toBe('false');
       expect(visibleRows()).toBe(2);
-      expect(toggleAll().textContent).toContain('全部展開');
+      expect(toggleAll().getAttribute('aria-label')).toContain('全部展開');
 
       toggleAll().click();
       await nextTick();
       expect(visibleRows()).toBe(3);
-      expect(toggleAll().textContent).toContain('全部收合');
+      expect(toggleAll().getAttribute('aria-label')).toContain('全部收合');
 
       toggleAll().click();
       await nextTick();

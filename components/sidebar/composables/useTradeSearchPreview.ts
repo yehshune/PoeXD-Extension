@@ -26,7 +26,9 @@ import {
 } from '@/utils/criteria-overlay';
 import {
   areTradeQueriesEqual,
+  clearTradeStatBounds,
   cloneTradeQuery,
+  relaxTradeStatBounds,
   setTradeQueryStatus,
   setTradeStatFilterBound,
   setTradeStatFilterDisabled,
@@ -419,6 +421,8 @@ export function useSearchPreviewDraft(options: UseSearchPreviewDraftOptions) {
     getModifiedQuery,
     consumeDraftForOverwrite,
     overlay,
+    relaxBounds: () => applyTune(relaxTradeStatBounds),
+    clearBounds: () => applyTune(clearTradeStatBounds),
     setStatus: (status: string) => applyTune((q) => setTradeQueryStatus(q, status)),
     setStatGroupDisabled: (idx: number, disabled: boolean) =>
       applyTune((q) => setTradeStatGroupDisabled(q, idx, disabled)),

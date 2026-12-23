@@ -242,6 +242,7 @@ onUnmounted(() => {
         :row-detail-text="preview.active.value ? formatPobRowDetail(preview.active.value.row) : ''"
         :name-class="preview.active.value ? getPobEntryNameClass(preview.active.value.row) : ''"
         :search-defaults="preview.defaults.value"
+        :version="version"
         @pointerdown="preview.pin"
         @focusin="preview.pin"
         @update:open="(open) => !open && preview.close()"

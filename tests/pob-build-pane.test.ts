@@ -746,7 +746,7 @@ describe('PobBuildPane', () => {
     // 暫存模式不會直接觸發寫入
     expect(fake.saveSelection).not.toHaveBeenCalled();
     expect(queryBody('[data-pob-build-save-selection]')?.textContent?.trim()).toBe('存回條件');
-    expect(queryBody('[data-pob-build-discard-draft]')?.textContent?.trim()).toBe('還原');
+    expect(queryBody('[data-pob-build-discard-draft]')?.getAttribute('aria-label')).toBe('還原');
     expect(queryBody('[data-pob-build-reset-search]')).toBeNull();
 
     const bounds = queryAllBody('[data-pob-build-mods] [data-stat-bound]') as HTMLInputElement[];
@@ -763,7 +763,7 @@ describe('PobBuildPane', () => {
     await nextTick();
 
     // 以暫存草稿搜尋時會帶出微調後的 query
-    queryBody<HTMLButtonElement>('[data-pob-build-popover-search]')!.click();
+    queryBody<HTMLButtonElement>('[data-test="preview-open-current"]')!.click();
     expect(fake.openSearch).toHaveBeenLastCalledWith(
       'b1',
       expect.objectContaining({
@@ -1085,7 +1085,7 @@ describe('PobBuildPane', () => {
     // 選完 Popover 仍開著
     expect(queryBody('[data-pob-build-mods-popover]')).not.toBeNull();
 
-    queryBody<HTMLButtonElement>('[data-pob-build-popover-search]')!.click();
+    queryBody<HTMLButtonElement>('[data-test="preview-open-current"]')!.click();
     expect(fake.openSearch).toHaveBeenLastCalledWith(
       'b1',
       expect.objectContaining({
@@ -1713,7 +1713,7 @@ describe('PobBuildPane', () => {
     expect(focusImg.style.maxHeight).toBe('50%');
   });
 
-  it('詞綴 Popover 支援一鍵放寬 -10%、清除數值，且關閉再開啟時保留未儲存草稿', async () => {
+  it('詞綴 Popover 支援一鍵放寬 10%、清除數值，且關閉再開啟時保留未儲存草稿', async () => {
     buildsRef.value = [sampleBuild()];
     await mount();
     row(1).querySelector<HTMLElement>('[data-pob-build-search]')!.click();
@@ -1722,8 +1722,8 @@ describe('PobBuildPane', () => {
     const bounds = () =>
       queryAllBody('[data-pob-build-mods] [data-stat-bound]') as HTMLInputElement[];
 
-    // 點擊 -10%：已勾選的生命下限 80 → 72；未勾選的力量需求維持 -8 不受影響
-    queryBody<HTMLButtonElement>('[data-pob-build-relax-bounds]')!.click();
+    // 放寬 10%：已勾選的生命下限 80 → 72；未勾選的力量需求維持 -8 不受影響
+    queryBody<HTMLButtonElement>('[data-test="preview-relax-bounds"]')!.click();
     await nextTick();
     expect(bounds()[0].value).toBe('72');
     expect(bounds()[3].value).toBe('-8');
@@ -1743,7 +1743,7 @@ describe('PobBuildPane', () => {
     expect(queryBody('[data-pob-build-save-selection]')).not.toBeNull();
 
     // 點擊「清除數值」清空已勾選詞綴的上下限（未勾選詞綴維持原值）
-    queryBody<HTMLButtonElement>('[data-pob-build-clear-bounds]')!.click();
+    queryBody<HTMLButtonElement>('[data-test="preview-clear-bounds"]')!.click();
     await nextTick();
     expect(bounds()[0].value).toBe('');
     expect(bounds()[1].value).toBe('');
@@ -1755,7 +1755,7 @@ describe('PobBuildPane', () => {
     expect(bounds()[0].value).toBe('80');
   });
 
-  it('上下限相同的精確鎖定條件（如種子碼、星團天賦數）不顯示 -10% 放寬按鈕', async () => {
+  it('上下限相同的精確鎖定條件（如種子碼、星團天賦數）不顯示放寬按鈕', async () => {
     const lockedBuild = sampleBuild();
     const rareRow = lockedBuild.groups[0].rows[1];
     rareRow.filters = [
@@ -1774,8 +1774,8 @@ describe('PobBuildPane', () => {
     row(1).querySelector<HTMLElement>('[data-pob-build-search]')!.click();
     await flushAsync();
 
-    expect(queryBody('[data-pob-build-relax-bounds]')).toBeNull();
-    expect(queryBody('[data-pob-build-clear-bounds]')).not.toBeNull();
+    expect(queryBody('[data-test="preview-relax-bounds"]')).toBeNull();
+    expect(queryBody('[data-test="preview-clear-bounds"]')).not.toBeNull();
   });
 
   it('裝備欄切換清單檢視時自動關閉已開啟的預覽，避免錨點脫離 DOM', async () => {
@@ -1804,8 +1804,8 @@ describe('PobBuildPane', () => {
     )!;
     gemRow.querySelector<HTMLElement>('[data-pob-build-search]')!.click();
     await flushAsync();
-    expect(queryBody('[data-pob-build-popover-search]')).not.toBeNull();
-    expect(queryBody('[data-pob-build-popover-new-tab]')).not.toBeNull();
+    expect(queryBody('[data-test="preview-open-current"]')).not.toBeNull();
+    expect(queryBody('[data-test="preview-open-new-tab"]')).not.toBeNull();
     expect(queryBody<HTMLInputElement>('[data-pob-build-gem-level]')?.disabled).toBe(true);
     expect(queryBody<HTMLInputElement>('[data-pob-build-gem-quality]')?.disabled).toBe(true);
   });

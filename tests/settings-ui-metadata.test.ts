@@ -83,7 +83,7 @@ describe('Settings UI Metadata', () => {
 
     expect(SEARCH_ENTRY_CLICK_ACTION_LABELS).toEqual({
       open: '開啟搜尋',
-      preview: '展開預覽',
+      preview: '展開搜尋條件',
     });
 
     expect(DISPLAY_LOCALE_LABELS.auto).toBe('自動偵測');

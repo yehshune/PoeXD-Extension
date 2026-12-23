@@ -118,6 +118,8 @@ provideTradeSearchPreviewContext({
   onSetStatFilterDisabled: draft.setStatFilterDisabled,
   onSetStatFilterBound: draft.setStatFilterBound,
   onSetStatFilterDomain: draft.setStatFilterDomain,
+  onRelaxBounds: draft.relaxBounds,
+  onClearBounds: draft.clearBounds,
   onResetTune: draft.resetTune,
   onOverwriteBookmark: handleOverwriteBookmark,
 });

@@ -1,5 +1,10 @@
+import { isRelaxableBounds, relaxNumericBounds, type NumericBounds } from './stat-bound-relax';
 import { withStatDomain } from './stat-domain-order';
-import { normalizeStatFilter, type CriteriaOverlayStatFilter } from './criteria-overlay';
+import {
+  isWeightedGroupType,
+  normalizeStatFilter,
+  type CriteriaOverlayStatFilter,
+} from './criteria-overlay';
 import { withTradeSearchId } from './trade-search-identity';
 import { encodeQueryToGzipBase64Url } from './trade-url-codec';
 
@@ -229,5 +234,60 @@ export function setTradeStatFilterBound(
     const filter = group ? findVisibleFilter(group, visibleFilterIndex) : null;
     if (!filter) return;
     applyBound(filter, bound, value);
+  });
+}
+
+/** 條件目前的數值上下限；選項型、停用或沒有數值的條件為空 */
+function numericBoundsOf(holder: Readonly<Record<string, unknown>>): NumericBounds {
+  const value = holder.value;
+  if (holder.disabled === true || !isPlainRecord(value) || value.option !== undefined) return {};
+  return {
+    ...(typeof value.min === 'number' ? { min: value.min } : {}),
+    ...(typeof value.max === 'number' ? { max: value.max } : {}),
+  };
+}
+
+/**
+ * 批次放寬／清除會動到的條件：啟用中的群組裡每一條詞綴，加權總和群組再加上群組本身的總分。
+ * 「非」群組是排除條件，放寬數值反而會排除更多物品，所以略過；計數群組的數值是項數，也不動。
+ */
+function batchTunableHolders(groups: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(groups)) return [];
+  return groups.flatMap((group) => {
+    if (!isPlainRecord(group) || group.disabled === true || group.type === 'not') return [];
+    const filters = (Array.isArray(group.filters) ? group.filters : []).filter(isPlainRecord);
+    return isWeightedGroupType(String(group.type)) ? [...filters, group] : filters;
+  });
+}
+
+const hasBounds = ({ min, max }: NumericBounds): boolean => min !== undefined || max !== undefined;
+
+/** 有沒有可以放寬 10%、可以清除數值的詞綴條件 */
+export function tradeStatBatchActions(groups: unknown): { canRelax: boolean; canClear: boolean } {
+  const bounds = batchTunableHolders(groups).map(numericBoundsOf);
+  return { canRelax: bounds.some(isRelaxableBounds), canClear: bounds.some(hasBounds) };
+}
+
+/** 把啟用中的詞綴數值條件一次放寬 10% */
+export function relaxTradeStatBounds(payload: Record<string, unknown>): Record<string, unknown> {
+  return mutateQuery(payload, (root) => {
+    for (const holder of batchTunableHolders(root.stats)) {
+      const bounds = numericBoundsOf(holder);
+      if (!isRelaxableBounds(bounds)) continue;
+      const relaxed = relaxNumericBounds(bounds);
+      if (relaxed.min !== undefined) applyBound(holder, 'min', relaxed.min);
+      if (relaxed.max !== undefined) applyBound(holder, 'max', relaxed.max);
+    }
+  });
+}
+
+/** 清掉啟用中詞綴的上下限（保留權重），只要求物品有這些詞綴 */
+export function clearTradeStatBounds(payload: Record<string, unknown>): Record<string, unknown> {
+  return mutateQuery(payload, (root) => {
+    for (const holder of batchTunableHolders(root.stats)) {
+      if (!hasBounds(numericBoundsOf(holder))) continue;
+      applyBound(holder, 'min', null);
+      applyBound(holder, 'max', null);
+    }
   });
 }

@@ -1,6 +1,7 @@
 /**
  * 內部實作：PoB 單筆搜尋調整（`EntrySearchSelection`）的草稿複製、正規化、比對與批次上下限調整。
  */
+import { isRelaxableBounds, relaxNumericBounds } from '../stat-bound-relax';
 import { statDomainOf } from '../stat-domain-order';
 import {
   effectiveCountMin,
@@ -211,11 +212,6 @@ export function isSelectionDraftModified(saved: DraftSnapshot, draft: DraftSnaps
   });
 }
 
-/** 上下限鎖定為同一個精確值（如星團天賦數、插槽數、永恆珠寶種子碼）不應被「-10%」放寬 */
-function isExactLockedBound(filter: { min?: number; max?: number }): boolean {
-  return filter.min !== undefined && filter.max !== undefined && filter.min === filter.max;
-}
-
 function hasNumericBounds(filter: ShoppingStatFilter): boolean {
   return (
     filter.enabled &&
@@ -225,7 +221,7 @@ function hasNumericBounds(filter: ShoppingStatFilter): boolean {
 }
 
 function isRelaxableFilter(filter: ShoppingStatFilter): boolean {
-  return hasNumericBounds(filter) && !isExactLockedBound(filter);
+  return hasNumericBounds(filter) && isRelaxableBounds(filter);
 }
 
 /** 檢查是否至少有一個已啟用且帶數值上下限的詞綴條件 */
@@ -233,7 +229,7 @@ export function hasEnabledNumericBounds(filters: readonly ShoppingStatFilter[]):
   return filters.some(hasNumericBounds);
 }
 
-/** 檢查是否至少有一個可被「-10%」放寬的已啟用數值條件（排除精確鎖定） */
+/** 檢查是否至少有一個可被「放寬 10%」的已啟用數值條件（排除精確鎖定） */
 export function hasRelaxableNumericBounds(filters: readonly ShoppingStatFilter[]): boolean {
   return filters.some(isRelaxableFilter);
 }
@@ -246,24 +242,7 @@ export function relaxSelectionBounds(
   const nextStats: Record<string, StatSelection> = { ...draft.stats };
   for (const filter of filters) {
     if (!isRelaxableFilter(filter)) continue;
-    const entry: StatSelection = { ...nextStats[filter.key] };
-    if (filter.min !== undefined) {
-      entry.min =
-        filter.min > 0
-          ? Math.floor(filter.min * 0.9)
-          : filter.min < 0
-            ? Math.floor(filter.min * 1.1)
-            : 0;
-    }
-    if (filter.max !== undefined) {
-      entry.max =
-        filter.max < 0
-          ? Math.ceil(filter.max * 0.9)
-          : filter.max > 0
-            ? Math.ceil(filter.max * 1.1)
-            : 0;
-    }
-    nextStats[filter.key] = entry;
+    nextStats[filter.key] = { ...nextStats[filter.key], ...relaxNumericBounds(filter) };
   }
   return { ...draft, stats: nextStats };
 }
