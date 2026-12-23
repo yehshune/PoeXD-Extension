@@ -6,6 +6,7 @@ import { createChromeBookmarkClient, type BookmarkClient } from '@/utils/bookmar
 import type { BookmarkViewItem } from '@/utils/bookmark-coordinator';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { getActiveDisplayLocale } from '@/utils/i18n';
+import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
 import type { PreferencesModule } from '@/utils/preferences';
 import { deriveSearchTitleFromUrl } from '@/utils/search-criteria-title';
 import { getTradeVersionProfile, type PoeVersion } from '@/utils/trade-context';
@@ -22,6 +23,8 @@ export interface SearchPageTitleDependencies {
   preferences: PreferencesModule;
   bookmarks?: BookmarkClient;
   deriveTitle?: (url: string) => Promise<string>;
+  /** 解析搜尋條件要載入約 3.6 MB 的詞綴字典，等官方頁面完成首次載入再開始 */
+  waitForPageLoad?: () => Promise<void>;
 }
 
 function searchKey(url: string): string | null {
@@ -30,7 +33,12 @@ function searchKey(url: string): string | null {
 }
 
 export function installSearchPageTitle(dependencies: SearchPageTitleDependencies): () => void {
-  const { version, preferences, deriveTitle = deriveSearchTitleFromUrl } = dependencies;
+  const {
+    version,
+    preferences,
+    deriveTitle = deriveSearchTitleFromUrl,
+    waitForPageLoad = () => initialPageLoadSignal.wait(),
+  } = dependencies;
   const bookmarkClient = dependencies.bookmarks ?? createChromeBookmarkClient(version);
 
   let disposed = false;
@@ -61,9 +69,12 @@ export function installSearchPageTitle(dependencies: SearchPageTitleDependencies
     const criteriaKey = `${getActiveDisplayLocale()}:${key}`;
     if (criteria.key === criteriaKey) return;
     criteria = { key: criteriaKey, title: '' };
-    void deriveTitle(href)
-      .then((title) => {
-        if (disposed || criteria.key !== criteriaKey) return;
+    const isCurrent = () => !disposed && criteria.key === criteriaKey;
+    void waitForPageLoad()
+      .then(async () => {
+        if (!isCurrent()) return;
+        const title = await deriveTitle(href);
+        if (!isCurrent()) return;
         criteria = { key: criteriaKey, title };
         apply();
       })

@@ -1,6 +1,7 @@
 /**
  * 監看頁內功能依賴的官方位置是否還在：頁面載入後（由呼叫端觸發）與每批結果送達後各檢查一次。
  * 官方重繪時位置會短暫消失，所以隔一段時間連續兩次都找不到才回報；回報後持續複查，找到了就解除。
+ * 官方真的改版時位置不會回來，複查間隔逐次加倍到上限，不在背景一直查。
  */
 import {
   OFFICIAL_PAGE_ANCHORS,
@@ -16,8 +17,9 @@ import type { PageFeatureHealth, PageFeatureId } from '@/utils/page-feature-heal
 import type { Preferences } from '@/utils/preferences-contract';
 
 const CONFIRM_DELAY_MS = 2000;
-/** 已回報缺少位置時，多久複查一次（頁面載入特別慢，或官方換到別的頁面） */
+/** 已回報缺少位置時，第一次複查的間隔（頁面載入特別慢，或官方換到別的頁面）；之後逐次加倍 */
 const RECHECK_DELAY_MS = 5000;
+const MAX_RECHECK_DELAY_MS = 60_000;
 
 export interface OfficialAnchorMonitorOptions {
   health: PageFeatureHealth;
@@ -84,7 +86,10 @@ export function startOfficialAnchorMonitor(
         findWorkingFeatures(doc),
       );
       timer = null;
-      if (confirmed.length > 0) confirmLater(confirmed, RECHECK_DELAY_MS);
+      if (confirmed.length === 0) return;
+      const nextDelay =
+        delayMs < RECHECK_DELAY_MS ? RECHECK_DELAY_MS : Math.min(delayMs * 2, MAX_RECHECK_DELAY_MS);
+      confirmLater(confirmed, nextDelay);
     }, delayMs);
   };
   const check = () => confirmLater(findMissing(), CONFIRM_DELAY_MS);
