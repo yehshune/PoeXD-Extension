@@ -10,7 +10,10 @@ import {
   sendLiveTradeData,
 } from '@/entrypoints/main-world/poe-runtime-reader';
 import { parsePoeLiveTradeData, serializePoeLiveTradeData } from '@/utils/event-contracts';
-import { resetTradeRequestIdleForTests } from '@/entrypoints/main-world/trade-request-idle';
+import {
+  initTradeRequestIdle,
+  resetTradeRequestIdleForTests,
+} from '@/entrypoints/main-world/trade-request-idle';
 import {
   getUsableLiveTradeData,
   resetTradeLabelsForTests,
@@ -263,6 +266,22 @@ describe('initPoeRuntimeReader（MAIN world）', () => {
 
     listeners.get('poexd-request-live-trade-data')?.();
     listeners.get('poexd-request-live-trade-data')?.();
+    expect(liveEvents(events)).toHaveLength(2);
+  });
+
+  it('開頁等首批結果時，請求延到閒置才重送，連續請求只重送一次', async () => {
+    mountPoeNextTrade({ propertyFilters: enFilters, knownStats: enStats });
+    const { bridge, events, listeners } = createBridge();
+    initTradeRequestIdle('https://www.pathofexile.com/trade/search/Standard/abc123');
+    initPoeRuntimeReader(bridge);
+    sendLiveTradeData(bridge);
+    expect(liveEvents(events)).toHaveLength(1);
+
+    listeners.get('poexd-request-live-trade-data')?.();
+    listeners.get('poexd-request-live-trade-data')?.();
+    expect(liveEvents(events)).toHaveLength(1);
+    // 首批結果等待上限到了才閒置
+    await vi.advanceTimersByTimeAsync(6000);
     expect(liveEvents(events)).toHaveLength(2);
   });
 });

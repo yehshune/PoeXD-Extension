@@ -99,4 +99,22 @@ describe('unnamed bookmark titles', () => {
     );
     expect(derive.mock.calls.length).toBeLessThanOrEqual(2);
   });
+
+  it('官方頁面首次載入完成前不產生標題', async () => {
+    const unnamed = bookmark('unnamed', '未命名網頁', urlOf({ name: 'Headhunter' }));
+    const derive = vi.mocked(deriveSearchTitleFromUrl);
+    derive.mockClear();
+    const pageLoad = Promise.withResolvers<void>();
+    const titles = createUnnamedBookmarkTitles(
+      computed(() => [unnamed]),
+      'poe1',
+      { waitForInitialPageLoad: () => pageLoad.promise },
+    );
+    stop = titles.stop;
+    await Promise.resolve();
+    expect(derive).not.toHaveBeenCalled();
+
+    pageLoad.resolve();
+    await vi.waitFor(() => expect(titles.bookmarks.value[0].name).not.toBe('未命名網頁'));
+  });
 });

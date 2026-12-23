@@ -1,5 +1,6 @@
 import { type PoeVersion } from '@/utils/trade-context';
 import { restoreOfficialClasses } from '@/utils/official-class-compat';
+import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
 import { createFeatureGuard } from '@/utils/page-feature-health';
 import { registerTierSlotRefresher } from '@/utils/tier-slot-registry';
 import { syncPageThemeBridge, cleanupPageThemeBridge } from '@/lib/theme/page-theme-bridge';
@@ -64,10 +65,25 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
     guard.run('send-to-console', () => injectSendToConsoleButton(version), {
       cleanup: cleanSendToConsoleButtons,
     });
-  const syncTierSlots = (gen: number) =>
+  let tierSyncDeferred = false;
+  /**
+   * 階級標籤要用完整詞綴字典（數 MB）。官方首屏載完前先不同步，免得開頁就載字典跟官方搶主執行緒；
+   * 首屏載完後以當時的 generation 補做一次。
+   */
+  const syncTierSlots = (gen: number) => {
+    if (!initialPageLoadSignal.isLoaded()) {
+      if (tierSyncDeferred) return;
+      tierSyncDeferred = true;
+      void initialPageLoadSignal.wait().then(() => {
+        tierSyncDeferred = false;
+        if (initialized && editorEnabled && tierHelperEnabled) syncTierSlots(generation);
+      });
+      return;
+    }
     void guard.runAsync('filter-tier', () => tierSlotController.sync(gen), {
       cleanup: () => tierSlotController.clear(),
     });
+  };
 
   const filterObserver = createFilterObserver({
     isCurrentGeneration,
