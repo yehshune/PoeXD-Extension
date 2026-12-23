@@ -162,11 +162,20 @@ export interface ExtractedFilterItem {
   value: any;
 }
 
+export interface ExtractedStat {
+  id: string;
+  weight?: number;
+  min?: number;
+  max?: number;
+  /** 來自「排除」群組：物品不能有這條詞綴 */
+  excluded?: true;
+}
+
 export interface ExtractedQueryMetadata {
   suggestedName: string;
   name?: string;
   type?: string;
-  stats: Array<{ id: string; weight?: number; min?: number; max?: number }>;
+  stats: ExtractedStat[];
   filters: ExtractedFilterItem[];
 }
 
@@ -277,12 +286,7 @@ export function extractQueryMetadata(
     ? [itemLabel, rarityLabel].filter(Boolean).join(' ')
     : [categoryLabel, rarityLabel].filter(Boolean).join(' ');
 
-  const statsList: Array<{
-    id: string;
-    weight?: number;
-    min?: number;
-    max?: number;
-  }> = [];
+  const statsList: ExtractedStat[] = [];
   if (Array.isArray(q.stats)) {
     for (const group of q.stats) {
       if (group?.disabled === true) continue;
@@ -305,6 +309,7 @@ export function extractQueryMetadata(
               ...(parsedWeight !== undefined ? { weight: parsedWeight } : {}),
               min: f.value?.min,
               max: f.value?.max,
+              ...(group.type === 'not' ? { excluded: true as const } : {}),
             });
           }
         }

@@ -17,6 +17,11 @@ const STATS: Record<string, string> = {
   'explicit.life': '+# to maximum Life',
   'explicit.level': '+# to Level of all Skills',
   'explicit.presence': '你無法被冰凍',
+  'explicit.onslaught': '使用撲殺時獲得猛攻 # 秒',
+  'explicit.projectile': '# 個額外投射物',
+  'explicit.recovery': '解放冷卻時間為 # 毫秒',
+  'explicit.regen': '每 # 秒獲得 # 點生命',
+  'explicit.ignite': '附加 #% 點燃機率',
 };
 
 const chest = {
@@ -56,6 +61,12 @@ describe('search-criteria-title', () => {
     ['explicit.level', { min: 2 }, 'Level of all Skills ≥ 2'],
     ['explicit.presence', {}, '你無法被冰凍'],
     ['explicit.int', { min: '', max: null }, '智慧'],
+    ['explicit.onslaught', { min: 5 }, '使用撲殺時獲得猛攻 ≥ 5 秒'],
+    ['explicit.onslaught', {}, '使用撲殺時獲得猛攻 # 秒'],
+    ['explicit.projectile', { min: 2 }, '額外投射物 ≥ 2'],
+    ['explicit.recovery', { min: 5 }, '解放冷卻時間為 ≥ 5 毫秒'],
+    ['explicit.regen', { min: 3 }, '每 # 秒獲得 # 點生命 ≥ 3'],
+    ['explicit.ignite', { min: 10 }, '附加點燃機率 ≥ 10%'],
   ])('把 %s %o 寫成通順的條件', (id, range, expected) => {
     expect(formatStatCondition({ id, ...range } as never, 'poe2')).toBe(expected);
   });
@@ -74,6 +85,20 @@ describe('search-criteria-title', () => {
       filters: chest,
     };
     expect(buildSearchCriteriaTitle({ query }, 'poe2')).toBe('胸甲 · 智慧 ≥ 25 · 護甲 ≥ 128');
+  });
+
+  it('排除的詞綴標明排除，並排在要有的詞綴後面', () => {
+    const excluded = {
+      type: 'not',
+      filters: [{ id: 'explicit.light', value: { min: 30 } }],
+    };
+    expect(buildSearchCriteriaTitle({ query: { stats: [excluded], filters: chest } }, 'poe2')).toBe(
+      '胸甲 · 排除「閃電抗性 ≥ 30%」',
+    );
+    const wanted = stats({ id: 'explicit.int', value: { min: 25 } });
+    expect(buildSearchCriteriaTitle({ query: { stats: [excluded, ...wanted] } }, 'poe2')).toBe(
+      '智慧 ≥ 25 · 排除「閃電抗性 ≥ 30%」',
+    );
   });
 
   it('有設價格時接在詞綴後面', () => {

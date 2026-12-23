@@ -1586,6 +1586,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'history.clearAllTitle': '清除所有搜索历史',
   'history.menuTooltip': '历史记录操作',
   'history.stoppedNotice': '已停止记录新搜索',
+  'searchTitle.excludedStat': '排除「{condition}」',
   'history.invalidTooltip': '官方已停用旧式搜索短码，此纪录会开启空白搜索。',
   'history.empty.stopped': '尚无历史搜索记录（已停止记录）',
   'history.capacityCount': '共 {count} / {limit} 条记录',

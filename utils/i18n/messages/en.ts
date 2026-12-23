@@ -1676,6 +1676,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'history.clearAllTitle': 'Clear all search history',
   'history.menuTooltip': 'History actions',
   'history.stoppedNotice': 'New searches are not being recorded',
+  'searchTitle.excludedStat': 'Not "{condition}"',
   'history.invalidTooltip':
     'Legacy search hash is deprecated by official trade site. This entry will open an empty search.',
   'history.empty.stopped': 'No search history (recording paused)',

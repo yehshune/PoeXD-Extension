@@ -1584,6 +1584,7 @@ export const ZH_TW_MESSAGES = {
   'history.clearAllTitle': '清除所有搜尋歷史',
   'history.menuTooltip': '歷史紀錄操作',
   'history.stoppedNotice': '已停止記錄新搜尋',
+  'searchTitle.excludedStat': '排除「{condition}」',
   'history.invalidTooltip': '官方已停用舊式搜尋短碼，此紀錄會開啟空白搜尋。',
   'history.empty.stopped': '尚無歷史搜尋紀錄（已停止記錄）',
   'history.capacityCount': '共 {count} / {limit} 筆紀錄',
