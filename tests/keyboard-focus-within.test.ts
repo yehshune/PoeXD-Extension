@@ -13,19 +13,28 @@ function mountRow(menuState = 'closed') {
         h('div', { onFocusin: state.handleFocusIn, onFocusout: state.handleFocusOut }, [
           h('a', { href: '#' }, 'link'),
           h('button', { 'data-state': menuState }, 'menu'),
+          h('input'),
         ]);
     },
   });
   const { container } = mountVue(Row);
   const link = container.querySelector('a')!;
   const button = container.querySelector('button')!;
+  const input = container.querySelector('input')!;
   const focusIn = (el: Element, keyboard: boolean) => {
     vi.spyOn(el, 'matches').mockReturnValue(keyboard);
     el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   };
   const focusOut = (el: Element, relatedTarget: Element | null) =>
     el.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget }));
-  return { link, button, focusIn, focusOut, active: () => state.isKeyboardFocusWithin.value };
+  return {
+    link,
+    button,
+    input,
+    focusIn,
+    focusOut,
+    active: () => state.isKeyboardFocusWithin.value,
+  };
 }
 
 describe('useKeyboardFocusWithin', () => {
@@ -56,5 +65,29 @@ describe('useKeyboardFocusWithin', () => {
     focusIn(button, true);
     focusOut(button, document.body);
     expect(active()).toBe(true);
+  });
+
+  it('選單開啟期間改用滑鼠點擊就結束，不會一直顯示', () => {
+    const { button, focusIn, focusOut, active } = mountRow('open');
+    focusIn(button, true);
+    focusOut(button, null);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(active()).toBe(false);
+  });
+
+  it('沒有收到 focusout 時，焦點落到別處也會結束', () => {
+    const { link, focusIn, active } = mountRow();
+    focusIn(link, true);
+    document.body.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(active()).toBe(false);
+  });
+
+  it('改名輸入框的焦點不算，並結束先前的狀態', () => {
+    const { link, input, focusIn, active } = mountRow();
+    focusIn(input, true);
+    expect(active()).toBe(false);
+    focusIn(link, true);
+    focusIn(input, true);
+    expect(active()).toBe(false);
   });
 });
