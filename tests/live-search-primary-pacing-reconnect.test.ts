@@ -338,7 +338,6 @@ describe('LiveSearch Primary Pacing & Reconnect Comprehensive Tests', () => {
     timeoutCb!();
     expect(createdSockets).toHaveLength(2);
 
-    // 連線成功 -> budget 重置
     createdSockets[1].triggerOpen();
     expect(runtime.getSubscription(sub.id)?.status).toBe('active');
   });

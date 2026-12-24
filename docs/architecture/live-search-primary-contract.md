@@ -428,7 +428,9 @@ Browser native WebSocket
 - **Backoff 計算**：
   `delay = baseDelay * (4 ** (failedAttempts - 1))`，疊加 `±20%` 隨機 jitter，上限封頂於 `maxDelayMs`。
 - **成功重置 (Success Reset)**：
-  任一 attempt 的 `ws.onopen` 成功觸發時，立即清除重連定時器，並重置 `failedAttempts = 0`。
+  連線維持 30 秒以上（`STABLE_CONNECTION_MS`）後才斷線時，重置 `failedAttempts = 0`。`onopen` 本身不重置：官方會先接受連線再立刻關閉，只看 `onopen` 會每 5 秒無限重連。
+- **帳號限速 (Close Code 1013)**：
+  官方以 1013 關閉連線表示帳號限速中（官方網頁對此顯示「Rate-limiting is active for your account」且不重連）。PoeXD 同樣不自動重連，直接進入 terminal `error` 並說明原因，由使用者手動重試。關閉原因為空，交握標頭也沒有限速資訊，因此無法顯示解除時間。
 - **耗盡轉為 Terminal Error (Retry Exhaustion)**：
   連續失敗次數超過 `maxFailedAttempts` (3次) 時，不再自動排程重連，進入 terminal `error` 狀態。
   Subscription entity 完整保留，UI 呈現連線失敗並提供「重試」與「停止」按鈕。

@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   LiveSearchConnectionSession,
   DEFAULT_RECONNECT_POLICY,
+  STABLE_CONNECTION_MS,
 } from '@/entrypoints/content/logic/live-search-connection-session';
 import type { ILiveSearchOpenScheduler } from '@/entrypoints/content/logic/live-search-open-scheduler';
+import { t } from '@/utils/i18n';
 import type { LiveSearchSubscriptionStatus } from '@/utils/live-search-contract';
 
 class FakeTestWebSocket {
@@ -27,9 +29,9 @@ class FakeTestWebSocket {
     if (this.onerror) this.onerror(err as unknown as Event);
   }
 
-  public triggerClose() {
+  public triggerClose(code?: number) {
     this.closed = true;
-    if (this.onclose) this.onclose(new CloseEvent('close'));
+    if (this.onclose) this.onclose(new CloseEvent('close', { code }));
   }
 
   public triggerMessage(data: string) {
@@ -214,26 +216,63 @@ describe('LiveSearchConnectionSession Tests', () => {
     );
   });
 
-  it('resets failed attempts budget upon successful socket open', async () => {
+  it('resets failed attempts budget only after the connection stayed open long enough', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0);
     const harness = createTestHarness();
     harness.session.start();
     await harness.flushOpenQueue();
 
-    // 第一次失敗
     harness.socketsCreated[0].triggerClose();
-    expect(harness.session.getFailedAttempts()).toBe(1);
-
-    // 等待重連 timeout
     harness.triggerAllTimeouts();
-    expect(harness.session.getStatus()).toBe('connecting');
-
     await harness.flushOpenQueue();
-    expect(harness.socketsCreated.length).toBe(2);
 
-    // 第二次連線成功
+    // 連上後很快又斷：繼續累計
     harness.socketsCreated[1].triggerOpen();
     expect(harness.session.getStatus()).toBe('active');
-    expect(harness.session.getFailedAttempts()).toBe(0);
+    now.mockReturnValue(STABLE_CONNECTION_MS - 1);
+    harness.socketsCreated[1].triggerClose();
+    expect(harness.session.getFailedAttempts()).toBe(2);
+
+    // 維持夠久才斷：重新計算
+    harness.triggerAllTimeouts();
+    await harness.flushOpenQueue();
+    harness.socketsCreated[2].triggerOpen();
+    now.mockReturnValue(STABLE_CONNECTION_MS * 2);
+    harness.socketsCreated[2].triggerClose();
+    expect(harness.session.getFailedAttempts()).toBe(1);
+    now.mockRestore();
+  });
+
+  it('stops after the retry budget when the server accepts and immediately closes every connection', async () => {
+    const harness = createTestHarness();
+    harness.session.start();
+    for (let i = 0; i < 4; i++) {
+      await harness.flushOpenQueue();
+      harness.socketsCreated[i].triggerOpen();
+      harness.socketsCreated[i].triggerClose();
+      harness.triggerAllTimeouts();
+    }
+    await harness.flushOpenQueue();
+    expect(harness.session.getStatus()).toBe('error');
+    expect(harness.socketsCreated.length).toBe(4);
+  });
+
+  it('stops reconnecting on close code 1013 (account rate limit) and allows manual retry', async () => {
+    const harness = createTestHarness();
+    harness.session.start();
+    await harness.flushOpenQueue();
+    harness.socketsCreated[0].triggerOpen();
+    harness.socketsCreated[0].triggerClose(1013);
+
+    expect(harness.session.getStatus()).toBe('error');
+    expect(harness.statusChanges.at(-1)?.metadata?.errorMessage).toBe(
+      t('liveSearch.session.rateLimited'),
+    );
+    expect(harness.timeouts.size).toBe(0);
+
+    expect(harness.session.retry().success).toBe(true);
+    await harness.flushOpenQueue();
+    expect(harness.socketsCreated.length).toBe(2);
   });
 
   it('enters terminal error state when retry budget is exhausted and retains session', async () => {

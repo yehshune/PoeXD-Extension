@@ -23,6 +23,8 @@ export interface LiveSocket {
   push(token: string): void;
   /** 模擬連線中斷（伺服器端直接切斷，不送 close 訊框） */
   drop(): void;
+  /** 以指定代碼關閉連線，例如官方限速時的 1013 */
+  closeWith(code: number): void;
   /** 連線關閉時完成（不論是哪一端關的） */
   readonly closed: Promise<void>;
 }
@@ -175,6 +177,7 @@ export async function startLiveSocketServer({
       searchId,
       push: (token) => socket.write(textFrame(JSON.stringify({ result: token }))),
       drop: () => socket.destroy(),
+      closeWith: (code) => socket.end(Buffer.from([0x88, 0x02, code >> 8, code & 0xff])),
       closed,
     };
     // 官方連線成功後會先廣播 {"auth": true}

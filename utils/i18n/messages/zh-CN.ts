@@ -2118,6 +2118,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.console.closed': '主控台已关闭',
   'liveSearch.session.terminated': 'Session 已终止，无法重试',
   'liveSearch.session.retryNotAllowed': '当前状态 ({status}) 不允许手动重试',
+  'liveSearch.session.rateLimited':
+    '官方正在限制你的账号连接，已停止重连。官方没有提供解除时间，请过几分钟再重试',
   'liveSearch.session.failedMaxAttempts': '连接失败: {error} (已尝试重连 {maxAttempts} 次)',
   'liveSearch.error.invalidUrlRequired': '请提供有效的 Trade 搜索网址',
   'liveSearch.error.invalidUrlFormat':

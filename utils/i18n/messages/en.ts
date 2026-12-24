@@ -2249,6 +2249,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.console.closed': 'Console is closed',
   'liveSearch.session.terminated': 'Session has ended and cannot be retried',
   'liveSearch.session.retryNotAllowed': 'Manual retry is not allowed in current state ({status})',
+  'liveSearch.session.rateLimited':
+    'The official site is rate-limiting your account, so reconnecting has stopped. It does not say when the limit ends. Try again in a few minutes',
   'liveSearch.session.failedMaxAttempts':
     'Connection failed: {error} (retried {maxAttempts} times)',
   'liveSearch.error.invalidUrlRequired': 'Please provide a valid Trade search URL',

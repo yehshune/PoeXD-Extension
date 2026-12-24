@@ -16,6 +16,12 @@ export const DEFAULT_RECONNECT_POLICY: Readonly<LiveSearchReconnectPolicy> = {
   jitterRatio: 0.2,
 };
 
+/** 官方以此代碼關閉連線表示帳號被限速；不附原因，也沒有標頭或訊息說明何時解除 */
+const RATE_LIMITED_CLOSE_CODE = 1013;
+
+/** 連線維持這麼久才算真的成功；官方會先接受連線再立刻關閉，只看 open 會無限重連 */
+export const STABLE_CONNECTION_MS = 30_000;
+
 export interface LiveSearchConnectionSessionHandlers {
   onStatusChange: (
     status: LiveSearchSubscriptionStatus,
@@ -60,7 +66,8 @@ export interface ILiveSearchConnectionSession {
  * 4. Auto-Reconnect Policy (依據 PoeXD Desktop reference):
  *    - base delay: 5s, max delay: 120s, max retries: 3, jitter: ±20%
  *    - 達到上限後進入 terminal error，保留 subscription entity 供使用者 Manual Retry
- *    - 成功連線重置 retry budget
+ *    - 連線維持 STABLE_CONNECTION_MS 以上才重置 retry budget
+ *    - 官方以 1013 關閉（帳號限速）時不自動重連，直接進入 terminal error
  * 5. Pacing: 所有 Initial, Auto-Reconnect 與 Manual Retry 均排入 Primary-wide Open Scheduler
  * 6. 不暴露 raw WebSocket、定時器句柄或 generation 內部細節
  */
@@ -76,6 +83,8 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
   private status: LiveSearchSubscriptionStatus = 'idle';
   private generation = 0;
   private failedAttempts = 0;
+  /** 目前連線的開啟時間；未連上為 null */
+  private openedAt: number | null = null;
   private currentWs: WebSocket | null = null;
   private reconnectTimeout: unknown = null;
   private reconnectInterval: unknown = null;
@@ -225,6 +234,7 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
     }
 
     let hasHandledFailureInThisAttempt = false;
+    this.openedAt = null;
 
     ws.onopen = () => {
       if (!this.isCurrent(attemptGen, ws)) {
@@ -235,7 +245,7 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
       }
 
       this.clearTimers();
-      this.failedAttempts = 0;
+      this.openedAt = Date.now();
       this.setStatus('active', { errorMessage: undefined, reconnectInSeconds: undefined });
     };
 
@@ -248,7 +258,7 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
       this.handleAttemptFailure(attemptGen, errorMsg);
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event?: CloseEvent) => {
       if (!this.isCurrent(attemptGen, ws)) return;
       if (this.currentWs === ws) {
         this.currentWs = null;
@@ -261,6 +271,10 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
 
       // Close-only (沒有前置 error 事件)：正規化為一次連線失敗
       hasHandledFailureInThisAttempt = true;
+      if (event?.code === RATE_LIMITED_CLOSE_CODE) {
+        this.failTerminally(t('liveSearch.session.rateLimited'));
+        return;
+      }
       this.handleAttemptFailure(attemptGen, 'WebSocket closed unexpectedly');
     };
 
@@ -275,17 +289,20 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
 
     this.clearTimers();
     this.closeCurrentWebSocket();
+    if (this.openedAt !== null && Date.now() - this.openedAt >= STABLE_CONNECTION_MS) {
+      this.failedAttempts = 0;
+    }
+    this.openedAt = null;
     this.failedAttempts++;
 
     // 達到最大重試次數，進入 terminal/error 狀態，停止自動重連
     if (this.failedAttempts > this.policy.maxFailedAttempts) {
-      this.setStatus('error', {
-        errorMessage: t('liveSearch.session.failedMaxAttempts', {
+      this.failTerminally(
+        t('liveSearch.session.failedMaxAttempts', {
           error: errorMsg,
           maxAttempts: this.policy.maxFailedAttempts,
         }),
-        reconnectInSeconds: undefined,
-      });
+      );
       return;
     }
 
@@ -327,6 +344,12 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
       const nextGen = ++this.generation;
       this.openScheduler.enqueue(() => this.executeOpen(nextGen));
     }, delayMs);
+  }
+
+  /** 停止自動重連，保留 subscription 供使用者手動重試 */
+  private failTerminally(errorMessage: string): void {
+    this.clearTimers();
+    this.setStatus('error', { errorMessage, reconnectInSeconds: undefined });
   }
 
   private calculateBackoffDelay(attempts: number): number {

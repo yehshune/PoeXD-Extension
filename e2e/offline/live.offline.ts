@@ -139,6 +139,24 @@ test.describe('線上搜尋主控台', () => {
     await expect(connection).toHaveCount(0);
   });
 
+  test('官方以 1013 關閉（帳號限速）時停止重連並說明原因，可手動重試', async ({
+    page,
+    liveSockets,
+  }) => {
+    const consolePage = await openConsole(page);
+    const connection = await addConnection(consolePage, 'E2E Limited');
+    const socket = await liveSockets.waitFor(TRADE1_SEARCH_ID);
+    await expect(connection.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+    socket.closeWith(1013);
+    await expect(connection).toContainText('rate-limiting your account');
+    await expect(connection.locator('[data-status^="Reconnecting"]')).toHaveCount(0);
+
+    await connection.locator('[data-test^="btn-retry-"]').click();
+    await liveSockets.waitFor(TRADE1_SEARCH_ID, 2);
+    await expect(connection.getByRole('button', { name: 'Pause' })).toBeVisible();
+  });
+
   test('官方拒絕連線時進入重連倒數，而不是立刻重試', async ({ page, liveSockets }) => {
     // 模擬 search id 失效：官方在 WebSocket 握手階段就拒絕
     liveSockets.reject(TRADE1_SEARCH_ID);

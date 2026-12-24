@@ -2116,6 +2116,8 @@ export const ZH_TW_MESSAGES = {
   'liveSearch.console.closed': '主控台已關閉',
   'liveSearch.session.terminated': 'Session 已終止，無法重試',
   'liveSearch.session.retryNotAllowed': '目前狀態 ({status}) 不允許手動重試',
+  'liveSearch.session.rateLimited':
+    '官方正在限制你的帳號連線，已停止重連。官方沒有提供解除時間，請過幾分鐘再重試',
   'liveSearch.session.failedMaxAttempts': '連線失敗: {error} (已嘗試重連 {maxAttempts} 次)',
   'liveSearch.error.invalidUrlRequired': '請提供有效的 Trade 搜尋網址',
   'liveSearch.error.invalidUrlFormat':
