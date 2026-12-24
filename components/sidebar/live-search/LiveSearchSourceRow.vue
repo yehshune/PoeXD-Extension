@@ -10,6 +10,7 @@ import {
   Play,
   RotateCcw,
   Search,
+  Square,
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -115,6 +116,13 @@ function getItemConnectingTitle(item: LiveSearchSourceItem): string {
   }
   return getConnectionStatusText(item);
 }
+
+/** 已送出連線或正在重連時可直接取消；還在排隊啟用的項目尚未建立連線，無從取消 */
+const isCancelable = computed(
+  () =>
+    !props.item.pending &&
+    (props.item.status === 'connecting' || props.item.status === 'reconnecting'),
+);
 
 const folderBadge = computed(() => {
   const item = props.item;
@@ -276,7 +284,7 @@ const rowClasses = computed<Array<string | Record<string, boolean>>>(() => {
 
         <template v-else>
           <!-- 單一狀態與操作合一按鈕：依連線狀態切換圖示、色彩與可點擊性 -->
-          <!-- 1. 排隊 / 連線中 / 重連中：轉換為旋轉圖示且不可按 -->
+          <!-- 1. 排隊 / 連線中 / 重連中：旋轉圖示；可取消時，滑過或鍵盤聚焦改為停止圖示 -->
           <Button
             v-if="isItemConnectingOrPending(item)"
             type="button"
@@ -284,12 +292,24 @@ const rowClasses = computed<Array<string | Record<string, boolean>>>(() => {
             size="icon-sm"
             :data-test="item.pending ? `btn-enable-${item.id}` : `btn-connecting-${item.id}`"
             :data-status="getConnectionStatusText(item)"
-            :title="getItemConnectingTitle(item)"
-            :aria-label="getItemConnectingTitle(item)"
-            class="shrink-0 text-status-warning disabled:opacity-100"
-            disabled
+            :title="
+              isCancelable
+                ? t('liveSearch.primary.cancelTooltip', { status: getItemConnectingTitle(item) })
+                : getItemConnectingTitle(item)
+            "
+            :aria-label="
+              isCancelable ? t('liveSearch.primary.stopConnection') : getItemConnectingTitle(item)
+            "
+            class="group/cancel shrink-0 text-status-warning disabled:opacity-100"
+            :disabled="!isCancelable || isBatchRunning"
+            @click="connections.stopSource(item)"
           >
-            <Loader2 class="animate-spin text-status-warning" />
+            <Loader2
+              class="animate-spin group-enabled/cancel:group-hover/cancel:hidden group-enabled/cancel:group-focus-visible/cancel:hidden"
+            />
+            <Square
+              class="hidden group-enabled/cancel:group-hover/cancel:block group-enabled/cancel:group-focus-visible/cancel:block"
+            />
           </Button>
 
           <!-- 2. 監聽中 (active)：點擊暫停 -->

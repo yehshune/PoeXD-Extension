@@ -1898,6 +1898,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.primary.statusConnecting': 'Connecting',
   'liveSearch.primary.statusError': 'Error',
   'liveSearch.primary.statusIdle': 'Not watching',
+  'liveSearch.primary.cancelTooltip': '{status} (click to stop)',
   'liveSearch.primary.pauseTooltip': 'Active (click to pause)',
   'liveSearch.primary.pause': 'Pause',
   'liveSearch.primary.retry': 'Retry',

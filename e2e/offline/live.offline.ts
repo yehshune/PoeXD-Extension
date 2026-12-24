@@ -168,6 +168,17 @@ test.describe('線上搜尋主控台', () => {
     const connection = await addConnection(consolePage, 'E2E Rejected');
 
     await liveSockets.waitForRejection(TRADE1_SEARCH_ID);
-    await expect(connection.locator('[data-status^="Reconnecting in"]')).toBeVisible();
+    const reconnecting = connection.locator('[data-status^="Reconnecting in"]');
+    await expect(reconnecting).toBeVisible();
+
+    // 轉圈按鈕滑過時改為停止圖示，按下就停止這一條
+    await expect(reconnecting.locator('.lucide-square')).toBeHidden();
+    await reconnecting.hover();
+    await expect(reconnecting.locator('.lucide-square')).toBeVisible();
+    await expect(reconnecting.locator('.animate-spin')).toBeHidden();
+    await reconnecting.click();
+    await expect(reconnecting).toHaveCount(0);
+    await expect(connection).toContainText('Not watching');
+    await expect(connection.locator('[data-test^="btn-enable-"]')).toBeEnabled();
   });
 });

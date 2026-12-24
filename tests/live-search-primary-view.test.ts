@@ -238,12 +238,12 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
     expect(row).not.toBeNull();
     expect(row?.textContent?.trim()).toBe('神聖石監聽');
 
-    // 狀態初始為連線中（單一按鈕轉為旋轉圖示且不可按）
+    // 狀態初始為連線中（單一按鈕轉為旋轉圖示，按下可停止）
     const connectingBtn = container.querySelector(
       '[data-test^="btn-connecting-"]',
     ) as HTMLButtonElement;
     expect(connectingBtn).not.toBeNull();
-    expect(connectingBtn.disabled).toBe(true);
+    expect(connectingBtn.disabled).toBe(false);
     expect(connectingBtn.getAttribute('data-status')).toBe('連線中');
 
     // WebSocket open 後變為監聽中（單一按鈕轉為暫停按鈕）
@@ -401,13 +401,13 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       '[data-test^="btn-connecting-"]',
     ) as HTMLButtonElement;
     expect(connectingBtn).not.toBeNull();
-    expect(connectingBtn.disabled).toBe(true);
+    expect(connectingBtn.disabled).toBe(false);
     expect(connectingBtn.getAttribute('data-status')).toMatch(/重連 \d+ 秒/);
 
     const rowError = container.querySelector('[data-test^="error-"]');
     expect(rowError?.textContent).toContain('WS Connection Aborted');
 
-    // 尚未進入 terminal error，不顯示重試按鈕，單一主按鈕為 disabled 旋轉狀態，停止收納於次要選單
+    // 尚未進入 terminal error，不顯示重試按鈕，單一主按鈕為可按下停止的旋轉狀態，次要選單保留停止
     expect(container.querySelector('[data-test^="btn-retry-"]')).toBeNull();
     const itemMenu = container.querySelector('[data-test^="btn-item-menu-"]') as HTMLButtonElement;
     expect(itemMenu).not.toBeNull();

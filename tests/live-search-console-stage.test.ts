@@ -97,6 +97,7 @@ async function mountPane(sources: LiveSearchSourceSnapshot, runtime = runtimeSna
   const live = createSource(runtime);
   const enableMany = vi.fn(async () => ({}));
   const retry = vi.fn(() => ({ success: true }));
+  const stop = vi.fn();
   const hitTracker = createLiveSearchHitTracker();
   const onOpenAddConnection = vi.fn();
   const { container } = mountVue(LiveSearchPrimaryPane, {
@@ -106,6 +107,7 @@ async function mountPane(sources: LiveSearchSourceSnapshot, runtime = runtimeSna
         ...source,
         enableMany,
         retry,
+        stop,
         stopMany: vi.fn(),
       } as unknown as LiveSearchSourceController,
       hitTracker,
@@ -122,6 +124,7 @@ async function mountPane(sources: LiveSearchSourceSnapshot, runtime = runtimeSna
     live,
     enableMany,
     retry,
+    stop,
     hitTracker,
     onOpenAddConnection,
     stage: () => target.querySelector<HTMLElement>('[data-test="console-stage"]'),
@@ -272,6 +275,28 @@ describe('線上搜尋主控台：待命、監聽中、有命中', () => {
     await flushPromises();
     expect(pane.paneText('summary-count')).toBe('監聽中 1 條');
     expect(pane.stage()?.dataset.mode).toBe('watching');
+  });
+
+  it('重連中可直接按下停止單一連線；還在排隊的項目不可按', async () => {
+    const pane = await mountPane(
+      sourceSnapshot([
+        { ...makeItem('a', 'reconnecting', SESSION), reconnectInSeconds: 5 },
+        makeItem('b', 'connecting', SESSION),
+        { ...makeItem('c', 'idle', SESSION), pending: true },
+      ]),
+      runtimeSnapshot(['a', 'b'], 0, 'reconnecting'),
+    );
+    const button = pane.container.querySelector<HTMLButtonElement>(
+      '[data-test="btn-connecting-a"]',
+    )!;
+    expect(button.getAttribute('aria-label')).toBe('停止連線');
+    expect(button.title).toContain('點擊停止連線');
+
+    await pane.click(pane.container, 'btn-connecting-a');
+    expect(pane.stop.mock.calls).toEqual([['a']]);
+    expect(
+      pane.container.querySelector<HTMLButtonElement>('[data-test="btn-enable-c"]')!.disabled,
+    ).toBe(true);
   });
 
   it('全部監聽中時，分組按鈕改為全部停止', async () => {

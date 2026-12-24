@@ -1800,6 +1800,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.primary.statusConnecting': '连接中',
   'liveSearch.primary.statusError': '异常',
   'liveSearch.primary.statusIdle': '未监听',
+  'liveSearch.primary.cancelTooltip': '{status} (点击停止连接)',
   'liveSearch.primary.pauseTooltip': '监听中 (点击暂停)',
   'liveSearch.primary.pause': '暂停',
   'liveSearch.primary.retry': '重试',

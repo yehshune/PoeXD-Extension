@@ -1798,6 +1798,7 @@ export const ZH_TW_MESSAGES = {
   'liveSearch.primary.statusConnecting': '連線中',
   'liveSearch.primary.statusError': '異常',
   'liveSearch.primary.statusIdle': '未監聽',
+  'liveSearch.primary.cancelTooltip': '{status} (點擊停止連線)',
   'liveSearch.primary.pauseTooltip': '監聽中 (點擊暫停)',
   'liveSearch.primary.pause': '暫停',
   'liveSearch.primary.retry': '重試',
