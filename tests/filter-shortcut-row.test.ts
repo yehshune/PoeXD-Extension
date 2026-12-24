@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createApp, h, nextTick } from 'vue';
+import { createApp, h, nextTick, reactive } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import FilterShortcutRow from '@/components/filter-shortcuts/FilterShortcutRow.vue';
@@ -328,6 +328,42 @@ describe('FilterShortcutRow component wiring', () => {
     vi.advanceTimersByTime(500);
     expect(onClosePopover).not.toHaveBeenCalled();
     expect(onOpenPopover).not.toHaveBeenCalled();
+  });
+
+  it('warns while min exceeds max, then shows the applied values again after closing', async () => {
+    const onSetNumeric = vi.fn();
+    const [ilvl, ...others] = sampleEntries;
+    const props = reactive({
+      entries: [{ ...ilvl, activeNumeric: { min: 10, max: 20 } }, ...others],
+      hasAnyOn: true,
+      openPopoverKey: 'misc_filters.ilvl' as string | null,
+      onSetNumeric,
+    });
+    const root = mountRow(props);
+    const flush = async () => {
+      await nextTick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    const field = (bound: 'min' | 'max') =>
+      root.querySelector<HTMLInputElement>(`[data-testid="shortcut-manual-${bound}"]`)!;
+    const warning = () => root.querySelector('[data-testid="shortcut-manual-error"]');
+    await flush();
+    expect(warning()).toBeNull();
+
+    field('min').focus();
+    field('min').value = '100';
+    field('min').dispatchEvent(new Event('input'));
+    await flush();
+    expect(warning()).not.toBeNull();
+    expect(onSetNumeric).not.toHaveBeenCalled();
+
+    props.openPopoverKey = null;
+    await flush();
+    props.openPopoverKey = 'misc_filters.ilvl';
+    await flush();
+    expect(field('min').value).toBe('10');
+    expect(field('max').value).toBe('20');
+    expect(warning()).toBeNull();
   });
 
   it('waits before switching menus when the pointer crosses a button on another line', async () => {

@@ -154,6 +154,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'filterShortcuts.title': '快捷筛选',
   'filterShortcuts.unavailable': '当前页面无法使用此项目',
   'filterShortcuts.minPlaceholder': '最小',
+  'filterShortcuts.reversedRange': '最小值大于最大值，尚未应用',
   'filterShortcuts.maxPlaceholder': '最大',
   'filterShortcuts.target.exact': '刚好',
   'filterShortcuts.clearOne': '清除',

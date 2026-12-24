@@ -75,13 +75,18 @@ defineExpose({ focusFirstControl, isTyping: () => isTyping.value });
 
 const pickTarget = shallowRef<NumericPickTarget>(inferDefaultTarget());
 
+const showAppliedNumeric = () => {
+  const { min, max } = entry.activeNumeric ?? {};
+  minText.value = min !== undefined ? String(min) : '';
+  maxText.value = max !== undefined ? String(max) : '';
+};
+
 watch(
   () => [entry.key, entry.activeNumeric?.min, entry.activeNumeric?.max] as const,
-  ([key, min, max], [previousKey]) => {
+  ([key], [previousKey]) => {
     // 輸入中的文字以使用者為準，不被上一次寫入的回讀值蓋掉
     if (key === previousKey && isTyping.value) return;
-    minText.value = min !== undefined ? String(min) : '';
-    maxText.value = max !== undefined ? String(max) : '';
+    showAppliedNumeric();
   },
 );
 
@@ -92,22 +97,28 @@ watch(
   },
 );
 
-// 關閉時內容直接卸載，輸入框不一定會送出 blur
+// 關閉時內容直接卸載，輸入框不一定會送出 blur；沒寫入官方欄位的文字也不留到下次開啟
 watch(
   () => open,
   () => {
     isTyping.value = false;
+    showAppliedNumeric();
   },
 );
 
 const canReset = computed(() => entry.status === 'on' || entry.hasRememberedValue);
 
+/** 最低值大於最高值時不寫入官方欄位，避免搜尋出零筆，並在輸入框下方提示 */
+const isRangeReversed = computed(() => {
+  const min = readOptionalDecimal(minText.value);
+  const max = readOptionalDecimal(maxText.value);
+  return min !== undefined && max !== undefined && min > max;
+});
+
 const emitNumericText = () => {
   const min = parseOptionalDecimal(minText.value);
   const max = parseOptionalDecimal(maxText.value);
-  if (!min.ok || !max.ok) return;
-  // 輸入到一半最低值暫時大於最高值時先不寫入官方欄位，避免搜尋出零筆
-  if (min.value !== undefined && max.value !== undefined && min.value > max.value) return;
+  if (!min.ok || !max.ok || isRangeReversed.value) return;
   emit('setNumeric', {
     ...(min.value !== undefined ? { min: min.value } : {}),
     ...(max.value !== undefined ? { max: max.value } : {}),
@@ -287,6 +298,15 @@ const handleOpenChange = (nextOpen: boolean) => {
             {{ t('filterShortcuts.target.exact') }}
           </Button>
         </form>
+
+        <p
+          v-if="isRangeReversed"
+          role="alert"
+          class="text-[length:var(--pxd-font-caption)] text-destructive"
+          data-testid="shortcut-manual-error"
+        >
+          {{ t('filterShortcuts.reversedRange') }}
+        </p>
 
         <ScrollArea
           v-if="entry.options.length > 0"

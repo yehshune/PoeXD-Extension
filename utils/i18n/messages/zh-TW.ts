@@ -151,6 +151,7 @@ export const ZH_TW_MESSAGES = {
   'filterShortcuts.title': '快捷篩選',
   'filterShortcuts.unavailable': '目前頁面無法使用此項目',
   'filterShortcuts.minPlaceholder': '最小',
+  'filterShortcuts.reversedRange': '最小值大於最大值，尚未套用',
   'filterShortcuts.maxPlaceholder': '最大',
   'filterShortcuts.target.exact': '剛好',
   'filterShortcuts.clearOne': '清除',

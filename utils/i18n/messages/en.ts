@@ -154,6 +154,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'filterShortcuts.title': 'Filter Shortcuts',
   'filterShortcuts.unavailable': 'Unavailable on this page',
   'filterShortcuts.minPlaceholder': 'Min',
+  'filterShortcuts.reversedRange': 'Min is greater than max, not applied',
   'filterShortcuts.maxPlaceholder': 'Max',
   'filterShortcuts.target.exact': 'Exact',
   'filterShortcuts.clearOne': 'Clear',
