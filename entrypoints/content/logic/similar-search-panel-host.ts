@@ -49,7 +49,7 @@ const MIN_VISIBLE_HEADER_HEIGHT = 48;
 /** 超過此像素移動才視為開始拖曳，避免點擊／雙擊標題列時誤觸脫離停靠 */
 const DRAG_THRESHOLD_PX = 3;
 
-const BELOW_TAB_ATTR = 'data-below-collapsed-tab';
+const BELOW_SIDEBAR_ATTR = 'data-below-sidebar';
 
 const HOST_CSS = `
   :host {
@@ -63,8 +63,8 @@ const HOST_CSS = `
     /* 高於側邊欄（2147483645）、低於全域 Toast（2147483647），不依賴 DOM 掛載順序 */
     z-index: 2147483646 !important;
   }
-  /* 側邊欄收合時改排在收合標籤下方：標籤滑出或面板拖到邊緣時，都不會蓋住展開側邊欄的入口 */
-  :host([${BELOW_TAB_ATTR}]) {
+  /* 側邊欄沒佔版面時（收合、或未釘住浮動展開）排在它下方：不蓋住收合標籤，也不蓋住剛展開的側邊欄 */
+  :host([${BELOW_SIDEBAR_ATTR}]) {
     z-index: 2147483644 !important;
   }
 `;
@@ -182,6 +182,8 @@ export function mountSimilarSearchPanelHost(input: {
 
   const bumpLayout = () => {
     layoutTick.value += 1;
+    const insets = readSidebarViewportInsets();
+    mounted?.host.toggleAttribute(BELOW_SIDEBAR_ATTR, insets.left === 0 && insets.right === 0);
   };
   const scheduleLayoutSync = () => {
     bumpLayout();
@@ -195,18 +197,15 @@ export function mountSimilarSearchPanelHost(input: {
   };
   window.addEventListener('resize', onResize);
   const stopWidthPreview = listenPoeEvent('poexd-sidebar-width-preview', scheduleLayoutSync);
-  const stopCollapsedChanged = listenPoeEvent('poexd-sidebar-collapsed-changed', (collapsed) => {
-    sidebarCollapsed = collapsed;
-    syncStacking();
-    scheduleLayoutSync();
-  });
+  const stopCollapsedChanged = listenPoeEvent(
+    'poexd-sidebar-collapsed-changed',
+    scheduleLayoutSync,
+  );
   const stopResizingChanged = listenPoeEvent('poexd-sidebar-resizing-changed', scheduleLayoutSync);
 
   let appearance: SimilarPanelAppearance = {};
   let mounted: MountedPanel | null = null;
   let disposed = false;
-  let sidebarCollapsed = true;
-  const syncStacking = () => mounted?.host.toggleAttribute(BELOW_TAB_ATTR, sidebarCollapsed);
   let translatorToken = 0;
   let loadedLocale: string | undefined;
   let activeDragCleanup: (() => void) | null = null;
@@ -387,7 +386,6 @@ export function mountSimilarSearchPanelHost(input: {
       return;
     }
     mounted = panel;
-    syncStacking();
     applyAppearance();
   });
 

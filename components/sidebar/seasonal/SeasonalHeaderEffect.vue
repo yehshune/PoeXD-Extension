@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useMediaQuery } from '@vueuse/core';
 import { onBeforeUnmount, onMounted, shallowRef, watch, type Component } from 'vue';
 import { t, type I18nKey } from '@/utils/i18n';
 import {
@@ -25,10 +26,8 @@ const EFFECTS: Record<SeasonalEffectId, { component: Component; replayLabel: I18
   snow: { component: SnowHeaderEffect, replayLabel: 'sidebar.seasonal.replaySnow' },
 };
 
-const prefersReducedMotion = () =>
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-/** 減少動態效果時沒有動畫可重播，圖示維持不能點 */
-const canReplay = !prefersReducedMotion();
+/** 減少動態效果時不播動畫，圖示也不能點；頁面開著時改系統設定會立即生效 */
+const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
 
 const isPageVisible = () => document.visibilityState === 'visible';
 
@@ -56,7 +55,7 @@ async function requestPlayback() {
   const now = new Date();
   const playbackId = toDailyPlaybackId(event, now);
   if (playbackId === requestedPlaybackId) return;
-  if (prefersReducedMotion()) return;
+  if (prefersReducedMotion.value) return;
   requestedPlaybackId = playbackId;
   const claimed = await claimDailySeasonalPlayback(event, now);
   if (claimed && visible) play(event, now);
@@ -117,7 +116,7 @@ onBeforeUnmount(() => {
     />
     <!-- 蓋在標題列圖示上的透明按鈕：只有節日期間圖示才能點 -->
     <button
-      v-if="canReplay"
+      v-if="!prefersReducedMotion"
       type="button"
       class="seasonal-replay absolute top-1/2 z-1 -translate-y-1/2 cursor-pointer rounded-full border-0 bg-transparent p-0 outline-none transition-colors duration-150 hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
       :title="t(EFFECTS[activeEvent.effect].replayLabel)"

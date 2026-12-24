@@ -99,10 +99,13 @@ describe('findSeasonalGreeting', () => {
   });
 });
 
+type MotionListener = (event: { matches: boolean }) => void;
+
 describe('SeasonalHeaderEffect', () => {
   const visible = shallowRef(false);
   let container: HTMLElement;
   let reducedMotion = false;
+  const motionListeners = new Set<MotionListener>();
   let pageVisibility: DocumentVisibilityState = 'visible';
   let stored: Record<string, unknown> = {};
 
@@ -164,7 +167,16 @@ describe('SeasonalHeaderEffect', () => {
     });
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => pageVisibility);
     vi.spyOn(window, 'matchMedia').mockImplementation(
-      () => ({ matches: reducedMotion }) as MediaQueryList,
+      () =>
+        ({
+          get matches() {
+            return reducedMotion;
+          },
+          addEventListener: (_type: string, listener: MotionListener) =>
+            motionListeners.add(listener),
+          removeEventListener: (_type: string, listener: MotionListener) =>
+            motionListeners.delete(listener),
+        }) as unknown as MediaQueryList,
     );
   });
   afterEach(() => {
@@ -281,6 +293,17 @@ describe('SeasonalHeaderEffect', () => {
     expect(replayButton()).toBeNull();
   });
 
+  it('頁面開著時才開啟減少動態效果，圖示隨即不能點', async () => {
+    visible.value = true;
+    await mount();
+    expect(replayButton()).not.toBeNull();
+
+    reducedMotion = true;
+    motionListeners.forEach((listener) => listener({ matches: true }));
+    await nextTick();
+    expect(replayButton()).toBeNull();
+  });
+
   it('頁面開到過期後，切回分頁就移除', async () => {
     await mount();
     await setVisible(true);
@@ -298,15 +321,15 @@ describe('SeasonalHeaderEffect', () => {
   });
   describe('元旦祝賀', () => {
     const NEW_YEAR = new Date(2027, 0, 1, 10);
-    /** 標題的右緣（px）；祝賀量到的左緣固定在 300 */
+    /** 標題的右緣（px）；祝賀量到的左緣，標題字級時是 300，退回小字時是 330 */
     let titleEnd = 100;
     beforeEach(() => {
       titleEnd = 100;
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: HTMLElement,
       ) {
-        const left = this.hasAttribute('data-seasonal-greeting') ? 300 : 0;
-        return { left } as DOMRect;
+        if (!this.hasAttribute('data-seasonal-greeting')) return { left: 0 } as DOMRect;
+        return { left: this.style.fontSize.includes('caption') ? 330 : 300 } as DOMRect;
       });
       vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
         this: HTMLElement,
@@ -386,9 +409,18 @@ describe('SeasonalHeaderEffect', () => {
       }
     });
 
-    it('側邊欄太窄、會碰到標題時不顯示', async () => {
+    it('標題較長、放不下大字時改用小字', async () => {
       vi.setSystemTime(NEW_YEAR);
       titleEnd = 320;
+      visible.value = true;
+      await mount();
+      expect(isGreetingShown()).toBe(true);
+      expect(greeting()?.style.fontSize).toContain('caption');
+    });
+
+    it('側邊欄太窄、會碰到標題時不顯示', async () => {
+      vi.setSystemTime(NEW_YEAR);
+      titleEnd = 340;
       visible.value = true;
       await mount();
       expect(flakeCount()).toBeGreaterThan(0);

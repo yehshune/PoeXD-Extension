@@ -23,6 +23,7 @@ import type { SimilarSearchSession } from '@/entrypoints/content/logic/similar-s
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session-state';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
+import { SIDEBAR_INSET_LEFT_VAR } from '@/utils/sidebar-viewport-insets';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { RAW_BASE_STATS } from './helpers/local-craft-fixtures';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
@@ -450,14 +451,18 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       expect([...(bounds ?? [])].map((input) => input.dataset.bound)).toEqual(['min', 'max']);
       expect(shadow?.querySelector('[data-similar-tier]')?.textContent?.trim()).toBe('T1');
 
-      // 側邊欄收合時排在收合標籤下方，展開後回到側邊欄上方
-      const isBelowTab = () =>
-        document.querySelector(SIMILAR_PANEL_HOST_TAG)?.hasAttribute('data-below-collapsed-tab');
-      expect(isBelowTab()).toBe(true);
+      // 側邊欄沒佔版面時（收合、或未釘住浮動展開）排在它下方；釘住展開時排在上方
+      const isBelowSidebar = () =>
+        document.querySelector(SIMILAR_PANEL_HOST_TAG)?.hasAttribute('data-below-sidebar');
+      expect(isBelowSidebar()).toBe(true);
       dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
-      expect(isBelowTab()).toBe(false);
+      expect(isBelowSidebar()).toBe(true);
+      document.documentElement.style.setProperty(SIDEBAR_INSET_LEFT_VAR, '380px');
+      dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
+      expect(isBelowSidebar()).toBe(false);
+      document.documentElement.style.removeProperty(SIDEBAR_INSET_LEFT_VAR);
       dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
-      expect(isBelowTab()).toBe(true);
+      expect(isBelowSidebar()).toBe(true);
 
       // 拖曳標題列脫離停靠位置，點擊一鍵歸位鈕恢復停靠
       const panelEl = () => shadow?.querySelector('[data-similar-panel]');
