@@ -24,6 +24,7 @@ import {
 } from './result-enhancement-pipeline';
 import { initHotkeysAndTildeListeners } from './hotkeys';
 import { installNumberInputWheelGuard } from './number-input-wheel-guard';
+import { installResultScrollAnchorGuard } from './result-scroll-anchor-guard';
 import { syncSmartSearchEnabled } from './smart-search-sync';
 import { connectSearchObservationSession } from './search-observation-session';
 import { installSearchPageTitle } from './search-page-title';
@@ -118,6 +119,8 @@ export interface ContentPageRuntimeDeps {
   notifyTradePageOpened: (version: PoeVersion) => void;
   initHotkeysAndTildeListeners: typeof initHotkeysAndTildeListeners;
   installNumberInputWheelGuard: typeof installNumberInputWheelGuard;
+  /** 搜尋清空結果時停用捲動錨定，避免新結果出現後頁面捲到最下方 */
+  installResultScrollAnchorGuard: typeof installResultScrollAnchorGuard;
   /** 依偏好在頁面標記智慧搜尋是否開啟，main world 的下拉接管據此決定（ADR-0024） */
   syncSmartSearchEnabled: (enabled: boolean) => void;
   whenTradePageReady: (onReady: () => void, options?: WhenTradePageReadyOptions) => () => void;
@@ -234,6 +237,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   installNumberInputWheelGuard: import.meta.env.FIREFOX
     ? () => () => {}
     : installNumberInputWheelGuard,
+  installResultScrollAnchorGuard,
   syncSmartSearchEnabled,
   whenTradePageReady: (onReady, options) => whenTradePageReady(document, onReady, options),
   reserveSidebarPageLayout,
@@ -491,6 +495,12 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       if (!readyReached || disposables.isDisposed) return;
       // 等不到官方容器而逾時的頁面，也可能是後來才出現的驗證頁
       if (deps.isCloudflareChallenge()) return;
+
+      try {
+        disposables.add(deps.installResultScrollAnchorGuard());
+      } catch (error) {
+        console.error('[PoeXD] 啟用搜尋時的捲動位置保護失敗:', error);
+      }
 
       // 掛載前還要等攔截器與頁面角色：先依儲存的版面讓出位置，掛載時頁面才不會位移
       void deps

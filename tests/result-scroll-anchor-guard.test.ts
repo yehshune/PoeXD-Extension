@@ -1,0 +1,95 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installResultScrollAnchorGuard } from '@/entrypoints/content/logic/result-scroll-anchor-guard';
+
+const ROW = '<div class="row" data-id="a"></div>';
+
+describe('installResultScrollAnchorGuard', () => {
+  let cleanup = () => {};
+  let frames: Map<number, FrameRequestCallback>;
+
+  const anchor = () => document.documentElement.style.getPropertyValue('overflow-anchor');
+  const flushMutations = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const runFrame = () => {
+    const pending = [...frames.values()];
+    frames.clear();
+    pending.forEach((callback) => callback(0));
+  };
+  const setRows = async (html: string) => {
+    document.querySelector('.resultset')!.innerHTML = html;
+    await flushMutations();
+  };
+  const mount = (rows: string) => {
+    document.body.innerHTML = `<div id="app"><main class="trade__main">
+      <div class="results"><div class="resultset">${rows}</div></div>
+    </main><footer class="footer"></footer></div>`;
+    cleanup = installResultScrollAnchorGuard();
+  };
+
+  beforeEach(() => {
+    frames = new Map();
+    let nextId = 0;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      nextId += 1;
+      frames.set(nextId, callback);
+      return nextId;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      frames.delete(id);
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    cleanup = () => {};
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  it('搜尋清空結果時停用捲動錨定，新結果排版後才恢復', async () => {
+    mount(ROW);
+    expect(anchor()).toBe('');
+
+    await setRows('');
+    expect(anchor()).toBe('none');
+
+    await setRows(ROW);
+    expect(anchor()).toBe('none');
+    runFrame();
+    expect(anchor()).toBe('none');
+    runFrame();
+    expect(anchor()).toBe('');
+  });
+
+  it('還沒有結果的頁面第一次搜尋也停用', () => {
+    mount('');
+    expect(anchor()).toBe('none');
+  });
+
+  it('官方的讀取中列不算結果', async () => {
+    mount('');
+    await setRows('<div class="row"></div>');
+    runFrame();
+    runFrame();
+    expect(anchor()).toBe('none');
+  });
+
+  it('恢復前又重新搜尋時維持停用', async () => {
+    mount('');
+    await setRows(ROW);
+    runFrame();
+    await setRows('');
+    runFrame();
+    runFrame();
+    expect(anchor()).toBe('none');
+  });
+
+  it('清理後還原樣式並停止監看', async () => {
+    mount('');
+    cleanup();
+    expect(anchor()).toBe('');
+    await setRows(ROW);
+    await setRows('');
+    expect(anchor()).toBe('');
+  });
+});
