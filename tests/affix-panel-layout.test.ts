@@ -38,6 +38,24 @@ describe('詞綴選擇器面板的位置', () => {
     expect(place({})).toMatchObject({ mode: 'cover', left: 5, width: 616 });
   });
 
+  it('頁面左邊有留白時往左延伸到放得下大類直排，不夠就對齊物品條件', () => {
+    const halves = { itemPane: rect(294, 150, 760), statPane: rect(1054, 150, 760, 140) };
+    // 介面縮放 110%：760px 差一點，往左借留白
+    expect(place({ ...halves, viewportWidth: 2108, scale: 1.1 })).toMatchObject({
+      mode: 'cover',
+      side: 'left',
+      left: 236,
+      width: 818,
+    });
+    // 原本就放得下：維持對齊
+    expect(place({ ...halves, viewportWidth: 2108 })).toMatchObject({ left: 294, width: 760 });
+    // 連同留白也放不下：維持對齊
+    expect(place({ ...halves, viewportWidth: 2108, scale: 1.5 })).toMatchObject({
+      left: 294,
+      width: 760,
+    });
+  });
+
   it('側邊欄在左側展開時連同側邊欄一起蓋住；在右側時只蓋物品條件', () => {
     const halves = { itemPane: rect(445, 150, 396), statPane: rect(841, 150, 396, 140) };
     expect(place({ ...halves, reservedSidebar: { width: 440, position: 'left' } })).toMatchObject({

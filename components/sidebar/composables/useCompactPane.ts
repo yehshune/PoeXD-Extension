@@ -3,7 +3,7 @@ import { useSharedResizeObserver } from './useSharedResizeObserver';
 
 /** 以容器字級換算，跟著介面縮放 */
 const BASE_FONT_PX = 13;
-/** 左側大類直排加上前後綴兩欄需要的寬度 */
+/** 左側大類直排加上前後綴兩欄需要的寬度；調整時一併更新 affix-panel-layout 的 CATEGORY_RAIL_PANEL_WIDTH */
 const CATEGORY_RAIL_WIDTH_EM = 54;
 /** 物等與標籤直接攤開、全部控件（含搜尋時的「加入符合」）仍排成一排需要的寬度 */
 const INLINE_FILTERS_WIDTH_EM = 72;

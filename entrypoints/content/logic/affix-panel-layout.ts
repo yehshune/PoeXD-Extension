@@ -11,6 +11,8 @@ const MIN_PAGE_WIDTH = 420;
 const MAX_BESIDE_WIDTH = 1020;
 /** 排得下前後綴兩欄的面板寬度：清單 572px（44em）加上內距與捲軸 */
 const TWO_COLUMN_PANEL_WIDTH = 613;
+/** 前後綴兩欄再加左側大類直排的面板寬度：useCompactPane 的 54em（702px）加上內距與捲軸 */
+const CATEGORY_RAIL_PANEL_WIDTH = 743;
 
 interface HorizontalRect {
   left: number;
@@ -62,7 +64,7 @@ interface CoverCandidate {
 /**
  * 詞綴條件兩側能蓋住的範圍，預設側在前。
  * 左側的側邊欄一併蓋住；右側的側邊欄在避開後仍排得下兩欄時保留，否則整個蓋住，不只蓋一部分。
- * 官方左右兩半時預設蓋物品條件，其餘（雙欄或上下排列）預設蓋詞綴條件右側。
+ * 官方左右兩半時預設蓋物品條件，頁面左邊有留白就延伸到放得下大類直排；其餘（雙欄或上下排列）預設蓋詞綴條件右側。
  */
 function resolveCoverCandidates({
   viewportWidth,
@@ -90,7 +92,9 @@ function resolveCoverCandidates({
     itemPane.top < statPane.bottom &&
     statPane.top < itemPane.bottom;
   if (isSideBySide) {
-    const left = reservedSidebar?.position === 'left' ? 0 : itemPane.left;
+    const railLeft = Math.floor(itemPane.right - CATEGORY_RAIL_PANEL_WIDTH * scale);
+    const paneLeft = railLeft >= 0 ? Math.min(itemPane.left, railLeft) : itemPane.left;
+    const left = reservedSidebar?.position === 'left' ? 0 : paneLeft;
     return [{ side: 'left', left, width: itemPane.right - left, minWidth: MIN_PANEL_WIDTH }, right];
   }
   return [right, { side: 'left', left: 0, width: statPane.left, minWidth }];
