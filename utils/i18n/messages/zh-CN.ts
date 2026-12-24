@@ -1959,7 +1959,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'guide.resultQuickFilter.step3':
     '在卖家列表按「找大量卖家」，比较向同一人买多件的总价。这一步会用到官方搜索次数。',
   'guide.resultQuickFilter.step4':
-    '按价格排序时，结果载入完后点列表下方的“接续下一批”，继续看后面的价位。',
+    '按价格排序时，结果载入完后点列表下方的「接续下一批」，继续看后面的价位。',
   'guide.modQuickFilter.summary': '看到想要或不要的词缀，直接从结果加进筛选。',
   'guide.modQuickFilter.step1': '鼠标移到结果的词缀上，按「+」加入，或按「−」排除。',
   'guide.modQuickFilter.step2': '条件加好后，再按官方的搜索按钮。',

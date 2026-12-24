@@ -32,15 +32,24 @@ import type { PageGuideTargetId } from '../page-guide/page-guide-targets';
 
 type FeatureGuideGroup = 'filters' | 'results' | 'layout' | 'sidebar';
 
-/** 圖解裡的一個小元件；mark 對應下方步驟的編號 */
-export interface FeatureGuideFigurePart {
+/** 圖解裡的一個小元件 */
+export interface FeatureGuidePart {
   readonly kind: 'text' | 'muted' | 'button' | 'field' | 'check' | 'highlight';
   readonly textKey?: I18nKey;
   readonly params?: Readonly<Record<string, string | number>>;
   /** 不需翻譯的文字，接在 textKey 前面 */
   readonly prefix?: string;
   readonly icon?: Component;
+  /** 只用在整體圖解：對應步驟的編號 */
   readonly mark?: number;
+}
+
+export interface FeatureGuideStep {
+  readonly textKey: I18nKey;
+  /** 步驟文字裡加引號的按鈕，直接畫成按鈕的樣子；文字要和這裡一致 */
+  readonly button?: Pick<FeatureGuidePart, 'textKey' | 'prefix'>;
+  /** 只靠文字不好認的按鈕或結果，畫在這一步下方 */
+  readonly example?: readonly FeatureGuidePart[];
 }
 
 /** 按鈕要打開的地方：側邊欄分頁，或擴充自己的頁面 */
@@ -54,10 +63,11 @@ export interface FeatureGuide {
   readonly icon: Component;
   readonly labelKey: I18nKey;
   readonly summaryKey: I18nKey;
-  readonly stepKeys: readonly I18nKey[];
+  readonly steps: readonly FeatureGuideStep[];
   /** 只用來搜尋的其他說法 */
   readonly keywordKeys?: readonly I18nKey[];
-  readonly figure?: readonly (readonly FeatureGuideFigurePart[])[];
+  /** 整體圖解，只用在要看出位置關係的功能；其他圖樣放在各步驟 */
+  readonly figure?: readonly FeatureGuidePart[];
   /** 開關會一起切換 setting.keys */
   readonly setting: FeatureSetting;
   /** 設定頁除了開關還有其他選項時，才顯示「更多設定」 */
@@ -100,15 +110,10 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: ListChecks,
     labelKey: 'settings.affixSelector.label',
     summaryKey: 'guide.affixSelector.summary',
-    stepKeys: [
-      'guide.affixSelector.step1',
-      'guide.affixSelector.step2',
-      'guide.affixSelector.step3',
-    ],
-    figure: [
-      [{ kind: 'button', textKey: 'injectedControls.affixTable', mark: 1 }],
-      [{ kind: 'field', textKey: 'guide.figure.query', icon: Search, mark: 2 }],
-      [{ kind: 'check', textKey: 'guide.figure.query', prefix: '+# ', mark: 3 }],
+    steps: [
+      { textKey: 'guide.affixSelector.step1', button: { textKey: 'injectedControls.affixTable' } },
+      { textKey: 'guide.affixSelector.step2' },
+      { textKey: 'guide.affixSelector.step3' },
     ],
     setting: searchRow('enable-affix-selector', 'enableAffixSelector'),
     feature: 'filter-affix-button',
@@ -120,19 +125,25 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: ListOrdered,
     labelKey: 'settings.tierHelper.label',
     summaryKey: 'guide.tierHelper.summary',
-    stepKeys: ['guide.tierHelper.step1', 'guide.tierHelper.step2'],
-    figure: [
-      [
-        { kind: 'text', textKey: 'guide.figure.query', prefix: '+# ' },
-        { kind: 'button', prefix: 'T', mark: 1 },
-        { kind: 'field', textKey: 'filterShortcuts.minPlaceholder' },
-        { kind: 'field', textKey: 'filterShortcuts.maxPlaceholder' },
-      ],
-      [
-        { kind: 'button', prefix: 'T1', mark: 2 },
-        { kind: 'button', prefix: 'T2' },
-        { kind: 'button', prefix: 'T3' },
-      ],
+    steps: [
+      {
+        textKey: 'guide.tierHelper.step1',
+        button: { prefix: 'T' },
+        example: [
+          { kind: 'text', textKey: 'guide.figure.query', prefix: '+# ' },
+          { kind: 'button', prefix: 'T' },
+          { kind: 'field', textKey: 'filterShortcuts.minPlaceholder' },
+          { kind: 'field', textKey: 'filterShortcuts.maxPlaceholder' },
+        ],
+      },
+      {
+        textKey: 'guide.tierHelper.step2',
+        example: [
+          { kind: 'button', prefix: 'T1' },
+          { kind: 'button', prefix: 'T2' },
+          { kind: 'button', prefix: 'T3' },
+        ],
+      },
     ],
     setting: searchRow('enable-tier-helper', 'enableTierHelper'),
     feature: 'filter-tier',
@@ -144,13 +155,15 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Filter,
     labelKey: 'settings.filterShortcuts.label',
     summaryKey: 'guide.filterShortcuts.summary',
-    stepKeys: ['guide.filterShortcuts.step1', 'guide.filterShortcuts.step2'],
-    figure: [
-      [
-        { kind: 'button', textKey: 'filterShortcuts.short.nonunique', mark: 1 },
-        { kind: 'button', textKey: 'filterShortcuts.short.quality' },
-        { kind: 'button', icon: Pencil, mark: 2 },
-      ],
+    steps: [
+      {
+        textKey: 'guide.filterShortcuts.step1',
+        example: [
+          { kind: 'button', textKey: 'filterShortcuts.short.nonunique' },
+          { kind: 'button', textKey: 'filterShortcuts.short.quality' },
+        ],
+      },
+      { textKey: 'guide.filterShortcuts.step2', example: [{ kind: 'button', icon: Pencil }] },
     ],
     setting: searchRow('enable-filter-shortcuts', 'enableFilterShortcuts'),
     feature: 'filter-shortcuts',
@@ -162,7 +175,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Search,
     labelKey: 'settings.smartSearch.label',
     summaryKey: 'guide.smartSearch.summary',
-    stepKeys: ['guide.smartSearch.step1'],
+    steps: [{ textKey: 'guide.smartSearch.step1' }],
     keywordKeys: ['settings.smartSearch.keywords'],
     setting: searchRow('enable-smart-search', 'enableSearchTilde', 'enableFilterTilde'),
     pointTarget: 'search-input',
@@ -173,13 +186,16 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Filter,
     labelKey: 'settings.resultModQuickFilter.label',
     summaryKey: 'guide.modQuickFilter.summary',
-    stepKeys: ['guide.modQuickFilter.step1', 'guide.modQuickFilter.step2'],
-    figure: [
-      [
-        { kind: 'text', textKey: 'pageGuide.mock.mod3' },
-        { kind: 'button', prefix: '+', mark: 1 },
-        { kind: 'button', prefix: '−' },
-      ],
+    steps: [
+      {
+        textKey: 'guide.modQuickFilter.step1',
+        example: [
+          { kind: 'text', textKey: 'pageGuide.mock.mod3' },
+          { kind: 'button', prefix: '+' },
+          { kind: 'button', prefix: '−' },
+        ],
+      },
+      { textKey: 'guide.modQuickFilter.step2' },
     ],
     setting: resultRow('enable-result-mod-quick-filter', 'enableResultModQuickFilter'),
     feature: 'result-mod-quick-filter',
@@ -191,26 +207,31 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: ListFilter,
     labelKey: 'settings.resultQuickFilter.label',
     summaryKey: 'guide.resultQuickFilter.summary',
-    stepKeys: [
-      'guide.resultQuickFilter.step1',
-      'guide.resultQuickFilter.step2',
-      'guide.resultQuickFilter.step3',
-      'guide.resultQuickFilter.step4',
+    steps: [
+      {
+        textKey: 'guide.resultQuickFilter.step1',
+        button: { textKey: 'resultBoard.officialFilter.secondary' },
+      },
+      {
+        textKey: 'guide.resultQuickFilter.step2',
+        example: [
+          {
+            kind: 'button',
+            textKey: 'resultBoard.officialFilter.sellerCountActive',
+            params: { count: 2 },
+          },
+        ],
+      },
+      {
+        textKey: 'guide.resultQuickFilter.step3',
+        button: { textKey: 'resultBoard.bulkSellers.action' },
+      },
+      {
+        textKey: 'guide.resultQuickFilter.step4',
+        button: { textKey: 'resultBoard.nextBatch.action' },
+      },
     ],
     keywordKeys: ['settings.resultQuickFilter.keywords'],
-    figure: [
-      [
-        { kind: 'button', textKey: 'resultBoard.officialFilter.secondary', mark: 1 },
-        {
-          kind: 'button',
-          textKey: 'resultBoard.officialFilter.sellerCountActive',
-          params: { count: 2 },
-          mark: 2,
-        },
-      ],
-      [{ kind: 'button', textKey: 'resultBoard.bulkSellers.action', mark: 3 }],
-      [{ kind: 'button', textKey: 'resultBoard.nextBatch.action', mark: 4 }],
-    ],
     setting: resultRow('enable-result-quick-filter', 'sidebarModuleResultBoard'),
     feature: 'result-quick-filter',
     pointTarget: 'result-quick-filter',
@@ -221,13 +242,15 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Blend,
     labelKey: 'settings.resultSimilarSearch.label',
     summaryKey: 'guide.similarSearch.summary',
-    stepKeys: ['guide.similarSearch.step1', 'guide.similarSearch.step2'],
-    figure: [
-      [
-        { kind: 'button', icon: Blend, mark: 1 },
-        { kind: 'text', textKey: 'pageGuide.mock.itemName' },
-      ],
-      [{ kind: 'button', textKey: 'similarSearch.start', mark: 2 }],
+    steps: [
+      {
+        textKey: 'guide.similarSearch.step1',
+        example: [
+          { kind: 'button', icon: Blend },
+          { kind: 'text', textKey: 'pageGuide.mock.itemName' },
+        ],
+      },
+      { textKey: 'guide.similarSearch.step2', button: { textKey: 'similarSearch.start' } },
     ],
     setting: resultRow('enable-result-similar-search', 'enableResultSimilarSearch'),
     feature: 'result-similar',
@@ -239,14 +262,17 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Coins,
     labelKey: 'settings.priceComparison.label',
     summaryKey: 'guide.priceComparison.summary',
-    stepKeys: ['guide.priceComparison.step1', 'guide.priceComparison.step2'],
-    keywordKeys: ['guide.priceComparison.keywords'],
-    figure: [
-      [
-        { kind: 'text', textKey: 'pricePresenter.currency.divine', prefix: '3 × ' },
-        { kind: 'muted', textKey: 'pricePresenter.currency.chaos', prefix: '≈ 660 ', mark: 1 },
-      ],
+    steps: [
+      {
+        textKey: 'guide.priceComparison.step1',
+        example: [
+          { kind: 'text', textKey: 'pricePresenter.currency.divine', prefix: '3 × ' },
+          { kind: 'muted', textKey: 'pricePresenter.currency.chaos', prefix: '≈ 660 ' },
+        ],
+      },
+      { textKey: 'guide.priceComparison.step2' },
     ],
+    keywordKeys: ['guide.priceComparison.keywords'],
     setting: resultRow('enable-price-comparison', 'enablePriceComparison'),
     hasMoreSettings: true,
     feature: 'result-price',
@@ -258,10 +284,15 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Highlighter,
     labelKey: 'settings.resultModHighlight.label',
     summaryKey: 'guide.modHighlight.summary',
-    stepKeys: ['guide.modHighlight.step1', 'guide.modHighlight.step2'],
-    figure: [
-      [{ kind: 'highlight', textKey: 'settings.resultModHighlight.previewMatched', mark: 1 }],
-      [{ kind: 'text', textKey: 'settings.resultModHighlight.previewNormal' }],
+    steps: [
+      {
+        textKey: 'guide.modHighlight.step1',
+        example: [
+          { kind: 'highlight', textKey: 'settings.resultModHighlight.previewMatched' },
+          { kind: 'text', textKey: 'settings.resultModHighlight.previewNormal' },
+        ],
+      },
+      { textKey: 'guide.modHighlight.step2' },
     ],
     setting: resultRow('enable-result-mod-highlight', 'enableResultModHighlight'),
     hasMoreSettings: true,
@@ -274,13 +305,21 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Brackets,
     labelKey: 'settings.resultModRanges.label',
     summaryKey: 'guide.modRanges.summary',
-    stepKeys: ['guide.modRanges.step1', 'guide.modRanges.step2'],
-    figure: [
-      [
-        { kind: 'text', textKey: 'settings.resultModHighlight.previewMatched' },
-        { kind: 'muted', prefix: 'P2', mark: 1 },
-        { kind: 'muted', prefix: '[100—119]', mark: 2 },
-      ],
+    steps: [
+      {
+        textKey: 'guide.modRanges.step1',
+        example: [
+          { kind: 'text', textKey: 'settings.resultModHighlight.previewMatched' },
+          { kind: 'muted', prefix: 'P2' },
+        ],
+      },
+      {
+        textKey: 'guide.modRanges.step2',
+        example: [
+          { kind: 'text', textKey: 'settings.resultModHighlight.previewMatched' },
+          { kind: 'muted', prefix: '[100—119]' },
+        ],
+      },
     ],
     setting: resultRow('enable-result-mod-ranges', 'enableResultModRanges'),
     feature: 'result-mod-display',
@@ -292,7 +331,10 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Copy,
     labelKey: 'settings.resultPobCopy.label',
     summaryKey: 'guide.pobCopy.summary',
-    stepKeys: ['guide.pobCopy.step1', 'guide.pobCopy.step2'],
+    steps: [
+      { textKey: 'guide.pobCopy.step1', button: { prefix: 'PoB' } },
+      { textKey: 'guide.pobCopy.step2' },
+    ],
     setting: resultRow('enable-result-pob-copy', 'enableResultPobCopy'),
     feature: 'result-pob-copy',
     pointTarget: 'result-pob-copy',
@@ -303,7 +345,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Database,
     labelKey: 'settings.resultExternalLinks.label',
     summaryKey: 'guide.externalLinks.summary',
-    stepKeys: ['guide.externalLinks.step1'],
+    steps: [{ textKey: 'guide.externalLinks.step1', button: { prefix: 'DB' } }],
     setting: resultRow('enable-result-external-links', 'enableResultExternalLinks'),
     feature: 'result-links',
     pointTarget: 'result-external-links',
@@ -314,12 +356,15 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Anvil,
     labelKey: 'settings.itemNormalizer.label',
     summaryKey: 'guide.itemNormalizer.summary',
-    stepKeys: ['guide.itemNormalizer.step1', 'guide.itemNormalizer.step2'],
-    figure: [
-      [
-        { kind: 'button', textKey: 'normalizer.btn.runeLabel', params: { label: '…' }, mark: 1 },
-        { kind: 'button', textKey: 'normalizer.sortShort.default', mark: 2 },
-      ],
+    steps: [
+      {
+        textKey: 'guide.itemNormalizer.step1',
+        example: [{ kind: 'button', textKey: 'normalizer.btn.runeLabel', params: { label: '…' } }],
+      },
+      {
+        textKey: 'guide.itemNormalizer.step2',
+        example: [{ kind: 'button', textKey: 'normalizer.sortShort.default' }],
+      },
     ],
     setting: resultRow('enable-item-normalizer', 'enableItemNormalizer'),
     pointTarget: 'result-normalizer',
@@ -331,14 +376,16 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Columns2,
     labelKey: 'settings.twoColumnLayout.label',
     summaryKey: 'guide.twoColumn.summary',
-    stepKeys: ['guide.twoColumn.step1', 'guide.twoColumn.step2', 'guide.twoColumn.step3'],
+    steps: [
+      { textKey: 'guide.twoColumn.step1' },
+      { textKey: 'guide.twoColumn.step2' },
+      { textKey: 'guide.twoColumn.step3' },
+    ],
     figure: [
-      [
-        { kind: 'field', textKey: 'guide.group.filters' },
-        { kind: 'muted', prefix: '↔', mark: 2 },
-        { kind: 'button', prefix: '‹', mark: 3 },
-        { kind: 'field', textKey: 'guide.group.results' },
-      ],
+      { kind: 'field', textKey: 'guide.group.filters' },
+      { kind: 'muted', prefix: '↔', mark: 2 },
+      { kind: 'button', prefix: '‹', mark: 3 },
+      { kind: 'field', textKey: 'guide.group.results' },
     ],
     setting: {
       keys: ['enableTwoColumnLayout'],
@@ -354,7 +401,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: PanelTopClose,
     labelKey: 'settings.autoHideOfficialHeader.label',
     summaryKey: 'guide.autoHideHeader.summary',
-    stepKeys: ['guide.autoHideHeader.step1', 'guide.autoHideHeader.step2'],
+    steps: [{ textKey: 'guide.autoHideHeader.step1' }, { textKey: 'guide.autoHideHeader.step2' }],
     setting: {
       keys: ['enableAutoHideOfficialHeader'],
       section: 'pageLayout',
@@ -367,7 +414,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Bookmark,
     labelKey: 'sidebar.nav.bookmarks',
     summaryKey: 'guide.bookmark.summary',
-    stepKeys: ['guide.bookmark.step1', 'guide.bookmark.step2'],
+    steps: [{ textKey: 'guide.bookmark.step1' }, { textKey: 'guide.bookmark.step2' }],
     setting: moduleRow('bookmark', 'sidebarModuleBookmarks'),
     opens: { kind: 'tab', tab: 'bookmark' },
   },
@@ -377,7 +424,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: History,
     labelKey: 'sidebar.nav.history',
     summaryKey: 'guide.history.summary',
-    stepKeys: ['guide.history.step1', 'guide.history.step2'],
+    steps: [{ textKey: 'guide.history.step1' }, { textKey: 'guide.history.step2' }],
     setting: moduleRow('history', 'sidebarModuleHistory'),
     feature: 'search-record',
     opens: { kind: 'tab', tab: 'history' },
@@ -388,10 +435,12 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: SlidersHorizontal,
     labelKey: 'sidebar.nav.statGroupTemplates',
     summaryKey: 'guide.statGroupTemplate.summary',
-    stepKeys: ['guide.statGroupTemplate.step1', 'guide.statGroupTemplate.step2'],
-    figure: [
-      [{ kind: 'button', textKey: 'statGroupTemplate.host.trigger', mark: 1 }],
-      [{ kind: 'text', textKey: 'statGroupTemplate.host.saveCurrent' }],
+    steps: [
+      {
+        textKey: 'guide.statGroupTemplate.step1',
+        button: { textKey: 'statGroupTemplate.host.trigger' },
+      },
+      { textKey: 'guide.statGroupTemplate.step2' },
     ],
     setting: moduleRow('stat-group-template', 'sidebarModuleStatGroupTemplates'),
     feature: 'stat-group-button',
@@ -404,14 +453,13 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: ShoppingCart,
     labelKey: 'sidebar.nav.pobBuild',
     summaryKey: 'guide.pobBuild.summary',
-    stepKeys: ['guide.pobBuild.step1', 'guide.pobBuild.step2', 'guide.pobBuild.step3'],
-    figure: [
-      [{ kind: 'button', textKey: 'pobBuild.addBuildBtn', mark: 1 }],
-      [
-        { kind: 'text', textKey: 'pobBuild.slot.mainHand' },
-        { kind: 'button', textKey: 'pobBuild.searchCurrentBtn', mark: 2 },
-      ],
-      [{ kind: 'check', textKey: 'pobBuild.slot.mainHand', mark: 3 }],
+    steps: [
+      { textKey: 'guide.pobBuild.step1', button: { textKey: 'pobBuild.addBuildBtn' } },
+      { textKey: 'guide.pobBuild.step2', button: { textKey: 'pobBuild.searchCurrentBtn' } },
+      {
+        textKey: 'guide.pobBuild.step3',
+        example: [{ kind: 'check', textKey: 'pobBuild.slot.mainHand' }],
+      },
     ],
     setting: moduleRow('pob-build', 'sidebarModulePobBuild'),
     hasMoreSettings: true,
@@ -423,12 +471,15 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Pin,
     labelKey: 'sidebar.nav.pinnedItems',
     summaryKey: 'guide.pinnedItems.summary',
-    stepKeys: ['guide.pinnedItems.step1', 'guide.pinnedItems.step2'],
-    figure: [
-      [
-        { kind: 'button', icon: Pin, mark: 1 },
-        { kind: 'text', textKey: 'pageGuide.mock.itemName' },
-      ],
+    steps: [
+      {
+        textKey: 'guide.pinnedItems.step1',
+        example: [
+          { kind: 'button', icon: Pin },
+          { kind: 'text', textKey: 'pageGuide.mock.itemName' },
+        ],
+      },
+      { textKey: 'guide.pinnedItems.step2' },
     ],
     setting: moduleRow('pinned-items', 'sidebarModulePinnedItems'),
     feature: 'result-pin',
@@ -441,9 +492,11 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: Radio,
     labelKey: 'liveSearch.console.title',
     summaryKey: 'guide.liveSearch.summary',
-    stepKeys: ['guide.liveSearch.step1', 'guide.liveSearch.step2'],
+    steps: [
+      { textKey: 'guide.liveSearch.step1', button: { textKey: 'injectedControls.sendToConsole' } },
+      { textKey: 'guide.liveSearch.step2' },
+    ],
     keywordKeys: ['guide.liveSearch.keywords'],
-    figure: [[{ kind: 'button', textKey: 'injectedControls.sendToConsole', mark: 1 }]],
     setting: moduleRow('live-search', 'sidebarModuleLiveSearch'),
     feature: 'send-to-console',
     pointTarget: 'send-to-console',
@@ -455,7 +508,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     icon: ChartColumn,
     labelKey: 'settings.modules.item.market-analytics.label',
     summaryKey: 'guide.marketAnalytics.summary',
-    stepKeys: ['guide.marketAnalytics.step1', 'guide.marketAnalytics.step2'],
+    steps: [{ textKey: 'guide.marketAnalytics.step1' }, { textKey: 'guide.marketAnalytics.step2' }],
     setting: moduleRow('market-analytics', 'sidebarModuleMarketAnalytics'),
     opens: { kind: 'page', page: 'market-analytics' },
   },

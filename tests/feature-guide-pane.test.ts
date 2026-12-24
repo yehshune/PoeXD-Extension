@@ -7,8 +7,9 @@ import {
   FEATURE_GUIDES,
   type FeatureGuideRequest,
 } from '@/components/sidebar/feature-guide/feature-guides';
+import { partText, splitAtButton } from '@/components/sidebar/feature-guide/feature-guide-text';
 import { usePageGuide } from '@/components/sidebar/page-guide/usePageGuide';
-import { resetI18nStateForTests } from '@/utils/i18n';
+import { resetI18nStateForTests, t } from '@/utils/i18n';
 import { pageFeatureHealth } from '@/utils/page-feature-health';
 import { DEFAULT_PREFERENCES, type Preferences } from '@/utils/preferences';
 import type { SettingsFocusRequest } from '@/utils/release-highlights';
@@ -148,6 +149,78 @@ describe('FeatureGuidePane', () => {
     await escape();
     expect(onDocumentKeydown).toHaveBeenCalledOnce();
     document.removeEventListener('keydown', onDocumentKeydown);
+  });
+
+  it('可用分組名稱或以空白分開的多個詞搜尋', async () => {
+    await mountPane();
+    await search('側邊欄');
+    expect(itemIds()).toEqual(
+      expect.arrayContaining(
+        FEATURE_GUIDES.filter(({ group }) => group === 'sidebar').map(({ id }) => id),
+      ),
+    );
+    await search('賣家 篩選');
+    expect(itemIds()).toContain('result-quick-filter');
+    expect(itemIds()).not.toContain('history');
+  });
+
+  it('搜尋時在名稱下方顯示符合的句子，展開或沒有搜尋時不顯示', async () => {
+    await mountPane();
+    expect($('[data-guide-match]')).toBeNull();
+    await search('火抗');
+    expect(itemIds()).toEqual(['smart-search']);
+    expect(inItem('smart-search', '[data-guide-match]')?.textContent).toBe(
+      t('guide.smartSearch.step1'),
+    );
+    await open('smart-search');
+    expect($('[data-guide-match]')).toBeNull();
+
+    // 只符合名稱時顯示用途
+    await search('智慧搜尋');
+    await open('smart-search');
+    expect(inItem('smart-search', '[data-guide-match]')?.textContent).toBe(
+      t('guide.smartSearch.summary'),
+    );
+  });
+
+  it('換一項展開時補回捲動量，讓剛按的標題留在原位', async () => {
+    window.history.replaceState(null, '', '/trade2/search/poe2/Standard');
+    store.current = { ...DEFAULT_PREFERENCES };
+    app = createApp({
+      render: () =>
+        h('div', { 'data-reka-scroll-area-viewport': '' }, [h(FeatureGuidePane, events)]),
+    });
+    app.mount(container);
+    await settle();
+    await open('affix-selector');
+
+    const viewport = $('[data-reka-scroll-area-viewport]')!;
+    viewport.scrollTop = 500;
+    // 上方那項展開時多佔 300px
+    vi.spyOn(inItem('history', '[data-guide-toggle]')!, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: inItem('affix-selector', 'ol') ? 600 : 300 }) as DOMRect,
+    );
+    await open('history');
+    expect(viewport.scrollTop).toBe(200);
+  });
+
+  it.each(['zh-TW', 'zh-CN', 'en'] as const)('%s 的步驟文字都引用了要畫成按鈕的名稱', (locale) => {
+    resetI18nStateForTests(locale);
+    for (const { steps } of FEATURE_GUIDES) {
+      for (const { textKey, button } of steps) {
+        if (button) expect(splitAtButton(t(textKey), partText(button)), textKey).not.toBeNull();
+      }
+    }
+  });
+
+  it('步驟裡的按鈕畫成按鈕，圖樣不讓螢幕報讀重複', async () => {
+    await mountPane();
+    await open('stat-group-template');
+    expect(inItem('stat-group-template', '[data-guide-button]')?.textContent).toBe('常用 ▾');
+    await open('tier-helper');
+    const examples = container.querySelectorAll('[data-guide-example]');
+    expect(examples).toHaveLength(2);
+    for (const example of examples) expect(example.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('一次只展開一項，再按一次收起', async () => {

@@ -2073,7 +2073,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'guide.resultQuickFilter.step3':
     'In the seller list, click "Find bulk sellers" to compare the total for buying several items from one person. This uses official searches.',
   'guide.resultQuickFilter.step4':
-    'When sorted by price and everything is loaded, press “Get next batch” below the list to go on.',
+    'When sorted by price and everything is loaded, press "Get next batch" below the list to go on.',
   'guide.modQuickFilter.summary': 'Add a mod you want, or rule one out, straight from a result.',
   'guide.modQuickFilter.step1':
     'Hover over a mod in a result, then click "+" to add it or "−" to exclude it.',

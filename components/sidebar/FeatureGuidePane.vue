@@ -19,7 +19,7 @@ import {
   type FeatureGuideDestination,
   type FeatureGuideRequest,
 } from './feature-guide/feature-guides';
-import { matchesSettingsQuery } from './settings/settings-search';
+import { matchFeatureGuide } from './feature-guide/feature-guide-text';
 
 const { active = true, openRequest = null } = defineProps<{
   active?: boolean;
@@ -74,11 +74,21 @@ const statusById = computed(() => new Map(statuses.value.map((entry) => [entry.i
 
 const query = shallowRef('');
 const expandedId = shallowRef<string | null>(null);
-const toggleExpanded = (id: string) => {
-  expandedId.value = expandedId.value === id ? null : id;
-};
-
 const rootEl = useTemplateRef<HTMLElement>('root');
+
+/** 上方展開的項目收起時，補回捲動量，讓剛按的標題留在原位 */
+async function toggleExpanded(id: string) {
+  const toggle = rootEl.value?.querySelector<HTMLElement>(
+    `[data-guide-item="${id}"] [data-guide-toggle]`,
+  );
+  const viewport = rootEl.value?.closest<HTMLElement>('[data-reka-scroll-area-viewport]');
+  const before = toggle?.getBoundingClientRect().top;
+  expandedId.value = expandedId.value === id ? null : id;
+  await nextTick();
+  if (!toggle || !viewport || before === undefined) return;
+  viewport.scrollTop += toggle.getBoundingClientRect().top - before;
+}
+
 watch(
   () => openRequest?.seq,
   async () => {
@@ -101,58 +111,71 @@ const handleSearchEscape = (event: KeyboardEvent) => {
   runIfNotComposing(event, () => (query.value = ''), { stop: true, prevent: true });
 };
 
+const isSearching = computed(() => query.value.trim() !== '');
 const sections = computed(() =>
-  FEATURE_GUIDE_GROUPS.map(({ id, labelKey }) => ({
-    id,
-    label: t(labelKey),
-    items: guides.filter(
-      (guide) =>
-        guide.group === id &&
-        matchesSettingsQuery(
-          query.value,
-          [guide.labelKey, guide.summaryKey, ...guide.stepKeys, ...(guide.keywordKeys ?? [])].map(
-            (key) => t(key),
-          ),
-        ),
-    ),
-  })).filter(({ items }) => items.length > 0),
+  FEATURE_GUIDE_GROUPS.map(({ id, labelKey }) => {
+    const label = t(labelKey);
+    const items = guides.flatMap((guide) => {
+      if (guide.group !== id) return [];
+      if (!isSearching.value) return [{ guide, matchReason: '' }];
+      const match = matchFeatureGuide(guide, label, query.value);
+      return match ? [{ guide, matchReason: match.reason }] : [];
+    });
+    return { id, label, items };
+  }).filter(({ items }) => items.length > 0),
 );
 </script>
 
 <template>
-  <div ref="root" class="flex flex-col gap-[var(--pxd-section-gap)]" data-pane="feature-guide">
-    <div class="relative flex items-center">
-      <Search
-        class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"
-        aria-hidden="true"
-      />
-      <Input
-        :model-value="query"
-        type="search"
-        size="sm"
-        data-guide-search
-        class="w-full pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))] pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] [&::-webkit-search-cancel-button]:appearance-none"
-        :placeholder="t('guide.search.placeholder')"
-        :aria-label="t('guide.search.placeholder')"
-        @update:model-value="query = String($event ?? '')"
-        @keydown.esc="handleSearchEscape"
-      />
-      <Button
-        v-if="query"
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        class="absolute right-[var(--pxd-space-xs)]"
-        :title="t('common.clearSearch')"
-        :aria-label="t('common.clearSearch')"
-        data-guide-search-clear
-        @click="query = ''"
-      >
-        <X />
-      </Button>
+  <!-- 捲動位置由 toggleExpanded 自己補，關掉瀏覽器的捲動錨定以免重複補償 -->
+  <div
+    ref="root"
+    class="flex flex-col gap-[var(--pxd-space-md)] [overflow-anchor:none]"
+    data-pane="feature-guide"
+  >
+    <!-- 外層捲動區有內距，用負值蓋滿上方與兩側，捲動的內容才不會露出來 -->
+    <div
+      data-guide-search-bar
+      class="sticky -top-[var(--pxd-pane-padding)] z-(--pxd-z-raised) -mx-[var(--pxd-pane-padding)] -mt-[var(--pxd-pane-padding)] bg-background px-[var(--pxd-pane-padding)] pt-[var(--pxd-pane-padding)] pb-[var(--pxd-space-md)]"
+    >
+      <div class="relative flex items-center">
+        <Search
+          class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"
+          aria-hidden="true"
+        />
+        <Input
+          :model-value="query"
+          type="search"
+          size="sm"
+          data-guide-search
+          class="w-full pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))] pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] [&::-webkit-search-cancel-button]:appearance-none"
+          :placeholder="t('guide.search.placeholder')"
+          :aria-label="t('guide.search.placeholder')"
+          @update:model-value="query = String($event ?? '')"
+          @keydown.esc="handleSearchEscape"
+        />
+        <Button
+          v-if="query"
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          class="absolute right-[var(--pxd-space-xs)]"
+          :title="t('common.clearSearch')"
+          :aria-label="t('common.clearSearch')"
+          data-guide-search-clear
+          @click="query = ''"
+        >
+          <X />
+        </Button>
+      </div>
     </div>
 
-    <section v-for="section in sections" :key="section.id" :data-guide-group="section.id">
+    <section
+      v-for="section in sections"
+      :key="section.id"
+      :data-guide-group="section.id"
+      class="not-last:mb-[var(--pxd-space-md)]"
+    >
       <h3
         class="m-0 mb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground"
       >
@@ -160,9 +183,10 @@ const sections = computed(() =>
       </h3>
       <ul class="m-0 flex list-none flex-col p-0" role="list">
         <FeatureGuideItem
-          v-for="guide in section.items"
+          v-for="{ guide, matchReason } in section.items"
           :key="guide.id"
           :guide="guide"
+          :match-reason="matchReason"
           :enabled="isEnabled(guide)"
           :expanded="expandedId === guide.id"
           :ready="snapshot !== null"

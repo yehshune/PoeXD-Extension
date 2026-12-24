@@ -7,6 +7,7 @@ import { t } from '@/utils/i18n';
 import type { FeatureSetting, FeatureStatusEntry } from '@/utils/page-feature-status';
 import { usePageGuide } from '../page-guide/usePageGuide';
 import FeatureGuideFigure from './FeatureGuideFigure.vue';
+import FeatureGuideStep from './FeatureGuideStep.vue';
 import type { FeatureGuide, FeatureGuideDestination } from './feature-guides';
 
 const {
@@ -14,6 +15,7 @@ const {
   enabled,
   expanded,
   ready,
+  matchReason = '',
   status = undefined,
 } = defineProps<{
   guide: FeatureGuide;
@@ -21,6 +23,8 @@ const {
   expanded: boolean;
   /** 偏好讀到之前不讓使用者切換 */
   ready: boolean;
+  /** 搜尋時顯示在名稱下方，說明為什麼符合 */
+  matchReason?: string;
   status?: FeatureStatusEntry;
 }>();
 
@@ -53,7 +57,7 @@ const pointOnPage = () => {
   <li :data-guide-item="guide.id" class="border-t border-border/60 first:border-t-0">
     <button
       type="button"
-      class="flex min-h-10 w-full min-w-0 cursor-pointer items-center gap-[var(--pxd-space-md)] border-0 bg-transparent p-0 text-left text-[length:var(--pxd-font-body)] text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
+      class="-mx-[var(--pxd-space-md)] flex min-h-10 w-[calc(100%+2*var(--pxd-space-md))] min-w-0 scroll-mt-16 cursor-pointer items-center gap-[var(--pxd-space-md)] rounded-sm border-0 bg-transparent px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] text-left text-[length:var(--pxd-font-body)] text-foreground transition-colors hover:bg-muted/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none"
       :aria-expanded="expanded"
       :aria-controls="panelId"
       data-guide-toggle
@@ -64,7 +68,15 @@ const pointOnPage = () => {
         class="size-[var(--control-icon-default,16px)] shrink-0 text-muted-foreground"
         aria-hidden="true"
       />
-      <span class="min-w-0 flex-1 leading-snug">{{ label }}</span>
+      <span class="flex min-w-0 flex-1 flex-col leading-snug">
+        {{ label }}
+        <span
+          v-if="matchReason && !expanded"
+          data-guide-match
+          class="text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          >{{ matchReason }}</span
+        >
+      </span>
       <span
         v-if="isPaused"
         data-guide-status="paused"
@@ -87,7 +99,7 @@ const pointOnPage = () => {
     <div
       v-if="expanded"
       :id="panelId"
-      class="flex flex-col gap-[var(--pxd-space-md)] pb-[var(--pxd-space-lg)] text-[length:var(--pxd-font-secondary)] leading-normal"
+      class="flex flex-col gap-[var(--pxd-space-md)] pt-[var(--pxd-space-xs)] pl-[calc(var(--control-icon-default,16px)+var(--pxd-space-md))] pb-[var(--pxd-space-lg)] text-[length:var(--pxd-font-secondary)] leading-normal"
     >
       <div class="flex items-start justify-between gap-[var(--pxd-space-lg)]">
         <p class="m-0 min-w-0 text-foreground">{{ t(guide.summaryKey) }}</p>
@@ -101,20 +113,20 @@ const pointOnPage = () => {
         />
       </div>
 
-      <FeatureGuideFigure v-if="guide.figure" :rows="guide.figure" />
+      <FeatureGuideFigure v-if="guide.figure" :parts="guide.figure" />
 
       <ol class="m-0 flex list-none flex-col gap-[var(--pxd-space-xs)] p-0">
         <li
-          v-for="(stepKey, index) in guide.stepKeys"
-          :key="stepKey"
+          v-for="(step, index) in guide.steps"
+          :key="step.textKey"
           class="flex gap-[var(--pxd-space-sm)] text-muted-foreground"
         >
           <span
-            v-if="guide.stepKeys.length > 1"
+            v-if="guide.steps.length > 1"
             class="shrink-0 font-medium text-primary tabular-nums"
             >{{ index + 1 }}</span
           >
-          <span class="min-w-0">{{ t(stepKey) }}</span>
+          <FeatureGuideStep :step="step" />
         </li>
       </ol>
 
@@ -165,6 +177,7 @@ const pointOnPage = () => {
           type="button"
           variant="ghost"
           size="sm"
+          class="first:-ml-[var(--button-padding-x-sm)]"
           data-guide-action="setting"
           @click="emit('openSetting', guide.setting)"
         >

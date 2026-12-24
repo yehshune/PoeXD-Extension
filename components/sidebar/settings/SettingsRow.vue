@@ -55,7 +55,7 @@ const { visible } = useSettingsRow(() => [
   description,
   detailsText.value,
   // 步驟不顯示在這裡，但要能用步驟裡的字找到這個設定
-  ...(guide.value?.stepKeys ?? []).map((key) => t(key)),
+  ...(guide.value?.steps ?? []).map(({ textKey }) => t(textKey)),
   ...keywords,
 ]);
 const highlighted = useSettingsRowHighlight(() => controlId);
