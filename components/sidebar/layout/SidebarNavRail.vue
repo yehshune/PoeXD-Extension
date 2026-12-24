@@ -20,7 +20,7 @@ import {
   useTemplateRef,
   watch,
 } from 'vue';
-import { ChartColumn, Ellipsis, Pin, Plus, Radio, Settings } from '@lucide/vue';
+import { ChartColumn, Ellipsis, Pin, Radio, Settings } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { t } from '@/utils/i18n';
@@ -57,7 +57,6 @@ const emit = defineEmits<{
   'open-live-search': [];
   'open-market-analytics': [];
   'select-primary-tab': [tab: LiveSearchPrimaryTab];
-  'open-custom-search': [];
 }>();
 
 const pageFeatureIssues = usePageFeatureIssues();
@@ -439,19 +438,6 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           @click="emit('select-primary-tab', 'pinned-items')"
         >
           <Pin class="w-5 h-5" />
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-lg"
-          :title="t('sidebar.nav.addConnection')"
-          :aria-label="t('sidebar.nav.addConnection')"
-          data-sidebar-action="open-custom-search"
-          data-sidebar-primary-action="custom-search"
-          @click="emit('open-custom-search')"
-        >
-          <Plus class="w-5 h-5" />
         </Button>
 
         <Button

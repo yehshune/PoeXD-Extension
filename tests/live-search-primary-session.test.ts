@@ -540,6 +540,8 @@ describe('createLiveSearchPrimarySession', () => {
     capturedRuntimeOpts.onResultDelivered({ ownerKey: 'poe1:standard:muted_search' });
     expect(soundNotify).not.toHaveBeenCalled();
     expect(desktopNotify).not.toHaveBeenCalled();
+    // 命中時間照樣記錄
+    expect(session.console.hitTracker?.read().has('poe1:standard:muted_search')).toBe(true);
 
     // 未靜音連線：音效與桌面通知皆正常觸發
     capturedRuntimeOpts.onResultDelivered({ ownerKey: 'poe1:standard:loud_search' });

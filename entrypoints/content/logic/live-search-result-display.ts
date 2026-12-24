@@ -15,6 +15,10 @@ import { RESULT_LEFT_ACTIONS_SECONDARY_CLASS } from './result-enhancement-styles
 export const RESULT_DISPLAY_STYLE_ID = 'poexd-live-search-result-display-style';
 export const RESULT_SOURCE_BADGE_CLASS = 'poexd-live-source-badge';
 
+/** 剛送達的結果列，左側短暫顯示金線 */
+export const RESULT_FRESH_ATTR = 'data-poexd-live-fresh';
+export const RESULT_FRESH_MS = 6_000;
+
 const DEFAULT_MAX_TRACKED = 2000;
 
 export interface LiveSearchResultDisplayOptions {
@@ -94,10 +98,13 @@ ${TRADE_RESULTS_SELECTOR} .row[data-id] > .${RESULT_SOURCE_BADGE_CLASS}:hover {
   color: rgba(242, 232, 210, 0.98);
 }
 ${TRADE_RESULTS_SELECTOR} .row[data-id] > .${RESULT_SOURCE_BADGE_CLASS}[data-active="true"] {
-  background: rgba(30, 58, 138, 0.38);
-  border-color: rgba(96, 165, 250, 0.6);
-  border-left-color: rgba(147, 197, 253, 0.98);
-  color: rgba(219, 234, 254, 0.98);
+  background: rgba(87, 57, 0, 0.72);
+  border-color: rgba(196, 154, 91, 0.7);
+  border-left-color: rgba(231, 209, 175, 0.98);
+  color: rgba(251, 241, 221, 0.98);
+}
+${TRADE_RESULTS_SELECTOR} .row[data-id][${RESULT_FRESH_ATTR}] {
+  box-shadow: inset 2px 0 0 rgba(217, 176, 113, 0.95);
 }
 .${RESULT_SOURCE_BADGE_CLASS}__label {
   overflow: hidden;
@@ -187,6 +194,7 @@ export function createLiveSearchResultDisplay(
   let ancestorDetachObserver: MutationObserver | null = null;
   let bootstrapObserver: MutationObserver | null = null;
   const pendingRows = new Set<Element>();
+  const freshTimers = new Map<string, ReturnType<typeof setTimeout>>();
   let flushScheduled = false;
   let disposed = false;
 
@@ -261,12 +269,35 @@ export function createLiveSearchResultDisplay(
     }
   };
 
+  const findRowsByItemId = (itemId: string): Element[] =>
+    Array.from(getActiveResultsRoot()?.querySelectorAll('.row[data-id]') ?? []).filter(
+      (row) => row.getAttribute('data-id')?.trim() === itemId,
+    );
+
+  const endFresh = (itemId: string) => {
+    clearTimeout(freshTimers.get(itemId));
+    freshTimers.delete(itemId);
+    for (const row of findRowsByItemId(itemId)) row.removeAttribute(RESULT_FRESH_ATTR);
+  };
+
+  const beginFresh = (itemId: string) => {
+    clearTimeout(freshTimers.get(itemId));
+    freshTimers.set(
+      itemId,
+      setTimeout(() => endFresh(itemId), RESULT_FRESH_MS),
+    );
+  };
+
   const removeBadgeFromRow = (row: Element) => {
     row.querySelector(`:scope > .${RESULT_SOURCE_BADGE_CLASS}`)?.remove();
   };
 
   const stampRow = (row: Element, ownerKey: string) => {
     if (!doc || disposed) return;
+    // 官方重繪會換掉整列，重新標記時補回仍在期限內的金線
+    if (freshTimers.has(row.getAttribute('data-id')?.trim() ?? '')) {
+      row.setAttribute(RESULT_FRESH_ATTR, 'true');
+    }
     const sourceName = resolveSourceName(ownerKey);
     if (!sourceName) {
       removeBadgeFromRow(row);
@@ -473,6 +504,11 @@ export function createLiveSearchResultDisplay(
   };
 
   const resetDisplay = () => {
+    for (const timer of freshTimers.values()) clearTimeout(timer);
+    freshTimers.clear();
+    for (const row of Array.from(doc?.querySelectorAll?.(`[${RESULT_FRESH_ATTR}]`) ?? [])) {
+      row.removeAttribute(RESULT_FRESH_ATTR);
+    }
     entries.clear();
     retainedSourceNames.clear();
     filterKey = null;
@@ -503,6 +539,7 @@ export function createLiveSearchResultDisplay(
 
       entries.delete(key);
       entries.set(key, { itemId: id, owner });
+      beginFresh(id);
 
       const cap = effectiveLimit(limit);
       const evictedItemIds = new Set<string>();

@@ -269,7 +269,7 @@ describe('Sidebar Page Role & UI Mode Integration Tests', () => {
     expect(sendSpy).toHaveBeenCalledWith('marketAnalytics:openPage', undefined);
   });
 
-  it('8. Primary page 渲染專用導覽（搜尋連線、＋ 自訂搜尋、主控台設定），同步切換 activeTabName 與 Panes，且絕不 mount 普通 Bookmark / History / Settings panes', async () => {
+  it('8. Primary page 渲染專用導覽（搜尋連線、主控台設定），同步切換 activeTabName 與 Panes，且絕不 mount 普通 Bookmark / History / Settings panes', async () => {
     const mockController = {
       read: vi.fn(),
       subscribe: vi.fn(() => () => {}),
@@ -314,9 +314,6 @@ describe('Sidebar Page Role & UI Mode Integration Tests', () => {
     const connectionsNavBtn = container.querySelector<HTMLButtonElement>(
       '[data-sidebar-tab="connections"]',
     );
-    const customSearchActionBtn = container.querySelector<HTMLButtonElement>(
-      '[data-sidebar-action="open-custom-search"]',
-    );
     const consoleSettingsNavBtn = container.querySelector<HTMLButtonElement>(
       '[data-sidebar-tab="console-settings"]',
     );
@@ -325,8 +322,8 @@ describe('Sidebar Page Role & UI Mode Integration Tests', () => {
     expect(connectionsNavBtn?.getAttribute('title')).toBe('搜尋連線');
     expect(connectionsNavBtn?.getAttribute('aria-pressed')).toBe('true');
 
-    expect(customSearchActionBtn).not.toBeNull();
-    expect(customSearchActionBtn?.getAttribute('title')).toBe('＋ 新增搜尋連線');
+    // 新增搜尋連線改由清單底部的按鈕提供，導覽列只放分頁
+    expect(container.querySelector('[data-sidebar-action="open-custom-search"]')).toBeNull();
 
     expect(consoleSettingsNavBtn).not.toBeNull();
     expect(consoleSettingsNavBtn?.getAttribute('title')).toBe('主控台設定');
@@ -371,28 +368,6 @@ describe('Sidebar Page Role & UI Mode Integration Tests', () => {
     expect(primaryPane?.style.display).toBe('none');
     expect(consoleSettingsPane?.style.display).not.toBe('none');
     expect(paneMountCounts.settings).toBe(0);
-
-    // 在「主控台設定」點擊「＋ 暫時搜尋」action -> 開啟暫時搜尋 Dialog，且不強制切換目前分頁
-    expect(container.querySelector('[data-test="temporary-search-dialog-mock"]')).toBeNull();
-    customSearchActionBtn?.click();
-    await nextTick();
-
-    expect(container.querySelector('[data-test="temporary-search-dialog-mock"]')).not.toBeNull();
-    // 維持在「主控台設定」，不跳回「搜尋連線」
-    expect(activeTabTitle?.textContent?.trim()).toBe('主控台設定');
-    expect(consoleSettingsNavBtn?.getAttribute('aria-pressed')).toBe('true');
-    expect(connectionsNavBtn?.getAttribute('aria-pressed')).toBe('false');
-    expect(primaryPane?.style.display).toBe('none');
-    expect(consoleSettingsPane?.style.display).not.toBe('none');
-
-    // 關閉 Dialog 亦維持原分頁
-    const mockDialog = container.querySelector<HTMLElement>(
-      '[data-test="temporary-search-dialog-mock"]',
-    );
-    mockDialog?.click();
-    await nextTick();
-    expect(container.querySelector('[data-test="temporary-search-dialog-mock"]')).toBeNull();
-    expect(activeTabTitle?.textContent?.trim()).toBe('主控台設定');
   });
 
   it('9. 既有 Sidebar layout/theme/scale/density/resize contract 在 Primary 模式下不退化', async () => {

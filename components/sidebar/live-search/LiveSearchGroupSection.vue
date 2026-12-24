@@ -1,16 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import {
-  ChevronDown,
-  Folder,
-  MoreHorizontal,
-  Play,
-  Plus,
-  Radio,
-  RotateCcw,
-  Square,
-  Trash2,
-} from '@lucide/vue';
+import { ChevronDown, MoreHorizontal, Pause, Play, RotateCcw, Square, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -71,54 +61,30 @@ const quickEnableTitle = computed(() => {
     :data-depth="group.depth ?? 0"
     :style="groupIndentStyle"
     data-test="connection-group"
-    class="group-container flex flex-col rounded-md border border-border bg-card overflow-hidden shrink-0"
+    class="flex shrink-0 flex-col border-0 border-b border-solid border-border/60"
   >
-    <!-- 可收合 Group Header + 群組批次選單 [⋯] -->
+    <!-- 可收合 Group Header + 群組批次選單 [⋯]；右側按鈕與下方連線列同欄 -->
     <div
-      class="group-header-row group relative flex items-center justify-between cursor-pointer select-none border-0 border-solid border-l-2 bg-muted/40 hover:bg-muted/70 px-[var(--pxd-space-md)] py-[var(--pxd-bookmark-row-padding-y)]"
-      :class="{
-        'border-l-primary': group.id !== PREVIOUS_CONNECTIONS_GROUP_ID,
-        'border-l-muted-foreground/60': group.id === PREVIOUS_CONNECTIONS_GROUP_ID,
-        'border-b border-border': !isCollapsed && group.items.length > 0,
-      }"
+      class="flex items-center select-none py-[var(--pxd-space-xs)] pl-[var(--pxd-pane-padding)] pr-[var(--pxd-space-md)]"
     >
       <button
         type="button"
         data-test="connection-group-header"
         :data-group-toggle="group.id"
         :aria-expanded="!isCollapsed"
-        class="flex flex-1 min-w-0 items-center justify-between gap-[var(--pxd-space-sm)] text-left cursor-pointer select-none"
+        class="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--pxd-space-sm)] text-left text-[length:var(--pxd-font-caption)] text-muted-foreground transition-colors hover:text-foreground"
         @click="connections.toggleGroupCollapse(group.id)"
       >
-        <div class="flex items-center gap-[var(--pxd-space-sm)] min-w-0 flex-1">
-          <ChevronDown
-            class="size-[var(--control-icon-sm,14px)] shrink-0 text-muted-foreground transition-transform duration-150"
-            :class="{ '-rotate-90': isCollapsed }"
-          />
-          <Radio
-            v-if="group.id === SESSION_CONNECTIONS_GROUP_ID"
-            class="size-[var(--control-icon-sm,14px)] shrink-0 text-primary"
-          />
-          <RotateCcw
-            v-else-if="group.id === PREVIOUS_CONNECTIONS_GROUP_ID"
-            class="size-[var(--control-icon-sm,14px)] shrink-0 text-muted-foreground"
-          />
-          <Folder
-            v-else
-            class="size-[var(--control-icon-sm,14px)] shrink-0 text-muted-foreground"
-          />
-          <span
-            data-test="connection-group-name"
-            class="truncate text-[length:var(--pxd-font-secondary)] font-bold text-foreground"
-            :title="group.name"
-          >
-            {{ group.name }}
-          </span>
-        </div>
-
-        <div
+        <span
+          data-test="connection-group-name"
+          class="truncate text-foreground"
+          :title="group.name"
+        >
+          {{ group.name }}
+        </span>
+        <span
           data-test="connection-group-count"
-          class="shrink-0 flex items-center gap-1 text-[length:var(--pxd-font-caption)] font-mono text-muted-foreground"
+          class="flex shrink-0 items-center gap-1 tabular-nums"
         >
           <span>
             {{ stats.enabledCount }} /
@@ -126,28 +92,17 @@ const quickEnableTitle = computed(() => {
           </span>
           <template v-if="stats.errorCount > 0">
             <span>·</span>
-            <span data-test="connection-group-error-count" class="text-destructive font-medium">
+            <span data-test="connection-group-error-count" class="text-destructive">
               {{ stats.errorCount }}
               {{ t('liveSearch.primary.error') }}
             </span>
           </template>
-        </div>
+        </span>
+        <ChevronDown
+          class="size-[var(--control-icon-sm,14px)] shrink-0 transition-transform duration-150"
+          :class="{ '-rotate-90': isCollapsed }"
+        />
       </button>
-
-      <!-- 本次連線標題列快捷 [＋ 新增搜尋連線] -->
-      <Button
-        v-if="group.id === SESSION_CONNECTIONS_GROUP_ID"
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        data-test="btn-group-add-connection"
-        :title="t('liveSearch.console.addConnectionTitle')"
-        :aria-label="t('liveSearch.console.addConnectionTitle')"
-        class="shrink-0 text-muted-foreground hover:text-foreground ml-1"
-        @click.stop="connections.openAddConnection()"
-      >
-        <Plus />
-      </Button>
 
       <!-- 群組快捷啟用操作：若群組或其子樹內存在尚未啟用的項目，直接提供低干擾的快捷啟用操作 -->
       <Button
@@ -158,11 +113,25 @@ const quickEnableTitle = computed(() => {
         :data-test="`btn-group-quick-enable-${group.id}`"
         :title="quickEnableTitle"
         :aria-label="quickEnableTitle"
-        class="shrink-0 text-primary hover:text-primary hover:bg-primary/10 ml-1"
+        class="shrink-0 text-muted-foreground hover:text-foreground"
         :disabled="isBatchRunning"
         @click.stop="connections.batchEnableGroup(group.id)"
       >
         <Play />
+      </Button>
+      <Button
+        v-else-if="group.id === SESSION_CONNECTIONS_GROUP_ID && stats.enabledCount > 0"
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        :data-test="`btn-group-quick-stop-${group.id}`"
+        :title="t('liveSearch.primary.stopAll')"
+        :aria-label="t('liveSearch.primary.stopAll')"
+        class="shrink-0 text-muted-foreground hover:text-foreground"
+        :disabled="isBatchRunning"
+        @click.stop="connections.batchStopGroup(group.id)"
+      >
+        <Pause />
       </Button>
 
       <DropdownMenu
@@ -177,7 +146,7 @@ const quickEnableTitle = computed(() => {
             :data-test="`btn-group-menu-${group.id}`"
             :title="t('liveSearch.primary.groupBatchAction')"
             :aria-label="t('liveSearch.primary.groupBatchAction')"
-            class="shrink-0 text-muted-foreground hover:text-foreground ml-1"
+            class="shrink-0 text-muted-foreground hover:text-foreground"
             :disabled="isBatchRunning"
             v-bind="groupMenuTriggerBindings"
           >
@@ -286,7 +255,7 @@ const quickEnableTitle = computed(() => {
     <div
       v-if="!isCollapsed && group.items.length > 0"
       data-test="connection-group-items"
-      class="flex flex-col gap-[var(--pxd-space-xs)] px-[var(--pxd-space-xs)] py-[var(--pxd-bookmark-folder-body-padding-y)] bg-background"
+      class="flex flex-col"
     >
       <LiveSearchSourceRow v-for="item in group.items" :key="item.id" :item="item" :group="group" />
     </div>

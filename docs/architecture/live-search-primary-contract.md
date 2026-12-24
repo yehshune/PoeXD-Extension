@@ -68,7 +68,7 @@
 - **LiveSearch Primary Mode**：
   - 切換為 LiveSearch 專屬 Sidebar mode，提供專屬導覽列：
     - `搜尋連線`（預設主檢視，聚焦呈現「**本次連線** (`session_connections`)」與「**上次連線** (`previous_connections`)」兩大區塊，不再於主畫面平鋪未啟用的完整書籤資料夾樹）
-    - `＋ 新增連線` / `＋ 暫時搜尋`（Action 按鈕，非第三個分頁；點擊後開啟雙分頁輕量 `TemporarySearchDialog`：Tab 1「**從書籤挑選**」支援從目前聯盟書籤與資料夾多選批次加入「本次連線」；Tab 2「**輸入搜尋網址**」支援貼上 Trade 搜尋網址與自選/自動推導名稱並由 `LiveSearchSourceController.addTemporarySearch()` 加入「本次連線」）
+    - 「新增搜尋連線」不在導覽列，固定於連線清單底部（待命畫面亦提供同一入口）；點擊後開啟雙分頁輕量 `TemporarySearchDialog`：Tab 1「**從書籤挑選**」支援從目前聯盟書籤與資料夾多選批次加入「本次連線」；Tab 2「**輸入搜尋網址**」支援貼上 Trade 搜尋網址與自選/自動推導名稱並由 `LiveSearchSourceController.addTemporarySearch()` 加入「本次連線」
     - `主控台設定`（置底設定分頁，僅控制主控台專屬顯示偏好）
   - `Sidebar.vue` 頂部標題列之 `activeTabName` 與 Primary 導覽同步顯示 `搜尋連線` 或 `主控台設定`（瀏覽器分頁 `document.title` 仍固定為 `線上搜尋主控台`）。
   - 嚴格禁止顯示原本的快速書籤、搜尋歷史、系統設定導覽按鈕，且嚴格禁止 mount 普通 `BookmarkPane`、`HistoryPane`、`SettingsPane`（透過條件渲染根本不掛載），僅 mount 專屬的 `LiveSearchPrimaryPane` 與 `LiveSearchConsoleSettingsPane`。
@@ -78,10 +78,14 @@
       - `liveSearchFetchOrder: 'newest' | 'oldest'`（預設 `'newest'`）：速率受限解禁後的排隊抓取順序，預設最新優先（LIFO），可切換為依序抓取（FIFO）。
       - `liveSearchTokenMaxAgeSec: number`（整數 `1–7`，預設 `1`；設定頁標示為「排隊最多等待」）：待抓取物品排隊最多等待的秒數；超過或剩餘速率冷卻大於此值時直接計入「已略過」（介面標示為「來不及抓取」）。官方推播 token 約 7 秒失效，故上限為 7；舊版的 `0`（不限）或大於 7 的值載入時正規化為 `7`。官方推播 token 本身只有數秒效期，「已略過」依搜尋彙總計數（總數、各原因筆數、最近略過時間），僅供知悉與清除（可清除單一搜尋或全部清空），不提供補抓。
   - **搜尋連線清單操作階層與降噪規範 (Search Connections Action Hierarchy & Noise Reduction)**：
-    - **單一主要狀態操作按鈕 (Single Status-Action Button)**：每筆連線右側只保留一個整合狀態與動作的 icon-only 按鈕（套用既有 `Button size="icon-sm"` 與標準 icon-button 幾何，具備明確 `title` 與 `aria-label`）：未啟用為「啟用」（Lucide `Play`），監聽中為綠色呼吸燈之「暫停監聽」（Lucide `Pause`），連線中/重連中為 disabled 的旋轉 `Loader2`（取消連線收納於 `⋯` 選單），異常為「重試」（Lucide `RotateCcw`）；從「本次連線」或「上次連線」移除（以及拖曳至 `DragTrashZone` 垃圾桶移除）僅移除主控台連線紀錄，絕不刪除持久化書籤。
-    - **進行中狀態視覺語言**：connecting / reconnecting 採用 Lucide `Loader2` 旋轉動畫圖示呈現進行中狀態，不使用 Unicode 符號；active 項目維持微強調與呼吸動畫，使運行中連線比 inactive 項目更易於辨識。
-    - **群組快捷操作与選單 (Group Quick Actions & Menu)**：群組 Header 若存在可直接啟用之來源（相容且非 active/pending/error），提供低干擾的快捷「啟用」操作（以 Lucide `Play` icon-only 呈現，套用 `Button size="icon-sm"`，具備 `title="啟用群組"` 與 `aria-label="啟用群組"`），一律走既有 batch controller / `enableMany()`；「本次連線」選單額外提供「移除已停止的連線」快捷清理，空狀態時提供「＋ 新增搜尋連線」入口按鈕。
+    - **單一主要狀態操作按鈕 (Single Status-Action Button)**：每筆連線右側只保留一個整合狀態與動作的 icon-only 按鈕（套用既有 `Button size="icon-sm"` 與標準 icon-button 幾何，具備明確 `title` 與 `aria-label`）：未啟用為「啟用」（Lucide `Play`），監聽中為「暫停監聽」（Lucide `Pause`），連線中/重連中為 disabled 的旋轉 `Loader2`（取消連線收納於 `⋯` 選單），異常為「重試」（Lucide `RotateCcw`）；從「本次連線」或「上次連線」移除（以及拖曳至 `DragTrashZone` 垃圾桶移除）僅移除主控台連線紀錄，絕不刪除持久化書籤。
+    - **進行中狀態視覺語言**：每列最左側的小燈表示狀態（空心為未監聽、實心為監聽中、警示色空心為連線中或重連中、紅色為異常），不使用循環動畫；connecting / reconnecting 的按鈕另以 Lucide `Loader2` 旋轉圖示呈現。
+    - **最近命中時間**：名稱下方一行顯示狀態與最近命中時間（例如「監聽中，2 分鐘前命中」），剛命中的列短暫亮起後恢復。時間由 `live-search-hit-tracker.ts` 在結果成功渲染後記錄，靜音的連線照樣記錄，清空結果區不會清除，且只存在分頁記憶體（ADR-0004）。
+    - **群組快捷操作与選單 (Group Quick Actions & Menu)**：群組 Header 若存在可直接啟用之來源（相容且非 active/pending/error），提供低干擾的快捷「啟用」操作（以 Lucide `Play` icon-only 呈現，套用 `Button size="icon-sm"`，具備 `title="啟用群組"` 與 `aria-label="啟用群組"`），一律走既有 batch controller / `enableMany()`；「本次連線」全部啟用後，同一位置改為「全部停止」；其選單額外提供「移除已停止的連線」快捷清理，空狀態時提供「＋ 新增搜尋連線」入口按鈕。
+    - **連線搜尋列**：搜尋框與狀態篩選預設收在頂部的放大鏡按鈕後，連線超過 8 條時預設展開；收起時一併清除篩選。
     - **情境感知篩選批次列 (Context-Sensitive Filtered Batch Bar)**：預設（無關鍵字搜尋且狀態篩選為「全部」）時不渲染「符合 X 項 / 批次」操作列，節省垂直空間；僅在有搜尋關鍵字或非「全部」篩選時動態呈現。
+  - **右側待命畫面 (`LiveSearchConsoleStage.vue`)**：展示區沒有任何結果時，於側邊欄旁顯示正在監聽的搜尋，或可恢復的「本次連線」／「上次連線」與「恢復上次連線」按鈕；第一筆結果出現後立即讓位給官方結果卡。只有真的連上官方時才標示「監聽中」，全部仍在連線或重連時顯示「連線中」。畫面掛在 `Sidebar.vue` 的 ShadowRoot 內，只覆蓋頁面、不改動官方 DOM。
+  - **新結果標示**：剛送達的官方結果列左側顯示 6 秒金線（`data-poexd-live-fresh`）。
     - **不相容提示降噪**：不相容項目維持淡化顯示，右側僅保留簡短不相容提示，完整 compatibilityMessage 統一由 Tooltip 提供。
 
 ## 6. Primary Page Runtime Pipeline 契約 (Phase 2B/2C Foundation)

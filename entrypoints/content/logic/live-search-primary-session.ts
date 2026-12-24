@@ -11,6 +11,7 @@ import { createLiveSearchConsoleHostGuard } from './live-search-console-host-gua
 import { createLiveSearchConsoleTitleGuard } from './live-search-console-title';
 import { registerLiveSearchPrimaryEnqueueBridge } from './live-search-enqueue-receiver';
 import { createLiveSearchPrimaryExitGuard } from './live-search-primary-exit-guard';
+import { createLiveSearchHitTracker, type LiveSearchHitTracker } from './live-search-hit-tracker';
 import { LiveSearchPrimaryRuntime } from './live-search-primary-runtime';
 import {
   createLiveSearchDesktopNotifier,
@@ -37,6 +38,7 @@ export interface LiveSearchConsoleHandles {
   sourceController?: LiveSearchSourceController | null;
   soundNotifier?: LiveSearchSoundNotifier | null;
   desktopNotifier?: LiveSearchDesktopNotifier | null;
+  hitTracker?: LiveSearchHitTracker | null;
   initialArrivalSignal?: boolean;
 }
 
@@ -125,6 +127,7 @@ export function createLiveSearchPrimarySession(
 
   doc.body?.setAttribute('data-poexd-page-role', 'live-search-primary');
 
+  const hitTracker = createLiveSearchHitTracker();
   let disposed = false;
   let titleGuard: ReturnType<LiveSearchPrimarySessionFactories['createTitleGuard']> | null = null;
   let hostGuard: ReturnType<LiveSearchPrimarySessionFactories['createHostGuard']> | null = null;
@@ -149,6 +152,7 @@ export function createLiveSearchPrimarySession(
     resultDisplay?.dispose();
     desktopNotifier?.dispose();
     soundNotifier?.dispose();
+    hitTracker.dispose();
   }
 
   let primaryController: LiveSearchPrimaryController;
@@ -228,6 +232,8 @@ export function createLiveSearchPrimarySession(
       getTokenMaxAgeSec: () => preferences.read().liveSearchTokenMaxAgeSec,
       resultDisplay: display,
       onResultDelivered: (event) => {
+        // 靜音只關通知，命中時間照樣記錄
+        if (event?.ownerKey) hitTracker.record(event.ownerKey);
         if (event?.ownerKey && sourceController?.isMuted?.(event.ownerKey)) {
           return;
         }
@@ -297,6 +303,7 @@ export function createLiveSearchPrimarySession(
       sourceController,
       soundNotifier,
       desktopNotifier,
+      hitTracker,
       initialArrivalSignal,
     },
 

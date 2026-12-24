@@ -217,6 +217,10 @@ export function useLiveSearchSubscriptions(options: UseLiveSearchSubscriptionsOp
   });
 
   const activeSubscriptionCount = computed(() => subscriptionCounts.value.active);
+  /** 已連上官方的條數；activeSubscriptionCount 另含連線中與重連中 */
+  const connectedSubscriptionCount = computed(
+    () => (snapshot.value?.subscriptions ?? []).filter((sub) => sub.status === 'active').length,
+  );
   const errorSubscriptionCount = computed(() => subscriptionCounts.value.error);
   const droppedGroups = computed(() => snapshot.value?.droppedGroups ?? []);
   const currentSelectedLeague = computed(
@@ -237,6 +241,7 @@ export function useLiveSearchSubscriptions(options: UseLiveSearchSubscriptionsOp
     liveSearchSoundEnabled: readonly(liveSearchSoundEnabled),
     isSoundBlocked: readonly(isSoundBlocked),
     activeSubscriptionCount,
+    connectedSubscriptionCount,
     errorSubscriptionCount,
     droppedGroups,
     currentSelectedLeague,

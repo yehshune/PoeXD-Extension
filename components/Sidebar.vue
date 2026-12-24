@@ -109,6 +109,8 @@ const appVersion = resolveExtensionVersion();
 const version = getPoeVersion();
 
 const sidebarWrapperEl = useTemplateRef<HTMLElement>('sidebarWrapperEl');
+/** 主控台右側待命畫面的容器；放在側邊欄外層，收合動畫的 transform 才不會影響定位 */
+const consoleStageEl = useTemplateRef<HTMLElement>('consoleStageEl');
 const affixHeaderSlotRef = useTemplateRef<HTMLElement>('affixHeaderSlotRef');
 
 const primaryActiveTab = shallowRef<LiveSearchPrimaryTab>('connections');
@@ -435,6 +437,14 @@ onUnmounted(() => {
         aria-hidden="true"
       ></div>
 
+      <div
+        v-if="pageRole === 'live-search-primary'"
+        v-show="areSettingsReady"
+        ref="consoleStageEl"
+        class="pointer-events-none fixed inset-y-0"
+        :style="{ left: 0, right: 0, [sidebarPosition]: isCollapsed ? 0 : `${actualWidth}px` }"
+      ></div>
+
       <!-- 在頁面上指出位置的外框，與設定頁的示意結果預覽 -->
       <PageGuideHost v-if="pageRole === 'normal'" :portal-target="portalTarget" />
 
@@ -527,7 +537,6 @@ onUnmounted(() => {
             @open-live-search="handleOpenLiveSearch"
             @open-market-analytics="handleOpenMarketAnalytics"
             @select-primary-tab="openPrimaryTab"
-            @open-custom-search="handleOpenCustomSearch"
           />
 
           <!-- 右側主要內容區 (Main Content) -->
@@ -683,6 +692,8 @@ onUnmounted(() => {
                   :controller="liveSearchConsole?.primaryController ?? null"
                   :source-controller="liveSearchConsole?.sourceController ?? null"
                   :sound-notifier="liveSearchConsole?.soundNotifier ?? null"
+                  :hit-tracker="liveSearchConsole?.hitTracker ?? null"
+                  :stage-target="consoleStageEl"
                   @open-add-connection="handleOpenCustomSearch"
                 />
                 <PinnedItemPane

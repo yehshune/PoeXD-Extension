@@ -12,7 +12,9 @@ const TRADE_ROOT = /^https:\/\/www\.pathofexile\.com\/trade\/?$/;
 /** 取得主控台頁並新增一條「輸入搜尋網址」的連線，回傳該連線在側邊欄的那一列 */
 async function addConnection(consolePage: Page, name: string): Promise<Locator> {
   const sidebar = consolePage.locator('poexd-sidebar-container');
-  await (await sidebarButton(consolePage, '＋ Add Search Connection')).click();
+  // 待命畫面也有同名按鈕，這裡指定清單內的那一個
+  const addButton = sidebar.locator('[data-test="btn-empty-add-connection"]');
+  await (await expandedSidebarTarget(consolePage, addButton)).click();
   await sidebar.getByText('Enter Search URL').click();
   await sidebar.getByLabel('Search URL').fill(TRADE1_SEARCH_URL);
   await sidebar.getByLabel('Search Name (optional)').fill(name);
@@ -21,10 +23,9 @@ async function addConnection(consolePage: Page, name: string): Promise<Locator> 
 }
 
 /** 側邊欄可能還在掛載、也可能已展開：等展開按鈕或目標按鈕其一出現，需要時才展開 */
-async function sidebarButton(page: Page, name: string): Promise<Locator> {
+async function expandedSidebarTarget(page: Page, target: Locator): Promise<Locator> {
   const sidebar = page.locator('poexd-sidebar-container');
   const expand = sidebar.getByRole('button', { name: 'Expand panel' });
-  const target = sidebar.getByRole('button', { name, exact: true });
   await expect(expand.or(target)).toBeVisible();
   if (await expand.isVisible()) await expand.click();
   return target;
@@ -32,7 +33,12 @@ async function sidebarButton(page: Page, name: string): Promise<Locator> {
 
 async function openConsole(page: Page): Promise<Page> {
   await page.goto(TRADE1_SEARCH_URL);
-  const openButton = await sidebarButton(page, 'Open Live Search Console');
+  const openButton = await expandedSidebarTarget(
+    page,
+    page
+      .locator('poexd-sidebar-container')
+      .getByRole('button', { name: 'Open Live Search Console', exact: true }),
+  );
   const [consolePage] = await Promise.all([
     page.context().waitForEvent('page'),
     openButton.click(),
@@ -61,8 +67,20 @@ test.describe('線上搜尋主控台', () => {
 
     const [first, second] = POE1_FETCH.result;
     const rows = consolePage.locator('.results .row[data-id]');
+    // 還沒有結果時，右側顯示正在監聽的搜尋；第一筆結果出現後讓位
+    const stage = consolePage.locator('[data-test="console-stage"]');
+    await expect(stage).toHaveAttribute('data-mode', 'watching');
+    await expect(connection).toContainText('no hits yet');
+
     socket.push(first.id);
     await expect(rows).toHaveCount(1);
+    await expect(stage).toHaveCount(0);
+    await expect(connection).toContainText('hit just now');
+    await expect(connection.locator('[data-test="connection-lamp"]')).toHaveAttribute(
+      'data-fresh',
+      'true',
+    );
+    await expect(rows.first()).toHaveAttribute('data-poexd-live-fresh', 'true');
     await expect(rows.first()).toHaveAttribute('data-id', first.id);
     await expect(rows.first().locator('.left .poexd-left-actions .poexd-pin-btn')).toBeAttached();
 

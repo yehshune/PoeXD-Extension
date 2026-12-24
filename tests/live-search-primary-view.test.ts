@@ -216,7 +216,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       'Standard',
     );
     expect(container.querySelector('[data-test="summary-count"]')?.textContent?.trim()).toBe(
-      '0 監聽',
+      '尚未監聽',
     );
     // 預設不顯示累計渲染
     expect(container.querySelector('[data-test="summary-rendered"]')).toBeNull();
@@ -261,7 +261,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
     const summaryLeague = container.querySelector('[data-test="summary-league"]');
     expect(summaryLeague?.textContent?.trim()).toBe('Standard');
     const countBadge = container.querySelector('[data-test="summary-count"]');
-    expect(countBadge?.textContent?.trim()).toBe('1 監聽');
+    expect(countBadge?.textContent?.trim()).toBe('監聽中 1 條');
 
     unmount();
   });
@@ -450,7 +450,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
 
     // 驗證 Compact Status Header 與 Group Header 異常數量
     expect(container.querySelector('[data-test="summary-count"]')?.textContent?.trim()).toBe(
-      '0 監聽',
+      '尚未監聽',
     );
     expect(container.querySelector('[data-test="summary-error-count"]')?.textContent?.trim()).toBe(
       '1 異常',
@@ -459,9 +459,9 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       container.querySelector('[data-test="connection-group-error-count"]')?.textContent?.trim(),
     ).toBe('1 異常');
 
-    // 異常視為因錯誤而停止：左側紅條 + 單一重試按鈕，次要選單不再顯示冗餘「停止連線」
-    const rowEl = container.querySelector('[data-test="connection-item"]');
-    expect(rowEl?.className).toContain('border-l-destructive');
+    // 異常視為因錯誤而停止：紅燈 + 單一重試按鈕，次要選單不再顯示冗餘「停止連線」
+    const lampEl = container.querySelector('[data-test="connection-lamp"]');
+    expect(lampEl?.getAttribute('data-lamp')).toBe('error');
     expect(container.querySelector('[data-test^="btn-stop-"]')).toBeNull();
 
     const itemMenu = container.querySelector('[data-test^="btn-item-menu-"]') as HTMLButtonElement;
@@ -480,7 +480,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
     ) as HTMLButtonElement;
     expect(connectingBtnAfterRetry?.getAttribute('data-status')).toBe('連線中');
     expect(container.querySelector('[data-test="summary-count"]')?.textContent?.trim()).toBe(
-      '1 監聽',
+      '連線中 1 條',
     );
     expect(container.querySelector('[data-test="summary-error-count"]')).toBeNull();
 
@@ -649,7 +649,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
   });
 
   describe('Rate Limit Compact UI Projection', () => {
-    it('projects initial compact rate status (API ● 正常), updates dynamically on 200 headers, and immediately reflects 429 waiting state (API ◐ 等待 15s)', async () => {
+    it('projects initial compact rate status (API 正常), updates dynamically on 200 headers, and immediately reflects 429 waiting state (API 等待 15s)', async () => {
       let nowMs = Date.now();
       let sleepResolvers: Array<() => void> = [];
       let fetchCallCount = 0;
@@ -719,7 +719,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
 
       // 1. 尚未收到任何 /fetch header 時的預設狀態
       expect(container.querySelector('[data-test="rate-limit-status"]')?.textContent?.trim()).toBe(
-        'API ● 正常',
+        'API 正常',
       );
       const detailsEl = container.querySelector('[data-test="rate-limit-details"]') as HTMLElement;
       expect(detailsEl.style.display).toBe('none');
@@ -753,7 +753,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       await flushAsync();
 
       expect(container.querySelector('[data-test="rate-limit-status"]')?.textContent?.trim()).toBe(
-        'API ● 正常',
+        'API 正常',
       );
       expect(container.querySelector('[data-test="rate-limit-policy"]')).toBeNull();
       expect(
@@ -776,12 +776,12 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       expect(detailsText.toLowerCase()).toContain('customrule');
       expect(detailsText).toContain('4 / 10');
 
-      // 3. 推送第 2 筆新物品 -> 收到 429，在 retry sleep 尚未結束前 UI 立即更新為「API ◐ 等待 15 秒」
+      // 3. 推送第 2 筆新物品 -> 收到 429，在 retry sleep 尚未結束前 UI 立即更新為「API 等待 15 秒」
       ws.onmessage?.(new MessageEvent('message', { data: JSON.stringify({ result: 'item-2' }) }));
       await flushAsync();
 
       expect(container.querySelector('[data-test="rate-limit-status"]')?.textContent?.trim()).toBe(
-        'API ◐ 等待 15 秒',
+        'API 等待 15 秒',
       );
       expect(
         container.querySelector('[data-test="rate-limit-next-allowed"]')?.textContent?.trim(),
@@ -799,7 +799,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       }
 
       expect(container.querySelector('[data-test="rate-limit-status"]')?.textContent?.trim()).toBe(
-        'API ● 正常',
+        'API 正常',
       );
       expect(
         container.querySelector('[data-test="rate-limit-next-allowed"]')?.textContent?.trim(),
@@ -808,7 +808,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       unmount();
     });
 
-    it('returns to API ● 正常 / 立即 and decays displayed Cooldown Left to 0 after 15s when server returns cooldownLeft = 15 and no further response arrives', async () => {
+    it('returns to API 正常 / 立即 and decays displayed Cooldown Left to 0 after 15s when server returns cooldownLeft = 15 and no further response arrives', async () => {
       let currentNowMs = 100_000;
       const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => currentNowMs);
       try {
@@ -867,10 +867,10 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
         );
         await flushAsync();
 
-        // 收到 cooldownLeft = 15 時，狀態為 API ◐ 等待 15 秒，下一次可請求 15 秒，冷卻剩餘 15 秒
+        // 收到 cooldownLeft = 15 時，狀態為 API 等待 15 秒，下一次可請求 15 秒，冷卻剩餘 15 秒
         expect(
           container.querySelector('[data-test="rate-limit-status"]')?.textContent?.trim(),
-        ).toBe('API ◐ 等待 15 秒');
+        ).toBe('API 等待 15 秒');
         expect(
           container.querySelector('[data-test="rate-limit-next-allowed"]')?.textContent?.trim(),
         ).toBe('下一次可請求：15 秒');
@@ -889,7 +889,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
         expect(fetchFn).toHaveBeenCalledTimes(1);
         expect(
           container.querySelector('[data-test="rate-limit-status"]')?.textContent?.trim(),
-        ).toBe('API ● 正常');
+        ).toBe('API 正常');
         expect(
           container.querySelector('[data-test="rate-limit-next-allowed"]')?.textContent?.trim(),
         ).toBe('下一次可請求：立即');
@@ -2095,7 +2095,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       unmount();
     });
 
-    it('上次連線分區直接顯示當前聯盟可恢復項目與來源資料夾標籤，隱藏閒置「未啟用」文字，且不渲染冗餘頂部橫幅', async () => {
+    it('上次連線分區直接顯示當前聯盟可恢復項目與來源資料夾標籤，閒置項目標示「未監聽」，且不渲染冗餘頂部橫幅', async () => {
       const controller = runtime;
       const port: LiveSearchBookmarkSourcePort = {
         readCollection: async () => ({
@@ -2185,8 +2185,8 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       expect(ringNameEl?.getAttribute('data-folder')).toBe('飾品');
       expect(ringNameEl?.getAttribute('title')).toBeNull();
 
-      // 閒置未啟用的項目不渲染獨立狀態文字
-      expect(ringRow?.querySelector('[data-test="connection-item-status"]')).toBeNull();
+      const ringStatus = ringRow?.querySelector('[data-test="connection-item-status"]');
+      expect(ringStatus?.textContent?.trim()).toBe('未監聽');
 
       // Hardcore 書籤在上次連線分區不會混入為可相容恢復項目（或若因選單在選單外被排除）
       expect(prevSection?.textContent).not.toContain('temp_should_not_show');
@@ -2272,8 +2272,8 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       sourceController.stop('bm_session_stopped');
       await flushAsync(60);
 
-      // 本次連線標題列有 [＋] 新增連線按鈕
-      expect(container.querySelector('[data-test="btn-group-add-connection"]')).not.toBeNull();
+      // 清單底部有「新增搜尋連線」按鈕
+      expect(container.querySelector('[data-test="btn-add-connection"]')).not.toBeNull();
 
       // 3. 展開「本次連線」選單並執行「移除已停止的連線」
       const sessionMenuBtn = container.querySelector(
@@ -3480,11 +3480,11 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       expect(img.getAttribute('src')).toBe('https://web.poecdn.com/gen/image/test_cover.png');
       expect(img.getAttribute('alt')).toBe('');
       expect(img.getAttribute('draggable')).toBe('false');
-      expect(img.className).toContain('size-[var(--control-height-sm)]');
+      expect(img.className).toContain('size-[var(--control-height-lg)]');
       expect(img.className).toContain('object-contain');
       expect(itemWithCover?.querySelector('[data-test="connection-item-placeholder"]')).toBeNull();
 
-      // 2. Item without coverImageUrl: renders placeholder slot with fixed size and bullet
+      // 2. Item without coverImageUrl: renders placeholder slot with fixed size and icon
       const itemWithoutCover = container.querySelector('[data-source-id="b-no-cover"]');
       expect(itemWithoutCover).not.toBeNull();
       expect(itemWithoutCover?.querySelector('[data-test="connection-item-thumbnail"]')).toBeNull();
@@ -3492,13 +3492,13 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
         '[data-test="connection-item-placeholder"]',
       );
       expect(placeholder).not.toBeNull();
-      expect(placeholder?.textContent?.trim()).toBe('•');
-      expect(placeholder?.className).toContain('size-[var(--control-height-sm)]');
+      expect(placeholder?.querySelector('svg')).not.toBeNull();
+      expect(placeholder?.className).toContain('size-[var(--control-height-lg)]');
 
       unmount();
     });
 
-    it('ensures Temporary Search row renders neither thumbnail nor placeholder slot', async () => {
+    it('keeps the thumbnail column for Temporary Search rows so names stay aligned', async () => {
       const controller = runtime;
       const snap: LiveSearchSourceSnapshot = {
         loading: false,
@@ -3559,7 +3559,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       const customRow = container.querySelector('[data-source-id="c-test-1"]');
       expect(customRow).not.toBeNull();
       expect(customRow?.querySelector('[data-test="connection-item-thumbnail"]')).toBeNull();
-      expect(customRow?.querySelector('[data-test="connection-item-placeholder"]')).toBeNull();
+      expect(customRow?.querySelector('[data-test="connection-item-placeholder"]')).not.toBeNull();
 
       unmount();
     });

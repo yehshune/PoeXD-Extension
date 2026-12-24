@@ -23,7 +23,6 @@ export interface LiveSearchConnectionsContext {
   readonly activeItemMenuId: Readonly<Ref<string | null>>;
   readonly isGroupCollapsed: (groupId: string) => boolean;
   readonly toggleGroupCollapse: (groupId: string) => void;
-  readonly openAddConnection: () => void;
   readonly batchEnableGroup: (groupId: string) => void;
   readonly batchStopGroup: (groupId: string) => void;
   readonly clearPreviousConnections: () => void;
@@ -38,6 +37,9 @@ export interface LiveSearchConnectionsContext {
   ) => boolean;
   readonly isItemResultFilterTarget: (item: LiveSearchSourceItem) => boolean;
   readonly getItemResultCount: (item: LiveSearchSourceItem) => number;
+  /** 最近命中時間的顯示文字；沒有命中過為空字串 */
+  readonly hitLabel: (canonicalKey: string | null) => string;
+  readonly isFreshHit: (canonicalKey: string | null) => boolean;
   readonly startConnectionDrag: (
     item: LiveSearchSourceItem,
     groupId: string,
