@@ -429,7 +429,7 @@ const selectTitle = computed(() => {
           </span>
           <span
             v-if="isPartialIds"
-            class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground break-all leading-[1.25]"
+            class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground [overflow-wrap:anywhere] leading-[1.25]"
           >
             <span
               v-for="(line, lineIdx) in modSubLines"
@@ -456,7 +456,7 @@ const selectTitle = computed(() => {
           </span>
           <span
             v-else
-            class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground break-all whitespace-pre-line leading-[1.25]"
+            class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground [overflow-wrap:anywhere] whitespace-pre-line leading-[1.25]"
             ><template v-for="(segment, idx) in modNameSegments" :key="idx"
               ><mark v-if="segment.highlighted" class="mod-search-highlight">{{
                 segment.text
@@ -626,7 +626,7 @@ const selectTitle = computed(() => {
             >Lv.{{ tier.level }}</span
           >
           <span
-            class="tier-desc text-[length:var(--pxd-font-secondary)] group-hover/tier-row:text-accent-foreground flex-1 break-all whitespace-pre-line leading-[1.25]"
+            class="tier-desc text-[length:var(--pxd-font-secondary)] group-hover/tier-row:text-accent-foreground flex-1 [overflow-wrap:anywhere] whitespace-pre-line leading-[1.25]"
             :class="isTierRowSelected(tier, index) ? 'text-foreground' : 'text-muted-foreground'"
             ><template v-for="(segment, segIdx) in segments" :key="segIdx"
               ><mark v-if="segment.highlighted" class="mod-search-highlight">{{
