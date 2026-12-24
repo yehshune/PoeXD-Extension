@@ -50,7 +50,6 @@ export function createBoardBulkSellers(input: {
     return {
       ...progress,
       nextCount: Math.min(progress.remaining, COUNT_BATCH),
-      listBusy: listBusy.value,
       showDisabled: running || listBusy.value,
       quantity: prefs.buyQuantity.value,
       running,

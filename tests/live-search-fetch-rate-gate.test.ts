@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import {
-  computeRateLimitWaitMs,
+  computeRateLimitWait,
   LiveSearchFetchRateGate,
   parseRateLimitWindowPair,
   parseRetryAfterMs,
@@ -234,7 +234,7 @@ describe('Pure Rate Header Parser', () => {
       rules: [],
       retryAfterMs: null,
     });
-    expect(computeRateLimitWaitMs(emptyParsed, 200)).toBe(0);
+    expect(computeRateLimitWait(emptyParsed, 200)).toEqual({ restrictedMs: 0, estimatedMs: 0 });
   });
 });
 

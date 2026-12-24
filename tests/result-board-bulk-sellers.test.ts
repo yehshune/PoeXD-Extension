@@ -126,7 +126,7 @@ describe('bulk sellers in the workspace', () => {
     const host = createFakeResultBoardWorkspaceHost();
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
     host.setContinuation({ available: true, running: true });
-    expect(workspace.official.bulkSellers.view.value.listBusy).toBe(true);
+    expect(workspace.official.bulkSellers.view.value.showDisabled).toBe(true);
     await workspace.official.bulkSellers.run();
     expect(host.state.sellerFinderCalls).toEqual([]);
 
@@ -182,7 +182,6 @@ describe('OfficialBulkSellerRow', () => {
     const bulkSellers = computed<BulkSellersView>(() => ({
       ...current.value,
       nextCount: Math.min(current.value.remaining, 3),
-      listBusy: false,
       showDisabled: false,
       running: current.value.phase === 'sampling' || current.value.phase === 'counting',
       quantity,

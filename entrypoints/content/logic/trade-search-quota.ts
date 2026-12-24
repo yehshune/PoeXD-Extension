@@ -31,7 +31,7 @@ export interface SearchQuotaWindowView {
 export interface SearchQuotaView {
   /** 還能搜尋幾次：剩最少的那個區間 */
   remaining: number;
-  /** 官方禁止搜尋的剩餘秒數；沒有被限制時為 0 */
+  /** 還要等幾秒才能搜尋：官方禁止中，或有區間已經用滿；現在就能搜尋時為 0 */
   restrictedSeconds: number;
   windows: readonly SearchQuotaWindowView[];
   ageSeconds: number;
@@ -62,11 +62,7 @@ export function describeSearchQuota(
   const counted = lasting.length > 0 ? lasting : views;
   return {
     remaining: Math.max(0, Math.min(...counted.map(({ limit, used }) => limit - used))),
-    restrictedSeconds: Math.max(
-      0,
-      Math.ceil((nextAllowedAtMs - now) / 1000),
-      ...windows.map(({ cooldownLeft }) => Math.ceil(cooldownLeft - ageSeconds)),
-    ),
+    restrictedSeconds: Math.max(0, Math.ceil((nextAllowedAtMs - now) / 1000)),
     windows: views,
     ageSeconds,
   };

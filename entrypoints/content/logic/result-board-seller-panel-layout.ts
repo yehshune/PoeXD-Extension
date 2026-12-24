@@ -108,13 +108,15 @@ export function mountSellerPanelLayout(input: {
     const isTwoColumn = root.getAttribute(TWO_COLUMN_ATTR) === 'active';
     const contentWidth = results.clientWidth;
     const frame = isTwoColumn ? null : queryPageFrame(doc);
-    // 頁面留白夠大時側邊欄不推開頁面，直接疊在右側的留白上
-    const visibleRight =
-      (root.clientWidth || win.innerWidth) - readSidebarViewportInsets(doc).right;
-    const rightBound = frame
-      ? Math.min(frame.getBoundingClientRect().right, visibleRight) -
-        results.getBoundingClientRect().left
-      : contentWidth;
+    let rightBound = contentWidth;
+    if (frame) {
+      // 頁面留白夠大時側邊欄不推開頁面，直接疊在右側的留白上
+      const visibleRight =
+        (root.clientWidth || win.innerWidth) - readSidebarViewportInsets(doc).right;
+      rightBound =
+        Math.min(frame.getBoundingClientRect().right, visibleRight) -
+        results.getBoundingClientRect().left;
+    }
     const layout = resolveSellerPanelLayout({
       ...resolveCards(root, results),
       contentWidth,

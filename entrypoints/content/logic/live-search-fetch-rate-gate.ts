@@ -291,48 +291,29 @@ export function parseTradeRateLimitHeaders(
   };
 }
 
-/**
- * 依據伺服器回傳之速率限制狀態與 Retry-After 推導下次請求前必須等待的毫秒數。
- *
- * 准入規則：
- * 1. Active restriction: 任一 window 之 cooldownLeft > 0 時，等待最大有效 cooldown。
- * 2. Window exhausted: 任一 window 之 used >= limit 時，等待整個區間長度（滾動區間無法得知最舊一筆何時過期）。
- * 3. Retry-After: 若存在合法 Retry-After，與 window 推導出的等待時間取較大（較保守）值。
- */
-export function computeRateLimitWaitMs(
+export interface RateLimitWait {
+  /** 官方明說的限制：cooldown、Retry-After，或沒有說明多久的 429 */
+  restrictedMs: number;
+  /** 區間用滿時推估的整個區間長度（滾動區間無法得知最舊一筆何時過期） */
+  estimatedMs: number;
+}
+
+/** 依據伺服器回傳之速率限制狀態與 Retry-After 推導下次請求前必須等待的毫秒數；兩者取較大值。 */
+export function computeRateLimitWait(
   parsed: ParsedTradeRateLimitHeaders,
   status?: number,
   fallback429CooldownMs: number = DEFAULT_FALLBACK_429_COOLDOWN_MS,
-): number {
-  let maxWaitMs = 0;
-
-  if (parsed.retryAfterMs !== null && parsed.retryAfterMs > 0) {
-    maxWaitMs = Math.max(maxWaitMs, parsed.retryAfterMs);
+): RateLimitWait {
+  let restrictedMs = parsed.retryAfterMs ?? 0;
+  let estimatedMs = 0;
+  for (const { cooldownLeft, used, limit, window } of parsed.rules.flatMap(
+    (rule) => rule.windows,
+  )) {
+    if (cooldownLeft > 0) restrictedMs = Math.max(restrictedMs, Math.ceil(cooldownLeft * 1000));
+    else if (used >= limit) estimatedMs = Math.max(estimatedMs, Math.ceil(window * 1000));
   }
-
-  for (const rule of parsed.rules) {
-    for (const win of rule.windows) {
-      if (win.cooldownLeft > 0) {
-        maxWaitMs = Math.max(maxWaitMs, Math.ceil(win.cooldownLeft * 1000));
-      } else if (win.used >= win.limit) {
-        maxWaitMs = Math.max(maxWaitMs, Math.ceil(win.window * 1000));
-      }
-    }
-  }
-
-  if (status === 429 && maxWaitMs <= 0 && fallback429CooldownMs > 0) {
-    maxWaitMs = fallback429CooldownMs;
-  }
-
-  return maxWaitMs;
-}
-
-/** 官方明說正在限制（不是由區間用量推估） */
-function isRestricted({ retryAfterMs, rules }: ParsedTradeRateLimitHeaders): boolean {
-  return (
-    retryAfterMs !== null ||
-    rules.some(({ windows }) => windows.some(({ cooldownLeft }) => cooldownLeft > 0))
-  );
+  if (status === 429 && restrictedMs <= 0 && estimatedMs <= 0) restrictedMs = fallback429CooldownMs;
+  return { restrictedMs, estimatedMs };
 }
 
 /**
@@ -495,20 +476,21 @@ export class LiveSearchFetchRateGate implements ILiveSearchFetchRateGate {
       changed = true;
     }
 
-    const waitMs = computeRateLimitWaitMs(parsed, status, this.fallback429CooldownMs);
+    const { restrictedMs, estimatedMs } = computeRateLimitWait(
+      parsed,
+      status,
+      this.fallback429CooldownMs,
+    );
     const previousAllowedAtMs = this.nextAllowedAtMs;
     if (this.restrictedUntilMs <= now) this.restrictedUntilMs = 0;
-    if (this.estimatedUntilMs <= now) this.estimatedUntilMs = 0;
-    if (waitMs > 0 && (status === 429 || isRestricted(parsed))) {
-      this.restrictedUntilMs = Math.max(this.restrictedUntilMs, now + waitMs);
-    } else if (waitMs > 0) {
-      this.estimatedUntilMs = Math.max(this.estimatedUntilMs, now + waitMs);
-    } else if (parsed.rules.length > 0) {
-      this.estimatedUntilMs = 0;
+    if (restrictedMs > 0) {
+      this.restrictedUntilMs = Math.max(this.restrictedUntilMs, now + restrictedMs);
     }
+    if (parsed.rules.length > 0) this.estimatedUntilMs = estimatedMs > 0 ? now + estimatedMs : 0;
+    else if (this.estimatedUntilMs <= now) this.estimatedUntilMs = 0;
     if (this.nextAllowedAtMs !== previousAllowedAtMs) changed = true;
 
-    if (parsed.policy || parsed.rules.length > 0 || waitMs > 0) {
+    if (parsed.policy || parsed.rules.length > 0 || restrictedMs > 0) {
       this.observedAtMs = now;
       changed = true;
     }

@@ -221,13 +221,9 @@ export class ResultBoardContinuation {
       }
       if (!response.ok) {
         const { rateLimited, retryAfterSeconds } = response;
-        if (!rateLimited) return { ok: false, outcome: { kind: 'failed' } };
         return {
           ok: false,
-          outcome: {
-            kind: 'rate-limited',
-            ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
-          },
+          outcome: rateLimited ? { kind: 'rate-limited', retryAfterSeconds } : { kind: 'failed' },
         };
       }
       const found = [...new Set(response.data.result)];

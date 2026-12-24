@@ -267,7 +267,7 @@ const progressRatio = computed(() =>
             variant="outline"
             size="sm"
             class="flex-1"
-            :disabled="bulkSellers.phase === 'idle' && bulkSellers.listBusy"
+            :disabled="bulkSellers.phase === 'idle' && bulkSellers.showDisabled"
             :title="t('resultBoard.bulkSellers.hint')"
             data-board-bulk-find
             @click="openBulkSellers()"

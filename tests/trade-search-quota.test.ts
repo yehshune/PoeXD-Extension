@@ -60,12 +60,6 @@ describe('trade search quota', () => {
     expect(describeSearchQuota(gate.getStateSnapshot(), 0)?.windows).toHaveLength(4);
   });
 
-  it('holds back a request while a limit seen by the official page is active', () => {
-    const gate = createGate();
-    gate.observe(429, { ...HEADERS, 'x-rate-limit-ip-state': '9:10:60,9:60:0,9:300:0' });
-    expect(gate.getWaitMs()).toBe(60_000);
-  });
-
   it('drops its own estimate once a newer response shows free quota, but not an official limit', () => {
     let now = 0;
     const gate = new LiveSearchFetchRateGate({ timer: { now: () => now } });
@@ -75,7 +69,7 @@ describe('trade search quota', () => {
     now = 120_000;
     gate.observe(200, free);
     expect(gate.getWaitMs()).toBe(0);
-    gate.observe(429, { 'retry-after': '60' });
+    gate.observe(429, { ...HEADERS, 'x-rate-limit-ip-state': '9:10:60,9:60:0,9:300:0' });
     gate.observe(200, free);
     expect(gate.getWaitMs()).toBe(60_000);
     expect(describeSearchQuota(gate.getStateSnapshot(), now)?.restrictedSeconds).toBe(60);
