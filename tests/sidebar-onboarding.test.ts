@@ -151,27 +151,41 @@ describe('Sidebar first-install onboarding', () => {
   const query = (selector: string) => container.querySelector(selector) as HTMLElement | null;
   it('shows nothing for existing users without onboarding state', async () => {
     await mountSidebar();
-    expect(query('[data-onboarding-hint]')).toBeNull();
+    expect(query('.pxd-sidebar-wrapper')!.classList.contains('collapsed')).toBe(true);
     query('[data-sidebar-action="expand"]')!.click();
     await settle();
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toBeUndefined();
   });
 
+  const isPaneHidden = () => query('[data-test="bookmark-pane"]')!.style.display === 'none';
   const showsCard = () => query('[data-onboarding-welcome]') !== null;
   const freshExpanded = { [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false };
 
-  it('shows the hint dot while collapsed, then the welcome card', async () => {
+  it('opens itself once after install and shows only the welcome card', async () => {
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall });
-    expect(query('[data-onboarding-hint]')).not.toBeNull();
-
-    query('[data-sidebar-action="expand"]')!.click();
-    await settle();
+    expect(query('.pxd-sidebar-wrapper')!.classList.contains('collapsed')).toBe(false);
     expect(showsCard()).toBe(true);
+    expect(isPaneHidden()).toBe(true);
     // 只看過不算結束：重新整理後仍會出現
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toMatchObject({
       expandHintPending: false,
       tourPending: true,
     });
+
+    query('[data-sidebar-action="collapse"]')!.click();
+    await settle();
+    app!.unmount();
+    await mountSidebar();
+    expect(query('.pxd-sidebar-wrapper')!.classList.contains('collapsed')).toBe(true);
+  });
+
+  it('ends the welcome card when the user picks a tab', async () => {
+    await mountSidebar(freshExpanded);
+    query('[data-sidebar-tab="history"]')!.click();
+    await settle();
+    expect(showsCard()).toBe(false);
+    expect(query('[data-sidebar-tab="history"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(mockStorage[ONBOARDING_STORAGE_KEY]).toMatchObject({ tourPending: false });
   });
 
   it('reads the legacy welcomePending flag', async () => {
@@ -290,23 +304,22 @@ describe('Sidebar first-install onboarding', () => {
     },
   );
 
-  it('shows the update notice across all tabs without collapsed hint dot and dismisses it once closed', async () => {
+  it('shows the update notice across all tabs without opening the sidebar and dismisses it once closed', async () => {
     const versionUpdate = {
       tourPending: false,
       expandHintPending: false,
       updatePending: true,
-      lastSeenVersion: '1.19.0',
+      lastSeenVersion: '2.0.0',
     };
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: versionUpdate, isCollapsed_poe2: true });
-    // Does not show collapsed hint dot for updates
-    expect(query('[data-onboarding-hint]')).toBeNull();
+    expect(query('.pxd-sidebar-wrapper')!.classList.contains('collapsed')).toBe(true);
 
     query('[data-sidebar-action="expand"]')!.click();
     await settle();
 
     const notice = query('[data-onboarding-update]');
     expect(notice).not.toBeNull();
-    expect(notice!.textContent).toContain('v1.19.0');
+    expect(notice!.textContent).toContain('v2.0.0');
     const releaseLink = query(
       '[data-onboarding-action="release-notes"]',
     ) as HTMLAnchorElement | null;
@@ -328,7 +341,7 @@ describe('Sidebar first-install onboarding', () => {
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toEqual({
       tourPending: false,
       expandHintPending: false,
-      lastSeenVersion: '1.19.0',
+      lastSeenVersion: '2.0.0',
     });
   });
 
@@ -338,7 +351,7 @@ describe('Sidebar first-install onboarding', () => {
         tourPending: false,
         expandHintPending: false,
         updatePending: true,
-        lastSeenVersion: '1.19.0',
+        lastSeenVersion: '2.0.0',
       },
       isCollapsed_poe2: false,
     });
@@ -370,7 +383,7 @@ describe('Sidebar first-install onboarding', () => {
         tourPending: false,
         expandHintPending: false,
         updatePending: true,
-        lastSeenVersion: '1.19.0',
+        lastSeenVersion: '2.0.0',
         highlightsSinceVersion: '1.18.1',
       },
       isCollapsed_poe2: false,

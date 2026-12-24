@@ -236,8 +236,6 @@ useSidebarOverlayDismiss({
 });
 
 const {
-  showExpandHint,
-  isCollapsedTabExpanded,
   showWelcome,
   welcomeMarketAnswered,
   answerWelcomeMarket,
@@ -251,9 +249,18 @@ const {
   sidebarStateReady,
   preferencesReady,
   isCollapsed,
+  openSidebar: toggleCollapse,
   appVersion,
   gameVersion: version,
 });
+
+/** 首次使用卡片獨佔內容區時不顯示任何分頁 */
+const visibleTab = computed(() => (showWelcome.value ? '' : activeTab.value));
+/** 使用者自己選了分頁就不再停在首次使用卡片 */
+const selectTab = (tab: string) => {
+  if (showWelcome.value) finishWelcome();
+  setActiveTab(tab);
+};
 
 // 改版提示的新功能按鈕：切到系統設定分頁並捲到對應區塊或設定列
 const settingsFocusRequest = shallowRef<SettingsFocusRequest | null>(null);
@@ -323,6 +330,7 @@ const activeTabName = computed(() => {
       ? t('sidebar.nav.liveSearchSettings')
       : t('sidebar.nav.liveSearchConnections');
   }
+  if (showWelcome.value) return t('onboarding.welcome.title');
   return tabs.find((tab) => tab.id === activeTab.value)?.name ?? '';
 });
 
@@ -335,7 +343,7 @@ const usesPaneScroll = computed(() => usesSidebarPaneScroll(activeTab.value));
 
 /** 從「新增詞綴群組」旁的選單跳到側邊欄管理分頁。 */
 const openStatGroupTemplateManager = () => {
-  setActiveTab('stat-group-template');
+  selectTab('stat-group-template');
   if (isCollapsed.value) toggleCollapse();
 };
 
@@ -465,7 +473,6 @@ onUnmounted(() => {
           data-sidebar-action="expand"
           :data-edge="sidebarPosition"
           :data-dragging="isCollapsedTabDragging ? 'true' : undefined"
-          :data-peek-expanded="isCollapsedTabExpanded ? 'true' : undefined"
           @pointerdown="handleCollapsedTabPointerDown"
           @pointermove="handleCollapsedTabPointerMove"
           @pointerup="handleCollapsedTabPointerUp"
@@ -493,14 +500,6 @@ onUnmounted(() => {
             class="pxd-collapsed-tab-icon"
             :class="sidebarPosition === 'left' ? 'rotate-180' : ''"
           />
-          <!-- 初次安裝：尚未展開過側邊欄時的提示圓點（展開一次即消失） -->
-          <span
-            v-if="showExpandHint"
-            data-onboarding-hint
-            class="pointer-events-none absolute top-[3px] size-2 rounded-full bg-primary"
-            :class="sidebarPosition === 'left' ? 'right-[3px]' : 'left-[3px]'"
-            aria-hidden="true"
-          ></span>
         </Button>
 
         <!-- 展開狀態下的側邊欄本體 -->
@@ -512,7 +511,7 @@ onUnmounted(() => {
           <!-- 窄長功能導覽列 (Sidebar Panel) -->
           <SidebarNavRail
             :page-role="pageRole"
-            :active-tab="activeTab"
+            :active-tab="visibleTab"
             :primary-active-tab="primaryActiveTab"
             :nav-module-tabs="navModuleTabs"
             :tools-tab="toolsTab"
@@ -523,7 +522,7 @@ onUnmounted(() => {
             :sidebar-position="sidebarPosition"
             :toggle-hotkey="toggleHotkey"
             @collapse="toggleCollapse"
-            @select-tab="setActiveTab"
+            @select-tab="selectTab"
             @tab-intent="handleNavTabIntent"
             @open-live-search="handleOpenLiveSearch"
             @open-market-analytics="handleOpenMarketAnalytics"
@@ -591,7 +590,7 @@ onUnmounted(() => {
             >
               <!-- Normal 模式：按分頁渲染對應的子元件 -->
               <template v-if="pageRole === 'normal'">
-                <!-- 首次使用卡片：按完成或關閉前，切換分頁與重新整理都還在 -->
+                <!-- 首次使用卡片：獨佔內容區，按完成、關閉或選其他分頁才結束 -->
                 <div
                   v-if="showWelcome"
                   class="max-h-full shrink-0 overflow-y-auto px-[var(--pxd-pane-padding)] pt-[var(--pxd-pane-padding)]"
@@ -618,36 +617,36 @@ onUnmounted(() => {
                 <!-- 分頁第一次在展開的側邊欄顯示時才掛載，之後以 v-show 保留狀態 -->
                 <BookmarkPane
                   v-if="isTabMounted('bookmark') && isTabVisible('bookmark')"
-                  v-show="activeTab === 'bookmark'"
-                  :active="!isCollapsed && activeTab === 'bookmark'"
+                  v-show="visibleTab === 'bookmark'"
+                  :active="!isCollapsed && visibleTab === 'bookmark'"
                 />
                 <HistoryPane
                   v-if="isTabMounted('history') && isTabVisible('history')"
-                  v-show="activeTab === 'history'"
-                  :active="!isCollapsed && activeTab === 'history'"
+                  v-show="visibleTab === 'history'"
+                  :active="!isCollapsed && visibleTab === 'history'"
                 />
                 <StatGroupTemplatePane
                   v-if="isTabMounted('stat-group-template') && isTabVisible('stat-group-template')"
-                  v-show="activeTab === 'stat-group-template'"
+                  v-show="visibleTab === 'stat-group-template'"
                   :sidebar-position="sidebarPosition"
                 />
                 <PobBuildPane
                   v-if="isTabMounted('pob-build') && isTabVisible('pob-build')"
-                  v-show="activeTab === 'pob-build'"
+                  v-show="visibleTab === 'pob-build'"
                   :sidebar-position="sidebarPosition"
-                  :active="!isCollapsed && activeTab === 'pob-build'"
+                  :active="!isCollapsed && visibleTab === 'pob-build'"
                 />
                 <PinnedItemPane
                   v-if="isTabMounted('pinned-items') && isTabVisible('pinned-items')"
-                  v-show="activeTab === 'pinned-items'"
+                  v-show="visibleTab === 'pinned-items'"
                   :sidebar-position="sidebarPosition"
                 />
                 <!-- 設定分頁自帶 SidebarPane，確保工具列固定且捲軸只涵蓋下方設定區塊 -->
                 <SettingsPane
                   v-if="isTabMounted('settings')"
-                  v-show="activeTab === 'settings'"
+                  v-show="visibleTab === 'settings'"
                   :focus-request="settingsFocusRequest"
-                  :active="!isCollapsed && activeTab === 'settings'"
+                  :active="!isCollapsed && visibleTab === 'settings'"
                   :feature-status-request="featureStatusRequest"
                   @ready="settingsPaneReady = true"
                   @open-feature-status="openFeatureStatus"
@@ -655,7 +654,7 @@ onUnmounted(() => {
 
                 <!-- Outer-scroll pane: 功能說明由外層 ScrollArea 擁有 scrolling -->
                 <ScrollAreaRoot
-                  v-show="activeTab === 'tools'"
+                  v-show="visibleTab === 'tools'"
                   data-sidebar-outer-scroll
                   class="relative flex-1 min-h-0 overflow-hidden"
                 >
@@ -664,8 +663,8 @@ onUnmounted(() => {
                   >
                     <FeatureGuidePane
                       v-if="isTabMounted('tools')"
-                      v-show="activeTab === 'tools'"
-                      :active="!isCollapsed && activeTab === 'tools'"
+                      v-show="visibleTab === 'tools'"
+                      :active="!isCollapsed && visibleTab === 'tools'"
                       :open-request="featureGuideRequest"
                       @open-setting="openSettingsSection($event.section, $event.rowId)"
                       @open-destination="openGuideDestination"

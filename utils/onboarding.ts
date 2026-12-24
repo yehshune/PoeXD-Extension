@@ -13,14 +13,18 @@ import { isRecord } from './is-record';
 
 export const ONBOARDING_STORAGE_KEY = 'poexdOnboarding';
 
+export const MAX_TWO_COLUMN_HINT_SEARCHES = 3;
+
 export interface OnboardingState {
   /** 首次使用卡片尚未結束（按「完成」或關閉才結束，重新整理後仍會出現） */
   readonly tourPending: boolean;
   /** 已在首次使用卡片回答要不要用中文顯示市集 */
   readonly marketAnswered?: boolean;
-  /** 還沒提示過「視窗夠寬可以改成雙欄」（第一次有搜尋結果時提示一次） */
-  readonly twoColumnHintPending?: boolean;
-  /** 尚未展開過側邊欄（收合把手顯示提示圓點） */
+  /** 雙欄提示已出現過幾次搜尋；到 `MAX_TWO_COLUMN_HINT_SEARCHES` 次仍沒回答就不再提示 */
+  readonly twoColumnHintSearches?: number;
+  /** 已回答過雙欄提示，或原本就調整過雙欄 */
+  readonly twoColumnHintDone?: boolean;
+  /** 新安裝後第一次進市集要自動打開側邊欄；打開過就清除 */
   readonly expandHintPending: boolean;
   /** 尚未關閉側邊欄的改版更新提示 */
   readonly updatePending?: boolean;
@@ -58,10 +62,12 @@ function readTourPending(raw: Record<string, unknown>): boolean | undefined {
 /** 首次使用的進度欄位；更新擴充時原樣保留 */
 function pickSetupProgress(
   raw: Readonly<Record<string, unknown>> | OnboardingState,
-): Pick<OnboardingState, 'marketAnswered' | 'twoColumnHintPending'> {
+): Pick<OnboardingState, 'marketAnswered' | 'twoColumnHintSearches' | 'twoColumnHintDone'> {
+  const searches = raw.twoColumnHintSearches;
   return {
     ...(raw.marketAnswered === true ? { marketAnswered: true } : {}),
-    ...(raw.twoColumnHintPending === true ? { twoColumnHintPending: true } : {}),
+    ...(typeof searches === 'number' && searches > 0 ? { twoColumnHintSearches: searches } : {}),
+    ...(raw.twoColumnHintDone === true ? { twoColumnHintDone: true } : {}),
   };
 }
 
@@ -100,7 +106,6 @@ export function createInstallOnboardingState(
   return Object.freeze({
     tourPending: true,
     expandHintPending: true,
-    twoColumnHintPending: true,
     ...(version ? { lastSeenVersion: version } : {}),
   });
 }
@@ -110,6 +115,8 @@ export interface UpdateOnboardingInput {
   version: string | undefined;
   previousVersion?: string;
   current?: OnboardingState;
+  /** 使用者自己開關過雙欄，不必再介紹 */
+  twoColumnChosen?: boolean;
 }
 
 /**
@@ -118,14 +125,18 @@ export interface UpdateOnboardingInput {
  * 若首次使用卡片尚未結束，則僅更新版本號、不疊加改版提示。
  */
 export function createUpdateOnboardingState(input: UpdateOnboardingInput): OnboardingState | null {
-  const { reason, version, previousVersion, current = NO_ONBOARDING } = input;
+  const { reason, version, previousVersion, current = NO_ONBOARDING, twoColumnChosen } = input;
   if (reason !== 'update' || !version) return null;
   if (previousVersion === version || current.lastSeenVersion === version) return null;
+  const setupProgress = {
+    ...pickSetupProgress(current),
+    ...(twoColumnChosen ? { twoColumnHintDone: true } : {}),
+  };
   if (current.tourPending) {
     return Object.freeze({
       tourPending: true,
-      expandHintPending: current.expandHintPending,
-      ...pickSetupProgress(current),
+      expandHintPending: false,
+      ...setupProgress,
       lastSeenVersion: version,
     });
   }
@@ -138,7 +149,7 @@ export function createUpdateOnboardingState(input: UpdateOnboardingInput): Onboa
   return Object.freeze({
     tourPending: false,
     expandHintPending: false,
-    ...pickSetupProgress(current),
+    ...setupProgress,
     updatePending: true,
     lastSeenVersion: version,
     ...(highlightsSinceVersion ? { highlightsSinceVersion } : {}),
@@ -155,9 +166,24 @@ export function markMarketAnswered(state: OnboardingState): OnboardingState {
   return Object.freeze({ ...state, marketAnswered: true });
 }
 
-export function markTwoColumnHintSeen(state: OnboardingState): OnboardingState {
-  const { twoColumnHintPending: _, ...rest } = state;
-  return Object.freeze(rest);
+/** 新安裝與更新上來的使用者都會提示；還沒有狀態（資料未寫入）時先不提示 */
+export function shouldOfferTwoColumn(state: OnboardingState): boolean {
+  return (
+    state !== NO_ONBOARDING &&
+    !state.twoColumnHintDone &&
+    (state.twoColumnHintSearches ?? 0) < MAX_TWO_COLUMN_HINT_SEARCHES
+  );
+}
+
+export function countTwoColumnHintSearch(state: OnboardingState): OnboardingState {
+  return Object.freeze({
+    ...state,
+    twoColumnHintSearches: (state.twoColumnHintSearches ?? 0) + 1,
+  });
+}
+
+export function markTwoColumnHintDone(state: OnboardingState): OnboardingState {
+  return Object.freeze({ ...state, twoColumnHintDone: true });
 }
 
 /**
@@ -229,7 +255,8 @@ export function createOnboardingStore(area: OnboardingStorageArea): OnboardingSt
         next.tourPending === current.tourPending &&
         next.expandHintPending === current.expandHintPending &&
         Boolean(next.marketAnswered) === Boolean(current.marketAnswered) &&
-        Boolean(next.twoColumnHintPending) === Boolean(current.twoColumnHintPending) &&
+        next.twoColumnHintSearches === current.twoColumnHintSearches &&
+        Boolean(next.twoColumnHintDone) === Boolean(current.twoColumnHintDone) &&
         Boolean(next.updatePending) === Boolean(current.updatePending) &&
         next.lastSeenVersion === current.lastSeenVersion &&
         next.highlightsSinceVersion === current.highlightsSinceVersion &&

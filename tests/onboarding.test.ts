@@ -10,7 +10,9 @@ import {
   finishWelcome,
   markExpandHintSeen,
   markMarketAnswered,
-  markTwoColumnHintSeen,
+  countTwoColumnHintSearch,
+  markTwoColumnHintDone,
+  shouldOfferTwoColumn,
   parseOnboardingState,
   shouldOfferMarketTranslation,
   type OnboardingStorageArea,
@@ -37,11 +39,10 @@ function createArea(initial: Record<string, unknown> = {}) {
 }
 
 describe('createInstallOnboardingState', () => {
-  it('creates the welcome card, expand hint and two-column hint only for a fresh install', () => {
+  it('creates the welcome card and expand hint only for a fresh install', () => {
     expect(createInstallOnboardingState('install', '1.5.0')).toEqual({
       tourPending: true,
       expandHintPending: true,
-      twoColumnHintPending: true,
       lastSeenVersion: '1.5.0',
     });
   });
@@ -119,14 +120,14 @@ describe('createUpdateOnboardingState', () => {
     expect(
       createUpdateOnboardingState({
         reason: 'update',
-        version: '1.20.0',
-        previousVersion: '1.19.0',
+        version: '2.1.0',
+        previousVersion: '2.0.0',
         current: {
           tourPending: false,
           expandHintPending: false,
           updatePending: true,
           updateDismissedOn: 'poe1',
-          lastSeenVersion: '1.19.0',
+          lastSeenVersion: '2.0.0',
           highlightsSinceVersion: '1.17.1',
         },
       }),
@@ -134,8 +135,8 @@ describe('createUpdateOnboardingState', () => {
       tourPending: false,
       expandHintPending: false,
       updatePending: true,
-      lastSeenVersion: '1.20.0',
-      highlightsSinceVersion: '1.19.0',
+      lastSeenVersion: '2.1.0',
+      highlightsSinceVersion: '2.0.0',
     });
   });
 
@@ -210,7 +211,7 @@ describe('createUpdateOnboardingState', () => {
       }),
     ).toEqual({
       tourPending: true,
-      expandHintPending: true,
+      expandHintPending: false,
       lastSeenVersion: '1.6.1',
     });
   });
@@ -365,7 +366,7 @@ describe('首次使用進度', () => {
     tourPending: true,
     expandHintPending: false,
     marketAnswered: true,
-    twoColumnHintPending: true,
+    twoColumnHintSearches: 2,
     lastSeenVersion: '1.5.0',
   };
 
@@ -374,20 +375,31 @@ describe('首次使用進度', () => {
     expect(createUpdateOnboardingState({ ...update, current: pending })).toMatchObject({
       tourPending: true,
       marketAnswered: true,
-      twoColumnHintPending: true,
+      twoColumnHintSearches: 2,
     });
     expect(
       createUpdateOnboardingState({ ...update, current: finishWelcome(pending) }),
-    ).toMatchObject({ tourPending: false, twoColumnHintPending: true, updatePending: true });
+    ).toMatchObject({ tourPending: false, twoColumnHintSearches: 2, updatePending: true });
   });
 
   it('回答與看過提示都會寫回儲存', async () => {
-    const { twoColumnHintPending: _, marketAnswered: __, ...fresh } = pending;
-    const area = createArea({ [ONBOARDING_STORAGE_KEY]: { ...fresh, twoColumnHintPending: true } });
+    const { marketAnswered: _, ...fresh } = pending;
+    const area = createArea({ [ONBOARDING_STORAGE_KEY]: fresh });
     const store = createOnboardingStore(area);
     await store.update(markMarketAnswered);
     expect(await store.read()).toMatchObject({ marketAnswered: true });
-    await store.update(markTwoColumnHintSeen);
-    expect(await store.read()).not.toHaveProperty('twoColumnHintPending');
+    await store.update(countTwoColumnHintSearch);
+    expect(await store.read()).toMatchObject({ twoColumnHintSearches: 3 });
+    await store.update(markTwoColumnHintDone);
+    expect(await store.read()).toMatchObject({ twoColumnHintDone: true });
+  });
+
+  it('更新上來的舊使用者也會看到雙欄提示，自己開關過雙欄的除外', () => {
+    const update = { reason: 'update', version: '1.19.0', previousVersion: '1.18.1' };
+    expect(shouldOfferTwoColumn(NO_ONBOARDING)).toBe(false);
+    expect(shouldOfferTwoColumn(createUpdateOnboardingState(update)!)).toBe(true);
+    expect(
+      shouldOfferTwoColumn(createUpdateOnboardingState({ ...update, twoColumnChosen: true })!),
+    ).toBe(false);
   });
 });

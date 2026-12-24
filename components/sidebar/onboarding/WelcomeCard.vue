@@ -149,9 +149,9 @@ const HINT_CLASS = 'm-0 text-[length:var(--pxd-font-caption)] leading-[1.45] tex
     <header
       class="flex items-center justify-between gap-[var(--pxd-space-sm)] py-[var(--pxd-space-sm)] pr-[var(--pxd-space-sm)] pl-[var(--pxd-space-lg)]"
     >
-      <h2 class="m-0 text-[length:var(--pxd-font-body)] font-medium text-foreground">
-        {{ t('onboarding.welcome.title') }}
-      </h2>
+      <span class="text-foreground" aria-hidden="true">{{
+        t('settings.displayLocale.label')
+      }}</span>
       <div class="flex items-center gap-[var(--pxd-space-xs)]">
         <Select
           :model-value="displayLocale"

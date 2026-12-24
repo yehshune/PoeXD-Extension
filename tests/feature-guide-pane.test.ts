@@ -102,7 +102,7 @@ describe('FeatureGuidePane', () => {
       Array.from(container.querySelectorAll<HTMLElement>('[data-guide-group]')).map(
         (el) => el.dataset.guideGroup,
       ),
-    ).toEqual(['filters', 'results', 'sidebar']);
+    ).toEqual(['filters', 'results', 'layout', 'sidebar']);
     expect(itemIds()).toEqual(FEATURE_GUIDES.map(({ id }) => id));
     expect(itemIds()).toContain('item-normalizer');
     expect(itemIds()).not.toContain('result-board');

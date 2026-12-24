@@ -752,7 +752,7 @@ describe('injectCustomStyles offscreen result virtualization', () => {
     const customStyle = document.getElementById('poexd-custom-style') as HTMLStyleElement;
     expect(customStyle).not.toBeNull();
     expect(customStyle.textContent).toContain(
-      `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row`,
+      `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row:not(.controls) {`,
     );
     expect(customStyle.textContent).toContain('content-visibility: auto !important;');
     expect(customStyle.textContent).toContain(

@@ -38,7 +38,7 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = Object.freeze([
   },
   {
     id: 'sidebar-pinning',
-    release: '1.19',
+    release: '2.0',
     section: 'pageLayout',
     rowId: 'sidebar-pinned',
     labelKey: 'onboarding.update.highlight.sidebarPinning',
@@ -46,7 +46,7 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = Object.freeze([
   },
   {
     id: 'affix-selector',
-    release: '1.19',
+    release: '2.0',
     section: 'searchHotkeys',
     rowId: 'enable-affix-selector',
     labelKey: 'onboarding.update.highlight.affixSelector',
@@ -54,7 +54,7 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = Object.freeze([
   },
   {
     id: 'conversion-currency',
-    release: '1.19',
+    release: '2.0',
     section: 'resultDisplay',
     rowId: 'enable-price-comparison',
     labelKey: 'onboarding.update.highlight.conversionCurrency',
