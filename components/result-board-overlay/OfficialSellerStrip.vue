@@ -159,12 +159,6 @@ const collapseLabel = computed(() =>
     : t('resultBoard.officialFilter.collapseSellers'),
 );
 
-const closeLabel = computed(() =>
-  sellerStripView.value?.syncedFromSidebar
-    ? t('resultBoard.syncOfficial.showAll')
-    : t('resultBoard.syncOfficial.clearSeller'),
-);
-
 const loadProgress = computed(() => {
   const state = load.value;
   if (!state) return '';
@@ -212,7 +206,7 @@ const progressRatio = computed(() =>
           <FunnelX />
         </Button>
         <Button
-          v-if="sellerStripView.secondaryActive && !sellerStripView.syncedFromSidebar"
+          v-if="sellerStripView.secondaryActive"
           variant="ghost"
           size="icon-sm"
           :title="t('resultBoard.syncOfficial.showAll')"
@@ -253,8 +247,8 @@ const progressRatio = computed(() =>
         <Button
           variant="ghost"
           size="icon-sm"
-          :title="closeLabel"
-          :aria-label="closeLabel"
+          :title="t('resultBoard.syncOfficial.clearSeller')"
+          :aria-label="t('resultBoard.syncOfficial.clearSeller')"
           data-board-strip-close
           @click="strip.closeRanking()"
         >

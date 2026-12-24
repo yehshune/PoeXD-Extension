@@ -55,3 +55,5 @@ We upgrade **Rune Override (符文覆寫)** across `poexd-data` and `PoeXD-Exten
 - International PoE 2 exchange-rate loading needs an official Currency Exchange CDN fallback/overlay (already implemented for Taiwan and Market Analytics, ADR-0023 / ADR-0025) to obtain augment prices alongside core currency rates.
 - Previously saved Pinned Items lacking `socketedItems` still compute overrides from `runeMods` and `sockets`, but cannot detect Socket-Bound locks until re-pinned.
 - Result rows gain a lightweight custom hover card (mounted on hover, non-blocking to official `.s[data-field]` sort clicks) and contextual toolbar visibility that reduces width pressure in two-column layouts.
+
+_Note (2026-12-24): the Result Board's Sidebar pane was removed (ADR-0018), and its override filter and sorting, which had been switched off, went with it. Pinned Items and the official result rows are unchanged._

@@ -2,7 +2,7 @@
 /**
  * 官方結果數列「二次篩選」按鈕開啟的浮動面板：
  * 提供完整二次篩選（關鍵字、價格區間、只看可直購／隱藏已售出、必含獨立詞綴），
- * 狀態與側邊欄搜尋結果看板共用並直接以 CSS 過濾官方結果列。
+ * 直接以 CSS 過濾官方結果列。
  */
 import { computed, nextTick, onMounted, useTemplateRef } from 'vue';
 import { RotateCcw, Search, X } from '@lucide/vue';
@@ -266,8 +266,6 @@ onMounted(async () => {
             <ResultBoardModFilterPanel
               v-model:query="modPickerQuery"
               v-model:quick-filter="modQuickFilter"
-              open
-              embedded
               :options="modFilter.filteredOptions"
               :all-option-count="modFilter.options.length"
               :option-by-key="modFilter.optionByKey"

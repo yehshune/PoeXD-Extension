@@ -142,7 +142,7 @@ export const PAGE_FEATURE_DEFINITIONS: Readonly<Record<PageFeatureId, PageFeatur
     group: 'results',
     pages: SEARCH_RESULT_PAGES,
     evidence: '.poexd-board-quick-filters',
-    setting: moduleRow('sidebarModuleResultBoard', 'result-board'),
+    setting: resultRow('enable-result-quick-filter', 'sidebarModuleResultBoard'),
     hint: 'featureStatus.hint.search',
   },
   'result-mod-quick-filter': {

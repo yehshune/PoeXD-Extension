@@ -97,14 +97,6 @@ export const SIDEBAR_DESCRIPTORS = Object.freeze([
     descriptionKey: 'settings.modules.item.pinned-items.description',
   },
   {
-    id: 'result-board',
-    kind: 'module-tab',
-    preferenceKey: 'sidebarModuleResultBoard',
-    scrollMode: 'pane',
-    labelKey: 'sidebar.nav.resultBoard',
-    descriptionKey: 'settings.modules.item.result-board.description',
-  },
-  {
     id: 'live-search',
     kind: 'action',
     preferenceKey: 'sidebarModuleLiveSearch',

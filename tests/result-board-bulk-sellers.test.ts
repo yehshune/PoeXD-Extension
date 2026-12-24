@@ -51,7 +51,7 @@ describe('bulk sellers in the workspace', () => {
     const host = createFakeResultBoardWorkspaceHost();
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
     host.ingest([...entriesOf('Other#1', 5), ...entriesOf('Whale#1234', count)]);
-    host.board.filters.setOfficialSellerThreshold(options.threshold ?? 2);
+    host.board.filters.setSellerThreshold(options.threshold ?? 2);
     host.setSellerFinder(finderState());
     return { host, workspace, bulk: workspace.official.bulkSellers };
   }
@@ -60,11 +60,11 @@ describe('bulk sellers in the workspace', () => {
     const { host, workspace, bulk } = openSeller(3);
     await bulk.show('Whale#1234');
     expect(host.state.shownSellers).toEqual(['Whale#1234']);
-    expect(workspace.sellers.selectedAccount.value).toBe('Whale#1234');
+    expect(workspace.filterStore.getState().selectedSellerAccount).toBe('Whale#1234');
     expect(bulk.view.value.sellers[0].selected).toBe(true);
     await bulk.show('Whale#1234');
     expect(host.state.shownSellers).toHaveLength(1);
-    expect(workspace.sellers.selectedAccount.value).toBeNull();
+    expect(workspace.filterStore.getState().selectedSellerAccount).toBeNull();
     workspace.dispose();
   });
 
@@ -98,14 +98,14 @@ describe('bulk sellers in the workspace', () => {
     const { host, workspace, bulk } = openSeller(3, { threshold: 5 });
     await bulk.show('Whale#1234');
     expect(host.board.filters.getState().itemMinSellerCount).toBe(3);
-    expect(workspace.sellers.selectedAccount.value).toBe('Whale#1234');
+    expect(workspace.filterStore.getState().selectedSellerAccount).toBe('Whale#1234');
     workspace.dispose();
   });
 
   it('says so when the seller cannot be shown', async () => {
     const { host, workspace, bulk } = openSeller(1);
     await bulk.show('Whale#1234');
-    expect(workspace.sellers.selectedAccount.value).toBeNull();
+    expect(workspace.filterStore.getState().selectedSellerAccount).toBeNull();
     expect(host.state.toasts.at(-1)?.message).toBe('resultBoard.bulkSellers.notShown');
     host.state.showSellerOutcome = 'search-changed';
     await bulk.show('Whale#1234');

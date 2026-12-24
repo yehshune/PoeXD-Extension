@@ -71,7 +71,7 @@ export function buildGroupStashRegex(
 }
 
 /**
- * 倉庫搜尋字串的複製與「已複製」回饋，由 Result Board Workspace 持有（官方內嵌賣家帶與側邊欄共用），
+ * 倉庫搜尋字串的複製與「已複製」回饋，由 Result Board Workspace 持有，
  * 前往藏身處後的自動複製也會點亮同一份狀態。
  */
 export interface StashCopyFeedback {
@@ -80,7 +80,7 @@ export interface StashCopyFeedback {
 }
 
 /**
- * 倉庫分頁列共用的衍生狀態（官方內嵌賣家帶與側邊欄共用）。
+ * 倉庫分頁列共用的衍生狀態。
  * 「已複製」只在剪貼簿實際寫入成功後亮起，來源是 Workspace 的複製回饋狀態。
  */
 export function useStashSectionView(input: {

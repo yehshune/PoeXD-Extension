@@ -63,6 +63,13 @@ export const RESULT_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
     guideTarget: 'result-price',
   },
   {
+    id: 'enable-result-quick-filter',
+    key: 'sidebarModuleResultBoard',
+    labelKey: 'settings.resultQuickFilter.label',
+    detailsKey: 'settings.resultQuickFilter.tooltip',
+    keywordsKey: 'settings.resultQuickFilter.keywords',
+  },
+  {
     id: 'enable-result-mod-highlight',
     key: 'enableResultModHighlight',
     labelKey: 'settings.resultModHighlight.label',

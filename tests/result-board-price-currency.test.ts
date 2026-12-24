@@ -48,7 +48,6 @@ describe('Result Board selectable price filter currency', () => {
       entries,
       marks: {},
       hiddenAccounts: new Set(),
-      sortMode: 'official',
       instantOnly: false,
       hideSold: false,
       keyword: '',
@@ -77,7 +76,6 @@ describe('Result Board selectable price filter currency', () => {
       entries,
       marks: {},
       hiddenAccounts: new Set(),
-      sortMode: 'official',
       instantOnly: false,
       hideSold: false,
       keyword: '',
@@ -96,7 +94,6 @@ describe('Result Board selectable price filter currency', () => {
       entries,
       marks: {},
       hiddenAccounts: new Set(),
-      sortMode: 'official',
       instantOnly: false,
       hideSold: false,
       keyword: '',
@@ -153,7 +150,7 @@ describe('Result Board selectable price filter currency', () => {
     expect(store.getState().priceCurrency).toBeNull();
 
     // Typing a bound locks the smart-default currency so loading more results won't shift the unit
-    store.setPriceMinText('2', 'sidebar', 'chaos');
+    store.setPriceMinText('2', 'chaos');
     expect(store.getState().priceCurrency).toBe('chaos');
 
     // Manual currency switch updates immediately
@@ -161,7 +158,7 @@ describe('Result Board selectable price filter currency', () => {
     expect(store.getState().priceCurrency).toBe('divine');
 
     // Clearing price range unlocks currency back to smart auto-selection
-    store.clearPriceRange('sidebar');
+    store.clearPriceRange();
     expect(store.getState().priceCurrency).toBeNull();
 
     // Manual selection without bounds resets on new search

@@ -261,7 +261,7 @@ export interface Preferences {
   /** 結果列詞綴常駐顯示官方前後綴階級與數值範圍（`.lc.l .d`），不需逐行懸停 */
   enableResultModRanges: boolean;
   enableResultPobCopy: boolean;
-  /** 結果列左上角的「相似」按鈕（找相似，ADR-0020）；釘選物品與 Result Board 的入口不受影響 */
+  /** 結果列左上角的「相似」按鈕（找相似，ADR-0020）；釘選物品的入口不受影響 */
   enableResultSimilarSearch: boolean;
   enableSearchTilde: boolean;
   enableTierHelper: boolean;
@@ -312,6 +312,7 @@ export interface Preferences {
   sidebarModuleMarketAnalytics: boolean;
   sidebarModulePinnedItems: boolean;
   sidebarModulePobBuild: boolean;
+  /** 官方結果頁的二次篩選與賣家面板；鍵名沿用移除前的側邊欄看板分頁，保留使用者原本的開關 */
   sidebarModuleResultBoard: boolean;
   sidebarModuleStatGroupTemplates: boolean;
   sidebarPosition: SidebarPosition;

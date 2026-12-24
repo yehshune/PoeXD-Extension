@@ -17,13 +17,12 @@ vi.mock('@/utils/extension-protocol', () => ({
   },
 }));
 
-function setup({ collapsed = true, guideIdle = true, boardVisible = true, ready = true } = {}) {
+function setup({ collapsed = true, guideIdle = true, ready = true } = {}) {
   const isCollapsed = shallowRef(collapsed);
   const isReady = shallowRef(ready);
   const toggleCollapse = vi.fn(() => {
     isCollapsed.value = !isCollapsed.value;
   });
-  const selectResultBoardTab = vi.fn(() => boardVisible);
   const scope = effectScope();
   scope.run(() =>
     useSidebarExternalCommands({
@@ -31,10 +30,9 @@ function setup({ collapsed = true, guideIdle = true, boardVisible = true, ready 
       toggleCollapse,
       isReady,
       canToggle: () => guideIdle,
-      selectResultBoardTab,
     }),
   );
-  return { isCollapsed, isReady, toggleCollapse, selectResultBoardTab, stop: () => scope.stop() };
+  return { isCollapsed, isReady, toggleCollapse, stop: () => scope.stop() };
 }
 
 describe('useSidebarExternalCommands', () => {
@@ -84,22 +82,6 @@ describe('useSidebarExternalCommands', () => {
     await nextTick();
     expect(toggleCollapse).not.toHaveBeenCalled();
     stop();
-  });
-
-  it('opens the result board and expands only when the board tab is available', () => {
-    const shown = setup();
-    dispatchPoeEvent('poexd-open-result-board');
-    expect(shown.selectResultBoardTab).toHaveBeenCalled();
-    expect(shown.isCollapsed.value).toBe(false);
-    // 已展開時不再收合
-    dispatchPoeEvent('poexd-open-result-board');
-    expect(shown.isCollapsed.value).toBe(false);
-    shown.stop();
-
-    const hidden = setup({ boardVisible: false });
-    dispatchPoeEvent('poexd-open-result-board');
-    expect(hidden.toggleCollapse).not.toHaveBeenCalled();
-    hidden.stop();
   });
 
   it('stops listening when its scope ends', () => {

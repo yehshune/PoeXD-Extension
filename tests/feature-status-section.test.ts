@@ -66,7 +66,7 @@ describe('FeatureStatusSection', () => {
     vi.stubGlobal('navigator', { userAgent: 'UA', clipboard: { writeText } });
     await mountSection();
     pageFeatureHealth.setMissing([
-      { feature: 'result-quick-filter', detail: '.row-total' },
+      { feature: 'filter-affix-button', detail: '.filter-group' },
       { feature: 'result-price', detail: '.price' },
     ]);
     await nextTick();
@@ -74,7 +74,7 @@ describe('FeatureStatusSection', () => {
     expect($('[data-test="feature-status-summary"]')?.textContent).toMatch(/^2 項暫停/);
 
     const opened = vi.fn();
-    const stop = listenPoeEvent('poexd-open-result-board', opened);
+    const stop = listenPoeEvent('poexd-open-affix-modal', opened);
     const actions = container.querySelectorAll<HTMLElement>('[data-fallback-action]');
     expect(actions).toHaveLength(1);
     actions[0]!.click();

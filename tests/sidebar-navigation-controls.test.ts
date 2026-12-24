@@ -333,7 +333,7 @@ describe('Sidebar Navigation Controls Migration', () => {
       const navButtons = Array.from(
         container.querySelectorAll('.sidebar-nav button[data-sidebar-tab]'),
       );
-      expect(navButtons.length).toBe(8);
+      expect(navButtons.length).toBe(7);
       expect(navButtons[navButtons.length - 1]).toBe(settingsTab);
       expect(navButtons[navButtons.length - 2]).toBe(toolsTab);
 
@@ -813,7 +813,6 @@ describe('Sidebar Navigation Controls Migration', () => {
         'bookmark',
         'stat-group-template',
         'pinned-items',
-        'result-board',
         'tools',
         'settings',
       ]);

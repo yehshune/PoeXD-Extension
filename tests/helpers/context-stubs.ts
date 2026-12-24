@@ -1,13 +1,9 @@
-import { shallowRef, toRef, type MaybeRefOrGetter } from 'vue';
+import { toRef, type MaybeRefOrGetter } from 'vue';
 import {
   provideFilterAffixListContext,
   type FilterAffixListContext,
 } from '@/components/sidebar/filter-affix-context';
 import type { GenerationFilter } from '@/components/sidebar/composables/useAffixFilter';
-import {
-  provideResultBoardContext,
-  type ResultBoardContext,
-} from '@/components/sidebar/result-board/result-board-context';
 
 export interface StubFilterAffixListContextOptions extends Partial<
   Omit<
@@ -68,31 +64,5 @@ export function provideStubFilterAffixListContext(
     toggleTag: () => {},
     toggleExcludeTag: () => {},
     ...rest,
-  });
-}
-
-export function provideStubResultBoardContext(
-  overrides: Partial<ResultBoardContext> = {},
-): ResultBoardContext {
-  return provideResultBoardContext({
-    rates: shallowRef(undefined),
-    conversionCurrency: shallowRef('auto'),
-    currencies: shallowRef({}),
-    isExpanded: () => false,
-    cardSnapshot: () => undefined,
-    stashRegexForEntries: () => ({ parts: [], ambiguousIds: [], unpricedIds: [], tooLongIds: [] }),
-    stashCopy: { copied: shallowRef(null), copy: async () => true },
-    hideSeller: () => {},
-    travelSeller: () => {},
-    travelEntries: () => {},
-    togglePicked: () => {},
-    toggleGroupPicked: () => {},
-    toggleExpanded: () => {},
-    locate: () => {},
-    travel: () => {},
-    pin: () => {},
-    focusSeller: () => {},
-    openSimilar: () => {},
-    ...overrides,
   });
 }

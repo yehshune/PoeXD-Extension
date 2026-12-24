@@ -76,7 +76,6 @@ const SIDEBAR_CALLOUT_DESC_KEYS: Readonly<Record<SidebarDescriptorId, I18nKey>> 
   'stat-group-template': 'pageGuide.tour.sidebar.item.statGroupTemplate',
   'pob-build': 'pageGuide.tour.sidebar.item.pobBuild',
   'pinned-items': 'pageGuide.tour.sidebar.item.pinnedItems',
-  'result-board': 'pageGuide.tour.sidebar.item.resultBoard',
   'live-search': 'pageGuide.tour.sidebar.item.liveSearch',
   'market-analytics': 'pageGuide.tour.sidebar.item.marketAnalytics',
   tools: 'pageGuide.tour.sidebar.item.tools',

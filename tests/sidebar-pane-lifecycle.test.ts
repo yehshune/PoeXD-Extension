@@ -14,7 +14,6 @@ type PaneName =
   | 'stat-group-template'
   | 'pob-build'
   | 'pinned-items'
-  | 'result-board'
   | 'tools'
   | 'settings';
 
@@ -25,7 +24,6 @@ const lifecycle = vi.hoisted(() => {
     'stat-group-template': { mounts: 0, unmounts: 0 },
     'pob-build': { mounts: 0, unmounts: 0 },
     'pinned-items': { mounts: 0, unmounts: 0 },
-    'result-board': { mounts: 0, unmounts: 0 },
     tools: { mounts: 0, unmounts: 0 },
     settings: { mounts: 0, unmounts: 0 },
   };
@@ -87,9 +85,6 @@ vi.mock('@/components/sidebar/pob-build/PobBuildPane.vue', () => ({
 }));
 vi.mock('@/components/sidebar/pinned-items/PinnedItemPane.vue', () => ({
   default: createPaneStub('pinned-items'),
-}));
-vi.mock('@/components/sidebar/result-board/ResultBoardPane.vue', () => ({
-  default: createPaneStub('result-board'),
 }));
 vi.mock('@/components/sidebar/ToolsPane.vue', () => ({ default: createPaneStub('tools') }));
 vi.mock('@/components/sidebar/SettingsPane.vue', () => ({ default: createPaneStub('settings') }));

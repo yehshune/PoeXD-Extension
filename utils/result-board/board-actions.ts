@@ -1,5 +1,5 @@
 /**
- * 搜尋結果看板與官方頁內嵌賣家帶共用的純動作規則（前往藏身處目標挑選、失敗訊息、倉庫搜尋 Regex 自動複製段落）。
+ * 官方頁賣家面板的純動作規則（前往藏身處目標挑選、失敗訊息、倉庫搜尋 Regex 自動複製段落）。
  * Toast、剪貼簿與官方按鈕等副作用由 Result Board Workspace 經 host 執行。
  */
 import type { I18nKey } from '@/utils/i18n';

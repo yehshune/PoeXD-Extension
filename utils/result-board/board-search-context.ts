@@ -1,5 +1,5 @@
 /**
- * 搜尋結果看板（側邊欄）與官方頁快速篩選宿主共用的搜尋行組裝與聯盟解析輔助函式。
+ * 官方頁快速篩選使用的搜尋行組裝與聯盟解析輔助函式。
  */
 import type { PoeVersion } from '@/utils/trade-context';
 import { translateItemName, translateStatLines } from '@/utils/trade-stat-dictionary';

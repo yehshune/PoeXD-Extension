@@ -326,14 +326,6 @@ export class ResultBoardDom {
     return lines;
   }
 
-  /** 按下官方結果列上 PoeXD 的釘選按鈕；沒有按鈕時回傳 false */
-  clickPin(id: string): boolean {
-    const button = findOfficialRow(id, this.doc)?.querySelector<HTMLElement>('.poexd-pin-btn');
-    if (!button) return false;
-    button.click();
-    return true;
-  }
-
   /** 官方結果數列的快速篩選按鈕組（二次篩選／賣家數量）；結果列重繪後重新放回去並避開官方 layout-btn */
   ensureShortcut(): void {
     this.quickFilters.ensure();

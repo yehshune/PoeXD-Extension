@@ -109,7 +109,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
   pipeline.setSimilarSearchOpener((resultId, row) => {
     void session.open(resultId, anchorOf(row));
   });
-  // 釘選物品與結果看板的入口（一般搜尋頁與線上搜尋主控台皆提供）：面板貼齊側邊欄外側
+  // 釘選物品的入口（一般搜尋頁與線上搜尋主控台皆提供）：面板貼齊側邊欄外側
   const stopEntry = provideSimilarSearchEntry({
     version,
     open: (item, anchor, options) =>

@@ -56,10 +56,6 @@ const FALLBACK_ACTIONS: Partial<
     label: 'pageHealth.openAffixTable',
     run: () => dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 }),
   },
-  'result-quick-filter': {
-    label: 'pageHealth.openResultBoard',
-    run: () => dispatchPoeEvent('poexd-open-result-board'),
-  },
 };
 
 const STATUS_LABEL_KEYS: Readonly<Record<FeatureStatus, I18nKey>> = {

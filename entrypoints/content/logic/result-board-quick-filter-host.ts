@@ -2,7 +2,7 @@
  * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）與內嵌賣家帶的薄宿主：
  * 只負責面板錨點與定位、開啟時的頁面監聽、雙獨立 Shadow DOM 掛載（`result-board-overlay-mount.ts`）。
  * 篩選、投影、官方過濾同步與賣家動作都來自本頁共用的 Result Board Workspace，
- * 因此即使側邊欄從未開啟也能即時以 CSS 過濾官方結果列，並與側邊欄共用同一份狀態。
+ * 不需要開啟側邊欄。
  */
 import { computed, createApp, effectScope, shallowReadonly, shallowRef, watch } from 'vue';
 import OfficialQuickFilterHost from '@/components/result-board-overlay/OfficialQuickFilterHost.vue';
@@ -75,8 +75,7 @@ export function mountResultBoardQuickFilterHost(
   const doc = input.doc ?? document;
   const win = doc.defaultView ?? window;
   const workspace = input.workspace ?? getResultBoardWorkspace(runtime);
-  const { official } = workspace;
-  const { store } = workspace.filters;
+  const { official, actions, filterStore: store } = workspace;
 
   const scope = effectScope();
 
@@ -244,22 +243,21 @@ export function mountResultBoardQuickFilterHost(
     placement,
     secondaryView: official.secondaryView,
     sellerView: official.sellerView,
-    setKeyword: (value: string) => store.setKeyword(value, 'official'),
-    setPriceMin: (value: string) => store.setPriceMinText(value, 'official', currencyCode()),
-    setPriceMax: (value: string) => store.setPriceMaxText(value, 'official', currencyCode()),
+    setKeyword: (value: string) => store.setKeyword(value),
+    setPriceMin: (value: string) => store.setPriceMinText(value, currencyCode()),
+    setPriceMax: (value: string) => store.setPriceMaxText(value, currencyCode()),
     setPriceCurrency: (currency: string) => store.setPriceCurrency(currency),
-    clearPrice: () => store.clearPriceRange('official'),
-    setInstantOnly: (value: boolean) => store.setInstantOnly(value, 'official'),
-    setHideSold: (value: boolean) => store.setHideSold(value, 'official'),
+    clearPrice: () => store.clearPriceRange(),
+    setInstantOnly: (value: boolean) => store.setInstantOnly(value),
+    setHideSold: (value: boolean) => store.setHideSold(value),
     setModPickerQuery: (value: string) => store.setModPickerQuery(value),
     setModQuickFilter: (value: BoardModQuickFilter) => store.setModQuickFilter(value),
-    selectMod: (key: string, maxTier?: BoardModTierCap) =>
-      store.setModCondition(key, maxTier, 'official'),
-    toggleMod: (key: string) => store.toggleModOption(key, 'official'),
-    removeMod: (key: string) => store.removeModCondition(key, 'official'),
-    clearMods: () => store.clearModConditions('official'),
+    selectMod: (key: string, maxTier?: BoardModTierCap) => store.setModCondition(key, maxTier),
+    toggleMod: (key: string) => store.toggleModOption(key),
+    removeMod: (key: string) => store.removeModCondition(key),
+    clearMods: () => store.clearModConditions(),
     resetSecondary: () => store.resetSecondaryFilters(),
-    setOfficialSellerThreshold: (value: number) => store.setOfficialSellerThreshold(value),
+    setOfficialSellerThreshold: (value: number) => store.setSellerThreshold(value),
     close,
   };
 
@@ -267,15 +265,15 @@ export function mountResultBoardQuickFilterHost(
     sellerStripView: official.sellerStripView,
     panelMode: shallowReadonly(panelMode),
     sellerStripLoad: official.sellerStripLoad,
-    setOfficialSellerThreshold: (value: number) => store.setOfficialSellerThreshold(value),
-    selectSellerAccount: workspace.sellers.select,
-    togglePickedEntry: workspace.selection.togglePicked,
+    setOfficialSellerThreshold: (value: number) => store.setSellerThreshold(value),
+    selectSellerAccount: (account: string | null) => store.selectSellerAccount(account),
+    togglePickedEntry: actions.togglePicked,
     togglePickedGroup: (ids: readonly string[]) => store.togglePickedIds(ids),
-    locate: workspace.actions.locate,
-    travelEntries: workspace.actions.travelEntries,
-    stashCopy: workspace.selection.stashCopy,
-    hideSeller: workspace.sellers.hide,
-    showAllSellers: workspace.sellers.showAll,
+    locate: actions.locate,
+    travelEntries: actions.travelEntries,
+    stashCopy: actions.stashCopy,
+    hideSeller: actions.hideSeller,
+    showAllSellers: actions.showAllSellers,
     portal: shallowReadonly(stripPortal),
     loadMore: official.loadMore,
     stopLoading: official.stopLoading,
@@ -289,7 +287,7 @@ export function mountResultBoardQuickFilterHost(
     selectLoadPreset: official.selectLoadPreset,
     clearSecondary: () => store.resetSecondaryFilters(),
     closeRanking: official.closeSellerRanking,
-    restoreOfficial: () => restoreOfficialResults(doc, () => store.handleOfficialBannerReset()),
+    restoreOfficial: () => restoreOfficialResults(doc, () => store.resetAllFilters()),
   };
 
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {

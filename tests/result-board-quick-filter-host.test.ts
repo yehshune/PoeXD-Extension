@@ -5,8 +5,7 @@ import {
   disposeResultBoardWorkspace,
   getResultBoardWorkspace,
 } from '@/components/sidebar/result-board-workspace';
-import { createApp, h, nextTick } from 'vue';
-import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
+import { nextTick } from 'vue';
 import {
   computePopoverPlacement,
   mountResultBoardQuickFilterHost,
@@ -109,7 +108,6 @@ describe('result-board-quick-filter-host', () => {
   let cache: TradeResultCache;
   let runtime: ResultBoardRuntime;
   let host: ResultBoardQuickFilterHost;
-  let unmountSidebar: (() => void) | undefined;
 
   beforeEach(async () => {
     setActiveDisplayLocalePreference('zh-TW');
@@ -133,8 +131,6 @@ describe('result-board-quick-filter-host', () => {
   });
 
   afterEach(() => {
-    unmountSidebar?.();
-    unmountSidebar = undefined;
     host.dispose();
     disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
@@ -311,45 +307,6 @@ describe('result-board-quick-filter-host', () => {
     expect(secondaryBtn.querySelector('.poexd-board-filter-badge')?.textContent).toBe('3');
   });
 
-  it('shares filter state bidirectionally with Sidebar ResultBoardPane', async () => {
-    deliverResults(cache, [
-      { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },
-      { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 20 },
-      { id: 'b1', account: 'SellerB#2', name: 'Gamma', amount: 30 },
-      { id: 'c1', account: 'SellerC#3', name: 'Delta', amount: 40 },
-    ]);
-    await flush();
-
-    // 從官方分割按鈕左側一鍵套用賣家 ≥ 2
-    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
-    await flush();
-    expect(hiddenRowIds()).toEqual(['b1', 'c1']);
-
-    // 打開側邊欄 ResultBoardPane，應同步進入賣家分組模式（顯示 SellerA#1）與啟用中的「賣家 ≥ 2」開關
-    const sidebarContainer = document.createElement('div');
-    document.body.appendChild(sidebarContainer);
-    const app = createApp({ render: () => h(ResultBoardPane) });
-    app.mount(sidebarContainer);
-    unmountSidebar = () => {
-      app.unmount();
-      sidebarContainer.remove();
-    };
-    await flush();
-
-    expect(sidebarContainer.querySelectorAll('[data-board-seller]')).toHaveLength(1);
-    const sidebarSellerToggle = sidebarContainer.querySelector<HTMLButtonElement>(
-      '[data-board-seller-filter-toggle]',
-    )!;
-    expect(sidebarSellerToggle.getAttribute('aria-pressed')).toBe('true');
-    expect(sidebarSellerToggle.textContent).toContain('賣家 ≥ 2');
-
-    // 在側邊欄點左側開關關閉賣家篩選 → 回到物品清單且官方結果列同步還原
-    sidebarSellerToggle.click();
-    await flush();
-    expect(hiddenRowIds()).toEqual([]);
-    expect(sidebarContainer.querySelectorAll('[data-board-entry-id]')).toHaveLength(4);
-  });
-
   it('closes popover on Escape or outside click, and resets filters on new search', async () => {
     deliverResults(cache, [
       { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },
@@ -402,7 +359,7 @@ describe('result-board-quick-filter-host', () => {
     expect(placed.maxHeight).toBe(800 - 56 - 8);
   });
 
-  it('keeps official buttons inactive for sidebar-only filters and opening seller menu alone does not activate direct mode', async () => {
+  it('opening the seller menu alone does not start filtering', async () => {
     deliverResults(cache, [
       { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },
       { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 20 },
@@ -411,17 +368,7 @@ describe('result-board-quick-filter-host', () => {
     ]);
     await flush();
 
-    // 側邊欄設定條件但未開啟同步：官方結果列不應隱藏，官方按鈕也不應顯示為啟用中
-    runtime.filters.setKeyword('Alpha', 'sidebar');
-    await flush();
-    const secondaryBtn = document.querySelector<HTMLButtonElement>(
-      '[data-board-official-filter-toggle]',
-    )!;
-    expect(hiddenRowIds()).toEqual([]);
-    expect(secondaryBtn.classList.contains('poexd-active')).toBe(false);
-    expect(secondaryBtn.querySelector('.poexd-board-filter-badge')).toBeNull();
-
-    // 僅展開官方賣家門檻選單（未點門檻按鈕）不應誤觸 direct 模式把側邊欄條件套到官方列
+    // 僅展開官方賣家門檻選單（未點門檻按鈕）不應開始過濾官方結果列
     const sellerMenuBtn = document.querySelector<HTMLButtonElement>(
       '[data-board-official-seller-count-menu]',
     )!;
@@ -434,7 +381,7 @@ describe('result-board-quick-filter-host', () => {
     expect(hiddenRowIds()).toEqual([]);
   });
 
-  it('loads rates when sidebar updates price bounds during direct mode and reveals official keyword in Sidebar', async () => {
+  it('loads rates once a price bound is set and applies it to the official rows', async () => {
     deliverResults(cache, [
       { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10, currency: 'chaos' },
       { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 200, currency: 'chaos' },
@@ -443,13 +390,13 @@ describe('result-board-quick-filter-host', () => {
     ]);
     await flush();
 
-    // 先由官方按鈕一鍵開啟賣家 ≥ 2（尚未打開二次篩選面板），再從側邊欄設定最高價 50c
+    // 先由官方按鈕一鍵開啟賣家 ≥ 2（尚未打開二次篩選面板），再設定最高價 50c
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();
     expect(hiddenRowIds()).toEqual(['b1', 'c1']);
 
-    // 從側邊欄新增價格上限後，宿主應自動補載匯率並讓官方結果列與徽章立即套用價格條件
-    runtime.filters.setPriceMaxText('50', 'sidebar');
+    // 新增價格上限後，宿主應自動補載匯率並讓官方結果列與徽章立即套用價格條件
+    runtime.filters.setPriceMaxText('50');
     await flush();
     // SellerA 只剩 a1 <= 50c（1 件 < 2 件門檻），因此全部隱藏
     expect(hiddenRowIds()).toEqual(['a1', 'a2', 'b1', 'c1']);
@@ -457,26 +404,6 @@ describe('result-board-quick-filter-host', () => {
       document.querySelector('[data-board-official-filter-toggle] .poexd-board-filter-badge')
         ?.textContent,
     ).toBe('1');
-
-    // 在官方設定關鍵字後打開側邊欄，搜尋框應自動顯示該關鍵字
-    runtime.filters.resetAllFilters();
-    runtime.filters.setKeyword('Alpha', 'official');
-    await flush();
-
-    const sidebarContainer = document.createElement('div');
-    document.body.appendChild(sidebarContainer);
-    const app = createApp({ render: () => h(ResultBoardPane) });
-    app.mount(sidebarContainer);
-    unmountSidebar = () => {
-      app.unmount();
-      sidebarContainer.remove();
-    };
-    await flush();
-
-    const sidebarKeywordInput =
-      sidebarContainer.querySelector<HTMLInputElement>('[data-board-keyword]');
-    expect(sidebarKeywordInput).not.toBeNull();
-    expect(sidebarKeywordInput!.value).toBe('Alpha');
   });
 
   it('resets hideSold on new search in direct mode and hides quick filters during Similar Item Search batches', async () => {
@@ -632,7 +559,7 @@ describe('result-board-quick-filter-host', () => {
     expect(shadow.querySelector('[data-board-official-load-bar]')).toBeNull();
   });
 
-  it('renders inline non-occluding seller strip, locks seller rows, copies stash regex, and syncs inline item picks with Sidebar', async () => {
+  it('renders inline non-occluding seller strip, locks seller rows, copies stash regex, and applies inline item picks', async () => {
     const resultset = document.querySelector('.resultset')!;
     resultset.innerHTML = ['a1', 'a2', 'b1', 'b2', 'c1']
       .map((id) => `<div class="row" data-id="${id}"></div>`)
@@ -718,7 +645,7 @@ describe('result-board-quick-filter-host', () => {
     expect(fullRegex).toContain('Victory Nock');
     expect(fullRegex).toContain('Gale Horn');
 
-    // 展開「挑選物品」內嵌勾選清單，取消勾選 a2 → Regex 即時排掉 Gale Horn，且與側邊欄共用勾選狀態
+    // 展開「挑選物品」內嵌勾選清單，取消勾選 a2 → Regex 即時排掉 Gale Horn
     stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-pick-toggle]')!.click();
     await flush();
     const pickItems = stripShadow.querySelectorAll('[data-board-strip-item-pick]');

@@ -5,7 +5,7 @@
  * - 定位、捷徑按鈕與官方過濾橫條委由內部 `ResultBoardDom`
  * - 前往藏身處狀態機與 whisper 配對委由內部 `ResultBoardTravel`
  *
- * 只在一般頁的搜尋模式啟用；側邊欄透過 `getResultBoardRuntime()` 取用。
+ * 只在一般頁的搜尋模式啟用；其他模組透過 `getResultBoardRuntime()` 取用。
  */
 import {
   isSimilarBatchActive,
@@ -13,9 +13,6 @@ import {
   subscribeSimilarBatchActive,
 } from '@/utils/similar-search-ids';
 import { listenPoeEvent, parsePoeFetchResponse } from '@/utils/event-contracts';
-import { resolvePageLocale } from '@/utils/locale-resolution';
-import { capturePinnedCardDom } from '@/utils/pinned-card-dom';
-import { createPinnedItemSnapshot, type PinnedItemSnapshot } from '@/utils/pinned-items';
 import {
   parseFetchFailure,
   parseRateLimitObservation,
@@ -212,11 +209,6 @@ export class ResultBoardRuntime {
     return this.dom.readEntrySearchLines(id);
   }
 
-  /** 按下官方結果列上 PoeXD 的釘選按鈕（與在結果列上釘選相同）；沒有按鈕時回傳 false */
-  pin(id: string): boolean {
-    return this.dom.clickPin(id);
-  }
-
   /** 官方結果數列的快速篩選按鈕組；結果列重繪後重新放回去並避開官方 layout-btn */
   ensureShortcut(): void {
     if (!this.enabled) return;
@@ -352,33 +344,9 @@ export class ResultBoardRuntime {
     this.dom.syncOfficialFilter(filter);
   }
 
-  /** 讀取結果快取內的原始物品 JSON（供找相似等側邊欄功能取用，避免 UI 直接跨 seam 讀快取） */
+  /** 讀取結果快取內的原始物品 JSON（避免 UI 直接跨 seam 讀快取） */
   readEntryItem(id: string): unknown {
     return this.cache.get(id)?.item;
-  }
-
-  /** 擷取展開檢視用的官方卡片快照（封裝官方 DOM 與快取讀取，避免 UI 直接跨 seam 擷取） */
-  captureCardSnapshot(
-    id: string,
-    version: PoeVersion,
-    resolveLeague: (entryLeague?: string) => string | undefined,
-  ): PinnedItemSnapshot | undefined {
-    const entry = this.cache.get(id);
-    const league = resolveLeague(entry?.league);
-    if (!entry || !league) return undefined;
-    const row = findOfficialRow(id, this.doc);
-    return createPinnedItemSnapshot(
-      entry,
-      {
-        gameVersion: version,
-        origin: window.location.origin,
-        league,
-        sourceSearchId: entry.sourceSearchId,
-        locale: resolvePageLocale(),
-        card: row ? capturePinnedCardDom(row) : undefined,
-      },
-      this.now(),
-    );
   }
 
   cleanup(): void {
@@ -554,7 +522,7 @@ export class ResultBoardRuntime {
 
 let shared: ResultBoardRuntime | undefined;
 
-/** runtime 與側邊欄共用的看板接線（同一個 content script 世界） */
+/** runtime 與 Workspace 共用的看板接線（同一個 content script 世界） */
 export function getResultBoardRuntime(): ResultBoardRuntime {
   shared ??= new ResultBoardRuntime();
   return shared;

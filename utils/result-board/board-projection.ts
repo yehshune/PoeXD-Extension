@@ -1,8 +1,6 @@
 /**
- * 搜尋結果看板的統一投影介面（單一外部 seam）：
- * - 以同一套過濾通道（關鍵字、詞綴、價格區間、隱藏已售出、只看可直購、隱藏賣家）同時驅動物品清單、賣家分組與官方頁快速篩選
- * - 關閉賣家篩選（`itemMinSellerCount === 0`）時呈現物品清單；開啟賣家篩選（`itemMinSellerCount >= 2`）時轉為賣家分組模式
- * - 展開賣家卡片時按需計算倉庫分頁分組與價格排序
+ * 搜尋結果看板的統一投影介面（單一外部 seam）：以同一套過濾通道（關鍵字、詞綴、價格區間、
+ * 隱藏已售出、只看可直購、隱藏賣家、賣家件數）算出要保留的官方結果列與賣家名單。
  */
 import {
   convertPrice,
@@ -17,7 +15,6 @@ import {
   BOARD_MOD_QUICK_FILTERS,
   BOARD_MOD_TIER_CAPS,
   aggregateBoardModOptions,
-  describeMatchedMods,
   filterModOptions,
   matchesModConditions,
   type BoardModAffixKind,
@@ -28,20 +25,11 @@ import {
   type BoardModTierCap,
 } from './board-mods';
 import {
-  availableSortModes,
   filterEntries,
   matchesBoardEntry,
   parseSearchTokens,
-  sortEntries,
-  type BoardSortMode,
+  sortEntriesByPrice,
 } from './board-query';
-import {
-  isOverrideFilterActive,
-  matchesBoardOverrideFilter,
-  type BoardOverrideFilter,
-  type BoardOverrideMetricKey,
-  type BoardOverrideMetricsResult,
-} from './board-override';
 import {
   aggregateSellers,
   filterSellers,
@@ -58,8 +46,6 @@ import type { BoardMark, CurrencyDisplay } from './board-session';
 export {
   BOARD_MOD_QUICK_FILTERS,
   BOARD_MOD_TIER_CAPS,
-  availableSortModes,
-  describeMatchedMods,
   sumPrices,
   type BoardModAffixKind,
   type BoardModCondition,
@@ -67,10 +53,6 @@ export {
   type BoardModQuickFilter,
   type BoardModRoll,
   type BoardModTierCap,
-  type BoardOverrideFilter,
-  type BoardOverrideMetricKey,
-  type BoardOverrideMetricsResult,
-  type BoardSortMode,
   type PriceRange,
   type PriceTotal,
   type SellerStashGroup,
@@ -85,15 +67,6 @@ export function parsePriceBound(value: string): number | undefined {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
-export interface PriceSummary {
-  /** 匯率快照的主通貨 */
-  currency: string;
-  min: number;
-  median: number;
-  /** 參與計算（能換算）的件數 */
-  count: number;
-}
-
 export interface PriceFilterCurrencyOption {
   readonly code: string;
   readonly display?: CurrencyDisplay;
@@ -106,7 +79,7 @@ export interface ResolvedBoardPriceFilterModel {
 }
 
 /**
- * 統一解析看板與官方二次篩選的價格區間幣別：
+ * 解析二次篩選的價格區間幣別：
  * - 尚未手動鎖定（`selectedCurrency === null`）時，依目前搜尋結果的中位價套用換算階梯自動預選
  * - 已手動選定且在目前快照內有效時沿用所選幣別
  */
@@ -131,7 +104,7 @@ export function resolveBoardPriceFilterModel(input: {
   if (selectedCurrency && optionCodes.includes(selectedCurrency as (typeof optionCodes)[number])) {
     currencyCode = selectedCurrency;
   } else {
-    const median = summarizePrices(entries, rates)?.median;
+    const median = medianPrice(entries, rates);
     currencyCode = resolveDefaultPriceFilterCurrency(
       version,
       rates,
@@ -151,7 +124,6 @@ export interface BoardViewProjectionInput {
   entries: readonly BoardEntry[];
   marks: Readonly<Record<string, BoardMark>>;
   hiddenAccounts: ReadonlySet<string>;
-  sortMode: BoardSortMode;
   instantOnly: boolean;
   hideSold: boolean;
   keyword: string;
@@ -159,68 +131,50 @@ export interface BoardViewProjectionInput {
   priceMax?: number;
   /** `priceMin`／`priceMax` 所使用的通貨代碼；省略時以 `rates.primary` 解讀 */
   priceCurrency?: string;
-  /** 賣家分組篩選的「至少可直購 N 件」門檻（0 表示關閉、顯示物品清單；>= 2 表示開啟賣家分組模式） */
+  /** 賣家分組篩選的「至少可直購 N 件」門檻（0 表示關閉） */
   itemMinSellerCount?: number;
   /** 官方頁賣家列鎖定的單一賣家帳號（null／未設表示顯示全部符合門檻的賣家） */
   selectedSellerAccount?: string | null;
   modConditions: readonly BoardModCondition[];
   modPickerQuery: string;
   modQuickFilter: BoardModQuickFilter;
-  /** PoE 2 符文覆寫動態指標篩選與預先算好的覆寫指標表 */
-  overrideFilter?: BoardOverrideFilter;
-  overrideMetrics?: BoardOverrideMetricsResult;
   rates: CurrencyRateSnapshot | undefined;
   extraSearchLines?: (entry: BoardEntry) => readonly string[];
   resolveStatLabel: (hash: string) => string;
 }
 
 export interface BoardViewProjection {
-  soldIds: ReadonlySet<string>;
   hasSoldEntries: boolean;
   hasMixedInstantBuyout: boolean;
   conversionAvailable: boolean;
-  sortModes: readonly BoardSortMode[];
   filteredEntries: readonly BoardEntry[];
-  /** 套用所有二次篩選後、套用 `itemMinSellerCount` 前，每位賣家的可直購件數 */
-  filteredSellerInstantCounts: ReadonlyMap<string, number>;
   /** 依目前條件與 `itemMinSellerCount` 聚合出的全部符合賣家（不受 `selectedSellerAccount` 鎖定影響，供官方頁賣家晶片列切換使用） */
   itemSellers: readonly SellerSummary[];
-  /** 賣家分組列表（套用 `itemMinSellerCount` 與 `selectedSellerAccount` 鎖定後的最終賣家列表） */
-  sellers: readonly SellerSummary[];
   /** 經目前 `itemSellers` 校驗後的有效鎖定賣家帳號（過期或不存在時自動收斂為 null） */
   selectedSellerAccount: string | null;
   /** 符合 `itemMinSellerCount` 門檻的總物品數（不受單一賣家鎖定影響，與 `itemSellers.length` 同口徑） */
   qualifyingSellerItemCount: number;
-  /**
-   * 每位賣家在目前過濾通道結果中的可直購件數；
-   * 物品清單用來標示「同賣家 ×N」
-   */
+  /** 套用二次篩選後、套用 `itemMinSellerCount` 前，每位賣家的可直購件數 */
   sellerInstantCounts: ReadonlyMap<string, number>;
   modOptions: readonly BoardModOption[];
   filteredModOptions: readonly BoardModOption[];
   modOptionByKey: ReadonlyMap<string, BoardModOption>;
-  priceSummary: PriceSummary | undefined;
-  /** 目前看板結果批次中實際存在的 PoE 2 符文覆寫指標（無可用裝備時為空陣列） */
-  availableOverrideMetrics: readonly BoardOverrideMetricKey[];
   hasActiveFilters: boolean;
   matchedIds: ReadonlySet<string>;
 }
 
-/** 看板頂端的價格摘要：已取得結果中的最低價與中位數（僅能換算的服） */
-function summarizePrices(
+/** 已取得結果的中位價（換算成主通貨）；沒有能換算的價格時為 undefined */
+function medianPrice(
   entries: readonly BoardEntry[],
   rates: CurrencyRateSnapshot | undefined,
-): PriceSummary | undefined {
-  if (!rates) return undefined;
+): number | undefined {
   const values = entries
     .map((entry) => convertPrice(entry.price, rates))
     .filter((value): value is number => value !== undefined)
     .sort((a, b) => a - b);
   if (values.length === 0) return undefined;
   const middle = Math.floor(values.length / 2);
-  const median =
-    values.length % 2 === 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
-  return { currency: rates.primary, min: values[0], median, count: values.length };
+  return values.length % 2 === 1 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
 }
 
 function detectMixedInstantBuyout(entries: readonly BoardEntry[]): boolean {
@@ -235,16 +189,14 @@ function detectMixedInstantBuyout(entries: readonly BoardEntry[]): boolean {
 }
 
 /**
- * 一次計算看板所有衍生檢視狀態：
- * - 官方頁與側邊欄共用單一過濾通道（關鍵字、詞綴、價格區間、隱藏已售出、只看可直購、隱藏賣家、賣家門檻與單一賣家鎖定）
- * - 預設 `hideSold = false` 時保留已售出結果，維持逛藏身處買掉一件時卡片不突然消失的穩定性；明確開啟 `hideSold` 時兩端一致排除
+ * 一次計算看板所有衍生檢視狀態。預設 `hideSold = false` 時保留已售出結果，
+ * 逛藏身處買掉一件時卡片不會突然消失；開啟 `hideSold` 才排除。
  */
 export function projectBoardView(input: BoardViewProjectionInput): BoardViewProjection {
   const {
     entries,
     marks,
     hiddenAccounts,
-    sortMode,
     instantOnly,
     hideSold,
     keyword,
@@ -256,8 +208,6 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     modConditions,
     modPickerQuery,
     modQuickFilter,
-    overrideFilter,
-    overrideMetrics,
     rates,
     extraSearchLines,
     resolveStatLabel,
@@ -270,9 +220,6 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
   const hasSoldEntries = soldIds.size > 0;
   const hasMixedInstantBuyout = detectMixedInstantBuyout(entries);
   const conversionAvailable = rates !== undefined;
-  const availableOverrideMetrics = overrideMetrics?.availableMetrics ?? [];
-  const hasOverrideFilter = isOverrideFilterActive(overrideFilter, availableOverrideMetrics);
-  const sortModes = availableSortModes(conversionAvailable, availableOverrideMetrics);
 
   const visibleEntries =
     hasSoldEntries && hideSold ? entries.filter((entry) => !soldIds.has(entry.id)) : entries;
@@ -281,15 +228,13 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
   const hasTokens = tokens.include.length > 0 || tokens.exclude.length > 0;
   const hasMods = modConditions.length > 0;
 
-  // 單一共同過濾通道：關鍵字、獨立詞綴與 PoE 2 符文覆寫門檻對每筆結果只計算一次
+  // 單一共同過濾通道：關鍵字與獨立詞綴對每筆結果只計算一次
   const sharedEntries =
-    hasTokens || hasMods || hasOverrideFilter
+    hasTokens || hasMods
       ? entries.filter(
           (entry) =>
             (!hasTokens || matchesBoardEntry(entry, tokens, extraSearchLines?.(entry))) &&
-            matchesModConditions(entry, modConditions) &&
-            (!hasOverrideFilter ||
-              matchesBoardOverrideFilter(overrideMetrics?.byId.get(entry.id), overrideFilter)),
+            matchesModConditions(entry, modConditions),
         )
       : entries;
 
@@ -315,21 +260,13 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
       ? Math.floor(itemMinSellerCount)
       : 0;
 
-  const allSellers = aggregateSellers(baseFilteredItems, rates, soldIds);
-  const sortedAllSellers = sortSellers(allSellers);
+  const allSellers = sortSellers(aggregateSellers(baseFilteredItems, rates, soldIds));
   const sellerInstantCounts = new Map(
     allSellers.map((seller) => [seller.account, seller.totalInstantBuyoutCount] as const),
   );
-  const filteredSellerInstantCounts = new Map<string, number>();
-  for (const seller of allSellers) {
-    if (seller.totalInstantBuyoutCount > 0) {
-      filteredSellerInstantCounts.set(seller.account, seller.totalInstantBuyoutCount);
-    }
-  }
-
   const itemSellers =
     effectiveItemMinSellerCount > 0
-      ? filterSellers(sortedAllSellers, {
+      ? filterSellers(allSellers, {
           minInstantBuyout: effectiveItemMinSellerCount,
           hiddenAccounts,
         })
@@ -342,36 +279,18 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
       ? selectedSellerAccount
       : null;
 
-  const sellers =
-    effectiveItemMinSellerCount > 0
-      ? validSelectedSeller !== null
-        ? itemSellers.filter((seller) => seller.account === validSelectedSeller)
-        : itemSellers
-      : filterSellers(sortedAllSellers, {
-          minInstantBuyout: 0,
-          hiddenAccounts,
-        });
-
   const qualifyingSellerItems =
     effectiveItemMinSellerCount > 0
       ? baseFilteredItems.filter(
           (entry) =>
-            (filteredSellerInstantCounts.get(entry.seller.account) ?? 0) >=
-            effectiveItemMinSellerCount,
+            (sellerInstantCounts.get(entry.seller.account) ?? 0) >= effectiveItemMinSellerCount,
         )
       : baseFilteredItems;
 
-  const sellerCountFilteredItems =
+  const filteredEntries =
     validSelectedSeller !== null
       ? qualifyingSellerItems.filter((entry) => entry.seller.account === validSelectedSeller)
       : qualifyingSellerItems;
-
-  const filteredEntries = sortEntries(
-    sellerCountFilteredItems,
-    sortMode,
-    rates,
-    overrideMetrics?.byId,
-  );
 
   const modOptions = aggregateBoardModOptions(visibleEntries, resolveStatLabel, modConditions);
   const selectedModKeys = new Set(modConditions.map((cond) => cond.key));
@@ -384,11 +303,8 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
   const modOptionByKey = new Map<string, BoardModOption>();
   for (const option of modOptions) modOptionByKey.set(option.key, option);
 
-  const priceSummary = summarizePrices(entries, rates);
-
   const hasActiveFilters =
     hasMods ||
-    hasOverrideFilter ||
     keyword.trim().length > 0 ||
     hiddenAccounts.size > 0 ||
     (conversionAvailable && (priceMin !== undefined || priceMax !== undefined)) ||
@@ -399,23 +315,17 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
   const matchedIds = new Set(filteredEntries.map((entry) => entry.id));
 
   return {
-    soldIds,
     hasSoldEntries,
     hasMixedInstantBuyout,
     conversionAvailable,
-    sortModes,
     filteredEntries,
-    filteredSellerInstantCounts,
     itemSellers,
-    sellers,
     selectedSellerAccount: validSelectedSeller,
     qualifyingSellerItemCount: qualifyingSellerItems.length,
     sellerInstantCounts,
     modOptions,
     filteredModOptions,
     modOptionByKey,
-    priceSummary,
-    availableOverrideMetrics,
     hasActiveFilters,
     matchedIds,
   };
@@ -427,6 +337,6 @@ export function projectSellerStashGroups(
   rates: CurrencyRateSnapshot | undefined,
   soldIds: ReadonlySet<string>,
 ): SellerStashGroup[] {
-  const ordered = sortEntries(seller.entries, rates ? 'price-asc' : 'official', rates);
+  const ordered = sortEntriesByPrice(seller.entries, rates);
   return groupSellerEntriesByStash(ordered, soldIds);
 }

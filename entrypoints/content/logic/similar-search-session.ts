@@ -137,7 +137,7 @@ export class SimilarSearchSession {
     return this.openItem(cached?.item, anchor, cached?.league);
   }
 
-  /** 從釘選物品或結果看板開啟：直接用物品 JSON 當 Source Item */
+  /** 從釘選物品開啟：直接用物品 JSON 當 Source Item */
   async openItem(raw: unknown, anchor: SimilarPanelAnchor, league?: string): Promise<boolean> {
     if (!isRecord(raw)) return false;
     await this.reset();

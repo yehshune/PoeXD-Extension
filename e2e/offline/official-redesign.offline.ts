@@ -56,7 +56,7 @@ test.describe('官方改版', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('結果數列整個移除時，提示停用並可從側邊欄開啟看板', async ({ page, pageErrors }) => {
+  test('結果數列整個移除時，提示停用並可回到功能狀態', async ({ page, pageErrors }) => {
     await openRedesigned(page, [
       ['<div class="row row-total">', '<div class="totals">'],
       [".querySelector('.row-total h3')", ".querySelector('.totals h3')"],
@@ -70,8 +70,6 @@ test.describe('官方改版', () => {
     await root.getByRole('button', { name: 'System Settings', exact: true }).click();
     await root.locator('[data-test="open-feature-status"]').click();
     await expect(status('result-ordering')).toBeInViewport();
-    await root.locator('[data-fallback-action="result-quick-filter"]').click();
-    await expect(root.locator('.active-tab-title')).toHaveText('Result Board');
     expect(pageErrors).toEqual([]);
   });
 

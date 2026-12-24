@@ -460,7 +460,6 @@ describe('next batch in the workspace', () => {
   it('offers the button, reports the result and loads the user-chosen amount', async () => {
     const host = createFakeResultBoardWorkspaceHost({ storedPrefs: { loadPreset: 20 } });
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
-    workspace.surfaces.attachSidebar();
     host.setContinuation({ available: true, running: false });
     await vi.waitFor(() =>
       expect(host.state.nextBatchButtons.at(-1)).toMatchObject({ running: false }),
@@ -486,7 +485,7 @@ describe('next batch in the workspace', () => {
     });
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
     host.setContinuation({ available: true, running: false });
-    await workspace.loading.continueResults();
+    await workspace.official.continueResults();
     expect(host.state.toasts.at(-1)?.message).toBe('resultBoard.load.stop.rateLimited');
     expect(host.state.loads).toEqual([]);
     workspace.dispose();
@@ -498,7 +497,6 @@ describe('next batch in the workspace', () => {
       buildOfficialFilterSyncPayload({
         matchedIds: new Set(),
         totalCount: 100,
-        isDirect: true,
         hasSecondary: true,
         hasSeller: false,
         sellerStripVisible: false,

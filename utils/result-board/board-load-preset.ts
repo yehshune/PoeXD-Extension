@@ -1,5 +1,5 @@
 /**
- * 搜尋結果看板與官方頁快速篩選共用的批次載入預設值、進度計算與官方橫條 payload 組裝（純函式）。
+ * 官方頁快速篩選的批次載入預設值、進度計算與官方橫條 payload 組裝（純函式）。
  * 預設值的持久化由 Result Board Workspace 經 host 負責。
  */
 import { t } from '@/utils/i18n';
@@ -9,7 +9,7 @@ export type BoardLoadPreset = (typeof LOAD_PRESETS)[number];
 export const DEFAULT_LOAD_PRESET: BoardLoadPreset = 10;
 export const ITEMS_PER_BATCH = 10;
 
-/** 載入新批次時筆數強調與 `+N` 增量徽記的顯示時間（看板與官方橫條共用） */
+/** 載入新批次時筆數強調與 `+N` 增量徽記的顯示時間 */
 export const BOARD_COUNT_PULSE_MS = 520;
 export const BOARD_DELTA_HOLD_MS = 1_400;
 
@@ -26,7 +26,7 @@ export interface OfficialFilterBannerLoadAction {
   onSelectPreset?: (preset: BoardLoadPreset) => void;
 }
 
-/** 看板同步過濾左側官方結果列的狀態（顯式 opt-in，純 CSS 隱藏不改動官方排序） */
+/** 過濾官方結果列的狀態（純 CSS 隱藏，不改動官方排序） */
 export interface OfficialFilterSync {
   matchedIds: ReadonlySet<string>;
   totalCount: number;
@@ -87,12 +87,10 @@ export function buildBannerLoadAction(input: {
   };
 }
 
-/** 統一組裝「看板篩選中」官方橫條 payload（側邊欄同步模式與官方直接模式共用） */
+/** 統一組裝「看板篩選中」官方橫條 payload */
 export function buildOfficialFilterSyncPayload(input: {
   matchedIds: ReadonlySet<string>;
   totalCount: number;
-  /** 篩選直接在官方頁設定，而不是從側邊欄看板同步過來 */
-  isDirect: boolean;
   hasSecondary: boolean;
   hasSeller: boolean;
   /** 內嵌賣家帶實際顯示中（找相似合成批次時不顯示，橫條須保留載入與恢復按鈕） */
@@ -116,7 +114,7 @@ export function buildOfficialFilterSyncPayload(input: {
     totalCount: input.totalCount,
     onReset: input.onReset,
     onClearSecondary: input.hasSecondary ? input.onClearSecondary : undefined,
-    secondaryOnly: input.isDirect && input.hasSecondary && !input.hasSeller,
+    secondaryOnly: input.hasSecondary && !input.hasSeller,
     sellerRankingVisible: input.sellerStripVisible,
     loadAction: {
       ...buildBannerLoadAction({

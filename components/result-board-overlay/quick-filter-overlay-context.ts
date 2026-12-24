@@ -72,8 +72,6 @@ export interface OfficialSellerStripView {
   readonly unpickedIds: ReadonlySet<string>;
   readonly travelStates: TravelStateMap;
   readonly hiddenSellerCount: number;
-  /** 由側邊欄「同步到官方結果」啟用（而非官方頁自己的賣家篩選） */
-  readonly syncedFromSidebar: boolean;
   readonly secondaryActive: boolean;
 }
 

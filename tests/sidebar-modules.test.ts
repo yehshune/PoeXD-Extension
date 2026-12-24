@@ -42,7 +42,6 @@ describe('Sidebar Modules domain', () => {
       'stat-group-template',
       'pob-build',
       'pinned-items',
-      'result-board',
       'tools',
       'settings',
     ]);
@@ -57,7 +56,6 @@ describe('Sidebar Modules domain', () => {
       'stat-group-template',
       'pob-build',
       'pinned-items',
-      'result-board',
       'tools',
       'settings',
     ]);
@@ -120,7 +118,6 @@ describe('Sidebar Modules domain', () => {
       'stat-group-template',
       'pob-build',
       'pinned-items',
-      'result-board',
       'settings',
     ]) {
       expect(usesSidebarPaneScroll(tab)).toBe(true);
@@ -132,7 +129,7 @@ describe('Sidebar Modules domain', () => {
   });
 
   it('declares all toggleable modules and fixed tabs in one pure non-Vue descriptor table', () => {
-    expect(SIDEBAR_DESCRIPTORS).toHaveLength(10);
+    expect(SIDEBAR_DESCRIPTORS).toHaveLength(9);
     expect(SIDEBAR_FIXED_TAB_IDS).toEqual(['tools', 'settings']);
     expect(SIDEBAR_PANE_TABS.map((tab) => tab.id)).toEqual([
       'bookmark',
@@ -140,7 +137,6 @@ describe('Sidebar Modules domain', () => {
       'stat-group-template',
       'pob-build',
       'pinned-items',
-      'result-board',
       'tools',
       'settings',
     ]);

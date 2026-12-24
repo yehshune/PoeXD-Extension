@@ -7,7 +7,6 @@ const payload = (overrides: { hasSeller: boolean; sellerStripVisible: boolean })
   buildOfficialFilterSyncPayload({
     matchedIds: new Set(['a']),
     totalCount: 10,
-    isDirect: true,
     hasSecondary: false,
     running: false,
     canLoadMore: true,

@@ -2,9 +2,7 @@
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
-import { createApp, h, nextTick, ref } from 'vue';
-import ResultBoardLoadControl from '@/components/sidebar/result-board/ResultBoardLoadControl.vue';
-import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
+import { nextTick } from 'vue';
 import {
   mountResultBoardQuickFilterHost,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
@@ -109,7 +107,6 @@ describe('Result Board UX enhancements', () => {
   let cache: TradeResultCache;
   let runtime: ResultBoardRuntime;
   let host: ResultBoardQuickFilterHost | undefined;
-  let unmountApp: (() => void) | undefined;
 
   beforeEach(() => {
     setActiveDisplayLocalePreference('zh-TW');
@@ -121,8 +118,6 @@ describe('Result Board UX enhancements', () => {
   });
 
   afterEach(() => {
-    unmountApp?.();
-    unmountApp = undefined;
     host?.dispose();
     host = undefined;
     disposeResultBoardWorkspace(runtime);
@@ -130,47 +125,6 @@ describe('Result Board UX enhancements', () => {
     runtimeHolder.current = undefined;
     vi.restoreAllMocks();
     document.body.innerHTML = '';
-  });
-
-  it('shows delta badge and progress bar in ResultBoardLoadControl when retrievedCount increases', async () => {
-    const retrievedCount = ref(10);
-    const running = ref(true);
-
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const app = createApp({
-      render: () =>
-        h(ResultBoardLoadControl, {
-          retrievedCount: retrievedCount.value,
-          listedCount: 100,
-          hasSearchId: true,
-          canLoadMore: true,
-          loaderState: { running: running.value },
-          loadPreset: 20,
-        }),
-    });
-    app.mount(container);
-    unmountApp = () => app.unmount();
-    await flush();
-
-    expect(container.querySelector('[data-board-count-delta]')).toBeNull();
-    expect(container.querySelector('[data-board-load-progress]')).not.toBeNull();
-
-    // First batch arrives (+10)
-    retrievedCount.value = 20;
-    await flush();
-    expect(container.querySelector('[data-board-count-delta]')?.textContent?.trim()).toBe('+10');
-    expect(container.querySelector('[data-board-status]')?.className).toContain('text-primary');
-
-    // Second consecutive batch accumulates (+20)
-    retrievedCount.value = 30;
-    await flush();
-    expect(container.querySelector('[data-board-count-delta]')?.textContent?.trim()).toBe('+20');
-
-    // Stopping clears progress bar
-    running.value = false;
-    await flush();
-    expect(container.querySelector('[data-board-load-progress]')).toBeNull();
   });
 
   it('shows delta badge on official sync banner when more results load while filtering', async () => {
@@ -187,7 +141,7 @@ describe('Result Board UX enhancements', () => {
     host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
-    runtime.filters.setKeyword('Ring', 'official');
+    runtime.filters.setKeyword('Ring');
     await new Promise((resolve) => setTimeout(resolve, 220));
     await flush();
 
@@ -210,46 +164,6 @@ describe('Result Board UX enhancements', () => {
 
     expect(deltaEl.hidden).toBe(false);
     expect(deltaEl.textContent).toBe('+2');
-  });
-
-  it('shows toolbar reset button in Sidebar when active filters yield zero results in both item and seller modes', async () => {
-    setupOfficialDom(['a1', 'b1']);
-    deliverResults(cache, [
-      { id: 'a1', account: 'Alpha', name: 'Ring A1', amount: 10 },
-      { id: 'b1', account: 'Beta', name: 'Ring B1', amount: 20 },
-    ]);
-
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const app = createApp({ render: () => h(ResultBoardPane) });
-    app.mount(container);
-    unmountApp = () => app.unmount();
-    await flush();
-
-    // 1. Item mode with non-matching keyword shows toolbar reset button (after keyword debounce)
-    runtime.filters.setKeyword('no-such-item-xyz');
-    await new Promise((resolve) => setTimeout(resolve, 220));
-    await flush();
-    expect(container.querySelector('[data-board-filter-reset]')).not.toBeNull();
-    expect(container.querySelector('[data-filter-empty-reset]')).not.toBeNull();
-
-    container.querySelector<HTMLButtonElement>('[data-board-filter-reset]')!.click();
-    await flush();
-    expect(runtime.filters.getState().keyword).toBe('');
-    expect(container.querySelector('[data-board-filter-reset]')).toBeNull();
-    expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(2);
-
-    // 2. Seller mode with 0 qualifying sellers also shows toolbar reset button
-    runtime.filters.setSellerThreshold(2);
-    await flush();
-    const sellerToolbarReset = container.querySelector<HTMLButtonElement>(
-      '[data-board-filter-reset]',
-    );
-    expect(sellerToolbarReset).not.toBeNull();
-    sellerToolbarReset!.click();
-    await flush();
-    expect(runtime.filters.getState().itemMinSellerCount).toBe(0);
-    expect(container.querySelector('[data-board-filter-reset]')).toBeNull();
   });
 
   it('auto-copies stash search regex only when hideout travel API confirms success, and lights up copied state', async () => {
@@ -378,8 +292,8 @@ describe('Result Board UX enhancements', () => {
     await flush();
 
     // Turn on both seller filter (>= 3 -> 0 sellers) and secondary keyword filter
-    runtime.filters.setOfficialSellerThreshold(3);
-    runtime.filters.setKeyword('Crimson', 'official');
+    runtime.filters.setSellerThreshold(3);
+    runtime.filters.setKeyword('Crimson');
     await new Promise((resolve) => setTimeout(resolve, 220));
     await flush();
 
@@ -514,7 +428,7 @@ describe('Result Board UX enhancements', () => {
     ]);
     host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
-    runtime.filters.setOfficialSellerThreshold(2);
+    runtime.filters.setSellerThreshold(2);
     await flush();
 
     const strip = getSellerStripShadow();
@@ -535,7 +449,7 @@ describe('Result Board UX enhancements', () => {
     ]);
     host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
-    runtime.filters.setOfficialSellerThreshold(2);
+    runtime.filters.setSellerThreshold(2);
     await flush();
 
     const strip = getSellerStripShadow();
@@ -552,7 +466,7 @@ describe('Result Board UX enhancements', () => {
     expect(groups[1].querySelector('[data-board-strip-item-id="a2"]')).not.toBeNull();
   });
 
-  it('persists loadPreset to chrome.storage.local from the ranking row, and closing a synced ranking keeps the sidebar filter', async () => {
+  it('persists loadPreset to chrome.storage.local from the ranking row', async () => {
     const storageSet = vi.fn(async () => undefined);
     const prevChrome = (globalThis as { chrome?: unknown }).chrome;
     (globalThis as { chrome?: unknown }).chrome = {
@@ -575,18 +489,7 @@ describe('Result Board UX enhancements', () => {
       );
 
       runtime.filters.setSellerThreshold(2);
-      const container = document.createElement('div');
-      document.body.appendChild(container);
-      const app = createApp({ render: () => h(ResultBoardPane) });
-      app.mount(container);
-      unmountApp = () => app.unmount();
-      await flush();
-
       host = mountResultBoardQuickFilterHost({ runtime, doc: document });
-      await flush();
-
-      // Enable sidebar-sync mode from Sidebar
-      container.querySelector<HTMLButtonElement>('[data-board-sync-official]')!.click();
       await flush();
 
       const stripShadow = getSellerStripShadow();
@@ -599,12 +502,6 @@ describe('Result Board UX enhancements', () => {
       expect(storageSet).toHaveBeenCalledWith(
         expect.objectContaining({ resultBoardLoadPreset_poe1: 30 }),
       );
-
-      // Closing a ranking that came from the sidebar only stops the sync
-      stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-close]')!.click();
-      await flush();
-      expect(runtime.filters.getState().officialFilterMode).toBe('none');
-      expect(runtime.filters.getState().itemMinSellerCount).toBe(2);
     } finally {
       (globalThis as { chrome?: unknown }).chrome = prevChrome;
     }

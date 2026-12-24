@@ -19,7 +19,6 @@ import ToolsPane from './sidebar/ToolsPane.vue';
 import PobBuildPane from './sidebar/pob-build/PobBuildPane.vue';
 import { defaultPobDataLoader, schedulePobIdlePrewarm } from './sidebar/pob-build/pob-data-loader';
 import PinnedItemPane from './sidebar/pinned-items/PinnedItemPane.vue';
-import ResultBoardPane from './sidebar/result-board/ResultBoardPane.vue';
 import SettingsPane from './sidebar/SettingsPane.vue';
 import LiveSearchPrimaryPane from './sidebar/LiveSearchPrimaryPane.vue';
 import LiveSearchConsoleSettingsPane from './sidebar/LiveSearchConsoleSettingsPane.vue';
@@ -336,17 +335,12 @@ const {
   isSharedDialogOpen,
 });
 
-// 看板捷徑與展開／收合快捷鍵
+// 展開／收合快捷鍵
 useSidebarExternalCommands({
   isCollapsed,
   toggleCollapse,
   isReady: sidebarStateReady,
   canToggle: () => pageGuide.state.mode === 'idle',
-  selectResultBoardTab: () => {
-    if (!isTabVisible('result-board')) return false;
-    setActiveTab('result-board');
-    return true;
-  },
 });
 
 // 頁面導覽工作階段：只注入薄殼層 host adapter，所有導覽狀態、示範與偏好同步均由 PageGuideSession 擁有
@@ -642,10 +636,6 @@ onUnmounted(() => {
                   v-if="isTabMounted('pinned-items') && isTabVisible('pinned-items')"
                   v-show="activeTab === 'pinned-items'"
                   :sidebar-position="sidebarPosition"
-                />
-                <ResultBoardPane
-                  v-if="isTabMounted('result-board') && isTabVisible('result-board')"
-                  v-show="activeTab === 'result-board'"
                 />
                 <!-- 設定分頁自帶 SidebarPane，確保工具列固定且捲軸只涵蓋下方設定區塊 -->
                 <SettingsPane

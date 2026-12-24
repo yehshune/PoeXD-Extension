@@ -32,8 +32,6 @@
   "tests/pob-workspace-session.test.ts": 861,
   "tests/pobbin-translator.test.ts": 816,
   "tests/poe2-item-normalizer.test.ts": 946,
-  "tests/result-board-pane.test.ts": 1584,
-  "tests/result-board-projection.test.ts": 872,
   "tests/result-board-runtime.test.ts": 864,
   "tests/result-enhancement-host.test.ts": 845,
   "tests/search-record-module.test.ts": 828,

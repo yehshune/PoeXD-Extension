@@ -67,7 +67,6 @@ describe('seller panel', () => {
       conversionCurrency: 'auto',
       hiddenSellerCount: 0,
       secondaryActive: false,
-      syncedFromSidebar: false,
       version: 'poe2',
     });
     const load = shallowRef({

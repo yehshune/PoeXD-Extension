@@ -339,7 +339,6 @@ describe('Sidebar first-install onboarding', () => {
     expect(callouts.length).toBeGreaterThanOrEqual(6);
     expect(callouts.map((el) => el.dataset.calloutId)).toContain('bookmark');
     expect(callouts.map((el) => el.dataset.calloutId)).toContain('pob-build');
-    expect(callouts.map((el) => el.dataset.calloutId)).toContain('result-board');
     expect(callouts.map((el) => el.dataset.calloutId)).toContain('live-search');
     expect(callouts[0]!.style.left).toBe('380px');
 

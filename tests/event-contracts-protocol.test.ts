@@ -79,7 +79,6 @@ type ExpectedInternal =
   | 'poexd-toast'
   | 'poexd-trigger-dialog'
   | 'poexd-trigger-select-type-modal'
-  | 'poexd-open-result-board'
   | 'poexd-toggle-sidebar'
   | 'poexd-locate-result-row'
   | 'poexd-results-cleared';

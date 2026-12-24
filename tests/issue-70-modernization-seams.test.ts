@@ -150,11 +150,11 @@ describe('Issue #70 modernization seams', () => {
 
     expect(workspace.projection.view.value).toBeNull();
 
-    workspace.surfaces.attachSidebar();
+    workspace.filterStore.setOfficialFilterMode('direct');
     expect(workspace.projection.view.value).not.toBeNull();
     expect(workspace.projection.view.value?.filteredEntries).toEqual([]);
 
-    workspace.surfaces.detachSidebar();
+    workspace.filterStore.setOfficialFilterMode('none');
     expect(workspace.projection.view.value).toBeNull();
     workspace.dispose();
   });

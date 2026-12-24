@@ -14,7 +14,6 @@ import {
   type ArmourNormalizedStats,
   type RuneOverrideSelection,
 } from '@/utils/poe2-item-normalizer';
-import { buildBoardOverrideMetrics } from '@/utils/result-board/board-override';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 
 function makePureEvasionChest(id: string) {
@@ -291,7 +290,7 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
     });
     expect(matNone.armourRune.defenseFocus).toBeUndefined();
 
-    // 即使外部直接構造帶 defenseFocus 的 none 設定，主指標與看板 potential_def 皆應維持完整總防禦
+    // 即使外部直接構造帶 defenseFocus 的 none 設定，主指標應維持完整總防禦
     const directNoneConfig: RuneOverrideSelection = {
       ...DEFAULT_UI_RUNE_SELECTION,
       armourRune: { type: 'none', defenseFocus: ['es'] },
@@ -300,22 +299,5 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
     const primary = getArmourPrimaryMetric(stats, directNoneConfig);
     expect(primary.focus).toBeUndefined();
     expect(primary.value).toBe(stats.potential.totalDefense);
-
-    const board = buildBoardOverrideMetrics(
-      [
-        {
-          id: hyb.id,
-          order: 0,
-          name: 'Test Chest',
-          typeLine: hyb.item.typeLine,
-          price: hyb.listing.price,
-          instantBuyout: false,
-          seller: { account: 'seller', presence: 'online' },
-        },
-      ],
-      (id) => (id === hyb.id ? hyb.item : undefined),
-      directNoneConfig,
-    );
-    expect(board.byId.get(hyb.id)?.metrics.potential_def).toBe(stats.potential.totalDefense);
   });
 });

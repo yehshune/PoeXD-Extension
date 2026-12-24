@@ -115,7 +115,7 @@ export function createBoardBulkSellers(input: {
       // 載入沒有完成時還不能斷定他的物品不夠
       if (finished) feedback.toast('resultBoard.bulkSellers.notShown', 'default');
     } else if (count < filters.value.itemMinSellerCount) {
-      store.setOfficialSellerThreshold(count);
+      store.setSellerThreshold(count);
     }
   }
 

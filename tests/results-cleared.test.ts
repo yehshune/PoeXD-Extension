@@ -88,7 +88,7 @@ describe('官方清空結果區（按「清除」）', () => {
     dispatchPoeEvent('poexd-fetch-response', detail);
     cache.ingestFetchResponse(detail);
     expect(runtime.session.getState().ledger.entries).toHaveLength(1);
-    runtime.filters.setKeyword('ring', 'official');
+    runtime.filters.setKeyword('ring');
     runtime.filters.setOfficialFilterMode('direct');
 
     setSimilarBatchActive(true);
