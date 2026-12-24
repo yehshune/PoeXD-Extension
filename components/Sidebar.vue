@@ -17,7 +17,7 @@ import HistoryPane from './sidebar/HistoryPane.vue';
 import StatGroupTemplatePane from './sidebar/stat-group-templates/StatGroupTemplatePane.vue';
 import FeatureGuidePane from './sidebar/FeatureGuidePane.vue';
 import PobBuildPane from './sidebar/pob-build/PobBuildPane.vue';
-import { defaultPobDataLoader, schedulePobIdlePrewarm } from './sidebar/pob-build/pob-data-loader';
+import { defaultPobDataLoader } from './sidebar/pob-build/pob-data-loader';
 import PinnedItemPane from './sidebar/pinned-items/PinnedItemPane.vue';
 import SettingsPane from './sidebar/SettingsPane.vue';
 import LiveSearchPrimaryPane from './sidebar/LiveSearchPrimaryPane.vue';
@@ -381,33 +381,12 @@ watch([activeTab, isCollapsed], ([tab, collapsed]) => {
   }
 });
 
-let cancelPobIdlePrewarm: (() => void) | undefined;
-
-const triggerPobPrewarm = () => {
-  if (pageRole !== 'normal' || !isModuleEnabled('pob-build') || isTabMounted('pob-build')) {
-    return;
-  }
-  cancelPobIdlePrewarm?.();
-  cancelPobIdlePrewarm = undefined;
+// 對照資料每個分頁要佔 13–22 MB，只在使用者要打開購物清單時才預熱，不在背景先載
+const handleNavTabIntent = (tabId: string) => {
+  if (tabId !== 'pob-build' || pageRole !== 'normal') return;
+  if (!isModuleEnabled('pob-build') || isTabMounted('pob-build')) return;
   void defaultPobDataLoader.prewarm(version);
 };
-
-const handleNavTabIntent = (tabId: string) => {
-  if (tabId === 'pob-build') triggerPobPrewarm();
-};
-
-const stopPobPrewarmWatch = watchEffectOnce(() => {
-  if (pageRole !== 'normal' || !sidebarStateReady.value || !isModuleEnabled('pob-build')) {
-    return false;
-  }
-  if (isTabMounted('pob-build')) return true;
-  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
-  cancelPobIdlePrewarm = schedulePobIdlePrewarm(() => {
-    cancelPobIdlePrewarm = undefined;
-    triggerPobPrewarm();
-  });
-  return true;
-});
 
 // 先於子元件 PageGuideHost.onBeforeUnmount 的 guide.stop() 卸離，免得卸載時又還原頁面
 onBeforeUnmount(() => {
@@ -416,9 +395,6 @@ onBeforeUnmount(() => {
 
 onUnmounted(() => {
   stopSettingsReadyWatch();
-  stopPobPrewarmWatch();
-  cancelPobIdlePrewarm?.();
-  cancelPobIdlePrewarm = undefined;
 });
 </script>
 

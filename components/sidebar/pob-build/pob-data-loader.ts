@@ -3,7 +3,7 @@
  *
  * - 把對照資料（catalog / matcher / modTranslator / displayNames / visceraMods）、物品圖片對照
  *   （itemArt）與已解碼的 `PobBuild` 收在同一個可注入 adapter 的實例裡。
- * - 正式環境由 `Sidebar.vue`（閒置／滑鼠預熱）與 PoB Workspace 共用 `defaultPobDataLoader`，
+ * - 正式環境由 `Sidebar.vue`（滑鼠移到或聚焦分頁圖示時預熱）與 PoB Workspace 共用 `defaultPobDataLoader`，
  *   使用者切進購物清單分頁時直接命中快取，不必再等載入與重複建索引。
  * - 只在 `chrome.storage.local` 確實存有 build 時才預熱對照資料、圖片與解碼 XML；空清單零開銷。
  * - 測試透過 `createPobDataLoader(fakeAdapter)` 建立獨立實例，直接經過真實的快取、去重與失敗清除路徑。
@@ -11,7 +11,6 @@
 import { ensureAffixLexiconLoaded, findModTiersByStatId } from '@/utils/affix-lexicon';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { getActiveDisplayLocale } from '@/utils/i18n';
-import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
 import { resolvePageLocale } from '@/utils/locale-resolution';
 import { parsePobBuildXml, type PobBuild } from '@/utils/pob-build';
 import { decodePobBuildCode } from '@/utils/pob-build-code';
@@ -58,7 +57,7 @@ export interface PobDataLoader {
   /** 解碼並快取 PoB 代碼（保留最近上限份數，失敗時清除快取） */
   decodeBuild(code: string): Promise<PobBuild>;
   /**
-   * 在背景閒置或滑鼠移至分頁圖示時預熱 PoB 資料層。
+   * 滑鼠移到或聚焦分頁圖示時預熱 PoB 資料層。
    * 若本機尚未存任何 build，直接結束而不載入 JSON 資產。
    */
   prewarm(version: PoeVersion): Promise<void>;
@@ -202,51 +201,3 @@ export function createPobDataLoader(overrides: Partial<PobDataLoaderAdapter> = {
 
 /** 正式環境共用的預設實例（Sidebar 預熱與 PoB Workspace 命中同一份快取） */
 export const defaultPobDataLoader = createPobDataLoader();
-
-export interface PobIdlePrewarmScheduler {
-  waitForInitialPageLoad: () => Promise<void>;
-  /** 主執行緒閒置時呼叫 callback，回傳取消函式 */
-  requestIdle: (callback: () => void) => () => void;
-}
-
-const IDLE_PREWARM_TIMEOUT_MS = 2000;
-
-function createDefaultIdleScheduler(): PobIdlePrewarmScheduler {
-  return {
-    waitForInitialPageLoad: () => initialPageLoadSignal.wait(),
-    requestIdle: (callback) => {
-      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-        const id = window.requestIdleCallback(callback, { timeout: IDLE_PREWARM_TIMEOUT_MS });
-        return () => window.cancelIdleCallback?.(id);
-      }
-      const id = setTimeout(callback, 1500);
-      return () => clearTimeout(id);
-    },
-  };
-}
-
-/**
- * 排入背景閒置預熱：先等官方頁面完成首次載入，再等主執行緒閒置。
- *
- * 只等閒置不夠：官方在等 search / fetch 回應的網路空檔也算閒置，但預熱是一段數百毫秒的同步解析，
- * 官方腳本一回來就得排在後面，拖慢官方元件掛載與首批結果。回傳取消函式。
- */
-export function schedulePobIdlePrewarm(
-  run: () => void,
-  scheduler: PobIdlePrewarmScheduler = createDefaultIdleScheduler(),
-): () => void {
-  let cancelled = false;
-  let cancelIdle: (() => void) | undefined;
-  void scheduler.waitForInitialPageLoad().then(() => {
-    if (cancelled) return;
-    cancelIdle = scheduler.requestIdle(() => {
-      cancelIdle = undefined;
-      if (!cancelled) run();
-    });
-  });
-  return () => {
-    cancelled = true;
-    cancelIdle?.();
-    cancelIdle = undefined;
-  };
-}

@@ -124,6 +124,12 @@ vi.mock('@/utils/bookmark-messaging', () => ({
   }),
 }));
 
+const pobPrewarm = vi.hoisted(() => vi.fn(async () => {}));
+
+vi.mock('@/components/sidebar/pob-build/pob-data-loader', () => ({
+  defaultPobDataLoader: { prewarm: pobPrewarm },
+}));
+
 const prefMock = vi.hoisted(() => ({
   storage: undefined as ReturnType<typeof createInMemoryPreferencesStorage> | undefined,
   deferred: null as Promise<void> | null,
@@ -305,6 +311,25 @@ describe('Sidebar pane lifecycle (blackbox mounted behavior)', () => {
 
     expect(lifecycle.counts.bookmark).toEqual({ mounts: 1, unmounts: 0 });
     expect(lifecycle.counts.history).toEqual({ mounts: 1, unmounts: 0 });
+  });
+
+  it('PoB 對照資料不在背景預熱，滑鼠移到分頁圖示才載入', async () => {
+    pobPrewarm.mockClear();
+    // 閒置回呼立刻執行，任何背景預熱都會在這裡現形
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => setTimeout(callback, 0));
+    const { container } = mountVue(Sidebar);
+    await flushPromises();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(pobPrewarm).not.toHaveBeenCalled();
+
+    const hover = (tab: string) =>
+      container
+        .querySelector<HTMLButtonElement>(`[data-sidebar-tab="${tab}"]`)!
+        .dispatchEvent(new MouseEvent('mouseenter'));
+    hover('history');
+    expect(pobPrewarm).not.toHaveBeenCalled();
+    hover('pob-build');
+    expect(pobPrewarm).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to Bookmarks when a saved tab no longer exists and does not expose the retired currency tab', async () => {
