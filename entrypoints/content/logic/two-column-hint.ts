@@ -1,17 +1,19 @@
 /**
- * 第一次有搜尋結果、視窗又夠寬時，在結果標題下方提示一次可以改成雙欄（只有新安裝的使用者）。
- * 試用後同一列改成「保留／還原」；回答過或在其他分頁處理過就不再出現。
+ * 有搜尋結果、視窗又夠寬時，在結果標題下方提示可以改成雙欄；自己開關過雙欄的使用者不提示。
+ * 試用後同一列改成「保留／一併收起頂部／還原」；回答過、或連續幾次搜尋都沒回答，就不再出現。
  */
-import { listenPoeEvent } from '@/utils/event-contracts';
+import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { t, type I18nKey } from '@/utils/i18n';
 import {
+  countTwoColumnHintSearch,
   createChromeOnboardingStore,
-  markTwoColumnHintSeen,
+  markTwoColumnHintDone,
   NO_ONBOARDING,
+  shouldOfferTwoColumn,
   type OnboardingState,
   type OnboardingStore,
 } from '@/utils/onboarding';
-import type { PreferencesModule } from '@/utils/preferences';
+import type { Preferences, PreferencesModule } from '@/utils/preferences';
 import { queryPageFrame } from '@/utils/trade-page-dom';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import { resolveTwoColumnGeometry } from '@/utils/two-column-layout';
@@ -74,7 +76,7 @@ export interface TwoColumnHintOptions {
   getContentWidth?: () => number;
 }
 
-type HintAction = 'try' | 'decline' | 'keep' | 'restore';
+type HintAction = 'try' | 'decline' | 'keep' | 'hideHeader' | 'restore';
 
 const PHASES = {
   offer: {
@@ -86,6 +88,14 @@ const PHASES = {
   },
   applied: {
     text: 'onboarding.twoColumn.applied',
+    actions: [
+      ['keep', 'onboarding.twoColumn.keep'],
+      ['hideHeader', 'onboarding.twoColumn.hideHeader'],
+      ['restore', 'onboarding.twoColumn.restore'],
+    ],
+  },
+  headerHidden: {
+    text: 'onboarding.twoColumn.headerHidden',
     actions: [
       ['keep', 'onboarding.twoColumn.keep'],
       ['restore', 'onboarding.twoColumn.restore'],
@@ -105,12 +115,17 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
   let phase: keyof typeof PHASES | 'done' = 'offer';
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
+  /** 目前這次搜尋已計入提示次數；計滿的那一次仍顯示到下次搜尋 */
+  let isSearchCounted = false;
+  /** 側邊欄回報收合前先當作展開，免得和首次使用卡片同時出現 */
+  let isSidebarOpen = true;
 
   const findHint = () => doc.querySelector<HTMLElement>(`.${TWO_COLUMN_HINT_CLASS}`);
 
-  /** 首次使用卡片結束後才提示，不同時問兩件事 */
+  /** 首次使用卡片正顯示在側邊欄時先不提示，不同時問兩件事 */
   const canOffer = () => {
-    if (!state.twoColumnHintPending || state.tourPending) return false;
+    if (state.twoColumnHintDone || (state.tourPending && isSidebarOpen)) return false;
+    if (!isSearchCounted && !shouldOfferTwoColumn(state)) return false;
     const snapshot = preferences.read();
     if (snapshot.enableTwoColumnLayout) return false;
     return resolveTwoColumnGeometry({
@@ -124,28 +139,42 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
     }).active;
   };
 
-  const markSeen = () => {
-    void store
-      .update(markTwoColumnHintSeen)
-      .catch((error) => console.error('[PoeXD] 無法記錄雙欄提示:', error));
+  const updateState = (mutate: (current: OnboardingState) => OnboardingState) => {
+    void store.update(mutate).catch((error) => console.error('[PoeXD] 無法記錄雙欄提示:', error));
   };
 
-  const setTwoColumn = async (enabled: boolean): Promise<boolean> => {
-    const outcome = await preferences.update({ enableTwoColumnLayout: enabled });
-    if (!outcome.ok) console.error('[PoeXD] 無法切換雙欄:', outcome.error);
+  const updateLayout = async (patch: Partial<Preferences>): Promise<boolean> => {
+    const outcome = await preferences.update(patch);
+    if (!outcome.ok) console.error('[PoeXD] 無法切換雙欄或頂部:', outcome.error);
     return outcome.ok;
   };
 
   const act = async (action: HintAction) => {
     if (action === 'try') {
-      if (!(await setTwoColumn(true)) || disposed) return;
+      if (!(await updateLayout({ enableTwoColumnLayout: true })) || disposed) return;
       phase = 'applied';
-      markSeen();
+      updateState(markTwoColumnHintDone);
       render();
       return;
     }
-    if (action === 'decline') markSeen();
-    if (action === 'restore' && !(await setTwoColumn(false))) return;
+    if (action === 'hideHeader') {
+      if (!(await updateLayout({ enableAutoHideOfficialHeader: true })) || disposed) return;
+      phase = 'headerHidden';
+      render();
+      return;
+    }
+    if (action === 'decline') {
+      updateState(markTwoColumnHintDone);
+      dispatchPoeEvent('poexd-toast', { message: t('onboarding.twoColumn.declined') });
+    }
+    if (action === 'restore') {
+      // 頂部只還原在這裡收起的；原本就收起的不動
+      const patch: Partial<Preferences> = {
+        enableTwoColumnLayout: false,
+        ...(phase === 'headerHidden' ? { enableAutoHideOfficialHeader: false } : {}),
+      };
+      if (!(await updateLayout(patch))) return;
+    }
     phase = 'done';
     render();
   };
@@ -168,6 +197,7 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
       doc.head.append(style);
     }
     const { text, actions } = PHASES[phase];
+    const isHeaderHidden = preferences.read().enableAutoHideOfficialHeader;
     const hint = findHint() ?? doc.createElement('div');
     hint.className = TWO_COLUMN_HINT_CLASS;
     hint.setAttribute('role', 'status');
@@ -175,17 +205,22 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
     message.textContent = t(text);
     const buttons = doc.createElement('div');
     buttons.append(
-      ...actions.map(([action, label]) => {
+      ...actions.flatMap(([action, label]) => {
+        if (action === 'hideHeader' && isHeaderHidden) return [];
         const button = doc.createElement('button');
         button.type = 'button';
         button.dataset.twoColumnHint = action;
         button.textContent = t(label);
         button.addEventListener('click', () => void act(action));
-        return button;
+        return [button];
       }),
     );
     hint.replaceChildren(message, buttons);
     if (!hint.isConnected) heading.after(hint);
+    if (phase === 'offer' && !isSearchCounted) {
+      isSearchCounted = true;
+      updateState(countTwoColumnHintSearch);
+    }
     return true;
   };
 
@@ -203,9 +238,16 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
 
   const cleanups = [
     listenPoeEvent('poexd-fetch-response', () => renderWhenReady()),
+    listenPoeEvent('poexd-search-result-summary', () => {
+      isSearchCounted = false;
+    }),
+    listenPoeEvent('poexd-sidebar-collapsed-changed', (collapsed) => {
+      isSidebarOpen = !collapsed;
+      renderWhenReady();
+    }),
     preferences.subscribe(() => {
       // 使用者自己關掉雙欄時，「保留／還原」就不再適用
-      if (phase === 'applied' && !preferences.read().enableTwoColumnLayout) phase = 'done';
+      if (phase !== 'offer' && !preferences.read().enableTwoColumnLayout) phase = 'done';
       renderWhenReady();
     }),
     store.subscribe(applyState),

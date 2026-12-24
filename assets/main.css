@@ -923,8 +923,7 @@
 
 .pxd-collapsed-tab:hover,
 .pxd-collapsed-tab:focus-visible,
-.pxd-collapsed-tab[data-dragging='true'],
-.pxd-collapsed-tab[data-peek-expanded='true'] {
+.pxd-collapsed-tab[data-dragging='true'] {
   transform: translateX(0);
   opacity: 1;
   border-color: color-mix(in oklab, var(--primary) 75%, var(--border) 25%);
@@ -933,15 +932,13 @@
 
 .pxd-collapsed-tab:hover .pxd-collapsed-tab-icon,
 .pxd-collapsed-tab:focus-visible .pxd-collapsed-tab-icon,
-.pxd-collapsed-tab[data-dragging='true'] .pxd-collapsed-tab-icon,
-.pxd-collapsed-tab[data-peek-expanded='true'] .pxd-collapsed-tab-icon {
+.pxd-collapsed-tab[data-dragging='true'] .pxd-collapsed-tab-icon {
   opacity: 1;
 }
 
 .pxd-collapsed-tab:hover .pxd-collapsed-tab-grip,
 .pxd-collapsed-tab:focus-visible .pxd-collapsed-tab-grip,
-.pxd-collapsed-tab[data-dragging='true'] .pxd-collapsed-tab-grip,
-.pxd-collapsed-tab[data-peek-expanded='true'] .pxd-collapsed-tab-grip {
+.pxd-collapsed-tab[data-dragging='true'] .pxd-collapsed-tab-grip {
   opacity: 0;
 }
 

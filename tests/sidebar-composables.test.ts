@@ -278,7 +278,7 @@ describe('useSidebarOnboarding', () => {
     cleanupTrackedVueResources();
   });
 
-  it('tracks expand hint and auto-starts tour once when sidebar expands', async () => {
+  it('opens the sidebar once after install and keeps the card until the user finishes it', async () => {
     let state: OnboardingState = {
       ...NO_ONBOARDING,
       expandHintPending: true,
@@ -306,26 +306,31 @@ describe('useSidebarOnboarding', () => {
     const sidebarStateReady = shallowRef(true);
     const preferencesReady = shallowRef(true);
 
+    const openSidebar = vi.fn(() => {
+      isCollapsed.value = false;
+    });
     const { result, unmount } = withSetup(() =>
       useSidebarOnboarding({
         pageRole: 'normal',
         sidebarStateReady,
         preferencesReady,
         isCollapsed,
+        openSidebar,
         appVersion: 'v2.0.0',
         store,
       }),
     );
 
     await flushPromises();
-    expect(result.showExpandHint.value).toBe(true);
+    expect(openSidebar).toHaveBeenCalledOnce();
+    expect(state.expandHintPending).toBe(false);
     // 首次使用卡片結束前不疊加改版提示
     expect(result.showUpdateNotice.value).toBe(false);
 
-    // 展開只清除提示圓點，卡片要使用者自己結束
-    isCollapsed.value = false;
+    // 使用者自己收合後不會再自動打開，卡片要使用者自己結束
+    isCollapsed.value = true;
     await flushPromises();
-    expect(result.showExpandHint.value).toBe(false);
+    expect(openSidebar).toHaveBeenCalledOnce();
     expect(result.showWelcome.value).toBe(true);
     result.answerWelcomeMarket();
     expect(result.welcomeMarketAnswered.value).toBe(true);
@@ -365,6 +370,7 @@ describe('useSidebarOnboarding', () => {
         sidebarStateReady: true,
         preferencesReady: true,
         isCollapsed: false,
+        openSidebar: vi.fn(),
         appVersion: 'v2.0.0',
         gameVersion,
         store,
@@ -417,6 +423,7 @@ describe('useSidebarOnboarding', () => {
         sidebarStateReady: true,
         preferencesReady: true,
         isCollapsed: false,
+        openSidebar: vi.fn(),
         appVersion: 'v2.0.1',
         gameVersion: 'poe2',
         store,
@@ -445,6 +452,7 @@ describe('useSidebarOnboarding', () => {
         sidebarStateReady: true,
         preferencesReady: true,
         isCollapsed: false,
+        openSidebar: vi.fn(),
         appVersion: 'v1.18.0',
         gameVersion: 'poe1',
         store,

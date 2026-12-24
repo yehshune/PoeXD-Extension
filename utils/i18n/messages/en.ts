@@ -379,13 +379,12 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   'settings.twoColumnLayout.label': 'Two-Column Layout',
   'settings.twoColumnLayout.tooltip':
-    'Keep official filters sticky on the left and results on the right, with a resizable divider and collapse toggle; automatically falls back to single-column when space is narrow',
+    'Falls back to the stacked layout when there is not enough width.',
   'settings.twoColumnLayout.keywords': 'two column split full width sticky filters TradeUX',
   'settings.twoColumnLayout.narrowHint':
     'Window space is currently too narrow, staying in single-column; widen the window, collapse the sidebar or unpin it to activate two-column layout',
   'settings.autoHideOfficialHeader.label': 'Auto-Hide Top Official Header',
-  'settings.autoHideOfficialHeader.tooltip':
-    'Hide the top account, gold, and language bar in both single- and two-column layouts for more vertical space while keeping the top-center official logo visible; hover the logo to reveal the full header',
+  'settings.autoHideOfficialHeader.tooltip': 'Works in both one- and two-column layouts.',
   'settings.autoHideOfficialHeader.keywords': 'header top hide account gold logo language height',
   'settings.sidebarPinned.label': 'Pin the sidebar',
   'settings.sidebarPinned.tooltip':
@@ -2041,6 +2040,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'English name for this item was not found, cannot open PoEDB',
   'guide.group.filters': 'Filters',
   'guide.group.results': 'Search results',
+  'guide.group.layout': 'Layout',
   'guide.group.sidebar': 'Sidebar',
   'guide.search.placeholder': 'Search features',
   'guide.search.empty': 'Nothing found for "{query}". Try a feature name, such as "bookmarks"',
@@ -2103,6 +2103,16 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'guide.itemNormalizer.step1':
     'Search for weapons, armour or sceptres, then choose runes above the results.',
   'guide.itemNormalizer.step2': 'Use the sort menu beside it to sort by the recalculated values.',
+  'guide.twoColumn.summary':
+    'Filters stay on the left, so you can adjust them while viewing results on the right.',
+  'guide.twoColumn.step1':
+    'Turn on the switch above. If the window is too narrow, the stacked layout stays.',
+  'guide.twoColumn.step2': 'Drag the divider to adjust the width. Double-click it to reset.',
+  'guide.twoColumn.step3': 'Click the arrow on the divider to collapse the filters.',
+  'guide.autoHideHeader.summary':
+    'Hides the account, gold, and language bar at the top to leave more room for results.',
+  'guide.autoHideHeader.step1': 'Turn on the switch above. Only the center logo stays at the top.',
+  'guide.autoHideHeader.step2': 'To use your account or language menu, hover the logo.',
   'guide.bookmark.summary': 'Save searches you use often, sorted by folder and league.',
   'guide.bookmark.step1': 'In Quick Bookmarks, click "New Folder".',
   'guide.bookmark.step2': 'After a search, expand the folder and click "＋ Add Current Page".',
@@ -2173,10 +2183,13 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Click the tab at the page edge to open the sidebar. More options are in System Settings',
   'onboarding.welcome.done': 'Done',
   'onboarding.twoColumn.offer':
-    'Your window is wide enough to show filters on the left and results on the right.',
+    'Change filters without scrolling back up: filters on the left, results on the right.',
+  'onboarding.twoColumn.declined': 'To use two columns later, turn it on under Layout in Settings.',
   'onboarding.twoColumn.try': 'Try two columns',
   'onboarding.twoColumn.decline': 'No thanks',
   'onboarding.twoColumn.applied': 'Now in two columns. Drag the divider to adjust the width.',
+  'onboarding.twoColumn.hideHeader': 'Hide the header too',
+  'onboarding.twoColumn.headerHidden': 'Header hidden. Hover the logo at the top to show it.',
   'onboarding.twoColumn.keep': 'Keep',
   'onboarding.twoColumn.restore': 'Undo',
   'onboarding.update.title': 'Updated to {version}',
