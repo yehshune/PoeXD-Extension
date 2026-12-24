@@ -26,7 +26,7 @@ const readJson = (path: string): any =>
 // 國際服 PoE 1（市集漢化關閉）的頁面資料，見 live-trade-data.test.ts
 const enFilters = readJson('./fixtures/live-trade-data/poe1-en-property-filters.json');
 const enStats = readJson('./fixtures/live-trade-data/poe1-en-known-stats.json');
-const bundledEn = readJson('../public/json/poe1/locales/en/trade-filters.json');
+const expectedEn = readJson('./fixtures/live-trade-data/poe1-en-expected.json');
 
 interface DispatchedEvent {
   type: string;
@@ -92,10 +92,10 @@ describe('parsePoeLiveTradeData', () => {
 
   it('解碼頁面原始資料並走完整驗證', () => {
     const payload = parsePoeLiveTradeData(wire);
-    expect(payload?.filters?.groups).toEqual(bundledEn.groups);
+    expect(payload?.filters?.groups).toEqual(expectedEn.filters.groups);
     expect(payload?.statLabels?.pseudoStats).toMatchObject(
       Object.fromEntries(
-        Object.keys(payload!.statLabels!.pseudoStats).map((id) => [id, bundledEn.pseudoStats[id]]),
+        Object.keys(payload!.statLabels!.pseudoStats).map((id) => [id, expectedEn.pseudoStats[id]]),
       ),
     );
   });
@@ -245,7 +245,7 @@ describe('initPoeRuntimeReader（MAIN world）', () => {
     expect(events.some((event) => event.type === 'poexd-known-stats')).toBe(false);
     expect(liveEvents(events)).toHaveLength(1);
     const decoded = parsePoeLiveTradeData(liveEvents(events)[0].payload!);
-    expect(decoded?.filters?.groups).toEqual(bundledEn.groups);
+    expect(decoded?.filters?.groups).toEqual(expectedEn.filters.groups);
   });
 
   it('側邊欄請求 known stats 時補送即時市集資料（已送過就不重送）', () => {
