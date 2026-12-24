@@ -20,7 +20,7 @@ import {
   readGoneFetchIds,
   readMissingFetchIds,
 } from '@/utils/result-board/board-events';
-import { ITEMS_PER_BATCH } from '@/utils/result-board/board-load-preset';
+import { ITEMS_PER_BATCH } from '@/utils/result-board/next-batch';
 import { ResultBoardFilterStore } from '@/utils/result-board/board-filter-store';
 import { ResultBoardLoader, type BatchOutcome } from '@/utils/result-board/board-loader';
 import {

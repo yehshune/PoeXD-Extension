@@ -190,7 +190,10 @@ export function mountSimilarSearchPanelHost(input: {
   const bumpLayout = () => {
     layoutTick.value += 1;
     const insets = readSidebarViewportInsets();
-    mounted?.host.toggleAttribute(BELOW_SIDEBAR_ATTR, insets.left === 0 && insets.right === 0);
+    const isSidebarFloating = insets.left === 0 && insets.right === 0;
+    // 釘住的側邊欄已經算在版面裡
+    if (!isSidebarFloating) floatingSidebarWidth.value = 0;
+    mounted?.host.toggleAttribute(BELOW_SIDEBAR_ATTR, isSidebarFloating);
   };
   const scheduleLayoutSync = () => {
     bumpLayout();
@@ -412,9 +415,8 @@ export function mountSimilarSearchPanelHost(input: {
       return modTranslator.value?.translate(line);
     },
     dockBesideSidebar(sidebarWidth) {
-      // 釘住的側邊欄已經算在版面裡
-      const { left, right } = readSidebarViewportInsets();
-      floatingSidebarWidth.value = left > 0 || right > 0 ? 0 : sidebarWidth;
+      floatingSidebarWidth.value = sidebarWidth;
+      bumpLayout();
     },
     dispose() {
       disposed = true;

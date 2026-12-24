@@ -7,7 +7,7 @@
  *   不會把它們當成新的搜尋（ADR-0018 不變）；物品另外寫進 `TradeResultCache`，帶著這次的搜尋 id。
  */
 import { tradeVersionProfiles, type PoeVersion } from '@/utils/trade-context';
-import { ITEMS_PER_BATCH } from '@/utils/result-board/board-load-preset';
+import { ITEMS_PER_BATCH } from '@/utils/result-board/next-batch';
 import { getTradeRouteRootForOrigin } from '@/utils/trade-realms';
 import type {
   FetchedResult,

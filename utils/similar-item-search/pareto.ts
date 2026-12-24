@@ -11,7 +11,7 @@ import type { CurrencyConverter } from './currency';
 import { craftCostIn, craftTieRank, effectiveCostOf, needsCraft } from './effective-cost';
 import type { FetchedResult, SimilarPriceCurrency } from './run-types';
 import type { ScoredResult } from './similarity';
-import { isRecord } from './guards';
+import { isRecord } from '../is-record';
 
 export interface ParetoPoint {
   id: string;

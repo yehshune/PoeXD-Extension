@@ -5,7 +5,7 @@
  */
 import { isRecord } from '../is-record';
 
-/** 官方 search 回應的摘要：結果 id 數（官方上限 100）與符合總數 */
+/** 官方 search 回應的摘要：結果 id 數與符合總數 */
 export interface SearchResultSummary {
   searchId: string;
   total: number;

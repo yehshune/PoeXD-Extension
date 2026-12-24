@@ -3,7 +3,7 @@
  * 供 Craft Plan 以 PoB 局部公式推算加工前後的 DPS 與防禦（ADR-0020；ADR-0021 之後也會用到）。
  * 檔案跨信任邊界載入，逐筆驗證；格式不對的單筆基底略過，整份不可用時回傳 undefined（執行流程照常、不推算局部屬性）。
  */
-import { isRecord } from './guards';
+import { isRecord } from '../is-record';
 
 export type Range = readonly [number, number];
 

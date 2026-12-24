@@ -28,15 +28,12 @@ export function useHistoryCriteriaHints(options: UseHistoryCriteriaHintsOptions)
   const criteriaHintByUrl = reactive<Record<string, string>>({});
   const inFlightHintOwner = new Map<string, number>();
   let batchToken = 0;
-  let firstValidToken = 0;
   let disposed = false;
   const locale = getActiveDisplayLocaleRef();
   // 提示是翻譯好的文字：換語言後全部重算，進行中的那批也作廢
   watch(
     locale,
     () => {
-      batchToken += 1;
-      firstValidToken = batchToken;
       inFlightHintOwner.clear();
       for (const url of Object.keys(criteriaHintByUrl)) delete criteriaHintByUrl[url];
     },
@@ -65,6 +62,7 @@ export function useHistoryCriteriaHints(options: UseHistoryCriteriaHintsOptions)
     if (disposed) return;
     const pending: Array<{ url: string; displayName: string }> = [];
     const token = ++batchToken;
+    const startedLocale = locale.value;
     for (const entry of entries) {
       if (
         !ids.has(entry.id) ||
@@ -82,7 +80,7 @@ export function useHistoryCriteriaHints(options: UseHistoryCriteriaHintsOptions)
     const release = () => releaseOwnership(urls, token);
     onRegisterRelease?.(release);
 
-    const isStale = () => disposed || token < firstValidToken || Boolean(isCancelled?.());
+    const isStale = () => disposed || locale.value !== startedLocale || Boolean(isCancelled?.());
     try {
       // 解析提示要解壓每筆網址並載入數 MB 的字典；紀錄頁一開就會算，等官方首屏載完再做
       await initialPageLoadSignal.wait();

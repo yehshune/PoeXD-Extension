@@ -132,6 +132,14 @@ describe('bulk sellers in the workspace', () => {
     },
   );
 
+  it('stops looking when Find Similar takes over the results', () => {
+    const { host, workspace } = openSeller(3);
+    host.setSellerFinder(finderState({ phase: 'counting' }));
+    host.setSimilarBatchActive(true);
+    expect(host.state.sellerFinderCalls).toEqual(['stop']);
+    workspace.dispose();
+  });
+
   it('waits for the lookup to end before a seller can be shown', async () => {
     const { host, workspace, bulk } = openSeller(3);
     host.setSellerFinder(finderState({ phase: 'counting' }));

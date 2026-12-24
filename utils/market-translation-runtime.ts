@@ -281,10 +281,9 @@ export async function startMarketTranslationRuntime(
    * 逾時先請使用者重新整理；頁面忙完後才換好的話照樣啟用。
    */
   const activateWhenApplied = (loaded: LoadedTranslation) => {
-    let stopWatching: (() => void) | undefined;
     const check = () => {
       if (stopped || readMarketTranslationLiveStatus(deps.doc)?.status !== 'applied') return;
-      stopWatching?.();
+      stopWatching();
       clearTimeout(timer);
       activate(loaded);
     };
@@ -292,10 +291,10 @@ export async function startMarketTranslationRuntime(
       if (readMarketTranslationLiveStatus(deps.doc)?.status !== 'applying') return;
       writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });
     }, LIVE_ENABLE_TIMEOUT_MS);
-    stopWatching = watchMarketTranslationLiveStatus(deps.doc, check);
+    const stopWatching = watchMarketTranslationLiveStatus(deps.doc, check);
     addCleanup(() => {
       clearTimeout(timer);
-      stopWatching?.();
+      stopWatching();
     });
     check();
   };

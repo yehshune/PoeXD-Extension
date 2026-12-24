@@ -14,6 +14,9 @@ import { isRecord } from '@/utils/is-record';
 /** 一次搜尋接續後最多列出的結果數（每批要 1～4 次 search，每 10 筆 1 次 fetch，不讓請求無限累加） */
 export const MAX_LISTED_RESULTS = 300;
 
+/** 官方一次 `/fetch` 最多 10 個 id，「讀取更多」每次也是 10 筆 */
+export const ITEMS_PER_BATCH = 10;
+
 export type PriceDirection = 'asc' | 'desc';
 
 export interface PriceBound {
@@ -79,14 +82,15 @@ function findExactBound(input: PriceBoundInput, window: number): PriceBound | un
   return price && { amount: price.amount, exact: true };
 }
 
-/** 接續的價格界線；看不出最後的價位時為 undefined */
-export function resolvePriceBound(
-  input: PriceBoundInput & { rates?: CurrencyRateSnapshot },
-): PriceBound | undefined {
-  const { direction, prices, rates } = input;
+/** 接續的價格界線，真的要換算時才載入匯率；看不出最後的價位時為 undefined */
+export async function resolvePriceBound(
+  input: PriceBoundInput & { loadRates?: () => Promise<CurrencyRateSnapshot | undefined> },
+): Promise<PriceBound | undefined> {
   const nearby = findExactBound(input, EXACT_ANCHOR_WINDOW);
   if (nearby) return nearby;
 
+  const { direction, prices, loadRates } = input;
+  const rates = await loadRates?.();
   const last = convertPrice(prices.at(-1), rates);
   const unitRate = convertPrice({ amount: 1, currency: readPriceUnit(input) }, rates);
   if (last === undefined || last <= 0 || !unitRate) {
@@ -97,19 +101,6 @@ export function resolvePriceBound(
     amount: round(direction === 'asc' ? amount * CONVERSION_MARGIN : amount / CONVERSION_MARGIN),
     exact: false,
   };
-}
-
-/** 同 `resolvePriceBound`，但真的要換算時才載入匯率 */
-export async function loadPriceBound({
-  loadRates,
-  ...input
-}: PriceBoundInput & {
-  loadRates?: () => Promise<CurrencyRateSnapshot | undefined>;
-}): Promise<PriceBound | undefined> {
-  return (
-    findExactBound(input, EXACT_ANCHOR_WINDOW) ??
-    resolvePriceBound({ ...input, rates: await loadRates?.() })
-  );
 }
 
 /** 換算的界線可能跳過頭：往已列出的價位放寬 */

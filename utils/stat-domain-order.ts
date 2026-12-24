@@ -51,6 +51,9 @@ export function splitStatId(statId: string): { domain: string; rest: string } | 
   return dot > 0 ? { domain: statId.slice(0, dot), rest: statId.slice(dot) } : null;
 }
 
+/** 去掉網域前綴：`explicit.stat_1` → `stat_1`；沒有前綴時原樣回傳 */
+export const statHashOf = (statId: string): string => statId.slice(statId.indexOf('.') + 1);
+
 /** 市集代碼的網域前綴：`explicit.stat_1` → `explicit`；沒有前綴時回傳空字串 */
 export const statDomainOf = (statId: string): string => splitStatId(statId)?.domain ?? '';
 

@@ -7,12 +7,12 @@
  */
 import type { CurrencyRateSnapshot, ListingPrice } from '@/utils/price-comparison';
 import { toBoardEntry, type BoardEntry } from '@/utils/result-board/board-entry';
-import { ITEMS_PER_BATCH } from '@/utils/result-board/board-load-preset';
 import type { ResultBoardSession } from '@/utils/result-board/board-session';
 import {
+  ITEMS_PER_BATCH,
   buildNextBatchQuery,
   readPriceDirection,
-  loadPriceBound,
+  resolvePriceBound,
 } from '@/utils/result-board/next-batch';
 import {
   buildSellerQuery,
@@ -445,7 +445,7 @@ export class ResultBoardSellerFinder {
       return { samples, sellers, complete };
     }
 
-    const base = await loadPriceBound({
+    const base = await resolvePriceBound({
       query: list.query,
       direction: 'asc',
       prices: cheapest.flatMap((entry) => (entry.price ? [entry.price] : [])),

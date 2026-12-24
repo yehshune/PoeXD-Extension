@@ -3,12 +3,11 @@
  */
 import type { PoeVersion } from '../trade-context';
 import { pseudoContributions } from '../pob-shopping-list';
-import { splitStatId, withStatDomain } from '../stat-domain-order';
+import { splitStatId, statHashOf, withStatDomain } from '../stat-domain-order';
 import { catalystAffects, type CatalystQuality, type StatTagsLookup } from './catalyst';
 import { hasStructuredMods, readSourceLines, type SourceLine } from './source-lines';
 import { statThresholdFor } from './threshold';
 import type { DraftStat, StatDomainChoice } from './types';
-import { statHashOf } from './guards';
 
 /** 預設當參考的最差階級（含） */
 export const REFERENCE_TIER_LIMIT: Readonly<Record<PoeVersion, number>> = { poe1: 3, poe2: 3 };

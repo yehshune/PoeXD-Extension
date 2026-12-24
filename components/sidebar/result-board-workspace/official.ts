@@ -124,11 +124,11 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
   /** 內嵌賣家帶：賣家數量篩選生效且不在找相似合成批次中（ADR-0020）時顯示；橫條與賣家帶共用這個判斷 */
   const sellerStripVisible = computed(() => !similarBatchActive.value && sellerFilterActive.value);
 
-  // 賣家面板關掉後看不到結果，不論從哪裡關都不再花搜尋額度
+  // 賣家面板關掉或被找相似取代後看不到結果，不再花搜尋額度
   watch(
-    sellerFilterActive,
-    (active) => {
-      if (!active) board.stopSellerFinder();
+    sellerStripVisible,
+    (visible) => {
+      if (!visible) board.stopSellerFinder();
     },
     { flush: 'sync' },
   );

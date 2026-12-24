@@ -14,7 +14,7 @@ import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
 import { WEAPON_MODES, type DraftProperty, type DraftStat, type SimilarSearchDraft } from './types';
 import { anchorTierOf, tierWeightOf } from './weights';
-import { isRecord } from './guards';
+import { isRecord } from '../is-record';
 
 /**
  * 達到原物品數值、達到門檻（容忍度）、本身沒達到但套用 Craft Plan 後達到（PoE 1）、沒達到

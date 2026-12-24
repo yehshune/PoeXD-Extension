@@ -78,6 +78,7 @@ export function createBoardBulkSellers(input: {
     action: 'findBulkSellers' | 'findMoreBulkSellers' | 'priceBulkSellers',
   ): Promise<void> {
     if (view.value.showDisabled || similarBatchActive.value) return;
+    void projection.ensureRates(); // 前面沒載入成功時再試一次，總價才換算得出來
     await board[action]({
       version,
       quantity: prefs.buyQuantity.value,

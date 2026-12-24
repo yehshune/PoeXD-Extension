@@ -10,7 +10,8 @@
 import type { Poe1BaseMatch } from './base-stats';
 import type { SourceLine } from './source-lines';
 import type { PropertyId } from './types';
-import { isRecord, statHashOf } from './guards';
+import { isRecord } from '../is-record';
+import { statHashOf } from '../stat-domain-order';
 
 type LocalKey =
   | 'physFlat'

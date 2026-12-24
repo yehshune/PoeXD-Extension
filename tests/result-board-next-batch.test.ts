@@ -37,7 +37,7 @@ describe('next batch planning', () => {
       direction: direction as 'asc' | 'desc',
       prices,
       version: 'poe2',
-      rates,
+      loadRates: async () => rates,
     });
 
   it('only continues a search sorted by price alone', () => {
@@ -47,26 +47,26 @@ describe('next batch planning', () => {
     expect(readPriceDirection({ price: 'asc', ilvl: 'desc' })).toBeUndefined();
   });
 
-  it('uses a nearby base-currency price as is, and otherwise converts with a margin', () => {
+  it('uses a nearby base-currency price as is, and otherwise converts with a margin', async () => {
     expect(
-      bound([
+      await bound([
         { amount: 5, currency: 'exalted' },
         { amount: 900, currency: 'aug' },
       ]),
     ).toEqual({ amount: 5, exact: true });
-    expect(bound([{ amount: 200, currency: 'aug' }])).toEqual({ amount: 1.4, exact: false });
-    expect(bound([{ amount: 70, currency: 'aug' }], {}, 'desc')).toEqual({
+    expect(await bound([{ amount: 200, currency: 'aug' }])).toEqual({ amount: 1.4, exact: false });
+    expect(await bound([{ amount: 70, currency: 'aug' }], {}, 'desc')).toEqual({
       amount: 1,
       exact: false,
     });
-    expect(bound([{ amount: 3, currency: 'unknown' }])).toBeUndefined();
+    expect(await bound([{ amount: 3, currency: 'unknown' }])).toBeUndefined();
     // 不能換算時退回較遠的標價；太遠的話，再搜尋也只會看到列過的
     const after = (count: number) => [
       { amount: 5, currency: 'exalted' },
       ...Array.from({ length: count }, () => ({ amount: 3, currency: 'unknown' })),
     ];
-    expect(bound(after(30))).toEqual({ amount: 5, exact: true });
-    expect(bound(after(60))).toBeUndefined();
+    expect(await bound(after(30))).toEqual({ amount: 5, exact: true });
+    expect(await bound(after(60))).toBeUndefined();
   });
 
   it('calibrates a converted bound without trusting an item repriced after it loaded', () => {
@@ -85,9 +85,12 @@ describe('next batch planning', () => {
     ).toEqual({ bound: { amount: 1866.6667, exact: false }, maySkip: false });
   });
 
-  it('counts in the currency the search is limited to', () => {
+  it('counts in the currency the search is limited to', async () => {
     const query = { filters: { trade_filters: { filters: { price: { option: 'aug' } } } } };
-    expect(bound([{ amount: 7, currency: 'aug' }], query)).toEqual({ amount: 7, exact: true });
+    expect(await bound([{ amount: 7, currency: 'aug' }], query)).toEqual({
+      amount: 7,
+      exact: true,
+    });
   });
 
   it('keeps the other conditions and the opposite price limit', () => {
@@ -119,11 +122,11 @@ describe('next batch planning', () => {
     });
   });
 
-  it('steps past a price in the sort direction', () => {
+  it('steps past a price in the sort direction', async () => {
     expect(stepPastPrice({ amount: 5, exact: true }, 'asc').amount).toBeGreaterThan(5);
     expect(stepPastPrice({ amount: 5, exact: true }, 'desc').amount).toBeLessThan(5);
     // 換算的界線已往回放寬，仍要跨過原本的價格
-    const converted = bound([{ amount: 200, currency: 'aug' }])!;
+    const converted = (await bound([{ amount: 200, currency: 'aug' }]))!;
     expect(stepPastPrice(converted, 'asc').amount).toBeGreaterThan(2);
   });
 });
