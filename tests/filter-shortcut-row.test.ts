@@ -401,6 +401,33 @@ describe('FilterShortcutRow component wiring', () => {
     expect(props.entries[0].activeNumeric).toEqual({ min: 150, max: 200 });
   });
 
+  it('keeps the edit just made to the other bound when a later one is taken back', async () => {
+    const [ilvl, ...others] = sampleEntries;
+    const onSetNumeric = vi.fn();
+    const root = mountRow({
+      entries: [{ ...ilvl, activeNumeric: { min: 50, max: 100 } }, ...others],
+      hasAnyOn: true,
+      openPopoverKey: 'misc_filters.ilvl',
+      onSetNumeric,
+    });
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const type = async (bound: 'min' | 'max', text: string) => {
+      const input = root.querySelector<HTMLInputElement>(
+        `[data-testid="shortcut-manual-${bound}"]`,
+      )!;
+      input.focus();
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      await nextTick();
+    };
+    // 官方欄位還沒回讀最小值 80，就接著改最大值
+    await type('min', '80');
+    await type('max', '90');
+    await type('max', '9');
+    expect(onSetNumeric).toHaveBeenLastCalledWith('misc_filters.ilvl', { min: 80, max: 100 });
+  });
+
   it('waits before switching menus when the pointer crosses a button on another line', async () => {
     const onOpenPopover = vi.fn();
     const onClosePopover = vi.fn();

@@ -115,6 +115,7 @@ export interface ListedPrice {
  *
  * 換算的界線可以用這批結果校正：官方的換算不公開，但這批裡和最後一筆同通貨、最靠近界線的標價
  * 一定落在界線之後，由此得到的換算率不會讓界線越過最後的價位，也就不會跳過中間的物品。
+ * 清單上的標價是載入當時的，之後改過價的那幾筆會夾在別的價位之間，不拿來校正。
  * 已經停在最後的價位時才是同價物品擋住，只能跨過去；`mustPass` 是最後一次機會，也優先跨過去；
  * 跨過去可能略過一些物品（`maySkip`）。
  */
@@ -131,11 +132,18 @@ export function resolveBoundPastListed(input: {
   if (bound.exact || !last || last.amount <= 0) return past;
   const isAscending = direction === 'asc';
   const inBatch = new Set(batch);
-  const inside: number[] = [];
+  let inside: number[] = [];
+  let run: number[] = [];
   const outside: number[] = [];
   for (const { id, price } of listed) {
     if (price.currency !== last.currency || price.amount <= 0) continue;
-    (inBatch.has(id) ? inside : outside).push(price.amount);
+    if (inBatch.has(id)) {
+      run.push(price.amount);
+      if (run.length >= inside.length) inside = run;
+    } else {
+      outside.push(price.amount);
+      run = [];
+    }
   }
   if (inside.length === 0) return past;
   const nearest = isAscending ? Math.min(...inside) : Math.max(...inside);

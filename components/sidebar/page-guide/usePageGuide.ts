@@ -1,6 +1,6 @@
 import { computed, effectScope, reactive, readonly, shallowRef } from 'vue';
 import type { PageGuideDemoAction } from '@/utils/cross-world-rpc';
-import { t } from '@/utils/i18n';
+import { t, type I18nKey } from '@/utils/i18n';
 import { hasSearchResults } from '@/utils/page-guide-reveal';
 import { createPageGuideHostBridge, type PageGuideHost } from './page-guide-host-bridge';
 import { readResultPreviewSettings } from './page-guide-result-preview';
@@ -28,6 +28,12 @@ const DEMO_ACTION_BY_NEED: Partial<Record<PageGuideNeed, ActiveDemoAction>> = {
   filters: 'show-filters',
   'stat-filter': 'add-stat-filter',
 };
+
+/** 指不到位置時的說明 */
+function notFoundMessage(targetId: PageGuideTargetId): I18nKey {
+  if (getPageGuideTarget(targetId).needs !== 'results') return 'pageGuide.point.notFound';
+  return hasSearchResults() ? 'pageGuide.point.notInResults' : 'pageGuide.point.needsResults';
+}
 
 /** 「在頁面上指出」與示意結果預覽的共用狀態；結束時還原為了指位置而暫時改動的官方頁面。 */
 export function createPageGuideSession(initialHost?: PageGuideHost) {
@@ -95,16 +101,7 @@ export function createPageGuideSession(initialHost?: PageGuideHost) {
       if (token !== runToken) return;
       if (!found) {
         await stop();
-        const needsResults = getPageGuideTarget(targetId).needs === 'results';
-        bridge.notify(
-          t(
-            !needsResults
-              ? 'pageGuide.point.notFound'
-              : hasSearchResults()
-                ? 'pageGuide.point.notInResults'
-                : 'pageGuide.point.needsResults',
-          ),
-        );
+        bridge.notify(t(notFoundMessage(targetId)));
         return;
       }
       bridge.scrollIntoView(found);

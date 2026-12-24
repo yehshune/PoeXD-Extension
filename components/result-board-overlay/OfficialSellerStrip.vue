@@ -294,7 +294,7 @@ const progressRatio = computed(() =>
             variant="secondary"
             size="sm"
             class="flex-1 tabular-nums"
-            :disabled="bulkSellers.running"
+            :disabled="load.disabled"
             :title="t('resultBoard.sellerRank.loadHint', { preset: loadPresetLabel(load.preset) })"
             data-board-strip-load
             @click="strip.loadMore()"
@@ -307,7 +307,7 @@ const progressRatio = computed(() =>
                 <Button
                   variant="secondary"
                   size="icon-sm"
-                  :disabled="bulkSellers.running"
+                  :disabled="load.disabled"
                   :title="t('resultBoard.load.choosePreset')"
                   :aria-label="t('resultBoard.load.choosePreset')"
                   data-board-strip-load-menu
@@ -338,7 +338,7 @@ const progressRatio = computed(() =>
           variant="secondary"
           size="sm"
           class="w-full"
-          :disabled="load.nextBatch.running || bulkSellers.running"
+          :disabled="load.nextBatch.running || load.disabled"
           :title="t('resultBoard.nextBatch.hint', { max: MAX_LISTED_RESULTS })"
           data-board-strip-next-batch
           @click="strip.continueResults()"

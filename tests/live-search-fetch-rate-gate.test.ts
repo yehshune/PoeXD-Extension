@@ -499,21 +499,18 @@ describe('LiveSearchPrimaryRuntime + FetchRateGate Integration', () => {
     let maxConcurrentGateCalls = 0;
     const rateGateCalls: string[] = [];
     const rateGate = {
-      fetch: async (
-        url: string,
-        init?: RequestInit,
-        options?: Parameters<LiveSearchFetchRateGate['fetch']>[2],
-      ) => {
+      fetch: async (...args: Parameters<LiveSearchFetchRateGate['fetch']>) => {
         activeGateCalls++;
         maxConcurrentGateCalls = Math.max(maxConcurrentGateCalls, activeGateCalls);
-        rateGateCalls.push(url);
+        rateGateCalls.push(args[0]);
         try {
-          return await baseRateGate.fetch(url, init, options);
+          return await baseRateGate.fetch(...args);
         } finally {
           activeGateCalls--;
         }
       },
       getStateSnapshot: () => baseRateGate.getStateSnapshot(),
+      getWaitMs: () => baseRateGate.getWaitMs(),
       dispose: () => baseRateGate.dispose(),
     };
 

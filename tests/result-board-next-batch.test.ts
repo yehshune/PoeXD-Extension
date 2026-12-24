@@ -19,6 +19,7 @@ import {
   buildNextBatchQuery,
   MAX_LISTED_RESULTS,
   readPriceDirection,
+  resolveBoundPastListed,
   resolvePriceBound,
   stepPastPrice,
 } from '@/utils/result-board/next-batch';
@@ -59,6 +60,22 @@ describe('next batch planning', () => {
       exact: false,
     });
     expect(bound([{ amount: 3, currency: 'unknown' }])).toBeUndefined();
+  });
+
+  it('calibrates a converted bound without trusting an item repriced after it loaded', () => {
+    const listed = [8, 10, 12, 13, 15, 16, 18, 20].map((amount, index) => ({
+      id: `id-${index}`,
+      price: { amount, currency: 'divine' },
+    }));
+    // id-1 載入時標 10，現在官方以 15 以上的新價格回傳
+    expect(
+      resolveBoundPastListed({
+        bound: { amount: 1400, exact: false },
+        direction: 'asc',
+        listed,
+        batch: ['id-4', 'id-1', 'id-5', 'id-6', 'id-7'],
+      }),
+    ).toEqual({ bound: { amount: 1866.6667, exact: false }, maySkip: false });
   });
 
   it('counts in the currency the search is limited to', () => {
@@ -673,7 +690,7 @@ describe('next batch in the workspace', () => {
 
   it('turns the filter banner load button into the next batch once everything is loaded', () => {
     const onContinue = vi.fn();
-    const build = (canLoadMore: boolean) =>
+    const build = (canLoadMore: boolean, disabled = false) =>
       buildOfficialFilterSyncPayload({
         matchedIds: new Set(),
         totalCount: 100,
@@ -681,6 +698,7 @@ describe('next batch in the workspace', () => {
         hasSeller: false,
         sellerStripVisible: false,
         running: false,
+        disabled,
         canLoadMore,
         hasSearchId: true,
         preset: 10,
@@ -693,6 +711,11 @@ describe('next batch in the workspace', () => {
         nextBatch: { available: true, running: false, onContinue },
       }).loadAction;
     expect(build(true)?.onLoad).not.toBe(onContinue);
-    expect(build(false)).toMatchObject({ canLoadMore: true, onLoad: onContinue });
+    expect(build(false)).toMatchObject({
+      canLoadMore: true,
+      onLoad: onContinue,
+      disabled: false,
+    });
+    expect(build(true, true)).toMatchObject({ disabled: true });
   });
 });

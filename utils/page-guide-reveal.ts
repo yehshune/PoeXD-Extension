@@ -35,11 +35,8 @@ export function revealResultWith(
   root: ParentNode = document,
 ): boolean {
   const rows = Array.from(root.querySelectorAll(RESULT_ROW_SELECTOR)).filter(isShown);
-  const matches = selectors.flatMap((selector) => {
-    const targets = new Set(root.querySelectorAll(selector));
-    return rows.find((row) => Array.from(targets).some((target) => row.contains(target))) ?? [];
-  });
-  const row = matches[0] ?? rows[0];
+  const rowWith = (selector: string) => rows.find((row) => row.querySelector(selector));
+  const row = selectors.map(rowWith).find(Boolean) ?? rows[0];
   if (!row) return false;
   if (row.hasAttribute(PAGE_GUIDE_REVEAL_ATTR)) return true;
   clearResultReveal(root);

@@ -84,14 +84,17 @@ export function createResultBoardWorkspace(
 
     const prefs = createBoardPrefs({ host, isDisposed: () => disposed });
 
+    /** 找大量賣家查詢中，或正在載入某位賣家：與載入、接續共用官方額度，一次只做一件 */
+    const sellerBusy = computed(
+      () => isSellerFinderRunning(sellerFinder.value) || loadingSeller.value !== undefined,
+    );
+
     const continuation = createBoardContinuation({
       host,
       version,
       session,
       filters,
-      blocked: computed(
-        () => isSellerFinderRunning(sellerFinder.value) || loadingSeller.value !== undefined,
-      ),
+      blocked: sellerBusy,
       similarBatchActive,
       projection,
     });
@@ -118,6 +121,7 @@ export function createResultBoardWorkspace(
       loader,
       travelStates,
       similarBatchActive,
+      sellerBusy,
       openPanel,
       projection,
       selectPreset: prefs.selectPreset,

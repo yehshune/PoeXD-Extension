@@ -207,7 +207,7 @@ export interface SimilarRunContinuation {
  * - `enough`：已完成該階段策略並取得足夠結果
  * - `search-limit`：用完本次搜尋上限
  * - `exhausted`：沒有可以再放寬或深入探測的條件
- * - `rate-limited`：官方回 429
+ * - `rate-limited`：官方回 429，或已知要等太久而沒有送出
  * - `aborted`：使用者停止、開始官方搜尋或關閉面板
  * - `error`：其他請求失敗
  */

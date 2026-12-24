@@ -45,7 +45,7 @@ const BRIEF_WINDOW_SECONDS = 10;
  * 還沒看過任何額度時為 undefined。
  */
 export function describeSearchQuota(
-  { rules, observedAtMs }: Readonly<TradeRateLimitStateSnapshot>,
+  { rules, observedAtMs, nextAllowedAtMs }: Readonly<TradeRateLimitStateSnapshot>,
   now: number,
 ): SearchQuotaView | undefined {
   const windows = Object.values(rules).flat();
@@ -64,6 +64,7 @@ export function describeSearchQuota(
     remaining: Math.max(0, Math.min(...counted.map(({ limit, used }) => limit - used))),
     restrictedSeconds: Math.max(
       0,
+      Math.ceil((nextAllowedAtMs - now) / 1000),
       ...windows.map(({ cooldownLeft }) => Math.ceil(cooldownLeft - ageSeconds)),
     ),
     windows: views,

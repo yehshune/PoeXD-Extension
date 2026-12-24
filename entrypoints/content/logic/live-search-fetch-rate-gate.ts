@@ -35,6 +35,8 @@ export interface LiveSearchFetchRequestOptions {
   onRegisterCancel?: (cancelWait: () => void) => void;
   /** 覆寫單次請求的 429 內部重試次數（例如設為 0 交由外層排程器依最新優先 / TTL 決定重排或略過） */
   maxRateLimitRetries?: number;
+  /** 最多排隊多久；要等更久（包含等待中官方又延長限制）就放棄，不送出請求 */
+  maxWaitMs?: number;
 }
 
 export interface LiveSearchFetchRateGateOptions {
@@ -50,7 +52,8 @@ export interface ILiveSearchFetchRateGate {
     init?: RequestInit,
     options?: LiveSearchFetchRequestOptions,
   ): Promise<Response | null>;
-  getWaitMs?(): number;
+  /** 下一筆請求還要等多久；現在就能送出時為 0 */
+  getWaitMs(): number;
   waitForAdmission?(options?: LiveSearchFetchRequestOptions): Promise<boolean>;
   getStateSnapshot(): Readonly<TradeRateLimitStateSnapshot>;
   read?(): Readonly<TradeRateLimitStateSnapshot>;
@@ -324,6 +327,14 @@ export function computeRateLimitWaitMs(
   return maxWaitMs;
 }
 
+/** 官方明說正在限制（不是由區間用量推估） */
+function isRestricted({ retryAfterMs, rules }: ParsedTradeRateLimitHeaders): boolean {
+  return (
+    retryAfterMs !== null ||
+    rules.some(({ windows }) => windows.some(({ cooldownLeft }) => cooldownLeft > 0))
+  );
+}
+
 /**
  * LiveSearch `/fetch` Rate Gate (Deep Module)
  *
@@ -342,7 +353,10 @@ export class LiveSearchFetchRateGate implements ILiveSearchFetchRateGate {
 
   private policy: string | null = null;
   private rulesState = new Map<string, TradeRateLimitWindow[]>();
-  private nextAllowedAtMs = 0;
+  /** 官方明說的限制（cooldown、Retry-After、429），時間到之前都不能送 */
+  private restrictedUntilMs = 0;
+  /** 區間用滿時自己推估的恢復時間；之後的回應看得到額度恢復時就作廢 */
+  private estimatedUntilMs = 0;
   private observedAtMs: number | undefined = undefined;
   private activeWaitCancels = new Set<() => void>();
   private stateListeners = new Set<(snapshot: Readonly<TradeRateLimitStateSnapshot>) => void>();
@@ -364,6 +378,10 @@ export class LiveSearchFetchRateGate implements ILiveSearchFetchRateGate {
     };
     this.maxRateLimitRetries = options?.maxRateLimitRetries ?? DEFAULT_MAX_RATE_LIMIT_RETRIES;
     this.fallback429CooldownMs = options?.fallback429CooldownMs ?? DEFAULT_FALLBACK_429_COOLDOWN_MS;
+  }
+
+  private get nextAllowedAtMs(): number {
+    return Math.max(this.restrictedUntilMs, this.estimatedUntilMs);
   }
 
   public getStateSnapshot(): Readonly<TradeRateLimitStateSnapshot> {
@@ -478,16 +496,17 @@ export class LiveSearchFetchRateGate implements ILiveSearchFetchRateGate {
     }
 
     const waitMs = computeRateLimitWaitMs(parsed, status, this.fallback429CooldownMs);
-    if (waitMs > 0) {
-      const nextAllowed = Math.max(this.nextAllowedAtMs, now + waitMs);
-      if (nextAllowed !== this.nextAllowedAtMs) {
-        this.nextAllowedAtMs = nextAllowed;
-        changed = true;
-      }
-    } else if (this.nextAllowedAtMs > 0 && now >= this.nextAllowedAtMs) {
-      this.nextAllowedAtMs = 0;
-      changed = true;
+    const previousAllowedAtMs = this.nextAllowedAtMs;
+    if (this.restrictedUntilMs <= now) this.restrictedUntilMs = 0;
+    if (this.estimatedUntilMs <= now) this.estimatedUntilMs = 0;
+    if (waitMs > 0 && (status === 429 || isRestricted(parsed))) {
+      this.restrictedUntilMs = Math.max(this.restrictedUntilMs, now + waitMs);
+    } else if (waitMs > 0) {
+      this.estimatedUntilMs = Math.max(this.estimatedUntilMs, now + waitMs);
+    } else if (parsed.rules.length > 0) {
+      this.estimatedUntilMs = 0;
     }
+    if (this.nextAllowedAtMs !== previousAllowedAtMs) changed = true;
 
     if (parsed.policy || parsed.rules.length > 0 || waitMs > 0) {
       this.observedAtMs = now;
@@ -499,56 +518,33 @@ export class LiveSearchFetchRateGate implements ILiveSearchFetchRateGate {
     }
   }
 
-  /** 下一筆請求還要等多久；現在就能送出時為 0 */
   public getWaitMs(): number {
     return Math.max(0, this.nextAllowedAtMs - this.timer.now());
   }
 
-  public waitForAdmission(options?: LiveSearchFetchRequestOptions): Promise<boolean> {
-    if (this.disposed || options?.shouldAbort?.()) {
-      return Promise.resolve(false);
+  public async waitForAdmission(options?: LiveSearchFetchRequestOptions): Promise<boolean> {
+    // 等待中其他請求的回應可能延長限制，時間到了要重新確認
+    while (!this.disposed && !options?.shouldAbort?.()) {
+      const waitMs = this.getWaitMs();
+      if (waitMs <= 0) return true;
+      if (waitMs > (options?.maxWaitMs ?? Infinity)) return false;
+      if (!(await this.wait(waitMs, options))) return false;
     }
+    return false;
+  }
 
-    const waitMs = this.getWaitMs();
-    if (waitMs <= 0) {
-      return Promise.resolve(true);
-    }
-
+  /** 等到時間到；取消或關閉閘門時立刻回傳 false */
+  private wait(waitMs: number, options?: LiveSearchFetchRequestOptions): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
-      let settled = false;
-      let timerId: unknown = null;
-
-      const finish = (admitted: boolean) => {
-        if (settled) return;
-        settled = true;
-        if (timerId !== null) {
-          this.timer.clearTimeout(timerId);
-          timerId = null;
-        }
+      const finish = (elapsed: boolean) => {
+        this.timer.clearTimeout(timerId);
         this.activeWaitCancels.delete(cancelWait);
-        resolve(admitted);
+        resolve(elapsed);
       };
-
-      const cancelWait = () => {
-        finish(false);
-      };
-
+      const cancelWait = () => finish(false);
+      const timerId = this.timer.setTimeout(() => finish(true), waitMs);
       this.activeWaitCancels.add(cancelWait);
       options?.onRegisterCancel?.(cancelWait);
-
-      if (this.disposed || options?.shouldAbort?.()) {
-        finish(false);
-        return;
-      }
-
-      timerId = this.timer.setTimeout(() => {
-        timerId = null;
-        if (this.disposed || options?.shouldAbort?.()) {
-          finish(false);
-          return;
-        }
-        finish(true);
-      }, waitMs);
     });
   }
 }

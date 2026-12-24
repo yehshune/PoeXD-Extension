@@ -166,6 +166,10 @@ export const SYNC_BANNER_STYLES = `
   .${SYNC_BANNER_CLASS} button:hover {
     background: oklch(0.35 0.01 250);
   }
+  .${SYNC_BANNER_CLASS} button:disabled {
+    opacity: 0.55;
+    pointer-events: none;
+  }
   .${SYNC_BANNER_CLASS} button:focus-visible {
     outline: 1px solid oklch(0.858 0.068 82.8);
     outline-offset: 1px;
@@ -431,19 +435,23 @@ export class ResultBoardSyncBannerController {
     const menuBtn = split.querySelector<HTMLButtonElement>(`button[${SYNC_LOAD_MENU_BTN_ATTR}]`);
     const menu = split.querySelector<HTMLElement>(`.${SYNC_LOAD_MENU_CLASS}`);
 
+    // 載入中的按鈕是「停止」，永遠可以按
+    const isDisabled = Boolean(loadAction.disabled) && !loadAction.running;
     if (loadBtn) {
       setTextIfChanged(loadBtn, loadAction.running ? loadAction.stopLabel : loadAction.label);
+      loadBtn.disabled = isDisabled;
     }
 
     const canSelectPreset = !loadAction.running && Boolean(loadAction.onSelectPreset);
     if (menuBtn) {
       menuBtn.hidden = !canSelectPreset;
+      menuBtn.disabled = isDisabled;
       setAttrIfChanged(menuBtn, 'title', t('resultBoard.load.choosePreset'));
       setAttrIfChanged(menuBtn, 'aria-label', t('resultBoard.load.choosePreset'));
       setAttrIfChanged(menuBtn, 'aria-expanded', String(canSelectPreset && this.menuOpen));
     }
 
-    if (!canSelectPreset && this.menuOpen) {
+    if ((!canSelectPreset || isDisabled) && this.menuOpen) {
       this.closeMenu();
     }
 

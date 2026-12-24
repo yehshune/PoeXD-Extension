@@ -73,6 +73,12 @@ const isTyping = shallowRef(false);
 /** 開始輸入時官方欄位的值：打到一半變成最小大於最大時，要還原成這個 */
 let appliedBeforeTyping: FilterShortcutNumericValue | null = null;
 let hasWrittenTyping = false;
+/** 剛寫入、官方欄位還沒回讀的值 */
+let pendingWrite: FilterShortcutNumericValue | null | undefined;
+const writeNumeric = (value: FilterShortcutNumericValue | null) => {
+  pendingWrite = value;
+  emit('setNumeric', value);
+};
 
 defineExpose({ focusFirstControl, isTyping: () => isTyping.value });
 
@@ -87,6 +93,7 @@ const showAppliedNumeric = () => {
 watch(
   () => [entry.key, entry.activeNumeric?.min, entry.activeNumeric?.max] as const,
   ([key], [previousKey]) => {
+    pendingWrite = undefined;
     // 輸入中的文字以使用者為準，不被上一次寫入的回讀值蓋掉
     if (key === previousKey && isTyping.value) return;
     showAppliedNumeric();
@@ -105,6 +112,7 @@ watch(
   () => open,
   () => {
     isTyping.value = false;
+    pendingWrite = undefined;
     showAppliedNumeric();
   },
 );
@@ -124,12 +132,12 @@ const emitNumericText = () => {
   if (!min.ok || !max.ok) return;
   if (isRangeReversed.value) {
     // 每打一個字就會寫入；例如 50–100 的最小值改打 150，此時官方欄位已經是 15–100
-    if (hasWrittenTyping) emit('setNumeric', appliedBeforeTyping);
+    if (hasWrittenTyping) writeNumeric(appliedBeforeTyping);
     hasWrittenTyping = false;
     return;
   }
   hasWrittenTyping = isTyping.value;
-  emit('setNumeric', {
+  writeNumeric({
     ...(min.value !== undefined ? { min: min.value } : {}),
     ...(max.value !== undefined ? { max: max.value } : {}),
   });
@@ -145,7 +153,7 @@ const handleBoundInput = (bound: 'min' | 'max', value: string | number) => {
 
 const handleInputFocus = (target: 'min' | 'max') => {
   isTyping.value = true;
-  appliedBeforeTyping = entry.activeNumeric;
+  appliedBeforeTyping = pendingWrite === undefined ? entry.activeNumeric : pendingWrite;
   hasWrittenTyping = false;
   if (pickTarget.value !== 'exact') pickTarget.value = target;
 };
@@ -184,7 +192,7 @@ const handleQuickNumberPick = (rawVal: number | string) => {
           };
   minText.value = next.min === undefined ? '' : String(next.min);
   maxText.value = next.max === undefined ? '' : String(next.max);
-  emit('setNumeric', next);
+  writeNumeric(next);
 };
 
 const isQuickNumberActive = (rawVal: number | string): boolean => {

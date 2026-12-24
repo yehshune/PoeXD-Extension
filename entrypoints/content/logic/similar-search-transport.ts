@@ -74,17 +74,34 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function failureOf(response: Response, body: unknown): TransportOutcome<never> {
+/** 額度不夠時回報還要等幾秒 */
+function rateLimitedBy(
+  gate: ILiveSearchFetchRateGate,
+  failure: { status?: number; error: string },
+) {
+  const retryAfterSeconds = Math.ceil(gate.getWaitMs() / 1000);
+  return {
+    ok: false as const,
+    rateLimited: true,
+    ...failure,
+    ...(retryAfterSeconds > 0 ? { retryAfterSeconds } : {}),
+  };
+}
+
+function failureOf(
+  gate: ILiveSearchFetchRateGate,
+  response: Response,
+  body: unknown,
+): TransportOutcome<never> {
   const message =
     isRecord(body) && isRecord(body.error) && typeof body.error.message === 'string'
       ? body.error.message.slice(0, MAX_ERROR_LENGTH)
       : undefined;
-  return {
-    ok: false,
-    rateLimited: response.status === 429,
-    status: response.status,
-    error: message ? `HTTP ${response.status}: ${message}` : `HTTP ${response.status}`,
-  };
+  const { status } = response;
+  const error = message ? `HTTP ${status}: ${message}` : `HTTP ${status}`;
+  return status === 429
+    ? rateLimitedBy(gate, { status, error })
+    : { ok: false, rateLimited: false, status, error };
 }
 
 const cancelled: TransportOutcome<never> = { ok: false, rateLimited: false, error: 'cancelled' };
@@ -106,14 +123,6 @@ function parseFetch(body: unknown): FetchedResult[] | undefined {
   );
 }
 
-/** 閘門還要等多久的秒數；不必等時為 undefined */
-function retryAfterOf(
-  gate: ILiveSearchFetchRateGate,
-): { retryAfterSeconds: number } | Record<never, never> {
-  const waitMs = gate.getWaitMs?.() ?? 0;
-  return waitMs > 0 ? { retryAfterSeconds: Math.ceil(waitMs / 1000) } : {};
-}
-
 async function send<T>(
   gate: ILiveSearchFetchRateGate,
   maxWaitMs: number,
@@ -123,9 +132,6 @@ async function send<T>(
   signal?: AbortSignal,
 ): Promise<TransportOutcome<T>> {
   if (signal?.aborted) return cancelled;
-  if ((gate.getWaitMs?.() ?? 0) > maxWaitMs) {
-    return { ok: false, rateLimited: true, error: 'Rate limited', ...retryAfterOf(gate) };
-  }
   let cancelWait: (() => void) | undefined;
   const onAbort = () => {
     cancelWait?.();
@@ -135,19 +141,22 @@ async function send<T>(
     const requestInit: RequestInit = signal ? { ...init, signal } : init;
     const response = await gate.fetch(url, requestInit, {
       maxRateLimitRetries: 0,
+      maxWaitMs,
       shouldAbort: () => Boolean(signal?.aborted),
       onRegisterCancel: (cancel) => {
         cancelWait = cancel;
         if (signal?.aborted) cancel();
       },
     });
-    if (!response || signal?.aborted) return cancelled;
+    if (signal?.aborted) return cancelled;
+    if (!response) {
+      return gate.getWaitMs() > maxWaitMs
+        ? rateLimitedBy(gate, { error: 'Rate limited' })
+        : cancelled;
+    }
     const body = await readJson(response);
     if (signal?.aborted) return cancelled;
-    if (!response.ok) {
-      const failure = failureOf(response, body);
-      return failure.ok || !failure.rateLimited ? failure : { ...failure, ...retryAfterOf(gate) };
-    }
+    if (!response.ok) return failureOf(gate, response, body);
     const data = parse(body);
     return data
       ? { ok: true, data }
