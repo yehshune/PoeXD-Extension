@@ -217,11 +217,16 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
     );
     hint.replaceChildren(message, buttons);
     if (!hint.isConnected) heading.after(hint);
-    if (phase === 'offer' && !isSearchCounted) {
-      isSearchCounted = true;
-      updateState(countTwoColumnHintSearch);
-    }
+    countSearchWhenSeen();
     return true;
+  };
+
+  /** 在背景分頁畫出來的不算看過，切到這個分頁才計次 */
+  const countSearchWhenSeen = () => {
+    if (phase !== 'offer' || isSearchCounted || !findHint()) return;
+    if (doc.visibilityState === 'hidden') return;
+    isSearchCounted = true;
+    updateState(countTwoColumnHintSearch);
   };
 
   const renderWhenReady = (retries = RENDER_RETRIES) => {
@@ -236,7 +241,9 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
     renderWhenReady();
   };
 
+  doc.addEventListener('visibilitychange', countSearchWhenSeen);
   const cleanups = [
+    () => doc.removeEventListener('visibilitychange', countSearchWhenSeen),
     listenPoeEvent('poexd-fetch-response', () => renderWhenReady()),
     listenPoeEvent('poexd-search-result-summary', () => {
       isSearchCounted = false;

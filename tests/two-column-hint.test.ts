@@ -20,8 +20,13 @@ afterEach(() => {
   stop = undefined;
   resetI18nStateForTests();
   document.body.innerHTML = '';
+  setVisibility('visible');
 });
 
+const setVisibility = (value: DocumentVisibilityState) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+  document.dispatchEvent(new Event('visibilitychange'));
+};
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const hint = () => document.querySelector<HTMLElement>(`.${TWO_COLUMN_HINT_CLASS}`);
 const click = async (action: string) => {
@@ -186,5 +191,18 @@ describe('installTwoColumnHint', () => {
     await search();
     expect(hint()).toBeNull();
     expect(read().twoColumnHintSearches).toBe(3);
+  });
+
+  it('在背景分頁畫出來的提示，切到該分頁才計次', async () => {
+    setVisibility('hidden');
+    const { read } = await setup();
+    expect(hint()).not.toBeNull();
+    expect(read().twoColumnHintSearches).toBeUndefined();
+
+    setVisibility('visible');
+    setVisibility('hidden');
+    setVisibility('visible');
+    await flush();
+    expect(read().twoColumnHintSearches).toBe(1);
   });
 });
