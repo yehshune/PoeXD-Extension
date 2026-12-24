@@ -2197,7 +2197,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'onboarding.update.title': 'Updated to {version}',
   'onboarding.update.releaseNotes': 'See full release notes',
   'onboarding.update.dismiss': 'Dismiss update notice',
-  'onboarding.update.open': 'Open',
+  'onboarding.update.count': '{count} new',
   'onboarding.update.openAria': 'Open settings for {feature}',
   'onboarding.update.highlight.runeOverride': 'Rune Override',
   'onboarding.update.highlight.runeOverride.description':

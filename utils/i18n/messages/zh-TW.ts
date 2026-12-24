@@ -2066,7 +2066,7 @@ export const ZH_TW_MESSAGES = {
   'onboarding.update.title': '已更新至 {version}',
   'onboarding.update.releaseNotes': '查看完整改版說明',
   'onboarding.update.dismiss': '關閉更新提示',
-  'onboarding.update.open': '前往',
+  'onboarding.update.count': '{count} 項新功能',
   'onboarding.update.openAria': '前往「{feature}」的設定',
   'onboarding.update.highlight.runeOverride': '符文試算',
   'onboarding.update.highlight.runeOverride.description':

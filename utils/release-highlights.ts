@@ -3,7 +3,7 @@ import type { SettingsSectionId } from './sidebar-modules';
 import type { PoeVersion } from './trade-context';
 
 /**
- * 改版提示上的新功能：一個名稱、一句說明，點「前往」切到系統設定分頁並捲到對應區塊；
+ * 改版提示上的新功能：一個名稱、一句說明，點選後切到系統設定分頁並捲到對應區塊；
  * 有 `rowId` 時捲到該設定列並只高亮那一列，否則高亮整個區塊。
  *
  * 只放使用者不知道就會錯過、或會改變操作習慣的功能，每版最多 `MAX_RELEASE_HIGHLIGHTS` 項；

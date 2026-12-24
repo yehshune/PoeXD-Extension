@@ -2068,7 +2068,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'onboarding.update.title': '已更新至 {version}',
   'onboarding.update.releaseNotes': '查看完整更新说明',
   'onboarding.update.dismiss': '关闭更新提示',
-  'onboarding.update.open': '前往',
+  'onboarding.update.count': '{count} 项新功能',
   'onboarding.update.openAria': '前往「{feature}」的设置',
   'onboarding.update.highlight.runeOverride': '符文试算',
   'onboarding.update.highlight.runeOverride.description':
