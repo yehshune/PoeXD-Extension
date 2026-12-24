@@ -33,6 +33,7 @@ import {
   type TwoColumnLayoutController,
   type TwoColumnLayoutOptions,
 } from './two-column-layout';
+import { installTwoColumnHint } from './two-column-hint';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
 import { getResultBoardRuntime, type ResultBoardRuntime } from './result-board-runtime';
 import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
@@ -136,6 +137,8 @@ export interface ContentPageRuntimeDeps {
   subscribeLocalStorage: (handler: (changedKeys: string[]) => void) => () => void;
   scheduleIdle: (callback: () => void, timeoutMs?: number) => () => void;
   installSimilarSearch: typeof installSimilarSearch;
+  /** 第一次有結果且視窗夠寬時，提示一次可以改成雙欄 */
+  installTwoColumnHint: typeof installTwoColumnHint;
   mountResultBoardQuickFilterHost: typeof mountResultBoardQuickFilterHost;
   mountFilterShortcutHost: typeof mountFilterShortcutHost;
   /** Market Analytics：轉送官方 history 回應並替 Background 代送同源請求（ADR-0025） */
@@ -254,6 +257,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   },
   scheduleIdle: defaultScheduleIdle,
   installSimilarSearch,
+  installTwoColumnHint,
   mountResultBoardQuickFilterHost,
   mountFilterShortcutHost,
   installSaleHistoryCapture: (version) => installSaleHistoryCapture({ version }),
@@ -536,6 +540,11 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           disposables.add(deps.installSearchPageTitle({ version, preferences }));
         } catch (error) {
           console.error('[PoeXD] 更新分頁標題失敗:', error);
+        }
+        try {
+          disposables.add(deps.installTwoColumnHint({ preferences }));
+        } catch (error) {
+          console.error('[PoeXD] 啟用雙欄提示失敗:', error);
         }
         guard.install('filter-shortcuts', () => {
           const host = deps.mountFilterShortcutHost({

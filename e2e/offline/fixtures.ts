@@ -238,7 +238,7 @@ async function installNetworkSandbox(context: BrowserContext, log: NetworkLog): 
 }
 
 /**
- * 全新安裝時 background 會在 `runtime.onInstalled` 寫入初始導覽狀態，第一次展開側邊欄就會跳出導覽。
+ * 全新安裝時 background 會在 `runtime.onInstalled` 寫入首次使用狀態，展開側邊欄就會看到首次使用卡片。
  * 等那筆狀態寫入後再標成已完成，避免與 onInstalled 競速。
  */
 async function completeOnboarding(serviceWorker: Worker): Promise<void> {
@@ -253,7 +253,7 @@ async function completeOnboarding(serviceWorker: Worker): Promise<void> {
 }
 
 export interface OfflineOptions {
-  /** 保留全新安裝的導覽狀態；預設 false，測試直接從已完成導覽開始 */
+  /** 保留全新安裝的首次使用狀態；預設 false，測試直接從卡片已結束開始 */
   freshInstall: boolean;
 }
 

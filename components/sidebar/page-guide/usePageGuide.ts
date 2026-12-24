@@ -1,14 +1,12 @@
 import { computed, effectScope, nextTick, reactive, readonly, shallowRef } from 'vue';
 import type { PageGuideDemoAction } from '@/utils/cross-world-rpc';
 import { t } from '@/utils/i18n';
-import { shouldOfferMarketTranslation } from '@/utils/onboarding';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
 import { isTradeSearchFormUrl } from '@/utils/trade-search-identity';
 import {
   createPageGuideHostBridge,
   type FilterPaneDemoHandle,
   type FilterPaneSnapshot,
-  type PageGuideEnvironment,
   type PageGuideHost,
 } from './page-guide-host-bridge';
 import type { PageGuideSetupState } from './page-guide-setup';
@@ -28,13 +26,7 @@ import {
 import { usePageGuideDemoRunner } from './usePageGuideDemoRunner';
 import { usePageGuidePreferences } from './usePageGuidePreferences';
 
-export type {
-  FilterPaneDemoHandle,
-  FilterPaneSnapshot,
-  PageGuideEnvironment,
-  PageGuideHost,
-  PageGuideSetupState,
-};
+export type { FilterPaneDemoHandle, FilterPaneSnapshot, PageGuideHost, PageGuideSetupState };
 
 /** 單點指出的外框停留時間 */
 const POINT_DURATION_MS = 3200;
@@ -83,7 +75,7 @@ export function createPageGuideSession(
       demoFocus: null as PageGuideDemoFocus | null,
     });
     const elementWritable = shallowRef<Element | null>(null);
-    const activeSteps = shallowRef(options.steps ?? PAGE_GUIDE_TOURS.setup);
+    const activeSteps = shallowRef<readonly PageGuideTourStep[]>(options.steps ?? []);
 
     let activeDemoAction: PageGuideDemoAction | null = null;
     let pendingDemoStatFilter: { promise: Promise<boolean>; token: number } | null = null;
@@ -99,12 +91,7 @@ export function createPageGuideSession(
         : null,
     );
 
-    const prefs = usePageGuidePreferences({
-      attachedHost,
-      bridge,
-      shouldRevealTwoColumnOnEnable: () =>
-        stateWritable.mode === 'tour' && currentStep.value?.needs === 'filters',
-    });
+    const prefs = usePageGuidePreferences({ attachedHost });
 
     const reconcileStaleDemo = (action: ActiveDemoAction) => {
       if (
@@ -189,27 +176,14 @@ export function createPageGuideSession(
     });
 
     // ---- Step visibility & state machine ----
-    const isConditionMet = (condition: PageGuideStepCondition): boolean => {
-      if (condition === 'trade-search-form') {
-        // 快捷篩選列只出現在一般搜尋頁（以物易物等頁面不顯示），其他頁面跳過這一步
-        const { pageUrl } = bridge.getEnvironment();
-        return pageUrl === undefined || isTradeSearchFormUrl(pageUrl);
-      }
-      if (condition !== 'market-translation-offer') return false;
-      const env = bridge.getEnvironment();
-      return shouldOfferMarketTranslation({
-        hostname: env.hostname,
-        pathname: env.pathname,
-        displayLocale: prefs.getDisplayLocale(),
-        browserLocale: env.browserLocale,
-      });
-    };
+    /** 快捷篩選列只出現在一般搜尋頁（以物易物等頁面不顯示），其他頁面跳過這一步 */
+    const isConditionMet = (condition: PageGuideStepCondition): boolean =>
+      condition === 'trade-search-form' && isTradeSearchFormUrl(bridge.getPageUrl());
 
-    /** 條件會在導覽中改變（例如第一步換了語言），每次重新計算 */
     const filterVisibleSteps = (steps: readonly PageGuideTourStep[]) =>
       steps.filter((step) => !step.when || isConditionMet(step.when));
     const visibleSteps = computed(() => {
-      // 依賴 attachedHost 以在 attach/detach 後重新評估環境條件
+      // 依賴 attachedHost 以在 attach/detach 後重新評估頁面條件
       void attachedHost.value;
       return filterVisibleSteps(activeSteps.value);
     });
@@ -314,8 +288,7 @@ export function createPageGuideSession(
       clearTimeout(pointTimer);
       const step = visibleSteps.value[index];
       if (!step) return;
-      const needs =
-        step.needs ?? (step.targetId ? getPageGuideTarget(step.targetId).needs : undefined);
+      const needs = step.targetId ? getPageGuideTarget(step.targetId).needs : undefined;
       const nextDemoAction = needs ? DEMO_ACTION_BY_NEED[needs] : undefined;
       demoRunner.stopStepDemo();
       if (
@@ -334,12 +307,6 @@ export function createPageGuideSession(
         if (token !== runToken) return;
       }
       if (!step.targetId) bridge.revealResults(false);
-      // 無單一目標但需要顯示官方篩選區（例如官方頁面版面步驟）時，確保篩選面板已展開以即時觀察雙欄效果
-      if (!step.targetId && nextDemoAction === 'show-filters') {
-        bridge.ensureTwoColumnFiltersVisible();
-        if (!activeDemoAction) await requestDemoForToken('show-filters', token);
-        if (token !== runToken) return;
-      }
       // 導覽的階級步驟一律優先確保專用示範詞綴存在，避免在尚未等第 6 步播完就跳步時誤抓到頁面原本的其他詞綴
       if (nextDemoAction === 'add-stat-filter') {
         await ensureDemoStatFilter(token);
@@ -366,7 +333,7 @@ export function createPageGuideSession(
       return index >= 0 ? index : stateWritable.stepIndex;
     };
 
-    const startTour = async (tourId: PageGuideTourId = 'setup') => {
+    const startTour = async (tourId: PageGuideTourId = 'sidebar') => {
       const steps = options.steps ?? PAGE_GUIDE_TOURS[tourId];
       // 先確認有步驟可看再切換，否則進行中的導覽會停在不存在的步驟
       if (filterVisibleSteps(steps).length === 0) {
@@ -479,23 +446,11 @@ export function createPageGuideSession(
       previousStep,
       refreshElement,
       stop,
-      setDisplayLocale: prefs.setDisplayLocale,
-      setMarketTranslation: prefs.setMarketTranslation,
-      setMarketTranslationBilingual: prefs.setMarketTranslationBilingual,
-      setMarketTranslationResultBilingual: prefs.setMarketTranslationResultBilingual,
-      setSidebarPinned: prefs.setSidebarPinned,
-      setSidebarPosition: prefs.setSidebarPosition,
-      setFontSizeScale: prefs.setFontSizeScale,
-      setCompactDensity: prefs.setCompactDensity,
-      setEnableTwoColumnLayout: prefs.setEnableTwoColumnLayout,
-      setEnableAutoHideOfficialHeader: prefs.setEnableAutoHideOfficialHeader,
-      setEnablePureBackground: prefs.setEnablePureBackground,
       setEnableFilterShortcuts: prefs.setEnableFilterShortcuts,
       setResultFeature: prefs.setResultFeature,
       setResultModHighlightStyle: prefs.setResultModHighlightStyle,
       setResultModHighlightColor: prefs.setResultModHighlightColor,
       replayStepDemo: demoRunner.replayStepDemo,
-      reload: bridge.reload,
     };
   })!;
 

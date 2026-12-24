@@ -2,7 +2,7 @@
  * 初次安裝引導（Onboarding）狀態。
  *
  * 只有 Background 在 `runtime.onInstalled` 收到 `reason === 'install'` 時才會建立狀態，
- * 因此從舊版更新上來的使用者沒有這筆資料，不會自動跳出初始導覽。
+ * 因此從舊版更新上來的使用者沒有這筆資料，不會看到首次使用卡片。
  * 狀態跨 PoE1 / PoE2 共用，存在 `chrome.storage.local` 的單一 key。
  */
 import { resolveDisplayLocale } from './locale-resolution';
@@ -13,8 +13,12 @@ import type { PoeVersion } from './trade-context';
 export const ONBOARDING_STORAGE_KEY = 'poexdOnboarding';
 
 export interface OnboardingState {
-  /** 尚未開始過初始導覽（第一次展開側邊欄時自動開始，開始即視為完成） */
+  /** 首次使用卡片尚未結束（按「完成」或關閉才結束，重新整理後仍會出現） */
   readonly tourPending: boolean;
+  /** 已在首次使用卡片回答要不要用中文顯示市集 */
+  readonly marketAnswered?: boolean;
+  /** 還沒提示過「視窗夠寬可以改成雙欄」（第一次有搜尋結果時提示一次） */
+  readonly twoColumnHintPending?: boolean;
   /** 尚未展開過側邊欄（收合把手顯示提示圓點） */
   readonly expandHintPending: boolean;
   /** 尚未關閉側邊欄的改版更新提示 */
@@ -54,6 +58,16 @@ function readTourPending(raw: Record<string, unknown>): boolean | undefined {
   return undefined;
 }
 
+/** 首次使用的進度欄位；更新擴充時原樣保留 */
+function pickSetupProgress(
+  raw: Readonly<Record<string, unknown>> | OnboardingState,
+): Pick<OnboardingState, 'marketAnswered' | 'twoColumnHintPending'> {
+  return {
+    ...(raw.marketAnswered === true ? { marketAnswered: true } : {}),
+    ...(raw.twoColumnHintPending === true ? { twoColumnHintPending: true } : {}),
+  };
+}
+
 export function parseOnboardingState(raw: unknown): OnboardingState {
   if (!isRecord(raw)) return NO_ONBOARDING;
   const tourPending = readTourPending(raw);
@@ -63,6 +77,7 @@ export function parseOnboardingState(raw: unknown): OnboardingState {
   return Object.freeze({
     tourPending,
     expandHintPending: raw.expandHintPending,
+    ...pickSetupProgress(raw),
     ...(raw.updatePending === true ? { updatePending: true } : {}),
     ...(typeof raw.lastSeenVersion === 'string' && raw.lastSeenVersion
       ? { lastSeenVersion: raw.lastSeenVersion }
@@ -88,6 +103,7 @@ export function createInstallOnboardingState(
   return Object.freeze({
     tourPending: true,
     expandHintPending: true,
+    twoColumnHintPending: true,
     ...(version ? { lastSeenVersion: version } : {}),
   });
 }
@@ -102,7 +118,7 @@ export interface UpdateOnboardingInput {
 /**
  * 依 `runtime.onInstalled` 的 `reason === 'update'` 決定要寫入的改版提示狀態；
  * 同版本重載（dev reload）或未提供版本號時回傳 null（不寫入）。
- * 若使用者尚未看過初始導覽，則僅更新版本號、不疊加改版提示。
+ * 若首次使用卡片尚未結束，則僅更新版本號、不疊加改版提示。
  */
 export function createUpdateOnboardingState(input: UpdateOnboardingInput): OnboardingState | null {
   const { reason, version, previousVersion, current = NO_ONBOARDING } = input;
@@ -112,6 +128,7 @@ export function createUpdateOnboardingState(input: UpdateOnboardingInput): Onboa
     return Object.freeze({
       tourPending: true,
       expandHintPending: current.expandHintPending,
+      ...pickSetupProgress(current),
       lastSeenVersion: version,
     });
   }
@@ -124,14 +141,26 @@ export function createUpdateOnboardingState(input: UpdateOnboardingInput): Onboa
   return Object.freeze({
     tourPending: false,
     expandHintPending: false,
+    ...pickSetupProgress(current),
     updatePending: true,
     lastSeenVersion: version,
     ...(highlightsSinceVersion ? { highlightsSinceVersion } : {}),
   });
 }
 
-export function markTourStarted(state: OnboardingState): OnboardingState {
-  return Object.freeze({ ...state, tourPending: false });
+/** 結束首次使用卡片 */
+export function finishWelcome(state: OnboardingState): OnboardingState {
+  const { marketAnswered: _, ...rest } = state;
+  return Object.freeze({ ...rest, tourPending: false });
+}
+
+export function markMarketAnswered(state: OnboardingState): OnboardingState {
+  return Object.freeze({ ...state, marketAnswered: true });
+}
+
+export function markTwoColumnHintSeen(state: OnboardingState): OnboardingState {
+  const { twoColumnHintPending: _, ...rest } = state;
+  return Object.freeze(rest);
 }
 
 /**
@@ -164,7 +193,7 @@ export interface MarketTranslationOfferInput {
   browserLocale?: string;
 }
 
-/** 國際服英文市集且介面語言為繁中或簡中時，初始導覽才提供「用中文顯示這個市集」 */
+/** 國際服英文市集且介面語言為繁中或簡中時，首次使用卡片才問「要用中文顯示這個市集嗎」 */
 export function shouldOfferMarketTranslation(input: MarketTranslationOfferInput): boolean {
   if (!isMarketTranslationHost(input.hostname, input.pathname)) return false;
   const resolved = resolveDisplayLocale(input.displayLocale, {
@@ -202,6 +231,8 @@ export function createOnboardingStore(area: OnboardingStorageArea): OnboardingSt
       if (
         next.tourPending === current.tourPending &&
         next.expandHintPending === current.expandHintPending &&
+        Boolean(next.marketAnswered) === Boolean(current.marketAnswered) &&
+        Boolean(next.twoColumnHintPending) === Boolean(current.twoColumnHintPending) &&
         Boolean(next.updatePending) === Boolean(current.updatePending) &&
         next.lastSeenVersion === current.lastSeenVersion &&
         next.highlightsSinceVersion === current.highlightsSinceVersion &&

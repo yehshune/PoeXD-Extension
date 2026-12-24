@@ -159,6 +159,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     getHostname: vi.fn(() => 'www.pathofexile.com'),
     getTradeLeague: vi.fn(() => 'Keepers'),
     installSimilarSearch: vi.fn(() => () => order.push('cleanup:similarSearch')),
+    installTwoColumnHint: vi.fn(() => () => order.push('cleanup:twoColumnHint')),
     mountResultBoardQuickFilterHost: vi.fn(() => ({
       syncAppearance: vi.fn(),
       close: vi.fn(),

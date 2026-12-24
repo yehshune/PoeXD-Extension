@@ -9,10 +9,8 @@ import {
 } from '@/components/sidebar/page-guide/usePageGuide';
 import type { PageGuideTourStep } from '@/components/sidebar/page-guide/page-guide-tour';
 import {
-  DEFAULT_PREFERENCES,
   createInMemoryPreferencesStorage,
   createPreferencesModule,
-  type Preferences,
   type PreferencesModule,
 } from '@/utils/preferences';
 
@@ -79,7 +77,6 @@ const steps: PageGuideTourStep[] = [
 
 function createFakeHost(overrides: Partial<PageGuideHost> = {}): PageGuideHost {
   return {
-    getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW' }),
     requestDemo: vi.fn(async (action) => {
       if (action === 'add-stat-filter') addElement('<span class="poexd-tier-trigger"></span>');
       return true;
@@ -448,20 +445,12 @@ describe('tour state machine', () => {
   });
 });
 
-describe('preferences binding, conditional steps, reload detection, and expandOnTourExit', () => {
-  const conditionalSteps: PageGuideTourStep[] = [
+describe('preferences binding and expandOnTourExit', () => {
+  const scopedSteps: PageGuideTourStep[] = [
     {
-      id: 'locale',
-      titleKey: 'pageGuide.tour.locale.title',
-      bodyKey: 'pageGuide.tour.locale.body',
-      setup: 'locale',
-    },
-    {
-      id: 'market-translation',
-      titleKey: 'pageGuide.tour.marketTranslation.title',
-      bodyKey: 'pageGuide.tour.marketTranslation.body',
-      setup: 'market-translation',
-      when: 'market-translation-offer',
+      id: 'intro',
+      titleKey: 'pageGuide.tour.sidebar.title',
+      bodyKey: 'pageGuide.tour.sidebar.body',
     },
     {
       id: 'sidebar',
@@ -477,109 +466,34 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
     },
   ];
 
-  it('re-evaluates conditional market-translation step reactively when displayLocale changes', async () => {
-    const preferences = await createTestPreferences({ displayLocale: 'en' });
-    const guide = createPageGuideSession(
-      createFakeHost({
-        preferences,
-        getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'en-US' }),
-      }),
-      { steps: conditionalSteps },
-    );
-
-    await guide.startTour();
-    expect(guide.stepCount.value).toBe(3);
-
-    await guide.setDisplayLocale('zh-TW');
-    expect(guide.setup.displayLocale).toBe('zh-TW');
-    expect(guide.stepCount.value).toBe(4);
-
-    await guide.nextStep();
-    expect(guide.currentStep.value?.id).toBe('market-translation');
-    expect(guide.stepNumber.value).toBe(2);
-  });
-
-  it('auto-switches non-Chinese displayLocale when enabling marketTranslation and tracks reloadRequired against page-load baseline', async () => {
-    const baseline: Readonly<Preferences> = Object.freeze({
-      ...DEFAULT_PREFERENCES,
-      displayLocale: 'en',
-      marketTranslation: false,
-    });
-    const preferences = await createTestPreferences({
-      displayLocale: 'en',
-      marketTranslation: false,
-      marketTranslationBilingual: true,
-    });
-    const reload = vi.fn();
-    const guide = createPageGuideSession(
-      createFakeHost({
-        preferences,
-        getPageLoadPreferences: () => baseline,
-        getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-CN' }),
-        reload,
-      }),
-      { steps: conditionalSteps },
-    );
-
-    expect(guide.setup.displayLocale).toBe('en');
-    expect(guide.setup.marketTranslation).toBe(false);
-    expect(guide.setup.reloadRequired).toBe(false);
-
-    await guide.setMarketTranslation(true);
-    expect(preferences.read().marketTranslation).toBe(true);
-    expect(preferences.read().displayLocale).toBe('zh-CN');
-    expect(guide.setup.marketTranslation).toBe(true);
-    expect(guide.setup.displayLocale).toBe('zh-CN');
-    expect(guide.setup.reloadRequired).toBe(true);
-
-    await guide.setMarketTranslation(false);
-    expect(preferences.read().marketTranslation).toBe(false);
-    expect(guide.setup.reloadRequired).toBe(false);
-
-    guide.reload();
-    expect(reload).toHaveBeenCalledTimes(1);
-  });
-
-  it('writes appearance and result preferences through PreferencesModule and projects readonly setup', async () => {
+  it('writes result preferences through PreferencesModule and projects readonly setup', async () => {
     const preferences = await createTestPreferences();
     const guide = createPageGuideSession(createFakeHost({ preferences }), { steps });
 
-    await guide.setSidebarPosition('right');
-    await guide.setFontSizeScale(1.15);
-    await guide.setCompactDensity(true);
-    await guide.setEnableTwoColumnLayout(true);
-    await guide.setEnableAutoHideOfficialHeader(true);
-    await guide.setEnablePureBackground(true);
     await guide.setResultFeature('enableResultPobCopy', false);
     await guide.setResultModHighlightStyle('bar');
     await guide.setResultModHighlightColor('gold');
-    await guide.setMarketTranslationBilingual(false);
-    await guide.setMarketTranslationResultBilingual(true);
-
-    expect(preferences.read()).toMatchObject({
+    await preferences.update({
       sidebarPosition: 'right',
       fontSizeScale: 1.15,
       densityScale: 0.8,
-      enableTwoColumnLayout: true,
-      enableAutoHideOfficialHeader: true,
-      enablePureBackground: true,
+      marketTranslationResultBilingual: true,
+    });
+
+    expect(preferences.read()).toMatchObject({
       enableResultPobCopy: false,
       resultModHighlightStyle: 'bar',
       resultModHighlightColor: 'gold',
-      marketTranslationBilingual: false,
+    });
+    expect(guide.setup).toMatchObject({
+      sidebarPosition: 'right',
+      fontSizeScale: 1.15,
+      compactDensity: true,
+      resultModHighlightStyle: 'bar',
+      resultModHighlightColor: 'gold',
       marketTranslationResultBilingual: true,
     });
-    expect(guide.setup.sidebarPosition).toBe('right');
-    expect(guide.setup.fontSizeScale).toBe(1.15);
-    expect(guide.setup.compactDensity).toBe(true);
-    expect(guide.setup.enableTwoColumnLayout).toBe(true);
-    expect(guide.setup.enableAutoHideOfficialHeader).toBe(true);
-    expect(guide.setup.enablePureBackground).toBe(true);
     expect(guide.setup.resultFeatures.enableResultPobCopy).toBe(false);
-    expect(guide.setup.resultModHighlightStyle).toBe('bar');
-    expect(guide.setup.resultModHighlightColor).toBe('gold');
-    expect(guide.setup.marketTranslationBilingual).toBe(false);
-    expect(guide.setup.marketTranslationResultBilingual).toBe(true);
   });
 
   it('prepares sidebar collapse/expand per step scope and restores expansion on tour exit only when expanded beforehand', async () => {
@@ -595,12 +509,11 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
     });
     const guide = createPageGuideSession(
       createFakeHost({
-        getEnvironment: () => ({ hostname: 'pathofexile.tw', browserLocale: 'zh-TW' }),
         isCollapsed: () => collapsed,
         toggleCollapse,
         getSidebarRoot: () => sidebarRoot,
       }),
-      { steps: conditionalSteps },
+      { steps: scopedSteps },
     );
 
     // 導覽開始時側欄是展開的
@@ -632,124 +545,13 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
     expect(collapsed).toBe(true);
   });
 
-  it('collapses sidebar and reveals filters for targetless page-scoped steps like page-layout', async () => {
-    const sidebarRoot = document.createElement('div');
-    sidebarRoot.innerHTML = '<div class="sidebar-nav"></div>';
-    document.body.appendChild(sidebarRoot);
-    visible(sidebarRoot.firstElementChild!);
-
-    const pageLayoutSteps: PageGuideTourStep[] = [
-      {
-        id: 'sidebar',
-        targetId: 'sidebar-nav',
-        titleKey: 'pageGuide.tour.sidebar.title',
-        bodyKey: 'pageGuide.tour.sidebar.body',
-      },
-      {
-        id: 'page-layout',
-        scope: 'page',
-        needs: 'filters',
-        titleKey: 'pageGuide.tour.pageLayout.title',
-        bodyKey: 'pageGuide.tour.pageLayout.body',
-        setup: 'page-layout',
-        interactive: 'page',
-      },
-      {
-        id: 'affix-selector',
-        targetId: 'affix-selector',
-        titleKey: 'pageGuide.tour.affixSelector.title',
-        bodyKey: 'pageGuide.tour.affixSelector.body',
-      },
-    ];
-
-    let collapsed = false;
-    const requestDemo = vi.fn(async (action: string) => {
-      if (action === 'show-filters') {
-        addElement('<button class="poexd-affix-table-btn"></button>');
-      }
-      return true;
-    });
-    const guide = createPageGuideSession(
-      createFakeHost({
-        isCollapsed: () => collapsed,
-        toggleCollapse: () => {
-          collapsed = !collapsed;
-        },
-        getSidebarRoot: () => sidebarRoot,
-        requestDemo,
-      }),
-      { steps: pageLayoutSteps },
-    );
-
-    await guide.startTour();
-    expect(collapsed).toBe(false);
-
-    // 進入 page-layout：自動收合側邊欄並展開官方篩選區
-    await guide.nextStep();
-    expect(guide.currentStep.value?.id).toBe('page-layout');
-    expect(collapsed).toBe(true);
-    expect(requestDemo).toHaveBeenCalledWith('show-filters');
-
-    // 前進到 affix-selector 時延續已展開的篩選區，不重複 restore
-    requestDemo.mockClear();
-    await guide.nextStep();
-    expect(guide.currentStep.value?.id).toBe('affix-selector');
-    expect(requestDemo).not.toHaveBeenCalledWith('restore');
-
-    // 回到上一步再退回側欄步驟時還原示範狀態並重新展開側欄
-    await guide.previousStep();
-    expect(guide.currentStep.value?.id).toBe('page-layout');
-    await guide.previousStep();
-    expect(guide.currentStep.value?.id).toBe('sidebar');
-    expect(collapsed).toBe(false);
-    expect(requestDemo).toHaveBeenCalledWith('restore');
-  });
-
-  it('expands previously collapsed two-column filters when re-enabling two-column layout inside the page-layout step', async () => {
-    const preferences = await createTestPreferences({ enableTwoColumnLayout: false });
-    const revealTwoColumnFilters = vi.fn((enabled: boolean) => enabled);
-    const guide = createPageGuideSession(
-      createFakeHost({
-        preferences,
-        revealTwoColumnFilters,
-      }),
-      {
-        steps: [
-          {
-            id: 'page-layout',
-            scope: 'page',
-            needs: 'filters',
-            titleKey: 'pageGuide.tour.pageLayout.title',
-            bodyKey: 'pageGuide.tour.pageLayout.body',
-            setup: 'page-layout',
-            interactive: 'page',
-          },
-        ],
-      },
-    );
-
-    // 進入步驟時尚未開雙欄，模擬 revealTwoColumnFilters 回傳 false（未觸發暫時展開）
-    revealTwoColumnFilters.mockReturnValueOnce(false);
-    await guide.startTour();
-    revealTwoColumnFilters.mockClear();
-
-    // 在 page-layout 步驟內開啟雙欄後，應自動確保左側篩選欄展開
-    revealTwoColumnFilters.mockReturnValueOnce(true);
-    await guide.setEnableTwoColumnLayout(true);
-    expect(revealTwoColumnFilters).toHaveBeenCalledWith(true);
-
-    // 結束導覽時自動還原
-    await guide.stop();
-    expect(revealTwoColumnFilters).toHaveBeenCalledWith(false);
-  });
-
   it('detaches host cleanly without triggering sidebar expand on unmount', async () => {
     const preferences = await createTestPreferences({ displayLocale: 'zh-TW' });
     let collapsed = false;
     const toggleCollapse = vi.fn(() => {
       collapsed = !collapsed;
     });
-    const guide = createPageGuideSession(undefined, { steps: conditionalSteps });
+    const guide = createPageGuideSession(undefined, { steps: scopedSteps });
     guide.attachHost(
       createFakeHost({
         preferences,
@@ -983,8 +785,8 @@ describe('deterministic interactive demo scripts', () => {
     };
     const nextStepDef: PageGuideTourStep = {
       id: 'locale',
-      titleKey: 'pageGuide.tour.locale.title',
-      bodyKey: 'pageGuide.tour.locale.body',
+      titleKey: 'pageGuide.tour.sidebar.title',
+      bodyKey: 'pageGuide.tour.sidebar.body',
     };
 
     const sidebarRoot = document.createElement('div');
@@ -1102,8 +904,8 @@ describe('deterministic interactive demo scripts', () => {
     };
     const resultsStep: PageGuideTourStep = {
       id: 'results',
-      titleKey: 'pageGuide.tour.locale.title',
-      bodyKey: 'pageGuide.tour.locale.body',
+      titleKey: 'pageGuide.tour.sidebar.title',
+      bodyKey: 'pageGuide.tour.sidebar.body',
     };
 
     let twoColCollapsed = true;

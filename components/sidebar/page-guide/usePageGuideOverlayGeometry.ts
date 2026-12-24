@@ -22,21 +22,16 @@ import {
 } from './page-guide-geometry';
 import {
   buildCollapsedTabIndicator,
-  buildResizeIndicator,
   buildSidebarCallouts,
   computeSidebarCalloutMetrics,
   expandTargetRectForCallouts,
   placeAffixDemoBubble,
-  resolveResizeHandleSide,
   sameCollapsedTabIndicator,
   sameGuideRect,
-  sameResizeIndicator,
   sameSidebarCallouts,
   SIDEBAR_CALLOUT_SPECS,
   type CollapsedTabIndicator,
   type MockShowcaseLayoutMode,
-  type ResizeHandleGeometry,
-  type ResizeHandleIndicator,
   type SidebarCallout,
   type SidebarCalloutMetrics,
 } from './page-guide-layout';
@@ -74,7 +69,6 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
   const bubblePosition = shallowRef<GuideBubblePosition | null>(null);
   const sidebarCallouts = shallowRef<SidebarCallout[]>([]);
   const calloutMetrics = shallowRef<SidebarCalloutMetrics | null>(null);
-  const resizeIndicator = shallowRef<ResizeHandleIndicator | null>(null);
   const collapseIndicator = shallowRef<CollapsedTabIndicator | null>(null);
   const ringTransitioning = shallowRef(false);
   const bubbleTransitioning = shallowRef(false);
@@ -188,20 +182,6 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
     return now - calloutWaitStartedAt < CALLOUT_METRIC_SETTLE_MS;
   }
 
-  function findResizeHandle(): ResizeHandleGeometry | null {
-    if (!isTour.value || step.value?.id !== 'appearance') return null;
-    const sidebarRoot = getSidebarRoot();
-    const rect = readRect(sidebarRoot.querySelector<HTMLElement>('.sidebar-resize-handle'));
-    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
-    const centerX = rect.left + rect.width / 2;
-    const panelRect = readRect(sidebarRoot.querySelector<HTMLElement>('.sidebar-container'));
-    return {
-      rect,
-      centerX,
-      side: resolveResizeHandleSide(centerX, panelRect, window.innerWidth),
-    };
-  }
-
   function findCollapsedTab(): { rect: GuideRect; edge: 'left' | 'right' } | null {
     if (!isTour.value || step.value?.id !== 'collapse') return null;
     const expandEl = getSidebarRoot().querySelector<HTMLElement>('[data-sidebar-action="expand"]');
@@ -254,7 +234,6 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
     const paddedTarget = union
       ? clampGuideRectToViewport(padGuideRect(union, RING_PADDING), viewport)
       : null;
-    const resizeHandle = findResizeHandle();
     const collapsedTab = findCollapsedTab();
     const nextCollapseIndicator = collapsedTab
       ? buildCollapsedTabIndicator(collapsedTab.rect, collapsedTab.edge, viewport)
@@ -262,19 +241,17 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
     if (!sameCollapsedTabIndicator(nextCollapseIndicator, collapseIndicator.value)) {
       collapseIndicator.value = nextCollapseIndicator;
     }
-    // 外觀步驟以拖曳把手高亮取代整面外框；收合步驟在微縮拉耳可見時以靜態拖曳軌道標註取代硬方框，避免滑鼠移入滑出時外框抖動
-    const nextRing = resizeHandle || nextCollapseIndicator ? null : paddedTarget;
+    // 收合步驟在微縮拉耳可見時以靜態拖曳軌道標註取代硬方框，避免滑鼠移入滑出時外框抖動
+    const nextRing = nextCollapseIndicator ? null : paddedTarget;
     if (!sameGuideRect(nextRing, ringRect.value)) ringRect.value = nextRing;
     const frameEl =
       guide.demoSpotlightElement.value ??
       (guide.state.demoFocus ? document.querySelector('[data-page-guide-mock-frame]') : null);
-    const spotlight = resizeHandle
-      ? paddedTarget
-      : nextCollapseIndicator
-        ? nextCollapseIndicator.spotlightRect
-        : frameEl
-          ? padGuideRect(frameEl.getBoundingClientRect(), RING_PADDING)
-          : null;
+    const spotlight = nextCollapseIndicator
+      ? nextCollapseIndicator.spotlightRect
+      : frameEl
+        ? padGuideRect(frameEl.getBoundingClientRect(), RING_PADDING)
+        : null;
     if (!sameGuideRect(spotlight, spotlightRect.value)) spotlightRect.value = spotlight;
     const nextCallouts = measureSidebarCallouts();
     if (!sameSidebarCallouts(nextCallouts, sidebarCallouts.value)) {
@@ -282,9 +259,8 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
     }
     const needsCalloutFollowUp = syncSidebarCalloutMetrics(nextCallouts);
     const box = bubble.value;
-    let nextBubblePosition: GuideBubblePosition | null = null;
-    // 設定步驟的說明框由 CSS 固定在視窗下角（見 PageGuideHost），不需要計算位置
-    if (box && step.value?.interactive !== 'page') {
+    if (box) {
+      let nextBubblePosition: GuideBubblePosition;
       const bubbleSize = { width: box.offsetWidth, height: box.offsetHeight };
       if (guide.demoState.affixMode) {
         nextBubblePosition = placeAffixDemoBubble(spotlight, bubbleSize, viewport);
@@ -317,25 +293,12 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
       }
       const current = bubblePosition.value;
       if (
-        nextBubblePosition &&
-        (!current ||
-          current.top !== nextBubblePosition.top ||
-          current.left !== nextBubblePosition.left)
+        !current ||
+        current.top !== nextBubblePosition.top ||
+        current.left !== nextBubblePosition.left
       ) {
         bubblePosition.value = nextBubblePosition;
       }
-    }
-    const nextResizeIndicator = resizeHandle
-      ? buildResizeIndicator(
-          resizeHandle,
-          box && nextBubblePosition
-            ? { top: nextBubblePosition.top, height: box.offsetHeight }
-            : null,
-          viewport,
-        )
-      : null;
-    if (!sameResizeIndicator(nextResizeIndicator, resizeIndicator.value)) {
-      resizeIndicator.value = nextResizeIndicator;
     }
     if (needsCalloutFollowUp) {
       scheduleMeasure();
@@ -474,7 +437,6 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
         bubblePosition.value = null;
         sidebarCallouts.value = [];
         calloutMetrics.value = null;
-        resizeIndicator.value = null;
         collapseIndicator.value = null;
         calloutRetryKey = '';
         calloutWaitStartedAt = 0;
@@ -511,7 +473,6 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
       () => guide.setup.sidebarPosition,
       () => guide.setup.fontSizeScale,
       () => guide.setup.compactDensity,
-      () => guide.setup.enableTwoColumnLayout,
       () => guide.setup.enableFilterShortcuts,
       () => guide.setup.displayLocale,
       () => guide.setup.demoPlaying,
@@ -573,7 +534,6 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
     bubblePosition: shallowReadonly(bubblePosition),
     sidebarCallouts: shallowReadonly(sidebarCallouts),
     calloutMetrics: shallowReadonly(calloutMetrics),
-    resizeIndicator: shallowReadonly(resizeIndicator),
     collapseIndicator: shallowReadonly(collapseIndicator),
     ringTransitioning: readonly(ringTransitioning),
     bubbleTransitioning: readonly(bubbleTransitioning),

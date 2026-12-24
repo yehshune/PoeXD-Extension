@@ -215,7 +215,7 @@ describe('MarketTranslationSettings', () => {
             marketTranslationBilingual: false,
             marketTranslationResultBilingual: false,
             marketTranslationPobbin: true,
-            reloadRequired: false,
+            notice: 'none',
             onReload: reloadSpy,
             'onUpdate:marketTranslationPobbin': pobbinToggleSpy,
           });

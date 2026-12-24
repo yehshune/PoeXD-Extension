@@ -7,8 +7,10 @@ import {
   createOnboardingStore,
   createUpdateOnboardingState,
   dismissUpdate,
-  markTourStarted,
+  finishWelcome,
   markExpandHintSeen,
+  markMarketAnswered,
+  markTwoColumnHintSeen,
   parseOnboardingState,
   shouldOfferMarketTranslation,
   type OnboardingStorageArea,
@@ -35,10 +37,11 @@ function createArea(initial: Record<string, unknown> = {}) {
 }
 
 describe('createInstallOnboardingState', () => {
-  it('creates pending tour, expand hint and pin choice only for a fresh install', () => {
+  it('creates the welcome card, expand hint and two-column hint only for a fresh install', () => {
     expect(createInstallOnboardingState('install', '1.5.0')).toEqual({
       tourPending: true,
       expandHintPending: true,
+      twoColumnHintPending: true,
       lastSeenVersion: '1.5.0',
     });
   });
@@ -257,7 +260,7 @@ describe('parseOnboardingState', () => {
 describe('state transitions', () => {
   it('returns new objects without mutating the input', () => {
     const initial = createInstallOnboardingState('install', '1.5.0')!;
-    const dismissed = markTourStarted(initial);
+    const dismissed = finishWelcome(initial);
     const seen = markExpandHintSeen(initial);
     expect(initial.tourPending).toBe(true);
     expect(initial.expandHintPending).toBe(true);
@@ -311,7 +314,7 @@ describe('createOnboardingStore', () => {
       [ONBOARDING_STORAGE_KEY]: createInstallOnboardingState('install', '1.5.0'),
     });
     const store = createOnboardingStore(area);
-    await store.update(markTourStarted);
+    await store.update(finishWelcome);
     expect(area.values[ONBOARDING_STORAGE_KEY]).toMatchObject({
       tourPending: false,
       expandHintPending: true,
@@ -322,7 +325,7 @@ describe('createOnboardingStore', () => {
   it('never creates a record for users without onboarding state', async () => {
     const area = createArea();
     const store = createOnboardingStore(area);
-    await expect(store.update(markTourStarted)).resolves.toBe(NO_ONBOARDING);
+    await expect(store.update(finishWelcome)).resolves.toBe(NO_ONBOARDING);
     await store.update(markExpandHintSeen);
     expect(area.set).not.toHaveBeenCalled();
   });
@@ -331,7 +334,7 @@ describe('createOnboardingStore', () => {
     const area = createArea({
       [ONBOARDING_STORAGE_KEY]: { tourPending: false, expandHintPending: false },
     });
-    await createOnboardingStore(area).update(markTourStarted);
+    await createOnboardingStore(area).update(finishWelcome);
     expect(area.set).not.toHaveBeenCalled();
   });
 
@@ -354,5 +357,37 @@ describe('background install hook', () => {
     const source = readFileSync('entrypoints/background/index.ts', 'utf8');
     expect(source).toMatch(/browser\.runtime\.onInstalled\.addListener/);
     expect(source).toMatch(/createInstallOnboardingState\(reason/);
+  });
+});
+
+describe('首次使用進度', () => {
+  const pending = {
+    tourPending: true,
+    expandHintPending: false,
+    marketAnswered: true,
+    twoColumnHintPending: true,
+    lastSeenVersion: '1.5.0',
+  };
+
+  it('更新擴充時保留卡片與雙欄提示的進度', () => {
+    const update = { reason: 'update', version: '1.6.0', previousVersion: '1.5.0' };
+    expect(createUpdateOnboardingState({ ...update, current: pending })).toMatchObject({
+      tourPending: true,
+      marketAnswered: true,
+      twoColumnHintPending: true,
+    });
+    expect(
+      createUpdateOnboardingState({ ...update, current: finishWelcome(pending) }),
+    ).toMatchObject({ tourPending: false, twoColumnHintPending: true, updatePending: true });
+  });
+
+  it('回答與看過提示都會寫回儲存', async () => {
+    const { twoColumnHintPending: _, marketAnswered: __, ...fresh } = pending;
+    const area = createArea({ [ONBOARDING_STORAGE_KEY]: { ...fresh, twoColumnHintPending: true } });
+    const store = createOnboardingStore(area);
+    await store.update(markMarketAnswered);
+    expect(await store.read()).toMatchObject({ marketAnswered: true });
+    await store.update(markTwoColumnHintSeen);
+    expect(await store.read()).not.toHaveProperty('twoColumnHintPending');
   });
 });

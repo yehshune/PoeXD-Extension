@@ -169,190 +169,88 @@ describe('Sidebar first-install onboarding', () => {
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toBeUndefined();
   });
 
-  it('shows the hint dot while collapsed and starts the tour on the first expand', async () => {
+  const showsCard = () => query('[data-onboarding-welcome]') !== null;
+  const freshExpanded = { [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false };
+
+  it('shows the hint dot while collapsed, then the welcome card without starting a tour', async () => {
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall });
     expect(query('[data-onboarding-hint]')).not.toBeNull();
-    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
 
     query('[data-sidebar-action="expand"]')!.click();
     await settle();
-    expect(mockStorage[ONBOARDING_STORAGE_KEY]).toEqual({
+    expect(showsCard()).toBe(true);
+    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
+    // 只看過不算結束：重新整理後仍會出現
+    expect(mockStorage[ONBOARDING_STORAGE_KEY]).toMatchObject({
       expandHintPending: false,
-      tourPending: false,
-      lastSeenVersion: '1.5.0',
+      tourPending: true,
     });
-    expect(bubbleTitle()).toBe('PoeXD 初始設定');
-    expect(queryDoc('[data-setup-kind="locale"]')).not.toBeNull();
   });
 
-  it('never restarts the tour after it was skipped', async () => {
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
-    expect(queryDoc('[data-page-guide-bubble]')).not.toBeNull();
-
-    queryDoc('[data-page-guide-action="skip"]')!.click();
-    await settle();
-    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
-
-    query('[data-sidebar-action="collapse"]')!.click();
-    await settle();
-    expect(query('[data-onboarding-hint]')).toBeNull();
-    query('[data-sidebar-action="expand"]')!.click();
-    await settle();
-    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
-  });
-
-  it('reads the legacy welcomePending flag and starts the tour', async () => {
+  it('reads the legacy welcomePending flag', async () => {
     await mountSidebar({
       [ONBOARDING_STORAGE_KEY]: { welcomePending: true, expandHintPending: false },
       isCollapsed_poe2: false,
     });
-    expect(bubbleTitle()).toBe('PoeXD 初始設定');
-    expect(mockStorage[ONBOARDING_STORAGE_KEY]).toEqual({
-      tourPending: false,
-      expandHintPending: false,
-    });
+    expect(showsCard()).toBe(true);
   });
 
-  it('starts the tour when expanded via toggle command, while ignoring another tab storage write', async () => {
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: true });
-    expect(query('[data-onboarding-hint]')).not.toBeNull();
-
-    // 其他分頁寫入 storage 不應強行展開此分頁
-    await (globalThis as any).chrome.storage.local.set({ isCollapsed_poe2: false });
+  it.each(['done', 'close'])('ends for good with the %s button', async (action) => {
+    await mountSidebar(freshExpanded);
+    query(`[data-welcome-action="${action}"]`)!.click();
     await settle();
-    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
-
-    // 透過本分頁切換指令（快捷鍵或擴充圖示）展開時才觸發導覽
-    dispatchPoeEvent('poexd-toggle-sidebar');
-    await settle();
-    expect(mockStorage[ONBOARDING_STORAGE_KEY]).toMatchObject({
-      expandHintPending: false,
-      tourPending: false,
-    });
-    expect(queryDoc('[data-page-guide-bubble]')).not.toBeNull();
+    expect(showsCard()).toBe(false);
+    expect(mockStorage[ONBOARDING_STORAGE_KEY]).toMatchObject({ tourPending: false });
   });
 
-  it('changes language, market translation and appearance from the setup steps', async () => {
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
-
-    const trigger = queryDoc('[data-setup-locale-trigger]')!;
-    await selectRekaOption(trigger, 'zh-CN');
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ displayLocale: 'zh-CN' });
-
-    await clickNext();
-    expect(queryDoc('[data-setup-kind="market-translation"]')).not.toBeNull();
-    queryDoc('[data-setup-action="market-translation"]')!.click();
+  it('asks about the Chinese market once and keeps the card open for the rest', async () => {
+    await mountSidebar(freshExpanded);
+    query('[data-welcome-action="translate"]')!.click();
     await settle();
     expect(updatePreferencesSpy).toHaveBeenCalledWith({ marketTranslation: true });
+    expect(query('[data-welcome-market="question"]')).toBeNull();
+    expect(query('[data-welcome-market="answered"]')).not.toBeNull();
+    expect(showsCard()).toBe(true);
+    expect(mockStorage[ONBOARDING_STORAGE_KEY]).toMatchObject({
+      marketAnswered: true,
+      tourPending: true,
+    });
+  });
 
-    await clickNext();
-    expect(queryDoc('[data-setup-kind="appearance"]')).not.toBeNull();
-    queryDoc('[data-setup-position="right"]')!.click();
+  it('remembers "keep English" without touching preferences', async () => {
+    await mountSidebar(freshExpanded);
+    query('[data-welcome-action="keep-english"]')!.click();
     await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ sidebarPosition: 'right' });
-    expect(queryDoc('[data-setup-action="pure-background"]')).toBeNull();
+    expect(updatePreferencesSpy).not.toHaveBeenCalled();
+    expect(query('[data-welcome-market="answered"]')?.textContent).toContain('市集維持英文');
+  });
 
-    queryDoc('[data-setup-pinning="floating"]')!.click();
+  it('does not ask about Chinese when the interface language is not Chinese', async () => {
+    snapshot = { ...snapshot, displayLocale: 'en' };
+    await mountSidebar(freshExpanded);
+    expect(showsCard()).toBe(true);
+    expect(query('[data-welcome-market]')).toBeNull();
+  });
+
+  it('applies the sidebar display choice and language right away', async () => {
+    await mountSidebar(freshExpanded);
+    expect(query('[data-welcome-pinning="pinned"]')!.getAttribute('aria-checked')).toBe('true');
+    query('[data-welcome-pinning="floating"]')!.click();
     await settle();
     expect(updatePreferencesSpy).toHaveBeenCalledWith({ sidebarPinned: false });
 
-    // page-layout（會觸發側欄收合過場）
-    await clickNext();
-    await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
-    expect(queryDoc('[data-setup-kind="page-layout"]')).not.toBeNull();
-    expect(mockStorage.isCollapsed_poe2).toBe(true);
-
-    queryDoc('[data-setup-action="two-column-layout"]')!.click();
+    await selectRekaOption(query('[data-welcome-locale]')!, 'zh-CN');
     await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ enableTwoColumnLayout: true });
-
-    queryDoc('[data-setup-action="auto-hide-official-header"]')!.click();
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ enableAutoHideOfficialHeader: true });
-
-    queryDoc('[data-setup-action="pure-background"]')!.click();
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ enablePureBackground: true });
+    expect(updatePreferencesSpy).toHaveBeenCalledWith({ displayLocale: 'zh-CN' });
   });
 
-  it('toggles market translation bilingual options when marketTranslation is enabled', async () => {
-    snapshot = { ...snapshot, marketTranslation: true, marketTranslationBilingual: true };
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
-    await clickNext();
-    expect(queryDoc('[data-setup-group="market-translation-bilingual"]')).not.toBeNull();
-    queryDoc('[data-setup-action="market-translation-bilingual"]')!.click();
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ marketTranslationBilingual: false });
-    queryDoc('[data-setup-action="market-translation-result-bilingual"]')!.click();
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ marketTranslationResultBilingual: true });
-  });
-
-  it('offers custom width dragging and font scale stepper/input/reset in the appearance step', async () => {
-    snapshot = { ...snapshot, displayLocale: 'en', fontSizeScale: 1 };
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
-    await clickNext();
-    expect(queryDoc('[data-setup-kind="appearance"]')).not.toBeNull();
-
-    const triggerBtn = queryDoc('[data-font-scale-trigger]') as HTMLButtonElement;
-    const resetBtn = queryDoc('[data-font-scale-action="reset"]') as HTMLButtonElement;
-    expect(triggerBtn.textContent).toContain('100%');
-    expect(resetBtn.disabled).toBe(true);
-
-    triggerBtn.click();
-    await settle();
-
-    const popover = queryDoc('[data-font-scale-popover]') as HTMLElement;
-    expect(popover).not.toBeNull();
-    const increaseBtn = popover.querySelector(
-      '[data-font-scale-action="increase"]',
-    ) as HTMLButtonElement;
-    const decreaseBtn = popover.querySelector(
-      '[data-font-scale-action="decrease"]',
-    ) as HTMLButtonElement;
-    const slider = popover.querySelector('[data-font-scale-slider]') as HTMLInputElement;
-    const scaleInput = popover.querySelector('[data-font-scale-input]') as HTMLInputElement;
-
-    increaseBtn.click();
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ fontSizeScale: 1.05 });
-
-    decreaseBtn.click();
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ fontSizeScale: 1 });
-
-    decreaseBtn.click();
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ fontSizeScale: 0.95 });
-
-    slider.dispatchEvent(new Event('pointerdown'));
-    slider.value = '115';
-    slider.dispatchEvent(new Event('input'));
-    slider.dispatchEvent(new Event('change'));
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ fontSizeScale: 1.15 });
-
-    scaleInput.value = '120';
-    scaleInput.dispatchEvent(new Event('input'));
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ fontSizeScale: 1.2 });
-
-    // 設為 120% 後 reset 按鈕啟用，點擊恢復 100%
-    snapshot = { ...snapshot, fontSizeScale: 1.2 };
-    await (globalThis as any).chrome.storage.local.set({ _noop: Date.now() });
-    scaleInput.value = '120';
-    scaleInput.dispatchEvent(new Event('blur'));
-    await settle();
-  });
-
-  it('skips the market translation step for non-Chinese display locales', async () => {
-    snapshot = { ...snapshot, displayLocale: 'en' };
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
-    expect(queryDoc('[data-setup-kind="locale"]')).not.toBeNull();
-    await clickNext();
-    expect(queryDoc('[data-setup-kind="market-translation"]')).toBeNull();
-    expect(queryDoc('[data-setup-kind="appearance"]')).not.toBeNull();
+  it.each([
+    [{ hotkeyToggleSidebar: 'F2' }, '按 F2 開關'],
+    [{ hotkeyToggleSidebar: 'F2', enableHotkeys: false }, '點頁面邊緣的標籤'],
+  ])('tells how to open the sidebar with %o', async (prefs, expected) => {
+    snapshot = { ...snapshot, ...prefs };
+    await mountSidebar(freshExpanded);
+    expect(query('[data-welcome-hint]')?.textContent).toContain(expected);
   });
 
   it('collapses into the real micro edge tab with static drag rails on the collapse step and re-expands on previous', async () => {
@@ -478,68 +376,6 @@ describe('Sidebar first-install onboarding', () => {
     expect(callouts[0]!.style.width).not.toBe('');
   });
 
-  it('highlights the draggable resize edge and shows a callout on the appearance step for both sidebar positions', async () => {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
-    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
-
-    const containerEl = query('.sidebar-container')!;
-    const handleEl = query('.sidebar-resize-handle')!;
-    let currentSide: 'left' | 'right' = 'left';
-    containerEl.getBoundingClientRect = () =>
-      (currentSide === 'left'
-        ? { top: 0, bottom: 900, left: 0, right: 380, width: 380, height: 900 }
-        : { top: 0, bottom: 900, left: 1060, right: 1440, width: 380, height: 900 }) as DOMRect;
-    handleEl.getBoundingClientRect = () =>
-      (currentSide === 'left'
-        ? { top: 0, bottom: 900, left: 377, right: 383, width: 6, height: 900 }
-        : { top: 0, bottom: 900, left: 1057, right: 1063, width: 6, height: 900 }) as DOMRect;
-
-    // locale → market-translation → appearance
-    await clickNext();
-    await clickNext();
-    expect(queryDoc('[data-setup-kind="appearance"]')).not.toBeNull();
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-    await settle();
-
-    const highlight = document.querySelector<HTMLElement>('[data-page-guide-resize-handle]');
-    const grip = document.querySelector<HTMLElement>('[data-page-guide-resize-grip]');
-    const callout = document.querySelector<HTMLElement>('[data-page-guide-resize-callout]');
-    expect(highlight).not.toBeNull();
-    expect(grip).not.toBeNull();
-    expect(callout).not.toBeNull();
-    expect(highlight!.className).toContain('pointer-events-none');
-    expect(grip!.className).toContain('pointer-events-none');
-    expect(callout!.className).toContain('pointer-events-none');
-    expect(highlight!.style.left).toBe('377px');
-    expect(highlight!.style.width).toBe('6px');
-    expect(callout!.dataset.calloutSide).toBe('right');
-    expect(callout!.style.left).toBe('400px');
-    expect(callout!.textContent).toContain('拖曳這裡調整寬度');
-    // 設定步驟不壓暗也不擋住頁面
-    expect(query('[data-page-guide-underlay-blocker]')).toBeNull();
-    expect(document.querySelector('[data-page-guide-spotlight]')).toBeNull();
-    expect(document.querySelector('[data-page-guide-ring]')).toBeNull();
-
-    // 切換側欄位置到右側後，高亮與標註應同步換邊
-    currentSide = 'right';
-    queryDoc('[data-setup-position="right"]')!.click();
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-    await settle();
-
-    expect(highlight!.style.left).toBe('1057px');
-    expect(callout!.dataset.calloutSide).toBe('left');
-    expect(callout!.style.right).toBe('400px');
-
-    // 離開外觀步驟後應清除邊緣標註
-    await clickNext();
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-    await settle();
-    expect(document.querySelector('[data-page-guide-resize-handle]')).toBeNull();
-    expect(document.querySelector('[data-page-guide-resize-grip]')).toBeNull();
-    expect(document.querySelector('[data-page-guide-resize-callout]')).toBeNull();
-  });
-
   it('shows the update notice across all tabs without collapsed hint dot and dismisses it once closed', async () => {
     const versionUpdate = {
       tourPending: false,
@@ -634,15 +470,15 @@ describe('Sidebar first-install onboarding', () => {
     expect(focus.getAttribute('data-test-settings-focus-row')).toBe('enable-affix-selector');
   });
 
-  it('starts the tour when the install state arrives after the sidebar mounted', async () => {
+  it('shows the welcome card when the install state arrives after the sidebar mounted', async () => {
     await mountSidebar({ isCollapsed_poe2: false });
-    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
+    expect(showsCard()).toBe(false);
     await (globalThis as any).chrome.storage.local.set({ [ONBOARDING_STORAGE_KEY]: freshInstall });
     await settle();
-    expect(queryDoc('[data-page-guide-bubble]')).not.toBeNull();
+    expect(showsCard()).toBe(true);
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toMatchObject({
       expandHintPending: false,
-      tourPending: false,
+      tourPending: true,
     });
   });
 });

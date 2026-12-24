@@ -23,14 +23,12 @@ const RESULT_ROW = `${TRADE_RESULTS_SELECTOR} .row[data-id]`;
 const MOCK_ROW = `[${PAGE_GUIDE_MOCK_ATTR}] .row`;
 
 export const PAGE_GUIDE_TARGETS = {
-  'sidebar-panel': { scope: 'sidebar', selectors: ['.sidebar-container'] },
   'sidebar-nav': { scope: 'sidebar', selectors: ['.sidebar-nav'] },
   // 導覽中收合側欄後改指向邊緣的把手，讓使用者接著試拖曳
   'sidebar-collapse': {
     scope: 'sidebar',
     selectors: ['[data-sidebar-action="collapse"]', '[data-sidebar-action="expand"]'],
   },
-  'sidebar-settings-tab': { scope: 'sidebar', selectors: ['[data-sidebar-tab="settings"]'] },
   'search-input': {
     scope: 'page',
     selectors: ['.search-left .multiselect', '.search-left input', '.search-bar'],

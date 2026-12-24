@@ -32,6 +32,7 @@ import ThemeCustomColorsSettings from './settings/ThemeCustomColorsSettings.vue'
 import MarketTranslationSettings from './settings/MarketTranslationSettings.vue';
 import SearchHotkeysSettings from './settings/SearchHotkeysSettings.vue';
 import PageWidthSettings from './settings/PageWidthSettings.vue';
+import { useMarketTranslationNotice } from './composables/useMarketTranslationNotice';
 import { useSettingsNavigation } from './settings/useSettingsNavigation';
 import {
   RESULT_TOGGLE_ROWS,
@@ -70,14 +71,9 @@ import type { SettingsFocusRequest } from '@/utils/release-highlights';
 import { runIfNotComposing } from '@/utils/ime';
 import { setActiveDisplayLocalePreference, t } from '@/utils/i18n';
 import { clampFontSizeScale } from '@/utils/appearance-preferences';
-import { detectBrowserLocale } from '@/utils/locale-resolution';
-import {
-  buildMarketTranslationTogglePatch,
-  isMarketTranslationReloadRequired,
-} from '@/utils/market-translation';
+import { buildMarketTranslationTogglePatch } from '@/utils/market-translation';
 import { getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
-import { getPageLoadPreferences } from '@/utils/page-load-preferences';
 import { extensionMessaging } from '@/utils/extension-protocol';
 
 const { focusRequest = null } = defineProps<{
@@ -125,8 +121,8 @@ const {
   enableDataUpdate,
 } = toRefs(preferenceState);
 
-let pageLoadMarketBaseline: Readonly<Preferences> | null = null;
-const marketTranslationReloadRequired = shallowRef(false);
+const currentPreferences = shallowRef<Readonly<Preferences> | null>(null);
+const marketTranslationNotice = useMarketTranslationNotice(currentPreferences);
 
 const reloadPage = () => {
   window.location.reload();
@@ -139,19 +135,7 @@ let isUnmounted = false;
 const applyPreferences = (snapshot: Readonly<Preferences>) => {
   Object.assign(preferenceState, snapshot);
   setActiveDisplayLocalePreference(snapshot.displayLocale);
-  if (pageLoadMarketBaseline === null) {
-    // 設定分頁第一次打開才掛載：基準要用開頁時的偏好，不是掛載當下的
-    pageLoadMarketBaseline = getPageLoadPreferences() ?? snapshot;
-  }
-  marketTranslationReloadRequired.value = isMarketTranslationReloadRequired(
-    pageLoadMarketBaseline,
-    snapshot,
-    {
-      hostname: typeof window !== 'undefined' ? window.location.hostname : '',
-      pathname: typeof window !== 'undefined' ? window.location.pathname : undefined,
-      browserLocale: detectBrowserLocale(),
-    },
-  );
+  currentPreferences.value = snapshot;
 };
 
 const updatePreferences = async (changes: Partial<Preferences>) => {
@@ -450,7 +434,7 @@ const openPobSharePermissionPage = () => {
             :market-translation-bilingual="marketTranslationBilingual"
             :market-translation-result-bilingual="marketTranslationResultBilingual"
             :market-translation-pobbin="marketTranslationPobbin"
-            :reload-required="marketTranslationReloadRequired"
+            :notice="marketTranslationNotice"
             @update:market-translation="
               (value) => {
                 marketTranslation = value;

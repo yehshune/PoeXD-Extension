@@ -42,7 +42,6 @@ describe('usePageGuide async race hygiene (#66)', () => {
     const addDemo = deferred<boolean>();
     const actions: PageGuideDemoAction[] = [];
     const host: PageGuideHost = {
-      getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW' }),
       requestDemo: vi.fn(async (action) => {
         actions.push(action);
         if (action === 'add-stat-filter') return addDemo.promise;
@@ -84,7 +83,6 @@ describe('usePageGuide async race hygiene (#66)', () => {
     const showFiltersDemo = deferred<boolean>();
     const actions: PageGuideDemoAction[] = [];
     const host: PageGuideHost = {
-      getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW' }),
       requestDemo: vi.fn(async (action) => {
         actions.push(action);
         if (action === 'show-filters') return showFiltersDemo.promise;
@@ -98,7 +96,7 @@ describe('usePageGuide async race hygiene (#66)', () => {
     const steps: PageGuideTourStep[] = [
       {
         id: 'layout',
-        needs: 'filters',
+        targetId: 'affix-selector',
         titleKey: 'pageGuide.tour.affixSelector.title',
         bodyKey: 'pageGuide.tour.affixSelector.body',
       },
@@ -122,7 +120,6 @@ describe('usePageGuide async race hygiene (#66)', () => {
     const demoReq = deferred<boolean>();
     const actions: PageGuideDemoAction[] = [];
     const host: PageGuideHost = {
-      getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW' }),
       requestDemo: vi.fn(async (action) => {
         actions.push(action);
         if (action === 'add-stat-filter') return demoReq.promise;
@@ -155,7 +152,6 @@ describe('usePageGuide async race hygiene (#66)', () => {
     const events: string[] = [];
     const closeAffixModal = vi.fn(() => events.push('closeAffixModal'));
     const host: PageGuideHost = {
-      getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW' }),
       requestDemo: vi.fn(async (action) => {
         events.push(`requestDemo:${action}`);
         if (action === 'restore') return restoreReq.promise;
@@ -205,7 +201,6 @@ describe('usePageGuide async race hygiene (#66)', () => {
     const staleShowFilters = deferred<boolean>();
     const actions: PageGuideDemoAction[] = [];
     const host: PageGuideHost = {
-      getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW' }),
       requestDemo: vi.fn(async (action) => {
         actions.push(action);
         if (action === 'show-filters') return staleShowFilters.promise;
@@ -223,7 +218,7 @@ describe('usePageGuide async race hygiene (#66)', () => {
     const steps: PageGuideTourStep[] = [
       {
         id: 'layout',
-        needs: 'filters',
+        targetId: 'affix-selector',
         titleKey: 'pageGuide.tour.affixSelector.title',
         bodyKey: 'pageGuide.tour.affixSelector.body',
       },

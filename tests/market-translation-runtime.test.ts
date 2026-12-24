@@ -11,6 +11,10 @@ import {
   type MarketLiveRefreshCommit,
 } from '@/utils/market-live-cache';
 import { readMarketDropdownLocale } from '@/utils/market-translation';
+import {
+  clearMarketTranslationLiveStatus,
+  readMarketTranslationLiveStatus,
+} from '@/utils/market-translation-live-status';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import {
   MARKET_MESSAGE_SOURCE,
@@ -74,6 +78,7 @@ function resetDocument(doc: Document): void {
   doc.body.innerHTML = '';
   doc.head.innerHTML = '';
   delete doc.documentElement.dataset.poexdMarketDropdownLocale;
+  clearMarketTranslationLiveStatus(doc);
 }
 
 function createHarness(
@@ -120,7 +125,10 @@ function createHarness(
       for (const k of keys) delete store[k];
     },
   };
-  const cache = createMarketLiveCache({ storage: cacheStorage, now: () => nowMs });
+  const cache = createMarketLiveCache({
+    storage: cacheStorage,
+    now: () => nowMs,
+  });
 
   const loadJson = vi.fn(async (path: string) => {
     if (!(path in assets)) throw new Error(`404 ${path}`);
@@ -276,7 +284,9 @@ describe('startMarketTranslationRuntime', () => {
 
   it('停用、非國際服或資料載入／storage 失敗時立即送出 disabled 且不排程結果列翻譯', async () => {
     // 1) 明確停用
-    const disabled = createHarness({ storageInitial: { marketTranslation: false } });
+    const disabled = createHarness({
+      storageInitial: { marketTranslation: false },
+    });
     const stop1 = await startMarketTranslationRuntime(disabled.deps);
     expect(disabled.loadJson).not.toHaveBeenCalled();
     expect(disabled.posted).toEqual([{ source: MARKET_MESSAGE_SOURCE, type: 'disabled' }]);
@@ -316,6 +326,59 @@ describe('startMarketTranslationRuntime', () => {
     stop4();
   });
 
+  it('開頁時停用、之後開啟漢化時直接送出 payload 並啟動結果列翻譯，不必重新整理', async () => {
+    const h = createHarness({ storageInitial: { marketTranslation: false } });
+    const stop = await startMarketTranslationRuntime(h.deps);
+    const row = createResultRow(h.doc, 'explicit.stat_1', '25% increased Spirit');
+    h.doc.body.appendChild(row);
+
+    h.emitStorageChange({ marketTranslation: true });
+    expect(readMarketTranslationLiveStatus(h.doc)).toEqual({
+      status: 'applying',
+    });
+    await vi.waitFor(() => expect(h.posted).toHaveLength(2));
+    expect(h.posted[1]).toMatchObject({
+      type: 'payload',
+      payload: { locale: 'zh-TW' },
+    });
+    // MAIN world 重新請求時重播的是 payload，不是開頁時的 disabled
+    h.receive(createRequestMessage());
+    expect(h.posted[2]).toEqual(h.posted[1]);
+
+    await h.runIdle();
+    expect(row.textContent).toContain('精魂');
+
+    // 已啟用後再改偏好不會重複送
+    h.emitStorageChange({ marketTranslation: false });
+    h.emitStorageChange({ marketTranslation: true });
+    await flushAsync();
+    expect(h.posted).toHaveLength(3);
+    stop();
+  });
+
+  it('開啟時字典載入失敗會標記失敗，之後再開可重試', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const assets: Record<string, unknown> = {};
+    const h = createHarness({
+      storageInitial: { marketTranslation: false },
+      assets,
+    });
+    const stop = await startMarketTranslationRuntime(h.deps);
+    h.emitStorageChange({ marketTranslation: true });
+    await vi.waitFor(() =>
+      expect(readMarketTranslationLiveStatus(h.doc)).toEqual({
+        status: 'failed',
+      }),
+    );
+    expect(warn).toHaveBeenCalled();
+    Object.assign(assets, BASE_ASSETS);
+    h.emitStorageChange({ marketTranslation: false });
+    await flushAsync();
+    h.emitStorageChange({ marketTranslation: true });
+    await vi.waitFor(() => expect(h.posted.at(-1)?.type).toBe('payload'));
+    stop();
+  });
+
   it('準備好前收到的 request 不重複送，完成後重播；auto 語系依 browserLocale 解析且 PoE1 載入 poe1 分片', async () => {
     let releaseStorage: (value: Record<string, unknown>) => void = () => {};
     const pending = createHarness({
@@ -336,7 +399,10 @@ describe('startMarketTranslationRuntime', () => {
     expect(pending.posted).toHaveLength(1);
     pending.receive(createRequestMessage());
     expect(pending.posted).toHaveLength(2);
-    expect(pending.posted[1]).toEqual({ source: MARKET_MESSAGE_SOURCE, type: 'disabled' });
+    expect(pending.posted[1]).toEqual({
+      source: MARKET_MESSAGE_SOURCE,
+      type: 'disabled',
+    });
     stopPending();
 
     const cn = createHarness({
@@ -355,7 +421,10 @@ describe('startMarketTranslationRuntime', () => {
     const stopCn = await startMarketTranslationRuntime(cn.deps);
     expect(cn.deps.loadJson).toHaveBeenCalledWith('json/locales/zh-CN/trade-ui.json');
     expect(cn.deps.loadJson).toHaveBeenCalledWith('json/poe1/locales/zh-CN/trade-stats.json');
-    expect(cn.posted.at(-1)).toMatchObject({ type: 'payload', payload: { locale: 'zh-CN' } });
+    expect(cn.posted.at(-1)).toMatchObject({
+      type: 'payload',
+      payload: { locale: 'zh-CN' },
+    });
     stopCn();
   });
 
@@ -446,7 +515,10 @@ describe('startMarketTranslationRuntime', () => {
     // 2) 無快取（過期）：觸發背景刷新
     const stale = createHarness({ nowMs });
     const stopStale = await startMarketTranslationRuntime(stale.deps);
-    expect(stale.requestLiveRefresh).toHaveBeenCalledWith({ version: 'poe2', locale: 'zh-TW' });
+    expect(stale.requestLiveRefresh).toHaveBeenCalledWith({
+      version: 'poe2',
+      locale: 'zh-TW',
+    });
     stopStale();
 
     // 3) 舊格式合併快取（即使未過期）：觸發背景拆分，閒置啟動時仍可讀取舊格式英文資料
@@ -471,7 +543,10 @@ describe('startMarketTranslationRuntime', () => {
     legacy.doc.body.appendChild(legacyRow);
 
     const stopLegacy = await startMarketTranslationRuntime(legacy.deps);
-    expect(legacy.requestLiveRefresh).toHaveBeenCalledWith({ version: 'poe2', locale: 'zh-TW' });
+    expect(legacy.requestLiveRefresh).toHaveBeenCalledWith({
+      version: 'poe2',
+      locale: 'zh-TW',
+    });
     await legacy.runIdle();
     expect(legacyRow.querySelector('.lc')?.textContent).toBe('舊格式詞綴');
     stopLegacy();
@@ -554,7 +629,9 @@ describe('startMarketTranslationRuntime', () => {
     expect(early.unsubscribeMessages).toHaveBeenCalledTimes(1);
 
     // 2) 閒置啟動後呼叫 stop()：所有監聽器與觀察器全部解除
-    const h = createHarness({ storageInitial: { marketTranslationBilingual: false } });
+    const h = createHarness({
+      storageInitial: { marketTranslationBilingual: false },
+    });
     const toastContainer = h.doc.createElement('div');
     toastContainer.className = 'toast-container';
     h.doc.body.appendChild(toastContainer);

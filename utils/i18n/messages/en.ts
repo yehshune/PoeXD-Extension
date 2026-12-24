@@ -420,7 +420,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.marketTranslation.label': 'Chinese Trade Site',
   'settings.marketTranslation.infoAria': 'Chinese Trade Site info',
   'settings.marketTranslation.tooltip':
-    'Show the international English Trade site (interface, filters and results) in Chinese, using the official wording of the Taiwan (Traditional) or China (Simplified) realm according to Language. Display only: searches are unchanged. Reload the page to apply',
+    'Show the international English Trade site (interface, filters and results) in Chinese, using the official wording of the Taiwan (Traditional) or China (Simplified) realm according to Language. Display only: searches are unchanged. Turning it on applies right away; reload the page after turning it off or switching languages',
   'settings.marketTranslation.bilingualGroup': 'Show English alongside',
   'settings.marketTranslationBilingual.label': 'Filter dropdowns',
   'settings.marketTranslationBilingual.description':
@@ -2062,10 +2062,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultLinks.poedb.title': 'View this item on PoEDB',
   'resultLinks.toast.poedbNameMissing':
     'English name for this item was not found, cannot open PoEDB',
-  'tools.tour.title': 'Guides',
-  'tools.tour.description': 'Go through language, sidebar and page layout again.',
-  'tools.tour.start': 'Start the setup guide',
-  'tools.tour.features': 'Feature guides',
+  'tools.tour.title': 'Feature guides',
+  'tools.tour.description': 'Pick a feature to see how it works on the page.',
   'tools.tour.feature.sidebar': 'Sidebar',
   'tools.tour.feature.affixes': 'Affixes and tiers',
   'tools.tour.feature.filterShortcuts': 'Filter Shortcuts',
@@ -2083,33 +2081,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.nav.aria': 'Guided tour',
   'common.reloadToApply': 'Takes effect after a page reload',
   'common.reload': 'Reload',
-  'pageGuide.tour.locale.title': 'PoeXD quick setup',
-  'pageGuide.tour.locale.body':
-    'A few basics to start with — you can change them all later. Auto detect picks the language from the site domain and browser.',
-  'pageGuide.tour.marketTranslation.title': 'Chinese trade site',
-  'pageGuide.tour.marketTranslation.body':
-    'This is the English international trade site. Turn this on to show its items, stats and filters in Chinese.',
-  'pageGuide.tour.appearance.title': 'Sidebar',
-  'pageGuide.tour.appearance.body':
-    'Changes apply right away. Drag the inner edge of the sidebar to change its width.',
-  'pageGuide.tour.appearance.resizeCallout': 'Drag here to resize',
-  'pageGuide.setup.marketTranslation.label': 'Show this trade site in Chinese',
-  'pageGuide.setup.marketTranslation.bilingual': 'Show English in filter dropdowns',
-  'pageGuide.setup.marketTranslation.resultBilingual': 'Show English under result stats',
-  'pageGuide.setup.marketTranslation.previewLabel': 'Preview',
-  'pageGuide.setup.marketTranslation.previewDropdownTag': 'Filter',
-  'pageGuide.setup.marketTranslation.previewResultTag': 'Result',
-  'pageGuide.setup.marketTranslation.previewStatZh': '+# 最大生命',
-  'pageGuide.setup.marketTranslation.previewStatEn': '+# to maximum Life',
-  'pageGuide.setup.marketTranslation.previewModZh': '附加 20 至 31 冰冷傷害',
-  'pageGuide.setup.marketTranslation.previewModEn': 'Adds 20 to 31 Cold Damage',
-  'pageGuide.setup.reloadAtEnd': 'Reload the page at the end of the tour to apply it',
-  'pageGuide.setup.pinning.label': 'Display',
-  'pageGuide.setup.pinning.pinned': 'Keep it open',
-  'pageGuide.setup.pinning.pinnedDescription': 'Pushes the page aside and stays open',
-  'pageGuide.setup.pinning.floating': 'Open when needed',
-  'pageGuide.setup.pinning.floatingDescription':
-    'Floats over the page, closes on a click outside or Esc',
   'pageGuide.setup.collapse.replay': 'Watch again',
   'pageGuide.setup.demo.playing': 'Playing demo…',
   'pageGuide.tour.resultActions.title': 'Results: item actions',
@@ -2150,15 +2121,12 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.sidebar.item.liveSearch': 'Monitor multiple searches in real time',
   'pageGuide.tour.sidebar.item.marketAnalytics':
     'Archive sales, track revenue and review each item’s sales',
-  'pageGuide.tour.sidebar.item.tools': 'Help and replay this tour',
+  'pageGuide.tour.sidebar.item.tools': 'Feature guides and info',
   'pageGuide.tour.sidebar.item.settings': 'Appearance, language and toggles',
   'pageGuide.tour.collapse.title': 'Collapse and drag',
   'pageGuide.tour.collapse.body':
     'A collapsed sidebar leaves a slim tab at the edge. Hover to slide it out, click to open, or drag it up and down.',
   'pageGuide.tour.collapse.callout': 'Hover to slide out · Click to open · Drag up/down',
-  'pageGuide.tour.pageLayout.title': 'Official page layout',
-  'pageGuide.tour.pageLayout.body':
-    'Adjust the official trade page. Two columns put filters on the left and results on the right; a hidden header comes back when you hover the logo.',
   'pageGuide.tour.affixSelector.title': 'Pick stats',
   'pageGuide.tour.affixSelector.body':
     'Watch: click Affixes next to the add stat filter box to open the affix selector (Body Armour selected), search for Life, and add it to your filters.',
@@ -2168,11 +2136,35 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.filterShortcuts.title': 'Filter Shortcuts',
   'pageGuide.tour.filterShortcuts.body':
     'Your go-to filters sit in one row of buttons. Hover a button to open its menu and pick a value; a button with a default value applies it in one click, and a second click removes it. Use Edit on the right to add, drag to reorder or change buttons in place.',
-  'pageGuide.tour.finish.title': 'All set',
-  'pageGuide.tour.finish.body':
-    'Press {key} to show or hide the sidebar anytime. Everything else is under the highlighted gear icon, and Tools & Info has a guide for each feature.',
-  'pageGuide.tour.finish.bodyWithoutHotkey':
-    'Click the tab at the edge of the screen to open the sidebar. Everything else is under the highlighted gear icon, and Tools & Info has a guide for each feature.',
+  'onboarding.welcome.title': 'Get started with PoeXD',
+  'onboarding.welcome.market.question': 'Show this market in Chinese?',
+  'onboarding.welcome.market.description':
+    'Items, mods and filters switch to Chinese. You can still search in English.',
+  'onboarding.welcome.market.exampleOriginal': '+# to maximum Life',
+  'onboarding.welcome.market.exampleTranslated': '+# to maximum Life',
+  'onboarding.welcome.market.translate': 'Use Chinese',
+  'onboarding.welcome.market.keep': 'Keep English',
+  'onboarding.welcome.market.applying': 'Switching to Chinese…',
+  'onboarding.welcome.market.translated': 'The market is now in Chinese',
+  'onboarding.welcome.market.kept': 'The market stays in English',
+  'onboarding.welcome.market.restore': 'Undo',
+  'onboarding.welcome.pinning.question': 'How should the sidebar show?',
+  'onboarding.welcome.pinning.pinned': 'Always open',
+  'onboarding.welcome.pinning.pinnedDescription': 'Pushes the page aside',
+  'onboarding.welcome.pinning.floating': 'Open when needed',
+  'onboarding.welcome.pinning.floatingDescription': 'Closes when you click the page',
+  'onboarding.welcome.hint':
+    'Press {key} to toggle the sidebar. More options are in System Settings',
+  'onboarding.welcome.hintWithoutHotkey':
+    'Click the tab at the page edge to open the sidebar. More options are in System Settings',
+  'onboarding.welcome.done': 'Done',
+  'onboarding.twoColumn.offer':
+    'Your window is wide enough to show filters on the left and results on the right.',
+  'onboarding.twoColumn.try': 'Try two columns',
+  'onboarding.twoColumn.decline': 'No thanks',
+  'onboarding.twoColumn.applied': 'Now in two columns. Drag the divider to adjust the width.',
+  'onboarding.twoColumn.keep': 'Keep',
+  'onboarding.twoColumn.restore': 'Undo',
   'onboarding.update.title': 'Updated to {version}',
   'onboarding.update.releaseNotes': 'See full release notes',
   'onboarding.update.dismiss': 'Dismiss update notice',

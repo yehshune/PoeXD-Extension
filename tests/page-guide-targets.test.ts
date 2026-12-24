@@ -249,24 +249,8 @@ const ALL_STEPS = Object.values(PAGE_GUIDE_TOURS).flat();
 describe('page guide tour', () => {
   it('only points at known targets', () => {
     for (const step of ALL_STEPS) {
-      if (step.targetId) expect(PAGE_GUIDE_TARGETS).toHaveProperty(step.targetId);
+      expect(PAGE_GUIDE_TARGETS).toHaveProperty(step.targetId!);
     }
-  });
-
-  it('only leaves setup steps without a target', () => {
-    const untargeted = ALL_STEPS.filter((step) => !step.targetId);
-    expect(untargeted.every((step) => step.setup)).toBe(true);
-  });
-
-  it('only adjusts settings in the setup tour, language first, without covering the page', () => {
-    expect(PAGE_GUIDE_TOURS.setup.map((step) => step.id)).toEqual([
-      'locale',
-      'market-translation',
-      'appearance',
-      'page-layout',
-      'finish',
-    ]);
-    expect(PAGE_GUIDE_TOURS.setup.every((step) => step.interactive === 'page')).toBe(true);
   });
 
   it('teaches result features on the mock row instead of waiting for real results', () => {

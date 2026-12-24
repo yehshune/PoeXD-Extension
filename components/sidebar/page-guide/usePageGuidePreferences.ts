@@ -1,18 +1,10 @@
-import { getCurrentScope, nextTick, onScopeDispose, reactive, readonly, type Ref } from 'vue';
-import { clampFontSizeScale } from '@/utils/appearance-preferences';
-import {
-  buildMarketTranslationTogglePatch,
-  isMarketTranslationReloadRequired,
-} from '@/utils/market-translation';
-import { getPageLoadPreferences } from '@/utils/page-load-preferences';
+import { getCurrentScope, onScopeDispose, reactive, readonly, type Ref } from 'vue';
 import { DEFAULT_PREFERENCES, type Preferences } from '@/utils/preferences';
 import type {
-  DisplayLocalePreference,
   ResultModHighlightColor,
   ResultModHighlightStyle,
-  SidebarPosition,
 } from '@/utils/preferences-contract';
-import type { PageGuideHost, PageGuideHostBridge } from './page-guide-host-bridge';
+import type { PageGuideHost } from './page-guide-host-bridge';
 import {
   createInitialSetupState,
   readResultFeatures,
@@ -24,8 +16,6 @@ import {
 
 export interface UsePageGuidePreferencesOptions {
   attachedHost: Readonly<Ref<PageGuideHost | null>>;
-  bridge: PageGuideHostBridge;
-  shouldRevealTwoColumnOnEnable: () => boolean;
 }
 
 /**
@@ -33,10 +23,9 @@ export interface UsePageGuidePreferencesOptions {
  * 並在 scope 釋放時自動解除訂閱。
  */
 export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions) {
-  const { attachedHost, bridge, shouldRevealTwoColumnOnEnable } = options;
+  const { attachedHost } = options;
   const setupWritable = reactive(createInitialSetupState());
   let stopPreferences: (() => void) | undefined;
-  let pageLoadMarketBaseline: Readonly<Preferences> | null = null;
 
   const resetSetupPreferences = () => {
     const { demoPlaying, demoCursor } = setupWritable;
@@ -46,18 +35,11 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
   const syncPreferencesSnapshot = (snapshot: Readonly<Preferences>) => {
     setupWritable.displayLocale = snapshot.displayLocale ?? DEFAULT_PREFERENCES.displayLocale;
     setupWritable.marketTranslation = snapshot.marketTranslation === true;
-    setupWritable.marketTranslationBilingual = snapshot.marketTranslationBilingual !== false;
     setupWritable.marketTranslationResultBilingual =
       snapshot.marketTranslationResultBilingual === true;
     setupWritable.sidebarPosition = snapshot.sidebarPosition ?? DEFAULT_PREFERENCES.sidebarPosition;
-    setupWritable.sidebarPinned = snapshot.sidebarPinned !== false;
-    setupWritable.sidebarHotkey =
-      snapshot.enableHotkeys === false ? '' : (snapshot.hotkeyToggleSidebar ?? '');
     setupWritable.fontSizeScale = snapshot.fontSizeScale ?? DEFAULT_PREFERENCES.fontSizeScale;
     setupWritable.compactDensity = snapshot.densityScale === 0.8;
-    setupWritable.enableTwoColumnLayout = snapshot.enableTwoColumnLayout === true;
-    setupWritable.enableAutoHideOfficialHeader = snapshot.enableAutoHideOfficialHeader === true;
-    setupWritable.enablePureBackground = snapshot.enablePureBackground === true;
     setupWritable.enableFilterShortcuts = snapshot.enableFilterShortcuts !== false;
     const nextResultFeatures = readResultFeatures(snapshot);
     if (
@@ -71,22 +53,11 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
       snapshot.resultModHighlightStyle ?? DEFAULT_PREFERENCES.resultModHighlightStyle;
     setupWritable.resultModHighlightColor =
       snapshot.resultModHighlightColor ?? DEFAULT_PREFERENCES.resultModHighlightColor;
-
-    if (pageLoadMarketBaseline === null) {
-      const baselineReader = attachedHost.value?.getPageLoadPreferences ?? getPageLoadPreferences;
-      pageLoadMarketBaseline = baselineReader() ?? snapshot;
-    }
-    setupWritable.reloadRequired = isMarketTranslationReloadRequired(
-      pageLoadMarketBaseline,
-      snapshot,
-      bridge.getEnvironment(),
-    );
   };
 
   const attach = (host: PageGuideHost) => {
     stopPreferences?.();
     stopPreferences = undefined;
-    pageLoadMarketBaseline = null;
     if (host.preferences) {
       stopPreferences = host.preferences.subscribe(syncPreferencesSnapshot);
     } else {
@@ -97,7 +68,6 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
   const detach = () => {
     stopPreferences?.();
     stopPreferences = undefined;
-    pageLoadMarketBaseline = null;
     resetSetupPreferences();
   };
 
@@ -111,51 +81,6 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
     const outcome = await prefs.update(patch);
     if (!outcome.ok) console.error(`[PoeXD PageGuide] 無法更新${label}:`, outcome.error);
   };
-
-  const setDisplayLocale = (value: DisplayLocalePreference) =>
-    updatePreference({ displayLocale: value }, '顯示語言');
-
-  const setMarketTranslation = (value: boolean) => {
-    const env = bridge.getEnvironment();
-    const patch = buildMarketTranslationTogglePatch(value, setupWritable.displayLocale, {
-      browserLocale: env.browserLocale,
-      browserLanguages: env.browserLanguages,
-    });
-    return updatePreference(patch, '市集漢化設定');
-  };
-
-  const setMarketTranslationBilingual = (value: boolean) =>
-    updatePreference({ marketTranslationBilingual: value }, '市集下拉中英並列');
-
-  const setMarketTranslationResultBilingual = (value: boolean) =>
-    updatePreference({ marketTranslationResultBilingual: value }, '市集結果中英並列');
-
-  const setSidebarPosition = (value: SidebarPosition) =>
-    updatePreference({ sidebarPosition: value }, '側邊欄位置');
-
-  const setSidebarPinned = (value: boolean) =>
-    updatePreference({ sidebarPinned: value }, '側邊欄釘住');
-
-  const setFontSizeScale = (value: number) =>
-    updatePreference({ fontSizeScale: clampFontSizeScale(value) }, '字體大小');
-
-  const setCompactDensity = (value: boolean) =>
-    updatePreference({ densityScale: value ? 0.8 : 1 }, '緊湊介面');
-
-  const setEnableTwoColumnLayout = async (value: boolean) => {
-    await updatePreference({ enableTwoColumnLayout: value }, '寬螢幕雙欄版面');
-    // 在官方頁面版面步驟開啟雙欄時，若使用者先前曾收起左篩選欄，一併展開以便即時看到雙欄效果
-    if (value && shouldRevealTwoColumnOnEnable()) {
-      await nextTick();
-      bridge.ensureTwoColumnFiltersVisible();
-    }
-  };
-
-  const setEnableAutoHideOfficialHeader = (value: boolean) =>
-    updatePreference({ enableAutoHideOfficialHeader: value }, '自動收合頂部官方標頭');
-
-  const setEnablePureBackground = (value: boolean) =>
-    updatePreference({ enablePureBackground: value }, '隱藏官方網頁背景');
 
   const setEnableFilterShortcuts = (value: boolean) =>
     updatePreference({ enableFilterShortcuts: value }, '快捷篩選列');
@@ -184,17 +109,6 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
     detach,
     setDemoPlaying,
     setDemoCursor,
-    setDisplayLocale,
-    setMarketTranslation,
-    setMarketTranslationBilingual,
-    setMarketTranslationResultBilingual,
-    setSidebarPosition,
-    setSidebarPinned,
-    setFontSizeScale,
-    setCompactDensity,
-    setEnableTwoColumnLayout,
-    setEnableAutoHideOfficialHeader,
-    setEnablePureBackground,
     setEnableFilterShortcuts,
     setResultFeature,
     setResultModHighlightStyle,

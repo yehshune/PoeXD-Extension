@@ -25,28 +25,20 @@ test.describe('啟動', () => {
   test.describe('全新安裝', () => {
     test.use({ freshInstall: true });
 
-    test('第一次展開側邊欄時開始初始導覽', async ({ page }) => {
+    test('第一次展開側邊欄時顯示首次使用卡片，按完成後不再出現', async ({ page }) => {
       await page.goto(TRADE2_SEARCH_URL);
       const sidebar = page.locator('poexd-sidebar-container');
       await sidebar.getByRole('button', { name: 'Expand panel' }).click();
-      const guide = sidebar.locator('[data-page-guide-bubble]');
-      await expect(guide).toHaveAttribute('data-step-id', 'locale');
+      const card = sidebar.locator('[data-onboarding-welcome]');
+      await expect(card).toBeInViewport();
+      await expect(card).toContainText('F2');
+      await expect(sidebar.locator('[data-page-guide-bubble]')).toHaveCount(0);
 
-      // 設定導覽固定在同一處：一路按「下一步」走到完成，按鈕不移動
-      const next = guide.locator('[data-page-guide-action="next"]');
-      const before = await next.boundingBox();
-      await next.click();
-      await expect(guide).toHaveAttribute('data-step-id', 'appearance');
-      const after = await next.boundingBox();
-      expect(after?.x).toBeCloseTo(before?.x ?? 0, 0);
-      expect(after?.y).toBeCloseTo(before?.y ?? 0, 0);
-      await next.click();
-      await expect(guide).toHaveAttribute('data-step-id', 'page-layout');
-      await next.click();
-      await expect(guide).toHaveAttribute('data-step-id', 'finish');
-      await expect(guide).toContainText('F2');
-      await guide.locator('[data-page-guide-action="done"]').click();
-      await expect(guide).toHaveCount(0);
+      // 重新整理後還在，按完成才結束
+      await page.reload();
+      await expect(card).toBeInViewport();
+      await card.locator('[data-welcome-action="done"]').click();
+      await expect(card).toHaveCount(0);
 
       // 預設快捷鍵 F2 開關側邊欄
       const nav = sidebar.locator('[data-sidebar-tab="settings"]');

@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   SIDEBAR_CALLOUT_SPECS,
   buildCollapsedTabIndicator,
-  buildResizeIndicator,
   buildSidebarCallouts,
-  computeResizeAnchorY,
   computeSidebarCalloutMetrics,
   expandTargetRectForCallouts,
   isWideGuideSetupLayout,
@@ -12,10 +10,8 @@ import {
   rectsOverlap,
   resolveGuideBubbleWidthPx,
   resolveMockShowcaseLayout,
-  resolveResizeHandleSide,
   sameCollapsedTabIndicator,
   sameGuideRect,
-  sameResizeIndicator,
   sameSidebarCallouts,
 } from '@/components/sidebar/page-guide/page-guide-layout';
 import { SIDEBAR_DESCRIPTORS } from '@/utils/sidebar-modules';
@@ -173,60 +169,6 @@ describe('computeSidebarCalloutMetrics & expandTargetRectForCallouts', () => {
   });
 });
 
-describe('resize handle indicator layout', () => {
-  it('determines indicator side from panel center or viewport fallback', () => {
-    expect(resolveResizeHandleSide(380, { top: 0, left: 0, width: 380, height: 900 }, 1440)).toBe(
-      'right',
-    );
-    expect(
-      resolveResizeHandleSide(1060, { top: 0, left: 1060, width: 380, height: 900 }, 1440),
-    ).toBe('left');
-    expect(resolveResizeHandleSide(300, null, 1440)).toBe('right');
-    expect(resolveResizeHandleSide(1100, null, 1440)).toBe('left');
-  });
-
-  it('places anchorY above the bubble when room exists, otherwise below, otherwise fallback', () => {
-    const handleRect = { top: 0, left: 377, width: 6, height: 900 };
-    expect(computeResizeAnchorY(handleRect, { top: 300, height: 220 }, 900)).toBe(264);
-    expect(computeResizeAnchorY(handleRect, { top: 20, height: 220 }, 900)).toBe(276);
-    expect(computeResizeAnchorY(handleRect, null, 900)).toBe(225);
-  });
-
-  it('builds left-sided and right-sided resize indicators', () => {
-    const rightIndicator = buildResizeIndicator(
-      { rect: { top: 0, left: 377, width: 6, height: 900 }, centerX: 380, side: 'right' },
-      null,
-      { width: 1440, height: 900 },
-    );
-    expect(rightIndicator).toEqual({
-      top: 0,
-      left: 377,
-      width: 6,
-      height: 900,
-      centerX: 380,
-      anchorY: 225,
-      side: 'right',
-      calloutLeft: 400,
-    });
-
-    const leftIndicator = buildResizeIndicator(
-      { rect: { top: 0, left: 1057, width: 6, height: 900 }, centerX: 1060, side: 'left' },
-      null,
-      { width: 1440, height: 900 },
-    );
-    expect(leftIndicator).toEqual({
-      top: 0,
-      left: 1057,
-      width: 6,
-      height: 900,
-      centerX: 1060,
-      anchorY: 225,
-      side: 'left',
-      calloutRight: 400,
-    });
-  });
-});
-
 describe('collapsed edge tab static drag indicator', () => {
   it('builds left-edge and right-edge tracks with spotlight covering full slide-out width', () => {
     const leftIndicator = buildCollapsedTabIndicator(
@@ -309,7 +251,7 @@ describe('affix-demo & collapse-demo bubble placement helpers', () => {
 });
 
 describe('equality & overlap predicates', () => {
-  it('compares rects, overlap, callouts, and resize indicators accurately', () => {
+  it('compares rects, overlap, and callouts accurately', () => {
     const a = { top: 10, left: 20, width: 100, height: 50 };
     const b = { top: 10, left: 20, width: 100, height: 50 };
     const c = { top: 60, left: 20, width: 100, height: 50 };
@@ -318,14 +260,6 @@ describe('equality & overlap predicates', () => {
     expect(sameGuideRect(null, null)).toBe(true);
     expect(rectsOverlap(a, b)).toBe(true);
     expect(rectsOverlap(a, c)).toBe(false);
-
-    const ind = buildResizeIndicator(
-      { rect: { top: 0, left: 377, width: 6, height: 900 }, centerX: 380, side: 'right' },
-      null,
-      { width: 1440, height: 900 },
-    );
-    expect(sameResizeIndicator(ind, { ...ind })).toBe(true);
-    expect(sameResizeIndicator(ind, { ...ind, anchorY: 100 })).toBe(false);
 
     const list = buildSidebarCallouts(
       { top: 0, left: 320, width: 48, height: 800 },

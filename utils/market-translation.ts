@@ -12,6 +12,7 @@ import {
   resolvePreferredChineseLocale,
   type LocaleResolutionInput,
 } from './locale-resolution';
+import type { MarketTranslationLiveStatus } from './market-translation-live-status';
 import { splitPoe2LocalePrefix } from './trade-route-boundary';
 
 export const MARKET_TRANSLATION_LOCALES = ['zh-TW', 'zh-CN'] as const;
@@ -149,6 +150,29 @@ export function isMarketTranslationReloadRequired(
   );
 }
 
+/** 市集漢化偏好與頁面現況的差距：不用處理、正在套用，或要重新整理才會生效 */
+export type MarketTranslationNotice = 'none' | 'applying' | 'reload';
+
+/** 開頁後才啟用時（`live` 為已套用）改以套用後的狀態為基準，其餘沿用開頁時的偏好。 */
+export function resolveMarketTranslationNotice(
+  baseline: Readonly<MarketTranslationPreferenceSnapshot>,
+  current: Readonly<MarketTranslationPreferenceSnapshot>,
+  context: MarketTranslationContext,
+  live: MarketTranslationLiveStatus | null,
+): MarketTranslationNotice {
+  const page =
+    live?.status === 'applied'
+      ? {
+          marketTranslation: true,
+          displayLocale: live.locale,
+          marketTranslationBilingual: live.bilingual,
+        }
+      : baseline;
+  if (!isMarketTranslationReloadRequired(page, current, context)) return 'none';
+  const enabling = resolveEffectiveMarketTranslationState(current, context).locale !== null;
+  return live?.status === 'applying' && enabling ? 'applying' : 'reload';
+}
+
 export function getMarketUiAssetPath(locale: MarketTranslationLocale): string {
   return `json/locales/${locale}/trade-ui.json`;
 }
@@ -156,7 +180,7 @@ export function getMarketUiAssetPath(locale: MarketTranslationLocale): string {
 /**
  * 官網下拉選單實際可搜尋的語系，由 isolated world 在 payload 生效時標記在 `<html>` 上，
  * 讓側欄的退回查詢（找不到官方 ID 時把文字填進下拉）用頁面上真正顯示的文字。
- * 中英並列時英文仍搜得到，不標記；標記反映本頁開啟時的狀態，偏好之後改變要重新整理才更新。
+ * 中英並列時英文仍搜得到，不標記；標記反映本頁實際套用的狀態，套用後再改偏好要重新整理才更新。
  */
 export function markMarketTranslationActive(
   doc: Document,

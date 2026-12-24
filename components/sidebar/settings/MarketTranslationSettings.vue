@@ -7,6 +7,7 @@ import SettingsSubgroup from './SettingsSubgroup.vue';
 import {
   isMarketTranslationDisplayLocale,
   resolveMarketTranslationLocale,
+  type MarketTranslationNotice,
 } from '@/utils/market-translation';
 import type { DisplayLocalePreference } from '@/utils/preferences-contract';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -20,7 +21,7 @@ const {
   marketTranslationBilingual,
   marketTranslationResultBilingual,
   marketTranslationPobbin = true,
-  reloadRequired,
+  notice,
 } = defineProps<{
   version: PoeVersion;
   displayLocale: DisplayLocalePreference;
@@ -28,7 +29,8 @@ const {
   marketTranslationBilingual: boolean;
   marketTranslationResultBilingual: boolean;
   marketTranslationPobbin?: boolean;
-  reloadRequired: boolean;
+  /** 偏好與頁面現況的差距：正在套用，或要重新整理才生效 */
+  notice: MarketTranslationNotice;
 }>();
 
 const emit = defineEmits<{
@@ -54,7 +56,7 @@ const marketTranslationRefreshing = shallowRef(false);
 const marketTranslationRefreshStatus = shallowRef<'idle' | 'updated' | 'failed'>('idle');
 const marketTranslationCacheUpdated = shallowRef(false);
 const showMarketTranslationReload = computed(
-  () => reloadRequired || marketTranslationCacheUpdated.value,
+  () => notice === 'reload' || marketTranslationCacheUpdated.value,
 );
 
 const refreshMarketTranslationCache = async () => {
@@ -218,14 +220,22 @@ onUnmounted(() => {
   >
     {{ t('settings.marketTranslation.localeHint') }}
   </p>
+  <p
+    v-if="notice === 'applying'"
+    data-test="market-translation-applying"
+    role="status"
+    class="m-0 text-[length:var(--pxd-font-caption)] text-muted-foreground"
+  >
+    {{ t('onboarding.welcome.market.applying') }}
+  </p>
   <div
-    v-if="showMarketTranslationReload"
+    v-else-if="showMarketTranslationReload"
     data-test="market-translation-reload"
     role="status"
     class="flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-primary/40 bg-primary/10 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-foreground"
   >
     <span>{{
-      marketTranslationCacheUpdated && !reloadRequired
+      marketTranslationCacheUpdated && notice !== 'reload'
         ? t('settings.marketTranslation.refresh.updated')
         : t('common.reloadToApply')
     }}</span>

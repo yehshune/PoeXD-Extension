@@ -27,11 +27,7 @@ import {
   type Preferences,
 } from '@/utils/preferences';
 
-/** 非國際服主機上，條件步驟（市集漢化）不會出現 */
-// 快捷篩選列預設開啟，所以只有市集漢化步驟預設不出現
-const visibleStepCount = PAGE_GUIDE_TOURS.setup.filter(
-  (step) => step.when !== 'market-translation-offer',
-).length;
+const visibleStepCount = PAGE_GUIDE_TOURS.sidebar.length;
 
 let app: App | null = null;
 let container: HTMLElement;
@@ -61,7 +57,6 @@ async function createIsolatedSession(
   if (!outcome.ok) throw new Error('Failed to create in-memory preferences');
   return createPageGuideSession({
     preferences: outcome.value,
-    getEnvironment: () => ({ hostname: 'pathofexile.tw', browserLocale: 'zh-TW' }),
     requestDemo: vi.fn(async () => false),
     wait: async () => {},
     scrollIntoView: vi.fn(),
@@ -99,7 +94,7 @@ describe('PageGuideHost', () => {
     await flush();
 
     const bubble = portal.querySelector('[data-page-guide-bubble]');
-    expect(bubble?.textContent).toContain('PoeXD 初始設定');
+    expect(bubble?.textContent).toContain('側邊欄功能');
     const shortcuts = portal.querySelector('[data-page-guide-shortcuts]');
     expect(shortcuts?.textContent).toContain('←');
     expect(shortcuts?.textContent).toContain('→');
@@ -273,38 +268,6 @@ describe('PageGuideHost', () => {
     range.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await flush();
     expect(guide.state.mode).toBe('idle');
-  });
-
-  it('shows the reload CTA on the last step when market translation changed and delegates reload to the host', async () => {
-    const portal = document.createElement('div');
-    document.body.appendChild(portal);
-    const reload = vi.fn();
-    const baseline: Readonly<Preferences> = Object.freeze({
-      ...DEFAULT_PREFERENCES,
-      displayLocale: 'zh-TW',
-      marketTranslation: false,
-    });
-    const guide = await createIsolatedSession(
-      { displayLocale: 'zh-TW', marketTranslation: false },
-      {
-        getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW' }),
-        getPageLoadPreferences: () => baseline,
-        reload,
-      },
-    );
-    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
-
-    await guide.startTour();
-    await guide.setMarketTranslation(true);
-    while (guide.stepNumber.value < guide.stepCount.value) {
-      await guide.nextStep();
-    }
-    await flush();
-
-    const reloadBanner = portal.querySelector('[data-page-guide-reload]');
-    expect(reloadBanner).not.toBeNull();
-    (portal.querySelector('[data-page-guide-action="reload"]') as HTMLElement).click();
-    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('opens and closes non-blocking official result preview via isolated PageGuideSession', async () => {
@@ -568,121 +531,6 @@ describe('PageGuideOfficialResult', () => {
 });
 
 describe('PageGuideSetupControls via isolated PageGuideSession', () => {
-  it('shows bilingual toggles when enabled and updates the live preview', async () => {
-    const guide = await createIsolatedSession({
-      displayLocale: 'zh-TW',
-      marketTranslation: false,
-      marketTranslationBilingual: true,
-      marketTranslationResultBilingual: false,
-    });
-
-    mountComponent(() => h(PageGuideSetupControls, { kind: 'market-translation', guide }));
-    await flush();
-
-    expect(container.querySelector('[data-setup-group="market-translation-bilingual"]')).toBeNull();
-    const preview = () =>
-      container.querySelector('[data-setup-preview="market-translation"]')?.textContent ?? '';
-    expect(preview()).toContain('+# to maximum Life');
-    expect(preview()).toContain('Adds 20 to 31 Cold Damage');
-    expect(container.querySelector('[data-setup-preview-min]')?.textContent?.trim()).toBe('min');
-    expect(container.querySelector('[data-setup-preview-max]')?.textContent?.trim()).toBe('max');
-
-    await guide.setMarketTranslation(true);
-    await flush();
-    expect(
-      container.querySelector('[data-setup-group="market-translation-bilingual"]'),
-    ).not.toBeNull();
-    expect(preview()).toContain('+# 最大生命 (+# to maximum Life)');
-    expect(container.querySelector('[data-setup-preview-min]')?.textContent?.trim()).toBe('最小');
-    expect(container.querySelector('[data-setup-preview-max]')?.textContent?.trim()).toBe('最大');
-    expect(container.querySelector('[data-setup-preview-en]')).toBeNull();
-
-    await guide.setMarketTranslationResultBilingual(true);
-    await flush();
-    expect(container.querySelector('[data-setup-preview-en]')?.textContent?.trim()).toBe(
-      'Adds 20 to 31 Cold Damage',
-    );
-    expect(preview()).toContain('附加 20 至 31 冰冷傷害');
-
-    await guide.setDisplayLocale('zh-CN');
-    await flush();
-    expect(preview()).toContain('附加 20 至 31 冰霜伤害');
-  });
-
-  it('toggles compact density in the appearance step without official-page controls', async () => {
-    const guide = await createIsolatedSession({
-      densityScale: 1,
-      enablePureBackground: false,
-    });
-
-    mountComponent(() => h(PageGuideSetupControls, { kind: 'appearance', guide }));
-    await flush();
-
-    const compactToggle = container.querySelector<HTMLElement>(
-      '[data-setup-action="compact-density"]',
-    );
-    expect(compactToggle).not.toBeNull();
-    expect(compactToggle?.getAttribute('aria-checked')).toBe('false');
-
-    compactToggle?.click();
-    await flush();
-    expect(guide.setup.compactDensity).toBe(true);
-    expect(compactToggle?.getAttribute('aria-checked')).toBe('true');
-
-    // 官方頁面的背景開關已集中至 page-layout 步驟
-    expect(container.querySelector('[data-setup-action="pure-background"]')).toBeNull();
-  });
-
-  it('toggles two-column layout, auto-hide header, and pure background in the page-layout setup step with narrow hint', async () => {
-    const guide = await createIsolatedSession({
-      enableTwoColumnLayout: false,
-      enableAutoHideOfficialHeader: false,
-      enablePureBackground: false,
-    });
-
-    mountComponent(() => h(PageGuideSetupControls, { kind: 'page-layout', guide }));
-    await flush();
-
-    const twoColToggle = container.querySelector<HTMLElement>(
-      '[data-setup-action="two-column-layout"]',
-    );
-    const hideHeaderToggle = container.querySelector<HTMLElement>(
-      '[data-setup-action="auto-hide-official-header"]',
-    );
-    const pureBgToggle = container.querySelector<HTMLElement>(
-      '[data-setup-action="pure-background"]',
-    );
-    expect(twoColToggle?.getAttribute('aria-checked')).toBe('false');
-    expect(hideHeaderToggle?.getAttribute('aria-checked')).toBe('false');
-    expect(pureBgToggle?.getAttribute('aria-checked')).toBe('false');
-    expect(container.querySelector('[data-setup-hint="two-column-narrow"]')).toBeNull();
-
-    twoColToggle?.click();
-    hideHeaderToggle?.click();
-    pureBgToggle?.click();
-    await flush();
-
-    expect(guide.setup.enableTwoColumnLayout).toBe(true);
-    expect(guide.setup.enableAutoHideOfficialHeader).toBe(true);
-    expect(guide.setup.enablePureBackground).toBe(true);
-    expect(twoColToggle?.getAttribute('aria-checked')).toBe('true');
-    expect(hideHeaderToggle?.getAttribute('aria-checked')).toBe('true');
-    expect(pureBgToggle?.getAttribute('aria-checked')).toBe('true');
-
-    // 窄視窗回退旗標出現時，在雙欄開關下方顯示即時提示
-    try {
-      document.documentElement.setAttribute('data-poexd-two-column-narrow', 'true');
-      await flush();
-      expect(container.querySelector('[data-setup-hint="two-column-narrow"]')).not.toBeNull();
-
-      document.documentElement.removeAttribute('data-poexd-two-column-narrow');
-      await flush();
-      expect(container.querySelector('[data-setup-hint="two-column-narrow"]')).toBeNull();
-    } finally {
-      document.documentElement.removeAttribute('data-poexd-two-column-narrow');
-    }
-  });
-
   it('lets the mods step customize highlight style and color and reflects them on the mock result frame', async () => {
     const guide = await createIsolatedSession({
       resultModHighlightStyle: 'glow',

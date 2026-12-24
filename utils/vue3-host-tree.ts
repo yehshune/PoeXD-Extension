@@ -16,6 +16,8 @@ export interface Vue3ComponentLike {
     static_?: unknown;
     [key: string]: unknown;
   } | null;
+  /** Vue 內部的 shallowReactive props；改寫欄位會觸發元件重算 */
+  props?: Record<string, unknown> | null;
   subTree?: unknown;
 }
 

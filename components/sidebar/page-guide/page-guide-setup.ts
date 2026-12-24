@@ -58,18 +58,10 @@ export interface PageGuideDemoCursor {
 export interface PageGuideSetupState {
   readonly displayLocale: DisplayLocalePreference;
   readonly marketTranslation: boolean;
-  readonly marketTranslationBilingual: boolean;
   readonly marketTranslationResultBilingual: boolean;
-  readonly reloadRequired: boolean;
   readonly sidebarPosition: SidebarPosition;
-  readonly sidebarPinned: boolean;
-  /** 展開或收合側邊欄的快捷鍵；停用快捷鍵或未設定時為空字串 */
-  readonly sidebarHotkey: string;
   readonly fontSizeScale: number;
   readonly compactDensity: boolean;
-  readonly enableTwoColumnLayout: boolean;
-  readonly enableAutoHideOfficialHeader: boolean;
-  readonly enablePureBackground: boolean;
   /** 快捷篩選列是否開啟；導覽的快捷篩選步驟可直接切換 */
   readonly enableFilterShortcuts: boolean;
   readonly resultFeatures: ResultFeatureFlags;
@@ -87,17 +79,10 @@ export function createInitialSetupState(): MutablePageGuideSetupState {
   return {
     displayLocale: DEFAULT_PREFERENCES.displayLocale,
     marketTranslation: DEFAULT_PREFERENCES.marketTranslation,
-    marketTranslationBilingual: DEFAULT_PREFERENCES.marketTranslationBilingual,
     marketTranslationResultBilingual: DEFAULT_PREFERENCES.marketTranslationResultBilingual,
-    reloadRequired: false,
     sidebarPosition: DEFAULT_PREFERENCES.sidebarPosition,
-    sidebarPinned: DEFAULT_PREFERENCES.sidebarPinned,
-    sidebarHotkey: DEFAULT_PREFERENCES.hotkeyToggleSidebar,
     fontSizeScale: DEFAULT_PREFERENCES.fontSizeScale,
     compactDensity: DEFAULT_PREFERENCES.densityScale === 0.8,
-    enableTwoColumnLayout: DEFAULT_PREFERENCES.enableTwoColumnLayout,
-    enableAutoHideOfficialHeader: DEFAULT_PREFERENCES.enableAutoHideOfficialHeader,
-    enablePureBackground: DEFAULT_PREFERENCES.enablePureBackground,
     enableFilterShortcuts: DEFAULT_PREFERENCES.enableFilterShortcuts,
     resultFeatures: readResultFeatures(DEFAULT_PREFERENCES),
     resultModHighlightStyle: DEFAULT_PREFERENCES.resultModHighlightStyle,
@@ -106,21 +91,6 @@ export function createInitialSetupState(): MutablePageGuideSetupState {
     demoCursor: null,
   };
 }
-
-/**
- * 導覽裡的語言選項：介面只有這幾種語言，其他詞綴語系到設定頁調整。
- * 語言名稱用各自的寫法，看不懂目前介面語言的人也認得出來。
- */
-export const PAGE_GUIDE_LOCALE_CHOICES: readonly {
-  value: DisplayLocalePreference;
-  /** 不指定時用 i18n 的「自動」 */
-  nativeLabel?: string;
-}[] = Object.freeze([
-  { value: 'auto' },
-  { value: 'zh-TW', nativeLabel: '繁體中文' },
-  { value: 'zh-CN', nativeLabel: '简体中文' },
-  { value: 'en', nativeLabel: 'English' },
-]);
 
 /** 各結果步驟說明框裡的功能開關 */
 export const RESULT_FEATURE_TOGGLES: Readonly<
@@ -140,21 +110,3 @@ export const RESULT_FEATURE_TOGGLES: Readonly<
   ],
   price: [{ key: 'enablePriceComparison', labelKey: 'settings.priceComparison.label' }],
 });
-
-/** 側邊欄顯示方式：常駐（釘住）或浮在頁面上，需要時才打開 */
-export const SIDEBAR_PINNING_CHOICES: readonly {
-  pinned: boolean;
-  labelKey: I18nKey;
-  descriptionKey: I18nKey;
-}[] = Object.freeze([
-  {
-    pinned: true,
-    labelKey: 'pageGuide.setup.pinning.pinned',
-    descriptionKey: 'pageGuide.setup.pinning.pinnedDescription',
-  },
-  {
-    pinned: false,
-    labelKey: 'pageGuide.setup.pinning.floating',
-    descriptionKey: 'pageGuide.setup.pinning.floatingDescription',
-  },
-]);

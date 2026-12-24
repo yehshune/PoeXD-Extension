@@ -19,6 +19,9 @@ import {
   localizeTradeData,
   type TradeDataKind,
 } from './market-translation-data';
+import { localizeCachedUiText, refreshCachedSelects } from './market-translation-cached-text';
+import { localizeLoadedTradeState } from './market-translation-loaded-state';
+import { writeMarketTranslationLiveStatus } from './market-translation-live-status';
 import { installLocaleContextBridge } from './market-translation-locale-context';
 import {
   createRequestMessage,
@@ -111,6 +114,8 @@ async function localizeResponse(
 export interface PayloadGate {
   /** 第一次呼叫生效：payload 代表翻譯、null 代表停用 */
   settle(payload: MarketTranslationPayload | null): void;
+  /** 以停用結束後才啟用漢化：之後的 data API 請求改用這份 payload */
+  enableAfterDisabled(payload: MarketTranslationPayload): void;
   /** 回傳已決定的結果；尚未決定時最多等 timeoutMs，逾時回傳 null */
   wait(): Promise<MarketTranslationPayload | null>;
   readonly settled: boolean;
@@ -118,6 +123,7 @@ export interface PayloadGate {
 
 export function createPayloadGate(timeoutMs: number): PayloadGate {
   let settled = false;
+  let late: MarketTranslationPayload | null = null;
   let resolveSettled: (value: MarketTranslationPayload | null) => void = () => {};
   const settledPromise = new Promise<MarketTranslationPayload | null>((resolve) => {
     resolveSettled = resolve;
@@ -129,7 +135,11 @@ export function createPayloadGate(timeoutMs: number): PayloadGate {
       settled = true;
       resolveSettled(payload);
     },
+    enableAfterDisabled(payload) {
+      late = payload;
+    },
     wait() {
+      if (late) return Promise.resolve(late);
       if (settled) return settledPromise;
       return Promise.race([
         settledPromise,
@@ -386,6 +396,8 @@ export function startMarketTranslationPage(
   options: MarketTranslationPageOptions,
 ): () => void {
   const gate = createPayloadGate(options.timeoutMs);
+  /** 以停用結束，之後收到 payload 時可直接套用到已載入的頁面 */
+  let canEnableLive = false;
   let staticUiChecked = false;
   let mountObserver: MutationObserver | null = null;
   let resultsObserver: MutationObserver | null = null;
@@ -518,9 +530,52 @@ export function startMarketTranslationPage(
     mergeMissingUiStrings,
   );
 
+  /** 開頁時停用、之後才開啟漢化：就地換掉官方已載入的資料，不必重新整理 */
+  const enableOnLoadedPage = (payload: MarketTranslationPayload) => {
+    canEnableLive = false;
+    const states = collectTradeStaticStates(win.document);
+    let applied = false;
+    try {
+      const derived = payload.data?.stats
+        ? states.map((state) =>
+            extractStatCategoryUiStrings({ result: state.knownStats }, payload.data!.stats!),
+          )
+        : [];
+      applied = states.map((state) => localizeLoadedTradeState(state, payload)).includes(true);
+      if (applied) {
+        gate.enableAfterDisabled(payload);
+        localeBridge.enable();
+        localeBridge.setUi(payload.ui, payload.locale);
+        [payload.data?.stats?.labels ?? {}, ...derived].forEach((strings) =>
+          mergeMissingUiStrings(strings, false),
+        );
+        refreshCachedSelects(win.document);
+        applyMergedUiToPage(true);
+        localizeCachedUiText(win.document, localeBridge.getMergedUi());
+      }
+    } catch {
+      // 官網改版導致結構不符：回報失敗，由側欄請使用者重新整理
+      applied = false;
+    }
+    writeMarketTranslationLiveStatus(
+      win.document,
+      applied
+        ? {
+            status: 'applied',
+            locale: payload.locale,
+            bilingual: payload.bilingual,
+          }
+        : { status: 'failed' },
+    );
+  };
+
   const receive = (data: unknown) => {
     if (!isMarketTranslationMessage(data)) return;
     const message = data;
+    if (message.type === 'payload' && canEnableLive) {
+      enableOnLoadedPage(message.payload);
+      return;
+    }
     if (message.type === 'request' || gate.settled) return;
     if (message.type === 'ui') {
       localeBridge.setUi(message.ui, message.locale);
@@ -532,6 +587,7 @@ export function startMarketTranslationPage(
       stopMountObserver();
       stopResultsObserver();
       gate.settle(null);
+      canEnableLive = true;
       return;
     }
     localeBridge.setUi(message.payload.ui, message.payload.locale);

@@ -1,18 +1,10 @@
 import type { I18nKey } from '@/utils/i18n';
-import type { PageGuideNeed, PageGuideScope, PageGuideTargetId } from './page-guide-targets';
+import type { PageGuideScope, PageGuideTargetId } from './page-guide-targets';
 
 /**
- * 導覽中可以直接調整的基礎設定；說明框裡會放對應的控制項（見 PageGuideSetupControls）。
- * 設為 interactive 的步驟需要使用者直接操作側欄或官方頁面，因此不放擋點擊的遮罩。
+ * 介紹功能時可以直接調整的設定；說明框裡會放對應的控制項（見 PageGuideSetupControls）。
  */
-export type PageGuideSetupKind =
-  | 'locale'
-  | 'market-translation'
-  | 'appearance'
-  | 'page-layout'
-  | 'demo-replay'
-  | 'filter-shortcuts'
-  | 'result-features';
+export type PageGuideSetupKind = 'demo-replay' | 'filter-shortcuts' | 'result-features';
 
 /**
  * 步驟顯示後自動播放的示範：
@@ -23,21 +15,19 @@ export type PageGuideStepDemo = 'affix-selector' | 'tier-menu';
 
 /**
  * 只在特定條件下出現的步驟（見 usePageGuide 的 isConditionMet）：
- * market-translation-offer 是該建議開啟市集漢化時；trade-search-form 是一般搜尋頁（快捷篩選列只出現在這裡）。
+ * trade-search-form 是一般搜尋頁（快捷篩選列只出現在這裡）。
  */
-export type PageGuideStepCondition = 'market-translation-offer' | 'trade-search-form';
+export type PageGuideStepCondition = 'trade-search-form';
 
 /** 結果步驟要顯示示意結果列（PageGuideOfficialResult），值為說明框要列出的功能開關組 */
 export type PageGuideDemoFocus = 'actions' | 'mods' | 'price';
 
 export interface PageGuideTourStep {
   id: string;
-  /** 不指定時說明框置中（或依步驟自訂位置），沒有外框高亮 */
+  /** 不指定時說明框置中，沒有外框高亮 */
   targetId?: PageGuideTargetId;
-  /** 無 targetId 時仍可指定步驟屬於側欄或官方頁面，讓導覽自動展開／收合側邊欄 */
+  /** 覆寫目標所屬的範圍（側欄或官方頁面），決定導覽自動展開或收合側邊欄 */
   scope?: PageGuideScope;
-  /** 無 targetId 時的前置頁面狀態需求（例如先展開官方篩選面板） */
-  needs?: PageGuideNeed;
   titleKey: I18nKey;
   bodyKey: I18nKey;
   demoFocus?: PageGuideDemoFocus;
@@ -45,69 +35,21 @@ export interface PageGuideTourStep {
   /** 示範播放後外框改指向的位置 */
   demoTargetId?: PageGuideTargetId;
   setup?: PageGuideSetupKind;
-  /**
-   * 步驟開放互動的範圍：
-   * - `'sidebar'`：僅開放操作擴充側欄／微縮拉耳，於側欄下方蓋整面無挖洞黑幕封鎖官方頁面；
-   * - `'page'`：設定步驟用。頁面與側欄都不壓暗、可直接操作，改了馬上看得到；
-   *   說明框固定在側欄對側的視窗下角，切換步驟時按鈕位置不變。
-   */
-  interactive?: PageGuideScope;
+  /** 開放直接操作擴充側欄／微縮拉耳，於側欄下方蓋整面無挖洞黑幕封鎖官方頁面 */
+  interactive?: 'sidebar';
   when?: PageGuideStepCondition;
 }
 
-/** 設定導覽，以及「工具與資訊」裡可單獨觀看的功能介紹 */
-export type PageGuideTourId = 'setup' | 'sidebar' | 'affixes' | 'filter-shortcuts' | 'results';
+/** 「工具與資訊」裡可單獨觀看的功能介紹 */
+export type PageGuideTourId = 'sidebar' | 'affixes' | 'filter-shortcuts' | 'results';
 
 /**
- * setup 是第一次展開側邊欄時自動開始的設定導覽，只調整設定，不介紹功能；
- * 語言排第一步，後面的說明會用選好的語言顯示。
- * 其他是功能介紹，由使用者自己挑。結果列一律用示意結果列說明，不依賴目前頁面有沒有搜尋結果。
+ * 功能介紹由使用者自己挑，不會自動開始；首次使用要問的設定在 WelcomeCard。
+ * 結果列一律用示意結果列說明，不依賴目前頁面有沒有搜尋結果。
  */
 export const PAGE_GUIDE_TOURS = Object.freeze<
   Record<PageGuideTourId, readonly PageGuideTourStep[]>
 >({
-  setup: [
-    {
-      id: 'locale',
-      titleKey: 'pageGuide.tour.locale.title',
-      bodyKey: 'pageGuide.tour.locale.body',
-      setup: 'locale',
-      interactive: 'page',
-    },
-    {
-      id: 'market-translation',
-      titleKey: 'pageGuide.tour.marketTranslation.title',
-      bodyKey: 'pageGuide.tour.marketTranslation.body',
-      setup: 'market-translation',
-      interactive: 'page',
-      when: 'market-translation-offer',
-    },
-    {
-      id: 'appearance',
-      targetId: 'sidebar-panel',
-      titleKey: 'pageGuide.tour.appearance.title',
-      bodyKey: 'pageGuide.tour.appearance.body',
-      setup: 'appearance',
-      interactive: 'page',
-    },
-    {
-      id: 'page-layout',
-      scope: 'page',
-      needs: 'filters',
-      titleKey: 'pageGuide.tour.pageLayout.title',
-      bodyKey: 'pageGuide.tour.pageLayout.body',
-      setup: 'page-layout',
-      // 保持整張官方頁面明亮且可直接滑過頂部 Logo 或拖曳雙欄分隔線
-      interactive: 'page',
-    },
-    {
-      id: 'finish',
-      targetId: 'sidebar-settings-tab',
-      titleKey: 'pageGuide.tour.finish.title',
-      bodyKey: 'pageGuide.tour.finish.body',
-      interactive: 'page',
-    },
-  ],
   sidebar: [
     {
       id: 'sidebar',

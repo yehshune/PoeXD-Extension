@@ -25,6 +25,7 @@ import LiveSearchPrimaryPane from './sidebar/LiveSearchPrimaryPane.vue';
 import LiveSearchConsoleSettingsPane from './sidebar/LiveSearchConsoleSettingsPane.vue';
 import TemporarySearchDialog from './sidebar/TemporarySearchDialog.vue';
 import UpdateNotice from './sidebar/UpdateNotice.vue';
+import WelcomeCard from './sidebar/onboarding/WelcomeCard.vue';
 import SeasonalHeaderEffect from './sidebar/seasonal/SeasonalHeaderEffect.vue';
 import SidebarNavRail, { type LiveSearchPrimaryTab } from './sidebar/layout/SidebarNavRail.vue';
 import { SIDEBAR_NAV_TABS } from './sidebar/sidebar-module-presentation';
@@ -60,7 +61,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import ToolboxIcon from '@/components/ui/ToolboxIcon.vue';
-import { getPageLoadPreferences } from '@/utils/page-load-preferences';
 import { getPoeVersion } from '@/utils/trade-context';
 import {
   isSidebarFixedTab,
@@ -233,6 +233,10 @@ useSidebarOverlayDismiss({
 const {
   showExpandHint,
   isCollapsedTabExpanded,
+  showWelcome,
+  welcomeMarketAnswered,
+  answerWelcomeMarket,
+  finishWelcome,
   showUpdateNotice,
   updateNoticeVersion,
   updateNoticeHighlights,
@@ -244,7 +248,6 @@ const {
   isCollapsed,
   appVersion,
   gameVersion: version,
-  onStartTour: () => pageGuide.startTour(),
 });
 
 // 改版提示的新功能按鈕：切到系統設定分頁並捲到對應區塊或設定列
@@ -350,8 +353,6 @@ useSidebarExternalCommands({
 const attachPageGuideHost = () => {
   pageGuide.attachHost({
     preferences: getPreferencesModule() ?? null,
-    getPageLoadPreferences,
-    reload: () => window.location.reload(),
     isCollapsed: () => isCollapsed.value,
     toggleCollapse,
     openAffixModal: () => openAffixModal(0),
@@ -591,6 +592,18 @@ onUnmounted(() => {
             >
               <!-- Normal 模式：按分頁渲染對應的子元件 -->
               <template v-if="pageRole === 'normal'">
+                <!-- 首次使用卡片：按完成或關閉前，切換分頁與重新整理都還在 -->
+                <div
+                  v-if="showWelcome"
+                  class="max-h-full shrink-0 overflow-y-auto px-[var(--pxd-pane-padding)] pt-[var(--pxd-pane-padding)]"
+                >
+                  <WelcomeCard
+                    :version="version"
+                    :market-answered="welcomeMarketAnswered"
+                    @answer-market="answerWelcomeMarket"
+                    @finish="finishWelcome"
+                  />
+                </div>
                 <!-- 改版更新提示：顯示於側邊欄頂端（全分頁可見），關閉後永久不再出現 -->
                 <div
                   v-if="showUpdateNotice"

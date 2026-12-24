@@ -27,25 +27,15 @@ export interface FilterPaneDemoHandle {
   findDemoLifeMod: () => { id: string; label: string } | null;
 }
 
-export interface PageGuideEnvironment {
-  hostname: string;
-  pathname?: string;
-  browserLocale: string;
-  browserLanguages?: readonly string[];
-  /** 目前頁面網址；未提供時視為一般搜尋頁 */
-  pageUrl?: string;
-}
-
 /**
  * Page Guide Session 唯一的外部依賴縫隙：
  * 正式環境由 Sidebar 透過 `attachHost` 注入殼層與瀏覽器配接器，測試則直接傳入 fake host。
  */
 export interface PageGuideHost {
-  // Preferences & reload
+  // Preferences & page
   preferences?: PreferencesModule | null;
-  getPageLoadPreferences?: () => Readonly<Preferences> | null;
-  getEnvironment?: () => PageGuideEnvironment;
-  reload?: () => void;
+  /** 目前頁面網址 */
+  getPageUrl?: () => string;
 
   // Sidebar shell actions
   isCollapsed?: () => boolean;
@@ -76,17 +66,6 @@ function prefersReducedMotion(): boolean {
     : false;
 }
 
-function defaultEnvironment(): PageGuideEnvironment {
-  return {
-    hostname: typeof window !== 'undefined' && window.location ? window.location.hostname : '',
-    pathname:
-      typeof window !== 'undefined' && window.location ? window.location.pathname : undefined,
-    browserLocale: detectBrowserLocale(),
-    browserLanguages: typeof navigator !== 'undefined' ? navigator.languages : undefined,
-    pageUrl: typeof window !== 'undefined' && window.location ? window.location.href : undefined,
-  };
-}
-
 /**
  * 封裝 Page Guide 對官方頁面 DOM、側邊欄殼層與主世界 RPC 的橋接，
  * 讓偏好設定、互動示範腳本與狀態機只透過統一介面操作外部環境。
@@ -94,8 +73,9 @@ function defaultEnvironment(): PageGuideEnvironment {
 export function createPageGuideHostBridge(attachedHost: Readonly<Ref<PageGuideHost | null>>) {
   let revealedTwoColumnFilters = false;
 
-  const getEnvironment = (): PageGuideEnvironment =>
-    attachedHost.value?.getEnvironment?.() ?? defaultEnvironment();
+  const getPageUrl = (): string =>
+    attachedHost.value?.getPageUrl?.() ??
+    (typeof window !== 'undefined' ? window.location.href : '');
 
   const getSidebarRoot = (): ParentNode | null =>
     attachedHost.value?.getSidebarRoot ? attachedHost.value.getSidebarRoot() : document;
@@ -222,16 +202,8 @@ export function createPageGuideHostBridge(attachedHost: Readonly<Ref<PageGuideHo
     clickTwoColumnToggleWhen(false);
   };
 
-  const reload = (): void => {
-    if (attachedHost.value?.reload) {
-      attachedHost.value.reload();
-      return;
-    }
-    if (typeof window !== 'undefined') window.location.reload();
-  };
-
   return {
-    getEnvironment,
+    getPageUrl,
     getSidebarRoot,
     queryPage,
     querySidebar,
@@ -250,7 +222,6 @@ export function createPageGuideHostBridge(attachedHost: Readonly<Ref<PageGuideHo
     revealResults,
     ensureTwoColumnFiltersVisible,
     restoreTwoColumnFilters,
-    reload,
   };
 }
 

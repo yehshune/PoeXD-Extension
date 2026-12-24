@@ -310,7 +310,6 @@ describe('useSidebarOnboarding', () => {
     const isCollapsed = shallowRef(true);
     const sidebarStateReady = shallowRef(true);
     const preferencesReady = shallowRef(true);
-    const onStartTour = vi.fn();
 
     const { result, unmount } = withSetup(() =>
       useSidebarOnboarding({
@@ -319,34 +318,31 @@ describe('useSidebarOnboarding', () => {
         preferencesReady,
         isCollapsed,
         appVersion: 'v1.19.0',
-        onStartTour,
         store,
       }),
     );
 
     await flushPromises();
     expect(result.showExpandHint.value).toBe(true);
-    // Tour pending suppresses update notice until tour starts
+    // 首次使用卡片結束前不疊加改版提示
     expect(result.showUpdateNotice.value).toBe(false);
 
-    // Expanding triggers expandHint seen + auto-start tour once
+    // 展開只清除提示圓點，卡片要使用者自己結束
     isCollapsed.value = false;
     await flushPromises();
     expect(result.showExpandHint.value).toBe(false);
-    expect(onStartTour).toHaveBeenCalledTimes(1);
+    expect(result.showWelcome.value).toBe(true);
+    result.answerWelcomeMarket();
+    expect(result.welcomeMarketAnswered.value).toBe(true);
+    result.finishWelcome();
+    await flushPromises();
+    expect(result.showWelcome.value).toBe(false);
     expect(result.showUpdateNotice.value).toBe(true);
 
     // Dismissing update notice persists through store
     result.dismissUpdateNotice();
     await flushPromises();
     expect(result.showUpdateNotice.value).toBe(false);
-
-    // Re-collapsing and re-expanding never starts tour a second time
-    isCollapsed.value = true;
-    await nextTick();
-    isCollapsed.value = false;
-    await flushPromises();
-    expect(onStartTour).toHaveBeenCalledTimes(1);
 
     unmount();
     expect(listeners.size).toBe(0);
@@ -376,7 +372,6 @@ describe('useSidebarOnboarding', () => {
         isCollapsed: false,
         appVersion: 'v1.19.0',
         gameVersion,
-        onStartTour: vi.fn(),
         store,
       }),
     );
@@ -429,7 +424,6 @@ describe('useSidebarOnboarding', () => {
         isCollapsed: false,
         appVersion: 'v1.19.1',
         gameVersion: 'poe2',
-        onStartTour: vi.fn(),
         store,
       }),
     );
@@ -458,7 +452,6 @@ describe('useSidebarOnboarding', () => {
         isCollapsed: false,
         appVersion: 'v1.18.0',
         gameVersion: 'poe1',
-        onStartTour: vi.fn(),
         store,
       }),
     );

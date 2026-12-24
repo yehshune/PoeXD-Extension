@@ -31,7 +31,7 @@ function createFakeHost(
 ): PageGuideHost {
   return {
     preferences,
-    getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW', pageUrl }),
+    getPageUrl: () => pageUrl,
     requestDemo: vi.fn(async () => true),
     notify: vi.fn(),
     wait: async () => {},
@@ -147,7 +147,7 @@ describe('filter shortcuts tour step', () => {
     guide.dispose();
   });
 
-  it('keeps the running setup guide when the picked guide is unavailable on this page', async () => {
+  it('keeps the running guide when the picked guide is unavailable on this page', async () => {
     const notify = vi.fn();
     const guide = createPageGuideSession({
       ...createFakeHost(
@@ -157,10 +157,10 @@ describe('filter shortcuts tour step', () => {
       notify,
     });
 
-    await guide.startTour('setup');
+    await guide.startTour('sidebar');
     await guide.startTour('filter-shortcuts');
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(guide.currentStep.value?.id).toBe('locale');
+    expect(guide.currentStep.value?.id).toBe('sidebar');
     const stepCount = guide.stepCount.value;
     await guide.nextStep();
     expect(guide.stepNumber.value).toBe(2);

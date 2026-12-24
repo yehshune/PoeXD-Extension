@@ -42,7 +42,6 @@ describe('Issue #70 modernization seams', () => {
 
     const session = createPageGuideSession({
       preferences: prefs,
-      getEnvironment: () => ({ hostname: 'pathofexile.tw', browserLocale: 'zh-TW' }),
       requestDemo: vi.fn(async () => false),
       wait: async () => {},
       scrollIntoView: vi.fn(),
@@ -77,7 +76,6 @@ describe('Issue #70 modernization seams', () => {
     if (!prefsOutcome.ok) throw new Error('Failed to init preferences');
     const guide = createPageGuideSession({
       preferences: prefsOutcome.value,
-      getEnvironment: () => ({ hostname: 'pathofexile.tw', browserLocale: 'zh-TW' }),
       requestDemo: vi.fn(async () => false),
       wait: async () => {},
       scrollIntoView: vi.fn(),

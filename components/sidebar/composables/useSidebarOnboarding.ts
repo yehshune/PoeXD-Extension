@@ -2,7 +2,6 @@ import {
   computed,
   getCurrentInstance,
   getCurrentScope,
-  nextTick,
   onMounted,
   onScopeDispose,
   shallowRef,
@@ -15,8 +14,9 @@ import {
   NO_ONBOARDING,
   createChromeOnboardingStore,
   dismissUpdate,
+  finishWelcome,
   markExpandHintSeen,
-  markTourStarted,
+  markMarketAnswered,
   type OnboardingState,
   type OnboardingStore,
 } from '@/utils/onboarding';
@@ -35,13 +35,12 @@ export interface UseSidebarOnboardingOptions {
   isCollapsed: MaybeRefOrGetter<boolean>;
   appVersion: string;
   gameVersion?: MaybeRefOrGetter<PoeVersion>;
-  onStartTour: () => void;
   store?: OnboardingStore;
 }
 
 /**
- * 初次安裝引導與改版更新提示狀態：管理展開提示圓點、改版通知、
- * 序列化的儲存寫入、以及展開側邊欄時自動啟動一次導覽。
+ * 初次安裝引導與改版更新提示狀態：管理展開提示圓點、首次使用卡片、改版通知，
+ * 以及序列化的儲存寫入。
  */
 export function useSidebarOnboarding({
   pageRole,
@@ -50,7 +49,6 @@ export function useSidebarOnboarding({
   isCollapsed,
   appVersion,
   gameVersion,
-  onStartTour,
   store,
 }: UseSidebarOnboardingOptions) {
   const onboardingStore = store ?? createChromeOnboardingStore();
@@ -64,6 +62,12 @@ export function useSidebarOnboarding({
   );
   // 僅初次安裝尚未展開過時保持展開提示；其餘時候（包含導覽中）皆維持真實貼邊 20px 微縮拉耳，滑鼠移入再滑出
   const isCollapsedTabExpanded = computed(() => showExpandHint.value);
+
+  const showWelcome = computed(
+    () =>
+      toValue(pageRole) === 'normal' && toValue(preferencesReady) && onboarding.value.tourPending,
+  );
+  const welcomeMarketAnswered = computed(() => onboarding.value.marketAnswered === true);
 
   const currentGameVersion = () => toValue(gameVersion);
   const updateNoticeVersion = computed(
@@ -127,24 +131,6 @@ export function useSidebarOnboarding({
     return false;
   });
 
-  // 初次安裝：第一次展開側邊欄時自動開始導覽；開始即視為完成，略過或中途離開都不再自動出現
-  const stopTourWatch = watchEffectOnce(() => {
-    if (
-      toValue(pageRole) !== 'normal' ||
-      !toValue(sidebarStateReady) ||
-      !toValue(preferencesReady) ||
-      toValue(isCollapsed) ||
-      !onboarding.value.tourPending
-    ) {
-      return false;
-    }
-    updateOnboarding(markTourStarted);
-    void nextTick(() => {
-      if (!disposed) onStartTour();
-    });
-    return true;
-  });
-
   const dismissUpdateNotice = () => {
     const game = currentGameVersion();
     const otherVersionPending =
@@ -178,7 +164,6 @@ export function useSidebarOnboarding({
     onScopeDispose(() => {
       disposed = true;
       stopExpandHintWatch();
-      stopTourWatch();
       stopStoreSubscription?.();
       stopStoreSubscription = undefined;
     });
@@ -187,6 +172,10 @@ export function useSidebarOnboarding({
   return {
     showExpandHint,
     isCollapsedTabExpanded,
+    showWelcome,
+    welcomeMarketAnswered,
+    answerWelcomeMarket: () => updateOnboarding(markMarketAnswered),
+    finishWelcome: () => updateOnboarding(finishWelcome),
     showUpdateNotice,
     updateNoticeVersion,
     updateNoticeHighlights,

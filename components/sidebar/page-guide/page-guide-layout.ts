@@ -52,24 +52,6 @@ export interface SidebarCalloutMetrics {
   height: number;
 }
 
-export interface ResizeHandleGeometry {
-  rect: GuideRect;
-  centerX: number;
-  side: 'left' | 'right';
-}
-
-export interface ResizeHandleIndicator {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-  centerX: number;
-  anchorY: number;
-  side: 'left' | 'right';
-  calloutLeft?: number;
-  calloutRight?: number;
-}
-
 export interface CollapsedTabRailSegment {
   top: number;
   height: number;
@@ -147,24 +129,6 @@ export function rectsOverlap(a: GuideRect, b: GuideRect): boolean {
     a.left >= b.left + b.width ||
     a.top + a.height <= b.top ||
     a.top >= b.top + b.height
-  );
-}
-
-export function sameResizeIndicator(
-  a: ResizeHandleIndicator | null,
-  b: ResizeHandleIndicator | null,
-): boolean {
-  if (!a || !b) return a === b;
-  return (
-    a.top === b.top &&
-    a.left === b.left &&
-    a.width === b.width &&
-    a.height === b.height &&
-    a.centerX === b.centerX &&
-    a.anchorY === b.anchorY &&
-    a.side === b.side &&
-    a.calloutLeft === b.calloutLeft &&
-    a.calloutRight === b.calloutRight
   );
 }
 
@@ -369,56 +333,6 @@ export function buildCollapsedTabIndicator(
   };
 }
 
-export function resolveResizeHandleSide(
-  centerX: number,
-  panelRect: GuideRect | null,
-  viewportWidth: number,
-): 'left' | 'right' {
-  if (panelRect && panelRect.width > 0) {
-    return centerX < panelRect.left + panelRect.width / 2 ? 'left' : 'right';
-  }
-  return centerX < viewportWidth / 2 ? 'right' : 'left';
-}
-
-export function computeResizeAnchorY(
-  handleRect: GuideRect,
-  bubbleRect: { top: number; height: number } | null,
-  viewportHeight: number,
-): number {
-  const minY = Math.max(28, Math.round(handleRect.top + 28));
-  const maxY = Math.min(viewportHeight - 28, Math.round(handleRect.top + handleRect.height - 28));
-  if (!bubbleRect) {
-    return Math.min(maxY, Math.max(minY, Math.round(handleRect.top + handleRect.height * 0.25)));
-  }
-  const clearance = 36;
-  const aboveY = bubbleRect.top - clearance;
-  if (aboveY >= minY) return aboveY;
-  const belowY = bubbleRect.top + bubbleRect.height + clearance;
-  if (belowY <= maxY) return belowY;
-  return Math.min(maxY, Math.max(minY, Math.round(handleRect.top + handleRect.height * 0.2)));
-}
-
-export function buildResizeIndicator(
-  handle: ResizeHandleGeometry,
-  bubbleRect: { top: number; height: number } | null,
-  viewport: GuideSize,
-): ResizeHandleIndicator {
-  const anchorY = computeResizeAnchorY(handle.rect, bubbleRect, viewport.height);
-  const centerX = Math.round(handle.centerX);
-  return {
-    top: handle.rect.top,
-    left: handle.rect.left,
-    width: handle.rect.width,
-    height: handle.rect.height,
-    centerX,
-    anchorY,
-    side: handle.side,
-    ...(handle.side === 'right'
-      ? { calloutLeft: centerX + 20 }
-      : { calloutRight: Math.round(viewport.width - centerX + 20) }),
-  };
-}
-
 export function placeAffixDemoBubble(
   spotlight: GuideRect | null,
   bubbleSize: GuideSize,
@@ -442,8 +356,6 @@ export function placeAffixDemoBubble(
 }
 
 export const GUIDE_BUBBLE_STANDARD_WIDTH = 360;
-/** 設定導覽各步驟同寬，切換時說明框不會忽大忽小 */
-export const GUIDE_BUBBLE_SETUP_WIDTH = 420;
 const GUIDE_BUBBLE_RESULT_WIDE_WIDTH = 520;
 const GUIDE_WIDE_LAYOUT_MIN_WIDTH = 480;
 const GUIDE_WIDE_LAYOUT_MAX_FONT_SCALE = 1.05;
