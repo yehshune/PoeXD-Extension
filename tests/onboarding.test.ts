@@ -119,14 +119,14 @@ describe('createUpdateOnboardingState', () => {
     expect(
       createUpdateOnboardingState({
         reason: 'update',
-        version: '1.20.0',
-        previousVersion: '1.19.0',
+        version: '2.1.0',
+        previousVersion: '2.0.0',
         current: {
           tourPending: false,
           expandHintPending: false,
           updatePending: true,
           updateDismissedOn: 'poe1',
-          lastSeenVersion: '1.19.0',
+          lastSeenVersion: '2.0.0',
           highlightsSinceVersion: '1.17.1',
         },
       }),
@@ -134,8 +134,8 @@ describe('createUpdateOnboardingState', () => {
       tourPending: false,
       expandHintPending: false,
       updatePending: true,
-      lastSeenVersion: '1.20.0',
-      highlightsSinceVersion: '1.19.0',
+      lastSeenVersion: '2.1.0',
+      highlightsSinceVersion: '2.0.0',
     });
   });
 

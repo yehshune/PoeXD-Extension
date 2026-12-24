@@ -274,7 +274,7 @@ describe('Sidebar first-install onboarding', () => {
       tourPending: false,
       expandHintPending: false,
       updatePending: true,
-      lastSeenVersion: '1.19.0',
+      lastSeenVersion: '2.0.0',
     };
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: versionUpdate, isCollapsed_poe2: true });
     // Does not show collapsed hint dot for updates
@@ -285,7 +285,7 @@ describe('Sidebar first-install onboarding', () => {
 
     const notice = query('[data-onboarding-update]');
     expect(notice).not.toBeNull();
-    expect(notice!.textContent).toContain('v1.19.0');
+    expect(notice!.textContent).toContain('v2.0.0');
     const releaseLink = query(
       '[data-onboarding-action="release-notes"]',
     ) as HTMLAnchorElement | null;
@@ -307,7 +307,7 @@ describe('Sidebar first-install onboarding', () => {
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toEqual({
       tourPending: false,
       expandHintPending: false,
-      lastSeenVersion: '1.19.0',
+      lastSeenVersion: '2.0.0',
     });
   });
 
@@ -317,7 +317,7 @@ describe('Sidebar first-install onboarding', () => {
         tourPending: false,
         expandHintPending: false,
         updatePending: true,
-        lastSeenVersion: '1.19.0',
+        lastSeenVersion: '2.0.0',
       },
       isCollapsed_poe2: false,
     });
@@ -349,7 +349,7 @@ describe('Sidebar first-install onboarding', () => {
         tourPending: false,
         expandHintPending: false,
         updatePending: true,
-        lastSeenVersion: '1.19.0',
+        lastSeenVersion: '2.0.0',
         highlightsSinceVersion: '1.18.1',
       },
       isCollapsed_poe2: false,

@@ -284,7 +284,7 @@ describe('useSidebarOnboarding', () => {
       expandHintPending: true,
       tourPending: true,
       updatePending: true,
-      lastSeenVersion: '1.19.0',
+      lastSeenVersion: '2.0.0',
     };
     const listeners = new Set<(next: OnboardingState) => void>();
     const updateCalls: number[] = [];
@@ -312,7 +312,7 @@ describe('useSidebarOnboarding', () => {
         sidebarStateReady,
         preferencesReady,
         isCollapsed,
-        appVersion: 'v1.19.0',
+        appVersion: 'v2.0.0',
         store,
       }),
     );
@@ -347,7 +347,7 @@ describe('useSidebarOnboarding', () => {
     let state: OnboardingState = {
       ...NO_ONBOARDING,
       updatePending: true,
-      lastSeenVersion: '1.19.0',
+      lastSeenVersion: '2.0.0',
       highlightsSinceVersion: '1.17.1',
     };
     const store: OnboardingStore = {
@@ -365,7 +365,7 @@ describe('useSidebarOnboarding', () => {
         sidebarStateReady: true,
         preferencesReady: true,
         isCollapsed: false,
-        appVersion: 'v1.19.0',
+        appVersion: 'v2.0.0',
         gameVersion,
         store,
       }),
@@ -405,8 +405,8 @@ describe('useSidebarOnboarding', () => {
       read: vi.fn(async () => ({
         ...NO_ONBOARDING,
         updatePending: true,
-        lastSeenVersion: '1.19.1',
-        highlightsSinceVersion: '1.19.0',
+        lastSeenVersion: '2.0.1',
+        highlightsSinceVersion: '2.0.0',
       })),
       update: vi.fn(async () => NO_ONBOARDING),
       subscribe: vi.fn(() => () => {}),
@@ -417,7 +417,7 @@ describe('useSidebarOnboarding', () => {
         sidebarStateReady: true,
         preferencesReady: true,
         isCollapsed: false,
-        appVersion: 'v1.19.1',
+        appVersion: 'v2.0.1',
         gameVersion: 'poe2',
         store,
       }),
