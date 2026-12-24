@@ -4,24 +4,22 @@ import { computed, onScopeDispose, shallowRef } from 'vue';
 import { useIntervalFn, useNow } from '@vueuse/core';
 import {
   describeSearchQuota,
-  tradeSearchQuota,
+  tradeSearchGate,
 } from '@/entrypoints/content/logic/trade-search-quota';
 import { t } from '@/utils/i18n';
 import { formatRateLimitAge, formatRateLimitSpan } from '@/utils/rate-limit-format';
 import { MAX_SEARCHES_PER_RUN } from '@/utils/result-board/seller-finder';
 
-const snapshot = shallowRef(tradeSearchQuota.read());
+const snapshot = shallowRef(tradeSearchGate.getStateSnapshot());
 onScopeDispose(
-  tradeSearchQuota.subscribe((next) => {
+  tradeSearchGate.subscribe((next) => {
     snapshot.value = next;
   }),
 );
 // 區間過了就會恢復，被限制時也要倒數
 const now = useNow({ scheduler: (update) => useIntervalFn(update, 1000) });
 
-const quota = computed(() =>
-  snapshot.value ? describeSearchQuota(snapshot.value, now.value.getTime()) : undefined,
-);
+const quota = computed(() => describeSearchQuota(snapshot.value, now.value.getTime()));
 const isLow = computed(
   () =>
     quota.value !== undefined &&

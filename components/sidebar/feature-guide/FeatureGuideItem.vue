@@ -35,11 +35,12 @@ const emit = defineEmits<{
 const label = computed(() => t(guide.labelKey));
 const panelId = computed(() => `pxd-feature-guide-${guide.id}`);
 const isPaused = computed(() => status?.status === 'paused');
+const isNotApplicable = computed(() => status?.status === 'not-applicable');
 
 /** 展開後說明目前為什麼看不到這項功能 */
 const availabilityNote = computed(() => {
   if (!enabled || !status || isPaused.value) return '';
-  if (status.status === 'not-applicable') return t('featureStatus.status.notApplicable');
+  if (isNotApplicable.value) return t('featureStatus.status.notApplicable');
   return status.status === 'unchecked' && status.noteKey ? t(status.noteKey) : '';
 });
 
@@ -138,7 +139,7 @@ const pointOnPage = () => {
         </Button>
         <template v-else-if="enabled">
           <Button
-            v-if="guide.pointTarget"
+            v-if="guide.pointTarget && !isNotApplicable"
             type="button"
             variant="outline"
             size="sm"

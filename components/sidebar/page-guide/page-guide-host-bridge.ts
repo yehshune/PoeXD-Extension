@@ -1,6 +1,6 @@
 import { requestMainWorld, type PageGuideDemoAction } from '@/utils/cross-world-rpc';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
-import { clearResultReveal, revealFirstResult } from '@/utils/page-guide-reveal';
+import { clearResultReveal, revealResultWith } from '@/utils/page-guide-reveal';
 import type { PreferencesModule } from '@/utils/preferences';
 import { TWO_COLUMN_ATTR, TWO_COLUMN_COLLAPSED_ATTR } from '@/utils/two-column-dom-contract';
 import type { Ref } from 'vue';
@@ -17,7 +17,8 @@ export interface PageGuideHost {
   requestDemo?: (action: PageGuideDemoAction) => Promise<boolean>;
   notify?: (message: string) => void;
   scrollIntoView?: (el: Element) => void;
-  revealResults?: (enabled: boolean) => void;
+  /** 固定顯示含有這些目標的結果；null 代表還原 */
+  revealResults?: (selectors: readonly string[] | null) => void;
   /** 雙欄模式下暫時展開／還原被收合的左側篩選欄；傳入 true 時回傳是否真的執行了暫時展開 */
   revealTwoColumnFilters?: (enabled: boolean) => boolean | void;
 
@@ -74,12 +75,12 @@ export function createPageGuideHostBridge(attachedHost: Readonly<Ref<PageGuideHo
     });
   };
 
-  const revealResults = (enabled: boolean): void => {
+  const revealResults = (selectors: readonly string[] | null): void => {
     if (attachedHost.value?.revealResults) {
-      attachedHost.value.revealResults(enabled);
+      attachedHost.value.revealResults(selectors);
       return;
     }
-    if (enabled) revealFirstResult();
+    if (selectors) revealResultWith(selectors);
     else clearResultReveal();
   };
 

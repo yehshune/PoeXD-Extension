@@ -14,7 +14,6 @@ import type {
   SimilarTradeTransport,
   TransportOutcome,
 } from '@/utils/similar-item-search';
-import { tradeSearchQuota } from './trade-search-quota';
 import {
   LiveSearchFetchRateGate,
   type ILiveSearchFetchRateGate,
@@ -25,6 +24,8 @@ const JSON_HEADERS = { 'X-Requested-With': 'XMLHttpRequest', Accept: 'applicatio
 const MAX_ERROR_LENGTH = 200;
 /** 官方一次 `/fetch` 最多 10 個 id */
 const MAX_FETCH_IDS = 10;
+/** 已知要等這麼久以上才能送出時不排隊，直接回報被限速 */
+const DEFAULT_MAX_WAIT_MS = 60_000;
 
 export interface SimilarTransportOptions {
   origin: string;
@@ -34,6 +35,8 @@ export interface SimilarTransportOptions {
   timer?: Partial<LiveSearchFetchRateGateTimer>;
   searchGate?: ILiveSearchFetchRateGate;
   fetchGate?: ILiveSearchFetchRateGate;
+  /** 最多排隊等額度多久；超過就直接回報被限速 */
+  maxWaitMs?: number;
 }
 
 export interface DisposableSimilarTransport extends SimilarTradeTransport {
@@ -71,17 +74,34 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-function failureOf(response: Response, body: unknown): TransportOutcome<never> {
+/** 額度不夠時回報還要等幾秒 */
+function rateLimitedBy(
+  gate: ILiveSearchFetchRateGate,
+  failure: { status?: number; error: string },
+) {
+  const retryAfterSeconds = Math.ceil(gate.getWaitMs() / 1000);
+  return {
+    ok: false as const,
+    rateLimited: true,
+    ...failure,
+    ...(retryAfterSeconds > 0 ? { retryAfterSeconds } : {}),
+  };
+}
+
+function failureOf(
+  gate: ILiveSearchFetchRateGate,
+  response: Response,
+  body: unknown,
+): TransportOutcome<never> {
   const message =
     isRecord(body) && isRecord(body.error) && typeof body.error.message === 'string'
       ? body.error.message.slice(0, MAX_ERROR_LENGTH)
       : undefined;
-  return {
-    ok: false,
-    rateLimited: response.status === 429,
-    status: response.status,
-    error: message ? `HTTP ${response.status}: ${message}` : `HTTP ${response.status}`,
-  };
+  const { status } = response;
+  const error = message ? `HTTP ${status}: ${message}` : `HTTP ${status}`;
+  return status === 429
+    ? rateLimitedBy(gate, { status, error })
+    : { ok: false, rateLimited: false, status, error };
 }
 
 const cancelled: TransportOutcome<never> = { ok: false, rateLimited: false, error: 'cancelled' };
@@ -105,11 +125,11 @@ function parseFetch(body: unknown): FetchedResult[] | undefined {
 
 async function send<T>(
   gate: ILiveSearchFetchRateGate,
+  maxWaitMs: number,
   url: string,
   init: RequestInit,
   parse: (body: unknown) => T | undefined,
   signal?: AbortSignal,
-  onResponse?: (response: Response) => void,
 ): Promise<TransportOutcome<T>> {
   if (signal?.aborted) return cancelled;
   let cancelWait: (() => void) | undefined;
@@ -121,17 +141,22 @@ async function send<T>(
     const requestInit: RequestInit = signal ? { ...init, signal } : init;
     const response = await gate.fetch(url, requestInit, {
       maxRateLimitRetries: 0,
+      maxWaitMs,
       shouldAbort: () => Boolean(signal?.aborted),
       onRegisterCancel: (cancel) => {
         cancelWait = cancel;
         if (signal?.aborted) cancel();
       },
     });
-    if (response) onResponse?.(response);
-    if (!response || signal?.aborted) return cancelled;
+    if (signal?.aborted) return cancelled;
+    if (!response) {
+      return gate.getWaitMs() > maxWaitMs
+        ? rateLimitedBy(gate, { error: 'Rate limited' })
+        : cancelled;
+    }
     const body = await readJson(response);
     if (signal?.aborted) return cancelled;
-    if (!response.ok) return failureOf(response, body);
+    if (!response.ok) return failureOf(gate, response, body);
     const data = parse(body);
     return data
       ? { ok: true, data }
@@ -158,11 +183,13 @@ export function createSimilarTradeTransport(
   };
   const searchGate = options.searchGate ?? new LiveSearchFetchRateGate(gateOptions);
   const fetchGate = options.fetchGate ?? new LiveSearchFetchRateGate(gateOptions);
+  const maxWaitMs = options.maxWaitMs ?? DEFAULT_MAX_WAIT_MS;
   const searchUrl = buildSimilarSearchUrl(options.origin, options.version, options.league);
   return {
     search(body, signal) {
       return send(
         searchGate,
+        maxWaitMs,
         searchUrl,
         {
           method: 'POST',
@@ -172,7 +199,6 @@ export function createSimilarTradeTransport(
         },
         parseSearch,
         signal,
-        (response) => tradeSearchQuota.record(response.headers),
       );
     },
     fetch(ids, searchId, signal) {
@@ -184,6 +210,7 @@ export function createSimilarTradeTransport(
       );
       return send(
         fetchGate,
+        maxWaitMs,
         url,
         { method: 'GET', credentials: 'same-origin', headers: JSON_HEADERS },
         parseFetch,

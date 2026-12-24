@@ -17,6 +17,8 @@ export const BOARD_DELTA_HOLD_MS = 1_400;
 export interface OfficialFilterBannerLoadAction {
   running: boolean;
   canLoadMore: boolean;
+  /** 其他動作正在使用官方額度，先不能載入或接續 */
+  disabled?: boolean;
   preset?: BoardLoadPreset;
   listedCount?: number;
   label: string;
@@ -96,6 +98,8 @@ export function buildOfficialFilterSyncPayload(input: {
   /** 內嵌賣家帶實際顯示中（找相似合成批次時不顯示，橫條須保留載入與恢復按鈕） */
   sellerStripVisible: boolean;
   running: boolean;
+  /** 找大量賣家查詢中，或正在載入某位賣家 */
+  disabled?: boolean;
   canLoadMore: boolean;
   hasSearchId: boolean;
   preset: BoardLoadPreset;
@@ -127,6 +131,7 @@ export function buildOfficialFilterSyncPayload(input: {
         onStop: input.onStop,
         onSelectPreset: input.onSelectPreset,
       }),
+      disabled: Boolean(input.disabled || (continuing && input.nextBatch?.running)),
       ...(continuing && input.nextBatch
         ? {
             canLoadMore: true,

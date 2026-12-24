@@ -35,6 +35,8 @@ export interface OfficialCoordinatorInput {
   loader: Readonly<Ref<LoaderState>>;
   travelStates: Readonly<Ref<TravelStateMap>>;
   similarBatchActive: Readonly<Ref<boolean>>;
+  /** 找大量賣家正在使用官方額度：載入與接續先停用 */
+  sellerBusy: Readonly<Ref<boolean>>;
   /** 目前開啟的官方快速篩選面板（由 Workspace 持有，投影是否啟用也看它） */
   openPanel: ShallowRef<QuickFilterKind | null>;
   projection: BoardProjection;
@@ -55,6 +57,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     loader,
     travelStates,
     similarBatchActive,
+    sellerBusy,
     openPanel,
     projection,
     continuation,
@@ -138,6 +141,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       sellerFilterActive,
       sellerStripVisible,
       projection.hasPendingKeyword,
+      sellerBusy,
     ],
     (
       [
@@ -171,6 +175,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
           hasSeller: sellerFilterActive.value,
           sellerStripVisible: sellerStripVisible.value,
           running,
+          disabled: sellerBusy.value,
           canLoadMore,
           hasSearchId: Boolean(searchId),
           preset,
@@ -296,6 +301,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       running: loader.value.running,
       canLoadMore: projection.canLoadMore.value && Boolean(state.searchId),
       preset: filters.value.loadPreset,
+      disabled: sellerBusy.value,
       nextBatch: continuation.state.value,
     };
   });

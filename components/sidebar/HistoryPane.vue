@@ -27,6 +27,7 @@ import { getPoeVersion } from '@/utils/trade-context';
 import { resolveTunedTradeSearchUrl } from '@/utils/trade-query-tuning';
 import HistoryRow from './HistoryRow.vue';
 import SearchEntrySettingsPopover from './SearchEntrySettingsPopover.vue';
+import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
 import { useDebouncedRef } from './composables/useDebouncedSearch';
 import { useHistoryBookmarkSync } from './composables/useHistoryBookmarkSync';
 import { useHistoryCriteriaHints } from './composables/useHistoryCriteriaHints';
@@ -294,7 +295,9 @@ onMounted(async () => {
       disambiguationEntryIds.value,
     );
     criteriaWatchersReady = true;
-    await Promise.allSettled([prefPromise, initialHints]);
+    const settled = Promise.allSettled([prefPromise, initialHints]);
+    // 官方首屏還沒載完時提示要等很久，先列出紀錄，算好再補上
+    await (initialPageLoadSignal.isLoaded() ? settled : Promise.allSettled([prefPromise]));
   } finally {
     criteriaWatchersReady = true;
     if (!isUnmounted) isInitialLoading.value = false;

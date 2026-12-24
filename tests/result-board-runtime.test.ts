@@ -20,17 +20,15 @@ import { markSimilarSearchId, setSimilarBatchActive } from '@/utils/similar-sear
 
 const SEARCH = 's1';
 
+const officialRow = (id: string) =>
+  `<div class="row" data-id="${id}"><div class="right"><button class="direct-btn">Travel</button></div></div>`;
+
 function officialPage(ids: string[], { loadMore = true } = {}) {
   document.body.innerHTML = `
     <div class="results">
       <div class="row row-total">Showing 100 results</div>
       <div class="resultset">
-        ${ids
-          .map(
-            (id) =>
-              `<div class="row" data-id="${id}"><div class="right"><button class="direct-btn">Travel</button></div></div>`,
-          )
-          .join('')}
+        ${ids.map(officialRow).join('')}
       </div>
       ${loadMore ? '<button class="load-more-btn">Load more</button>' : ''}
     </div>`;
@@ -216,7 +214,9 @@ describe('ResultBoardRuntime', () => {
   it('reports no button when the official button is disabled', async () => {
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
     document.querySelector('.load-more-btn')!.setAttribute('disabled', '');
-    expect(await runtime.loader.loadNext()).toBe('no-button');
+    const pending = runtime.loader.loadNext();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await pending).toBe('no-button');
   });
 
   it('locates and briefly highlights an official row', () => {

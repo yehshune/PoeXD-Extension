@@ -70,6 +70,15 @@ const maxText = shallowRef(
   entry.activeNumeric?.max !== undefined ? String(entry.activeNumeric.max) : '',
 );
 const isTyping = shallowRef(false);
+/** 開始輸入時官方欄位的值：打到一半變成最小大於最大時，要還原成這個 */
+let appliedBeforeTyping: FilterShortcutNumericValue | null = null;
+let hasWrittenTyping = false;
+/** 剛寫入、官方欄位還沒回讀的值 */
+let pendingWrite: FilterShortcutNumericValue | null | undefined;
+const writeNumeric = (value: FilterShortcutNumericValue | null) => {
+  pendingWrite = value;
+  emit('setNumeric', value);
+};
 
 defineExpose({ focusFirstControl, isTyping: () => isTyping.value });
 
@@ -84,6 +93,7 @@ const showAppliedNumeric = () => {
 watch(
   () => [entry.key, entry.activeNumeric?.min, entry.activeNumeric?.max] as const,
   ([key], [previousKey]) => {
+    pendingWrite = undefined;
     // 輸入中的文字以使用者為準，不被上一次寫入的回讀值蓋掉
     if (key === previousKey && isTyping.value) return;
     showAppliedNumeric();
@@ -102,13 +112,14 @@ watch(
   () => open,
   () => {
     isTyping.value = false;
+    pendingWrite = undefined;
     showAppliedNumeric();
   },
 );
 
 const canReset = computed(() => entry.status === 'on' || entry.hasRememberedValue);
 
-/** 最低值大於最高值時不寫入官方欄位，避免搜尋出零筆，並在輸入框下方提示 */
+/** 最低值大於最高值時不套用，避免搜尋出零筆，並在輸入框下方提示 */
 const isRangeReversed = computed(() => {
   const min = readOptionalDecimal(minText.value);
   const max = readOptionalDecimal(maxText.value);
@@ -118,8 +129,15 @@ const isRangeReversed = computed(() => {
 const emitNumericText = () => {
   const min = parseOptionalDecimal(minText.value);
   const max = parseOptionalDecimal(maxText.value);
-  if (!min.ok || !max.ok || isRangeReversed.value) return;
-  emit('setNumeric', {
+  if (!min.ok || !max.ok) return;
+  if (isRangeReversed.value) {
+    // 每打一個字就會寫入；例如 50–100 的最小值改打 150，此時官方欄位已經是 15–100
+    if (hasWrittenTyping) writeNumeric(appliedBeforeTyping);
+    hasWrittenTyping = false;
+    return;
+  }
+  hasWrittenTyping = isTyping.value;
+  writeNumeric({
     ...(min.value !== undefined ? { min: min.value } : {}),
     ...(max.value !== undefined ? { max: max.value } : {}),
   });
@@ -135,6 +153,8 @@ const handleBoundInput = (bound: 'min' | 'max', value: string | number) => {
 
 const handleInputFocus = (target: 'min' | 'max') => {
   isTyping.value = true;
+  appliedBeforeTyping = pendingWrite === undefined ? entry.activeNumeric : pendingWrite;
+  hasWrittenTyping = false;
   if (pickTarget.value !== 'exact') pickTarget.value = target;
 };
 
@@ -172,7 +192,7 @@ const handleQuickNumberPick = (rawVal: number | string) => {
           };
   minText.value = next.min === undefined ? '' : String(next.min);
   maxText.value = next.max === undefined ? '' : String(next.max);
-  emit('setNumeric', next);
+  writeNumeric(next);
 };
 
 const isQuickNumberActive = (rawVal: number | string): boolean => {

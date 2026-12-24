@@ -37,6 +37,7 @@ import {
 import { installTwoColumnHint } from './two-column-hint';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
 import { getResultBoardRuntime, type ResultBoardRuntime } from './result-board-runtime';
+import { observeOfficialSearchQuota } from './trade-search-quota';
 import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
 import {
   mountResultBoardQuickFilterHost,
@@ -100,6 +101,7 @@ export interface ContentPageRuntimeDeps {
   createTwoColumnLayoutController: (options?: TwoColumnLayoutOptions) => TwoColumnLayoutController;
   injectApiInterceptor: () => Promise<void>;
   startPoeEventBuffer: typeof startPoeEventBuffer;
+  observeOfficialSearchQuota: typeof observeOfficialSearchQuota;
   dispatchPoeEvent: typeof dispatchPoeEvent;
   listenPoeEvent: typeof listenPoeEvent;
   parsePoeLiveTradeData: typeof parsePoeLiveTradeData;
@@ -162,7 +164,6 @@ const EARLY_PAGE_EVENTS = [
   'poexd-trade-history-observed',
   'poexd-fetch-response',
   'poexd-fetch-failed',
-  'poexd-search-rate-limit',
   'poexd-search-query-observed',
   'poexd-search-triggered',
   'poexd-search-result-summary',
@@ -212,6 +213,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   createTwoColumnLayoutController,
   injectApiInterceptor,
   startPoeEventBuffer,
+  observeOfficialSearchQuota,
   dispatchPoeEvent,
   listenPoeEvent,
   parsePoeLiveTradeData,
@@ -323,6 +325,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
     // 攔截器要在任何 await 之前注入：官方腳本有快取時，首批 search / fetch 會比讀偏好設定、
     // 連線 background 更早送出，晚注入就整批漏接（結果列沒有 PoB／釘選等按鈕、搜尋紀錄漏記）。
     // 各功能的監聽在初始化完成前才陸續註冊，期間的事件先緩衝，註冊時補送。
+    disposables.add(deps.observeOfficialSearchQuota());
     const interceptorReady = deps.injectApiInterceptor();
     const releaseEarlyEvents = disposables.add(deps.startPoeEventBuffer(EARLY_PAGE_EVENTS));
     // 售出紀錄擷取只在市集統計模組開啟時運作；讀到偏好設定後才安裝，期間的 history 事件由上面的緩衝補送

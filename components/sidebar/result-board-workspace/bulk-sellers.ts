@@ -1,5 +1,9 @@
-import { computed, onScopeDispose, shallowRef, type Ref } from 'vue';
+import { computed, onScopeDispose, type Ref } from 'vue';
 import type { BoardFilterState } from '@/utils/result-board/board-filter-store';
+import {
+  isSellerFinderRunning,
+  type SellerFinderState,
+} from '@/entrypoints/content/logic/result-board-seller-finder';
 import type { LoaderState } from '@/utils/result-board/board-loader';
 import {
   COUNT_BATCH,
@@ -18,32 +22,35 @@ export function createBoardBulkSellers(input: {
   version: PoeVersion;
   filters: Readonly<Ref<BoardFilterState>>;
   loader: Readonly<Ref<LoaderState>>;
+  sellerFinder: Readonly<Ref<SellerFinderState>>;
+  /** 正在載入物品的賣家；接續下一批與載入提示也要知道 */
+  loadingAccount: Ref<string | undefined>;
+  continuationRunning: Readonly<Ref<boolean>>;
   similarBatchActive: Readonly<Ref<boolean>>;
   projection: BoardProjection;
   prefs: Pick<BoardPrefs, 'buyQuantity' | 'setBuyQuantity'>;
 }) {
-  const { host, version, filters, loader, similarBatchActive, projection, prefs } = input;
+  const { host, version, filters, loader, sellerFinder, similarBatchActive, projection, prefs } =
+    input;
+  const { loadingAccount } = input;
   const { board, feedback } = host;
   const store = board.filters;
-  /** 正在載入物品的賣家 */
-  const loadingAccount = shallowRef<string>();
-  const state = shallowRef(board.getSellerFinderState());
-  onScopeDispose(
-    board.subscribeSellerFinder((next) => {
-      state.value = next;
-    }),
-  );
   onScopeDispose(() => board.resetSellerFinder());
 
+  /** 官方清單正在載入或接續：共用同一份官方額度，同時進行會撞上限速 */
+  const listBusy = computed(
+    () =>
+      loader.value.running || input.continuationRunning.value || loadingAccount.value !== undefined,
+  );
+
   const view = computed(() => {
-    const { sellers, league: _league, ...progress } = state.value;
+    const { sellers, league: _league, ...progress } = sellerFinder.value;
     const selected = projection.view.value?.selectedSellerAccount;
-    const running = progress.phase !== 'idle' && progress.phase !== 'done';
+    const running = isSellerFinderRunning(progress);
     return {
       ...progress,
       nextCount: Math.min(progress.remaining, COUNT_BATCH),
-      // 查詢與載入共用官方的物品抓取額度，同時進行會撞上限速
-      showDisabled: running || loader.value.running || loadingAccount.value !== undefined,
+      showDisabled: running || listBusy.value,
       quantity: prefs.buyQuantity.value,
       running,
       sellers: rankSellers(sellers, prefs.buyQuantity.value, projection.rates.value).map(
@@ -59,8 +66,7 @@ export function createBoardBulkSellers(input: {
   async function start(
     action: 'findBulkSellers' | 'findMoreBulkSellers' | 'priceBulkSellers',
   ): Promise<void> {
-    if (view.value.running || loadingAccount.value !== undefined || similarBatchActive.value)
-      return;
+    if (view.value.showDisabled || similarBatchActive.value) return;
     await projection.ensureRates();
     const rates = projection.rates.value;
     await board[action]({
@@ -74,7 +80,7 @@ export function createBoardBulkSellers(input: {
   async function setQuantity(value: unknown): Promise<void> {
     const quantity = parseBuyQuantity(value);
     if (quantity === undefined || quantity === prefs.buyQuantity.value) return;
-    if (view.value.running || loadingAccount.value !== undefined) return;
+    if (view.value.showDisabled) return;
     prefs.setBuyQuantity(quantity);
     if (view.value.sellers.length > 0) await start('priceBulkSellers');
   }
@@ -99,6 +105,8 @@ export function createBoardBulkSellers(input: {
       } else if (outcome !== 'busy') {
         if (outcome === 'rate-limited') {
           feedback.toast('resultBoard.bulkSellers.loadLimited', 'error');
+        } else if (outcome === 'failed') {
+          feedback.toast('resultBoard.load.stop.failed', 'error');
         }
         revealSeller(account, outcome === 'shown');
       }

@@ -72,6 +72,7 @@ vi.mock('@/components/sidebar/history-presentation', async (importOriginal) => {
 });
 
 import HistoryPane from '@/components/sidebar/HistoryPane.vue';
+import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
 
 function makeEncodedUrl(seed: string) {
   const id = gzipSync(
@@ -110,6 +111,33 @@ describe('HistoryPane async race & watcher hygiene (#66)', () => {
     container?.remove();
     container = null;
     vi.restoreAllMocks();
+  });
+
+  it('lists the records before the official page finishes loading, then fills in the hints', async () => {
+    vi.spyOn(initialPageLoadSignal, 'isLoaded').mockReturnValue(false);
+    const pageLoad = deferred<void>();
+    vi.spyOn(initialPageLoadSignal, 'wait').mockReturnValue(pageLoad.promise);
+    subscribeBookmarkMock.mockReturnValue(() => {});
+    readCollectionMock.mockResolvedValue({ ok: true, value: { bookmarks: [], groups: [] } });
+    const urls = [makeEncodedUrl('One'), makeEncodedUrl('Two')];
+    deriveHintsMock.mockResolvedValue({ [urls[0]]: 'HINT-ONE', [urls[1]]: 'HINT-TWO' });
+    historyEntriesRef.current = urls.map((url, index) => ({
+      id: `h${index}`,
+      url,
+      name: 'Same name',
+      visitedAt: Date.now() - index,
+    }));
+
+    app = createApp(HistoryPane);
+    app.mount(container!);
+    await vi.waitFor(() => {
+      expect(container!.querySelector('[data-history-loading]')).toBeNull();
+      expect(container!.querySelectorAll('[data-history-id]')).toHaveLength(2);
+    });
+    expect(deriveHintsMock).not.toHaveBeenCalled();
+
+    pageLoad.resolve();
+    await vi.waitFor(() => expect(container!.textContent).toContain('HINT-ONE'));
   });
 
   it('discards out-of-order refreshBookmarks() responses and avoids post-unmount writes', async () => {

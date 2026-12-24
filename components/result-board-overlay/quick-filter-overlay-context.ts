@@ -82,6 +82,8 @@ export interface OfficialSellerStripLoad {
   readonly listedCount?: number;
   readonly running: boolean;
   readonly canLoadMore: boolean;
+  /** 找大量賣家正在使用官方額度，先不能載入或接續 */
+  readonly disabled: boolean;
   readonly preset: BoardLoadPreset;
   readonly nextBatch: ContinuationState;
 }

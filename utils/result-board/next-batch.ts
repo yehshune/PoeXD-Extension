@@ -10,7 +10,7 @@ import {
 } from '@/utils/price-comparison';
 import type { PoeVersion } from '@/utils/trade-context';
 
-/** 一次搜尋接續後最多列出的結果數（每批要 1～2 次 search，每 10 筆 1 次 fetch，不讓請求無限累加） */
+/** 一次搜尋接續後最多列出的結果數（每批要 1～4 次 search，每 10 筆 1 次 fetch，不讓請求無限累加） */
 export const MAX_LISTED_RESULTS = 300;
 
 export type PriceDirection = 'asc' | 'desc';
@@ -95,13 +95,67 @@ export function loosenBound(bound: PriceBound, direction: PriceDirection): Price
   };
 }
 
-/** 跨過目前價位的下一個界線 */
+/** 不知道官方匯率時，跨過目前價位的下一個界線 */
 export function stepPastPrice(bound: PriceBound, direction: PriceDirection): PriceBound {
   const factor = bound.exact ? STEP_EXACT : STEP_CONVERTED;
   return {
     ...bound,
     amount: round(direction === 'asc' ? bound.amount * factor : bound.amount / factor),
   };
+}
+
+/** 清單上的一筆標價，依清單順序 */
+export interface ListedPrice {
+  id: string;
+  price: ListingPrice;
+}
+
+/**
+ * 從 `bound` 搜到的整批都已經列過時，下一個界線要放在哪裡。
+ *
+ * 換算的界線可以用這批結果校正：官方的換算不公開，但這批裡和最後一筆同通貨、最靠近界線的標價
+ * 一定落在界線之後，由此得到的換算率不會讓界線越過最後的價位，也就不會跳過中間的物品。
+ * 清單上的標價是載入當時的，之後改過價的那幾筆會夾在別的價位之間，不拿來校正。
+ * 已經停在最後的價位時才是同價物品擋住，只能跨過去；`mustPass` 是最後一次機會，也優先跨過去；
+ * 跨過去可能略過一些物品（`maySkip`）。
+ */
+export function resolveBoundPastListed(input: {
+  bound: PriceBound;
+  direction: PriceDirection;
+  listed: readonly ListedPrice[];
+  batch: readonly string[];
+  mustPass?: boolean;
+}): { bound: PriceBound; maySkip: boolean } {
+  const { bound, direction, listed, batch, mustPass } = input;
+  const past = { bound: stepPastPrice(bound, direction), maySkip: true };
+  const last = listed.at(-1)?.price;
+  if (bound.exact || !last || last.amount <= 0) return past;
+  const isAscending = direction === 'asc';
+  const inBatch = new Set(batch);
+  let inside: number[] = [];
+  let run: number[] = [];
+  const outside: number[] = [];
+  for (const { id, price } of listed) {
+    if (price.currency !== last.currency || price.amount <= 0) continue;
+    if (inBatch.has(id)) {
+      run.push(price.amount);
+      if (run.length >= inside.length) inside = run;
+    } else {
+      outside.push(price.amount);
+      run = [];
+    }
+  }
+  if (inside.length === 0) return past;
+  const nearest = isAscending ? Math.min(...inside) : Math.max(...inside);
+  const scaleTo = (amount: number) => round((bound.amount * last.amount) / amount);
+  const calibrated = { bound: { ...bound, amount: scaleTo(nearest) }, maySkip: false };
+  const isAtLast = nearest === last.amount;
+  if (!isAtLast && !mustPass) return calibrated;
+  // 界線之前最後一個列過的價位：最後的價位換算後一定比這個界線近
+  const before = outside.filter((amount) => (isAscending ? amount < nearest : amount > nearest));
+  if (before.length === 0) return isAtLast ? past : calibrated;
+  const closest = isAscending ? Math.max(...before) : Math.min(...before);
+  return { bound: { ...bound, amount: scaleTo(closest) }, maySkip: true };
 }
 
 /** 使用者設定、而且生效中的價格範圍 */
@@ -135,6 +189,17 @@ export function withTradeFilters(query: QueryRecord, patch: QueryRecord): QueryR
   };
 }
 
+/** 實際送出的界線：不超出使用者設定的價格範圍 */
+export function clampToPriceRange(
+  query: QueryRecord,
+  bound: PriceBound,
+  direction: PriceDirection,
+): PriceBound {
+  const { min = 0, max = Infinity } = readPriceRange(query);
+  const amount = direction === 'asc' ? Math.max(bound.amount, min) : Math.min(bound.amount, max);
+  return { ...bound, amount };
+}
+
 /** 在使用者原本的條件上套用價格界線；與原本的價格範圍沒有交集時為 undefined */
 export function buildNextBatchQuery(
   query: QueryRecord,
@@ -142,8 +207,9 @@ export function buildNextBatchQuery(
   direction: PriceDirection,
 ): QueryRecord | undefined {
   const { min, max } = readPriceRange(query);
-  const nextMin = direction === 'asc' ? Math.max(bound.amount, min ?? 0) : min;
-  const nextMax = direction === 'desc' ? Math.min(bound.amount, max ?? Infinity) : max;
+  const { amount } = clampToPriceRange(query, bound, direction);
+  const nextMin = direction === 'asc' ? amount : min;
+  const nextMax = direction === 'desc' ? amount : max;
   if (nextMin !== undefined && nextMax !== undefined && nextMin > nextMax) return undefined;
   return withTradeFilters(query, {
     price: {

@@ -74,6 +74,14 @@ describe('ResultBoardLoader', () => {
     expect(deps.clickLoadMore).toHaveBeenCalledTimes(2);
   });
 
+  it('waits once for the official button to be redrawn', async () => {
+    let checks = 0;
+    const deps = fakeDeps({ hasButton: () => (checks += 1) > 1, outcomes: [{ kind: 'loaded' }] });
+    await new ResultBoardLoader(deps).loadNext();
+    expect(deps.clickLoadMore).toHaveBeenCalledTimes(2);
+    expect(deps.pause).toHaveBeenCalledTimes(1);
+  });
+
   it('stops when the official button is gone', async () => {
     const deps = fakeDeps({ hasButton: () => false });
     expect(await new ResultBoardLoader(deps).loadAll()).toBe('no-button');

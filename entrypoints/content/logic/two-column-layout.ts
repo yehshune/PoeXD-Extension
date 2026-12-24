@@ -250,6 +250,14 @@ export function createTwoColumnLayoutController(
     sync();
   };
 
+  /** 使用者自己調整條件欄寬度：賣家面板開著時不再自動收合，否則一放開就整欄不見 */
+  const commitFilterWidth = (width: number) => {
+    preferredFilterWidth = width;
+    keepFiltersOpen = readSellerPanelWidth(doc) !== null;
+    onFilterWidthCommit?.(width);
+    sync();
+  };
+
   /** 展開條件欄時放不下賣家面板，就暫時收合；面板關閉後恢復 */
   const resolvePanelCollapse = (contentWidth: number): boolean => {
     const panelWidth = readSellerPanelWidth(doc);
@@ -651,10 +659,11 @@ export function createTwoColumnLayoutController(
     appliedNavPaddingRight = null;
   };
 
+  const isOnCollapseBtn = ({ target }: Event) =>
+    Boolean((target as Element | null)?.closest(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`));
+
   const startResizeDrag = (event: PointerEvent) => {
-    if (isCollapsed() || event.button !== 0) return;
-    const target = event.target as Element | null;
-    if (target?.closest(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`)) return;
+    if (isCollapsed() || event.button !== 0 || isOnCollapseBtn(event)) return;
     event.preventDefault();
 
     const startX = event.clientX;
@@ -726,10 +735,10 @@ export function createTwoColumnLayoutController(
         doc.body.style.userSelect = prevUserSelect;
       }
       if (commit && finalWidth !== null && finalWidth !== preferredFilterWidth) {
-        preferredFilterWidth = finalWidth;
-        onFilterWidthCommit?.(finalWidth);
+        commitFilterWidth(finalWidth);
+      } else {
+        sync();
       }
-      sync();
     };
 
     const handleUp = () => finishDrag(true);
@@ -778,19 +787,16 @@ export function createTwoColumnLayoutController(
 
     splitter.addEventListener('pointerdown', startResizeDrag);
     splitter.addEventListener('dblclick', (event) => {
-      if ((event.target as Element | null)?.closest(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`)) return;
+      if (isOnCollapseBtn(event)) return;
       event.preventDefault();
       if (isCollapsed()) {
         setCollapsedByUser(false);
         return;
       }
-      preferredFilterWidth = TWO_COLUMN_DEFAULT_FILTER_WIDTH;
-      onFilterWidthCommit?.(TWO_COLUMN_DEFAULT_FILTER_WIDTH);
-      sync();
+      commitFilterWidth(TWO_COLUMN_DEFAULT_FILTER_WIDTH);
     });
     splitter.addEventListener('click', (event) => {
-      if (!isCollapsed()) return;
-      if ((event.target as Element | null)?.closest(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`)) return;
+      if (!isCollapsed() || isOnCollapseBtn(event)) return;
       event.preventDefault();
       setCollapsedByUser(false);
     });
@@ -847,9 +853,7 @@ export function createTwoColumnLayoutController(
         const targetReady = enabled
           ? Boolean(pageDom.queryTradeRoot(doc))
           : Boolean(doc.querySelector(pageDom.HEADER_HOST_SELECTOR));
-        if (targetReady) {
-          sync();
-        }
+        if (targetReady) sync();
       });
       bootstrapObserver.observe(doc.body, { childList: true, subtree: true });
     }
@@ -970,12 +974,8 @@ export function createTwoColumnLayoutController(
 
     if (!geometry.active) {
       clearTwoColumnHostState();
-      if (enabled && geometry.reason === 'narrow') {
-        setRootAttr(doc, TWO_COLUMN_NARROW_ATTR, 'true');
-      }
-      if (!shouldHideHeader) {
-        removeStyle();
-      }
+      if (enabled && geometry.reason === 'narrow') setRootAttr(doc, TWO_COLUMN_NARROW_ATTR, 'true');
+      if (!shouldHideHeader) removeStyle();
       return geometry;
     }
 

@@ -122,6 +122,34 @@ describe('bulk sellers in the workspace', () => {
     workspace.dispose();
   });
 
+  it('does not look up sellers while the official list is loading', async () => {
+    const host = createFakeResultBoardWorkspaceHost();
+    const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
+    host.setContinuation({ available: true, running: true });
+    expect(workspace.official.bulkSellers.view.value.showDisabled).toBe(true);
+    await workspace.official.bulkSellers.run();
+    expect(host.state.sellerFinderCalls).toEqual([]);
+
+    host.setContinuation({ available: true, running: false });
+    host.setSellerFinder(finderState({ phase: 'counting' }));
+    await workspace.official.continueResults();
+    expect(host.state.continuations).toBe(0);
+    workspace.dispose();
+  });
+
+  it('says why loading stopped halfway, but not when everything is loaded', async () => {
+    const host = createFakeResultBoardWorkspaceHost();
+    const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
+    host.setClickLoadMore(true);
+    await host.board.loader.loadAll();
+    expect(host.state.toasts.at(-1)?.message).toBe('resultBoard.load.stop.timeout');
+    host.state.toasts.length = 0;
+    host.state.complete = true;
+    await host.board.loader.loadAll();
+    expect(host.state.toasts).toEqual([]);
+    workspace.dispose();
+  });
+
   it('does not start twice, or while similar items are shown', async () => {
     const host = createFakeResultBoardWorkspaceHost();
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });

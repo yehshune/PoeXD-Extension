@@ -7,7 +7,7 @@ export const NEXT_BATCH_ROW_CLASS = 'poexd-next-batch';
 export interface NextBatchButtonView {
   label: string;
   title: string;
-  running: boolean;
+  disabled: boolean;
   onClick: () => void;
 }
 
@@ -62,7 +62,7 @@ export class NextBatchButtonController {
     const button = row.firstElementChild as HTMLButtonElement;
     button.textContent = view.label;
     button.title = view.title;
-    button.disabled = view.running;
+    button.disabled = view.disabled;
     if (resultset.nextElementSibling !== row) resultset.after(row);
   }
 

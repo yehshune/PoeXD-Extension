@@ -62,15 +62,18 @@ export interface SellerFinderPort {
     searchId: string,
     signal?: AbortSignal,
   ): Promise<TransportOutcome<FetchedResult[]>>;
+  /** 官方物品抓取的額度還要等多久才恢復；現在就能抓時為 0 */
+  getFetchWaitMs(): number;
   /** 把結果排到官方的下一批；顯示中的搜尋已換掉時為 undefined */
   queue(request: ResultListQueueRequest): Promise<ResultListQueueResponse | undefined>;
 }
 
-/** 在官方清單載入某位賣家的結果；`busy` 代表官方正在載入別的結果 */
+/** 在官方清單載入某位賣家的結果；`busy` 代表官方正在載入別的結果，`interrupted` 是使用者停下或換了搜尋 */
 export type ShowSellerOutcome =
   | 'shown'
   | 'busy'
   | 'rate-limited'
+  | 'failed'
   | 'interrupted'
   | 'search-changed';
 
@@ -90,6 +93,11 @@ export interface SellerFinderState {
   waiting?: boolean;
   /** 沒有全部查完的原因 */
   stop?: SellerFinderStop;
+}
+
+/** 正在查詢（還在用官方的額度） */
+export function isSellerFinderRunning({ phase }: Pick<SellerFinderState, 'phase'>): boolean {
+  return phase !== 'idle' && phase !== 'done';
 }
 
 export interface SellerFinderInput {
@@ -238,11 +246,16 @@ export class ResultBoardSellerFinder {
 
   /**
    * 官方清單的載入和這裡共用物品抓取額度，但官方頁面不會自己等：
-   * 剛抓完就載入會撞上 429，所以先等這段額度恢復。
+   * 剛抓完就載入會撞上 429，所以先等這段額度恢復。官方要求等更久時不等，回傳 false。
    */
-  async waitForFetchQuota(): Promise<void> {
-    const wait = this.lastFetchAt + FETCH_QUOTA_WINDOW_MS - Date.now();
+  async waitForFetchQuota(): Promise<boolean> {
+    const wait = Math.max(
+      this.lastFetchAt + FETCH_QUOTA_WINDOW_MS - Date.now(),
+      this.port.getFetchWaitMs(),
+    );
+    if (wait > WAITING_AFTER_MS) return false;
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    return true;
   }
 
   /**
@@ -392,7 +405,7 @@ export class ResultBoardSellerFinder {
     signal: AbortSignal,
     update: Update,
   ): Promise<{ samples: SellerSample[]; sellers: BulkSeller[]; complete: boolean }> {
-    const { ledger, hiddenAccounts } = this.session.getState();
+    const { ledger, hiddenAccounts, marks } = this.session.getState();
     const { searchId, ids, complete, searched } = await this.readCheapest(input, list, signal);
     this.assertRunning(signal);
     const loaded = new Map(ledger.entries.map((entry) => [entry.id, entry]));
@@ -402,7 +415,10 @@ export class ResultBoardSellerFinder {
       fresh.forEach((id) => seen.add(id));
       const missing = fresh.filter((id) => !loaded.has(id));
       const fetched = await this.fetchEntries(input.version, list.league, missing, source, signal);
-      return fresh.flatMap((id) => loaded.get(id) ?? fetched.get(id) ?? []);
+      // 已售出的買不到，不能算進件數與總價
+      return fresh.flatMap((id) =>
+        marks[id] === 'sold' ? [] : (loaded.get(id) ?? fetched.get(id) ?? []),
+      );
     };
     const toSamples = (entries: readonly BoardEntry[]): SellerSample[] =>
       entries.map(({ seller: { account, character } }, rank) => ({
@@ -448,14 +464,18 @@ export class ResultBoardSellerFinder {
     const found = unwrap(
       await this.port.search(version, list.league, { query, sort: PRICE_ASCENDING }, signal),
     );
-    if (found.total < MIN_BULK_COUNT) return {};
+    const { marks } = this.session.getState();
+    const ids = [...new Set(found.result)];
+    const resultIds = ids.filter((id) => marks[id] !== 'sold');
+    const available = found.total - (ids.length - resultIds.length);
+    if (available < MIN_BULK_COUNT) return {};
     const listed = {
       searchId: found.id,
-      resultIds: [...new Set(found.result)],
+      resultIds,
       prices: [],
       pricedCount: 0,
     };
-    const seller = { ...candidate, ...listed, count: found.total };
+    const seller = { ...candidate, ...listed, count: available };
     try {
       const priced = await this.readPrices(version, list.league, seller, quantity, signal);
       return { seller: { ...seller, ...priced } };

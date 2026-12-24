@@ -15,7 +15,6 @@ import {
 import { listenPoeEvent, parsePoeFetchResponse } from '@/utils/event-contracts';
 import {
   parseFetchFailure,
-  parseRateLimitObservation,
   parseSearchResultSummary,
   parseWhisperOutcome,
   readGoneFetchIds,
@@ -41,12 +40,12 @@ import {
   type ContinuationState,
 } from './result-board-continuation';
 import {
+  isSellerFinderRunning,
   ResultBoardSellerFinder,
   type SellerFinderInput,
   type SellerFinderState,
   type ShowSellerOutcome,
 } from './result-board-seller-finder';
-import { tradeSearchQuota } from './trade-search-quota';
 import {
   ResultBoardDom,
   findLoadMoreButton,
@@ -120,7 +119,6 @@ export class ResultBoardRuntime {
     private readonly now: () => number = Date.now,
     continuationPort?: ContinuationPort,
   ) {
-    const listPort = createContinuationPort();
     this.session = new ResultBoardSession(
       (searchId) => this.cache.entriesForSearch(searchId),
       this.now,
@@ -136,9 +134,9 @@ export class ResultBoardRuntime {
     this.continuation = new ResultBoardContinuation(
       this.session,
       () => this.isComplete(),
-      continuationPort ?? listPort,
+      continuationPort,
     );
-    this.sellerFinder = new ResultBoardSellerFinder(this.session, listPort);
+    this.sellerFinder = new ResultBoardSellerFinder(this.session, createContinuationPort());
     this.dom = new ResultBoardDom({
       doc: this.doc,
       isEnabled: () => this.enabled,
@@ -246,16 +244,28 @@ export class ResultBoardRuntime {
     this.session.showAllSellers();
   }
 
+  /**
+   * 官方的載入、接續下一批與找大量賣家共用同一份官方額度，一次只做一件；
+   * 介面會停用按鈕，這裡擋住已經送出的點擊。
+   */
+  private canLoad(): boolean {
+    return !isSellerFinderRunning(this.sellerFinder.getState());
+  }
+
+  private canSearch(): boolean {
+    return !this.loader.getState().running && !this.continuation.getState().running;
+  }
+
   loadNext(): void {
-    void this.loader.loadNext();
+    if (this.canLoad()) void this.loader.loadNext();
   }
 
   loadBatches(batches: number): void {
-    void this.loader.loadBatches(batches);
+    if (this.canLoad()) void this.loader.loadBatches(batches);
   }
 
   loadAll(): void {
-    void this.loader.loadAll();
+    if (this.canLoad()) void this.loader.loadAll();
   }
 
   getContinuationState(): ContinuationState {
@@ -267,7 +277,8 @@ export class ResultBoardRuntime {
   }
 
   /** 從最後一筆的價格再搜尋一次，把後面的結果接到官方清單；不能接續時回傳 undefined */
-  continueResults(input: ContinuationInput): Promise<ContinuationOutcome | undefined> {
+  async continueResults(input: ContinuationInput): Promise<ContinuationOutcome | undefined> {
+    if (!this.canLoad()) return undefined;
     return this.continuation.run(input);
   }
 
@@ -280,24 +291,24 @@ export class ResultBoardRuntime {
   }
 
   /** 抽查幾個價位並查出賣家實際持有的件數；進度與結果由訂閱取得 */
-  findBulkSellers(input: SellerFinderInput): Promise<void> {
-    return this.sellerFinder.run(input);
+  async findBulkSellers(input: SellerFinderInput): Promise<void> {
+    if (this.canSearch()) await this.sellerFinder.run(input);
   }
 
   /** 接著查還沒查過的候選賣家 */
-  findMoreBulkSellers(input: SellerFinderInput): Promise<void> {
-    return this.sellerFinder.more(input);
+  async findMoreBulkSellers(input: SellerFinderInput): Promise<void> {
+    if (this.canSearch()) await this.sellerFinder.more(input);
   }
 
   /** 要買的件數變多時補抓價格 */
-  priceBulkSellers(input: SellerFinderInput): Promise<void> {
-    return this.sellerFinder.price(input);
+  async priceBulkSellers(input: SellerFinderInput): Promise<void> {
+    if (this.canSearch()) await this.sellerFinder.price(input);
   }
 
   /** 在目前的官方清單載入這位賣家的物品，不必再搜尋 */
   async showBulkSeller(account: string): Promise<ShowSellerOutcome> {
     if (this.loader.getState().running) return 'busy';
-    await this.sellerFinder.waitForFetchQuota();
+    if (!(await this.sellerFinder.waitForFetchQuota())) return 'rate-limited';
     // 等額度時使用者可能按了別的載入，等它結束再接著載入這位賣家
     await this.whenLoaderIdle();
     const queued = await this.sellerFinder.queueSeller(account);
@@ -306,8 +317,9 @@ export class ResultBoardRuntime {
     // 官方清單變長後，「讀取更多」要等下一次重繪才會出現
     await new Promise((resolve) => setTimeout(resolve, 100));
     const reason = await this.loader.loadBatches(Math.ceil(queued / ITEMS_PER_BATCH));
+    if (reason === undefined || reason === 'complete') return 'shown';
     if (reason === 'rate-limited') return reason;
-    return reason === undefined || reason === 'complete' ? 'shown' : 'interrupted';
+    return reason === 'stopped' || reason === 'search-changed' ? 'interrupted' : 'failed';
   }
 
   private async whenLoaderIdle(): Promise<void> {
@@ -371,10 +383,6 @@ export class ResultBoardRuntime {
         const searchId = fetchSearchId(failure.url);
         if (searchId && isSimilarSearchId(searchId)) return;
         this.resolveBatch({ kind: 'failed', status: failure.status });
-      }),
-      listenPoeEvent('poexd-search-rate-limit', (detail) => {
-        const observation = parseRateLimitObservation(detail);
-        if (observation) tradeSearchQuota.record(observation.headers);
       }),
       subscribeSimilarBatchActive((active) => {
         this.dom.setOfficialFilterSuspended(active);
@@ -467,6 +475,7 @@ export class ResultBoardRuntime {
     const observed = this.observedSearch;
     if (observed?.searchId === searchId && observed.startedAt === startedAt) return;
     this.observedSearch = { searchId, startedAt };
+    this.continuation.cancel();
     this.sellerFinder.reset();
     this.travelController.reset();
     this.loader.reset();

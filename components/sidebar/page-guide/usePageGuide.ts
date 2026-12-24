@@ -1,6 +1,7 @@
 import { computed, effectScope, reactive, readonly, shallowRef } from 'vue';
 import type { PageGuideDemoAction } from '@/utils/cross-world-rpc';
-import { t } from '@/utils/i18n';
+import { t, type I18nKey } from '@/utils/i18n';
+import { hasSearchResults } from '@/utils/page-guide-reveal';
 import { createPageGuideHostBridge, type PageGuideHost } from './page-guide-host-bridge';
 import { readResultPreviewSettings } from './page-guide-result-preview';
 import {
@@ -27,6 +28,12 @@ const DEMO_ACTION_BY_NEED: Partial<Record<PageGuideNeed, ActiveDemoAction>> = {
   filters: 'show-filters',
   'stat-filter': 'add-stat-filter',
 };
+
+/** 指不到位置時的說明 */
+function notFoundMessage(targetId: PageGuideTargetId): I18nKey {
+  if (getPageGuideTarget(targetId).needs !== 'results') return 'pageGuide.point.notFound';
+  return hasSearchResults() ? 'pageGuide.point.notInResults' : 'pageGuide.point.needsResults';
+}
 
 /** 「在頁面上指出」與示意結果預覽的共用狀態；結束時還原為了指位置而暫時改動的官方頁面。 */
 export function createPageGuideSession(initialHost?: PageGuideHost) {
@@ -64,9 +71,9 @@ export function createPageGuideSession(initialHost?: PageGuideHost) {
 
     const locate = async (targetId: PageGuideTargetId, token: number): Promise<Element | null> => {
       const target = getPageGuideTarget(targetId);
-      bridge.revealResults(target.needs === 'results');
+      bridge.revealResults(target.needs === 'results' ? target.selectors : null);
       const demoAction = target.needs ? DEMO_ACTION_BY_NEED[target.needs] : undefined;
-      if (demoAction) bridge.ensureTwoColumnFiltersVisible();
+      if (target.needs && target.needs !== 'results') bridge.ensureTwoColumnFiltersVisible();
       const found = findPageGuideElement(target);
       if (found || !demoAction) return found;
       await requestDemo(demoAction, token);
@@ -81,7 +88,7 @@ export function createPageGuideSession(initialHost?: PageGuideHost) {
       stateWritable.mode = 'idle';
       stateWritable.label = '';
       elementWritable.value = null;
-      bridge.revealResults(false);
+      bridge.revealResults(null);
       await restoreDemo();
     };
 
@@ -94,10 +101,7 @@ export function createPageGuideSession(initialHost?: PageGuideHost) {
       if (token !== runToken) return;
       if (!found) {
         await stop();
-        const needsResults = getPageGuideTarget(targetId).needs === 'results';
-        bridge.notify(
-          t(needsResults ? 'pageGuide.point.needsResults' : 'pageGuide.point.notFound'),
-        );
+        bridge.notify(t(notFoundMessage(targetId)));
         return;
       }
       bridge.scrollIntoView(found);
