@@ -166,7 +166,9 @@ function buildFilterCss(entries: Iterable<ResultEntry>, filterKey: string | null
     }
   }
   if (hidden.length === 0) return '';
-  return `${TRADE_RESULTS_SELECTOR} :is(${hidden.join(',')}){display:none !important;}`;
+  const hiddenRows = `:is(${hidden.join(',')})`;
+  // 每筆命中自成一個官方批次；只隱藏列會留下批次的下方間距，所以連同批次一起隱藏
+  return `${TRADE_RESULTS_SELECTOR} ${hiddenRows},${TRADE_RESULTS_SELECTOR} .resultset:has(> ${hiddenRows}:only-child){display:none !important;}`;
 }
 
 function syncBadgeActiveAttr(badge: Element, isActive: boolean): void {
