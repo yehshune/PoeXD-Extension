@@ -5,6 +5,7 @@ import {
   type PageGuideHost,
 } from '@/components/sidebar/page-guide/usePageGuide';
 import type { PageGuideDemoAction } from '@/utils/cross-world-rpc';
+import { listenPoeEvent } from '@/utils/event-contracts';
 import { createInMemoryPreferencesStorage, createPreferencesModule } from '@/utils/preferences';
 import { deferred } from './helpers/async-race-helpers';
 
@@ -113,12 +114,10 @@ describe('pointAt', () => {
     root.setAttribute('data-poexd-two-column-collapsed', 'true');
     const target = addElement('<button class="poexd-affix-table-btn"></button>');
     resize(target, 0);
-    const toggle = addElement('<button class="poexd-two-col-collapse-btn"></button>');
-    toggle.addEventListener('click', () => {
-      const collapsed = root.getAttribute('data-poexd-two-column-collapsed') === 'true';
-      if (collapsed) root.removeAttribute('data-poexd-two-column-collapsed');
+    const stop = listenPoeEvent('poexd-reveal-two-column-filters', (revealed) => {
+      if (revealed) root.removeAttribute('data-poexd-two-column-collapsed');
       else root.setAttribute('data-poexd-two-column-collapsed', 'true');
-      resize(target, collapsed ? 20 : 0);
+      resize(target, revealed ? 20 : 0);
     });
 
     try {
@@ -130,6 +129,7 @@ describe('pointAt', () => {
       await guide.stop();
       expect(root.getAttribute('data-poexd-two-column-collapsed')).toBe('true');
     } finally {
+      stop();
       root.removeAttribute('data-poexd-two-column');
       root.removeAttribute('data-poexd-two-column-collapsed');
     }

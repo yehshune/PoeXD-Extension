@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, type App } from 'vue';
+import { createApp, h, nextTick, shallowRef, type App } from 'vue';
+import SettingsPane from '@/components/sidebar/SettingsPane.vue';
 import SystemInfoSections from '@/components/sidebar/settings/SystemInfoSections.vue';
 import FeatureStatusSection from '@/components/sidebar/settings/FeatureStatusSection.vue';
 import { listenPoeEvent } from '@/utils/event-contracts';
@@ -113,6 +114,32 @@ describe('FeatureStatusSection', () => {
     expect(onOpenSetting).toHaveBeenCalledWith(
       expect.objectContaining({ section: 'resultDisplay', rowId: 'enable-result-pob-copy' }),
     );
+  });
+
+  it('設定頁正在搜尋時要求看功能狀態，會先結束搜尋再展開', async () => {
+    vi.spyOn(extensionMessaging, 'sendMessage').mockResolvedValue(undefined as never);
+    const request = shallowRef(0);
+    container = document.createElement('div');
+    document.body.append(container);
+    app = createApp({
+      render: () => h(SettingsPane, { featureStatusRequest: request.value }),
+    });
+    app.mount(container);
+    await nextTick();
+    $('[data-settings-search-toggle]')!.click();
+    await nextTick();
+    const input = $('[data-settings-search]') as HTMLInputElement;
+    input.value = '主題';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    const section = $('[data-settings-section="tools-feature-status"]')!;
+    await vi.waitFor(() => expect(section.style.display).toBe('none'));
+
+    request.value += 1;
+    await nextTick();
+    await nextTick();
+    expect($('[data-settings-search]')).toBeNull();
+    expect(section.style.display).not.toBe('none');
+    expect($('[data-test="feature-status-toggle"]')?.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('手動更新匯率時連線中斷，匯率列為暫停', async () => {

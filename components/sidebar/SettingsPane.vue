@@ -7,6 +7,7 @@ import {
   shallowRef,
   toRefs,
   useTemplateRef,
+  watch,
 } from 'vue';
 import {
   Keyboard,
@@ -185,6 +186,12 @@ const {
   focusSearchInput: () => searchInputRef.value?.focus(),
   focusRequest: () => focusRequest,
 });
+
+// 功能狀態會被設定搜尋一起過濾掉，先結束搜尋才看得到
+watch(
+  () => featureStatusRequest,
+  () => closeSearch(),
+);
 
 onMounted(async () => {
   const outcome = await getPreferences(version);

@@ -284,6 +284,19 @@ describe('result-board-quick-filter-host', () => {
     expect(hiddenRowIds()).toEqual(['a2', 'b1', 'c1']);
     expect(secondaryBtn.querySelector('.poexd-board-filter-badge')?.textContent).toBe('1');
 
+    // 隱藏賣家不是二次篩選條件，但會少掉物品：面板要說明並能直接恢復
+    expect(shadow.querySelector('[data-board-official-show-hidden]')).toBeNull();
+    runtime.hideSeller('SellerA#1');
+    await flush();
+    expect(hiddenRowIds()).toEqual(['a1', 'a2', 'b1', 'c1']);
+    const showHidden = shadow.querySelector<HTMLButtonElement>(
+      '[data-board-official-show-hidden]',
+    )!;
+    expect(showHidden.textContent).toContain('1');
+    showHidden.click();
+    await flush();
+    expect(hiddenRowIds()).toEqual(['a2', 'b1', 'c1']);
+
     // 3. 清除條件後測試價格上限 + 只看可直購 + 隱藏已售出
     shadow.querySelector<HTMLButtonElement>('[data-board-official-secondary-clear]')!.click();
     await flush();

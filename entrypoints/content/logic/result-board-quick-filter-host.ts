@@ -257,6 +257,7 @@ export function mountResultBoardQuickFilterHost(
     removeMod: (key: string) => store.removeModCondition(key),
     clearMods: () => store.clearModConditions(),
     resetSecondary: () => store.resetSecondaryFilters(),
+    showAllSellers: actions.showAllSellers,
     setOfficialSellerThreshold: (value: number) => store.setSellerThreshold(value),
     close,
   };
@@ -287,7 +288,7 @@ export function mountResultBoardQuickFilterHost(
     selectLoadPreset: official.selectLoadPreset,
     clearSecondary: () => store.resetSecondaryFilters(),
     closeRanking: official.closeSellerRanking,
-    restoreOfficial: () => restoreOfficialResults(doc, () => store.resetAllFilters()),
+    restoreOfficial: () => restoreOfficialResults(doc, official.restoreAllResults),
   };
 
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {

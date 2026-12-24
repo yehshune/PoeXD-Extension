@@ -47,6 +47,7 @@ export interface OfficialSecondaryPopoverView {
   readonly matchedCount: number;
   readonly totalCount: number;
   readonly activeSecondaryCount: number;
+  readonly hiddenSellerCount: number;
 }
 
 export interface OfficialSellerCountPopoverView {
@@ -106,6 +107,7 @@ export interface QuickFilterPopoverContext {
   readonly removeMod: (key: string) => void;
   readonly clearMods: () => void;
   readonly resetSecondary: () => void;
+  readonly showAllSellers: () => void;
   readonly setOfficialSellerThreshold: (value: number) => void;
   readonly close: () => void;
 }

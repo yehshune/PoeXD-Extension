@@ -2,11 +2,7 @@ import { requestMainWorld, type PageGuideDemoAction } from '@/utils/cross-world-
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { clearResultReveal, revealFirstResult } from '@/utils/page-guide-reveal';
 import type { PreferencesModule } from '@/utils/preferences';
-import {
-  TWO_COLUMN_ATTR,
-  TWO_COLUMN_COLLAPSE_BTN_CLASS,
-  TWO_COLUMN_COLLAPSED_ATTR,
-} from '@/utils/two-column-dom-contract';
+import { TWO_COLUMN_ATTR, TWO_COLUMN_COLLAPSED_ATTR } from '@/utils/two-column-dom-contract';
 import type { Ref } from 'vue';
 
 const PAGE_GUIDE_DEMO_TIMEOUT_MS = 3000;
@@ -87,15 +83,13 @@ export function createPageGuideHostBridge(attachedHost: Readonly<Ref<PageGuideHo
     else clearResultReveal();
   };
 
-  const clickTwoColumnToggleWhen = (collapsed: boolean): boolean => {
+  const isTwoColumnCollapsed = (): boolean => {
     if (typeof document === 'undefined') return false;
     const root = document.documentElement;
-    if (root.getAttribute(TWO_COLUMN_ATTR) !== 'active') return false;
-    if ((root.getAttribute(TWO_COLUMN_COLLAPSED_ATTR) === 'true') !== collapsed) return false;
-    const btn = document.querySelector<HTMLButtonElement>(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`);
-    if (!btn) return false;
-    btn.click();
-    return true;
+    return (
+      root.getAttribute(TWO_COLUMN_ATTR) === 'active' &&
+      root.getAttribute(TWO_COLUMN_COLLAPSED_ATTR) === 'true'
+    );
   };
 
   const ensureTwoColumnFiltersVisible = (): void => {
@@ -104,7 +98,9 @@ export function createPageGuideHostBridge(attachedHost: Readonly<Ref<PageGuideHo
       if (attachedHost.value.revealTwoColumnFilters(true) === true) revealedTwoColumnFilters = true;
       return;
     }
-    if (clickTwoColumnToggleWhen(true)) revealedTwoColumnFilters = true;
+    if (!isTwoColumnCollapsed()) return;
+    dispatchPoeEvent('poexd-reveal-two-column-filters', true);
+    revealedTwoColumnFilters = true;
   };
 
   const restoreTwoColumnFilters = (): void => {
@@ -114,7 +110,7 @@ export function createPageGuideHostBridge(attachedHost: Readonly<Ref<PageGuideHo
       attachedHost.value.revealTwoColumnFilters(false);
       return;
     }
-    clickTwoColumnToggleWhen(false);
+    dispatchPoeEvent('poexd-reveal-two-column-filters', false);
   };
 
   return {

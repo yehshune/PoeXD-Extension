@@ -265,6 +265,29 @@ describe('Result Board Workspace', () => {
       expect(ws.filterStore.getState().selectedSellerAccount).toBeNull();
     });
 
+    it('恢復官方結果時，隱藏的賣家一併回來', async () => {
+      const { host, ws } = setup();
+      host.ingest(sampleEntries());
+      await flushPromises();
+      ws.filterStore.setInstantOnly(true);
+      ws.actions.hideSeller('Alice#1');
+      ws.official.showPanel('secondary');
+      await flushPromises();
+      expect(ws.official.secondaryView.value).toMatchObject({
+        matchedCount: 0,
+        hiddenSellerCount: 1,
+      });
+
+      nonNullSyncs(host).at(-1)!.onReset();
+      await flushPromises();
+
+      expect(ws.official.secondaryView.value).toMatchObject({
+        matchedCount: 4,
+        hiddenSellerCount: 0,
+      });
+      expect(ws.filterStore.getState().officialFilterMode).toBe('none');
+    });
+
     it('手動複製成功才亮「已複製」，逾時後熄滅；失敗只提示錯誤', async () => {
       vi.useFakeTimers();
       const { host, ws } = setup();

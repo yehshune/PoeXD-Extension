@@ -5,7 +5,7 @@
  * 直接以 CSS 過濾官方結果列。
  */
 import { computed, nextTick, onMounted, useTemplateRef } from 'vue';
-import { RotateCcw, Search, X } from '@lucide/vue';
+import { EyeOff, RotateCcw, Search, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -42,6 +42,7 @@ const {
   matchedCount,
   totalCount,
   activeSecondaryCount,
+  hiddenSellerCount,
   maxHeight,
 } = defineProps<{
   conversionAvailable: boolean;
@@ -54,6 +55,8 @@ const {
   matchedCount: number;
   totalCount: number;
   activeSecondaryCount: number;
+  /** 在賣家面板隱藏的賣家數；他們的物品不會出現在篩選結果裡 */
+  hiddenSellerCount: number;
   maxHeight: number;
 }>();
 
@@ -65,6 +68,7 @@ const emit = defineEmits<{
   removeMod: [key: string];
   clearMods: [];
   resetSecondary: [];
+  showAllSellers: [];
   close: [];
 }>();
 
@@ -147,6 +151,18 @@ onMounted(async () => {
         </p>
 
         <template v-else>
+          <Button
+            v-if="hiddenSellerCount > 0"
+            variant="outline"
+            size="sm"
+            class="self-start tabular-nums"
+            data-board-official-show-hidden
+            @click="emit('showAllSellers')"
+          >
+            <EyeOff />
+            {{ t('resultBoard.hidden.restore', { count: hiddenSellerCount }) }}
+          </Button>
+
           <!-- 關鍵字搜尋 -->
           <div class="relative flex items-center">
             <Search

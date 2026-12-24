@@ -137,6 +137,7 @@ export function createResultBoardWorkspace(
       showPanel: official.showPanel,
       closePanel: official.closePanel,
       toggleSellerFilter: official.toggleSellerFilter,
+      restoreAllResults: official.restoreAllResults,
       closeSellerRanking: official.closeSellerRanking,
       loadMore: official.loadMore,
       stopLoading: official.stopLoading,

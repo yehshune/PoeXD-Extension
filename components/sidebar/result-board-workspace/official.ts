@@ -97,6 +97,12 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     return true;
   }
 
+  /** 「恢復官方結果」：隱藏的賣家也要回來，否則之後再篩選會默默少掉他們的物品 */
+  function restoreAllResults(): void {
+    board.showAllSellers();
+    store.resetAllFilters();
+  }
+
   function closePanel(): void {
     openPanel.value = null;
   }
@@ -169,7 +175,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
           hasSearchId: Boolean(searchId),
           preset,
           listedCount,
-          onReset: () => store.resetAllFilters(),
+          onReset: restoreAllResults,
           onClearSecondary: () => store.resetSecondaryFilters(),
           onLoad: () => triggerBoardLoad(board, preset),
           nextBatch: { ...nextBatch, onContinue: () => void continuation.run() },
@@ -237,6 +243,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       matchedCount: view.filteredEntries.length,
       totalCount: session.value.ledger.entries.length,
       activeSecondaryCount: activeSecondaryCount.value,
+      hiddenSellerCount: session.value.hiddenAccounts.size,
     };
   });
 
@@ -299,6 +306,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     showPanel,
     closePanel,
     toggleSellerFilter,
+    restoreAllResults,
     closeSellerRanking: () => store.resetSellerFilter(),
     loadMore: () => triggerBoardLoad(board, filters.value.loadPreset),
     stopLoading: () => board.stopLoading(),

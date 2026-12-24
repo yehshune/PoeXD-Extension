@@ -133,6 +133,8 @@ export function createTwoColumnLayoutController(
   let collapsedForPanel = false;
   /** 使用者在面板開著時自己展開條件欄，之後直到面板關閉都不再代為收合 */
   let keepFiltersOpen = false;
+  /** 「指出位置」期間暫時展開，結束後回到原本的收合狀態 */
+  let revealedForGuide = false;
   let draggingWidth: number | null = null;
   let disposed = false;
 
@@ -239,9 +241,10 @@ export function createTwoColumnLayoutController(
     setAttrIfChanged(el, 'aria-label', label);
   };
 
-  const isCollapsed = () => filtersCollapsed || collapsedForPanel;
+  const isCollapsed = () => !revealedForGuide && (filtersCollapsed || collapsedForPanel);
 
   const setCollapsedByUser = (collapsed: boolean) => {
+    revealedForGuide = false;
     filtersCollapsed = collapsed;
     keepFiltersOpen = !collapsed && readSellerPanelWidth(doc) !== null;
     sync();
@@ -867,30 +870,22 @@ export function createTwoColumnLayoutController(
     };
     win.addEventListener('resize', handleContentGeometryEvent);
     win.addEventListener('popstate', handleSync);
-    const stopHistory = listenPoeEvent('poexd-history-changed', handleSync);
-    const stopCollapsed = listenPoeEvent(
-      'poexd-sidebar-collapsed-changed',
-      handleContentGeometryEvent,
-    );
-    const stopWidthPreview = listenPoeEvent(
-      'poexd-sidebar-width-preview',
-      handleContentGeometryEvent,
-    );
-    const stopSellerPanel = listenPoeEvent('poexd-seller-panel-changed', handleSync);
-    const stopLocateResult = listenPoeEvent('poexd-locate-result-row', () => {
-      if (disposed) return;
-      suppressLoadMoreUntil = now() + LOCATE_LOAD_MORE_SUPPRESS_MS;
-      allowLoadMoreFromScroll = false;
-    });
-
     eventCleanups = [
       () => win.removeEventListener('resize', handleContentGeometryEvent),
       () => win.removeEventListener('popstate', handleSync),
-      stopHistory,
-      stopCollapsed,
-      stopWidthPreview,
-      stopSellerPanel,
-      stopLocateResult,
+      listenPoeEvent('poexd-history-changed', handleSync),
+      listenPoeEvent('poexd-sidebar-collapsed-changed', handleContentGeometryEvent),
+      listenPoeEvent('poexd-sidebar-width-preview', handleContentGeometryEvent),
+      listenPoeEvent('poexd-seller-panel-changed', handleSync),
+      listenPoeEvent('poexd-reveal-two-column-filters', (revealed) => {
+        revealedForGuide = revealed;
+        handleSync();
+      }),
+      listenPoeEvent('poexd-locate-result-row', () => {
+        if (disposed) return;
+        suppressLoadMoreUntil = now() + LOCATE_LOAD_MORE_SUPPRESS_MS;
+        allowLoadMoreFromScroll = false;
+      }),
     ];
   };
 
@@ -1012,7 +1007,7 @@ export function createTwoColumnLayoutController(
       if (config.autoHideHeader !== undefined) autoHideHeader = config.autoHideHeader;
       if (config.enabled !== undefined) {
         enabled = config.enabled;
-        if (!enabled) filtersCollapsed = false;
+        if (!enabled) filtersCollapsed = revealedForGuide = false;
       }
       return sync();
     },

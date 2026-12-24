@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { mountSellerPanelLayout } from '@/entrypoints/content/logic/result-board-seller-panel-layout';
 import { createTwoColumnLayoutController } from '@/entrypoints/content/logic/two-column-layout';
 import {
@@ -176,6 +177,33 @@ describe('seller panel on the page', () => {
     toggleColumn();
     openPanel();
     stopPanel!();
+    expect(isCollapsed()).toBe(true);
+  });
+
+  it('opens the search column only while the guide points at it', () => {
+    enableTwoColumns(1366);
+    const reveal = (enabled: boolean) =>
+      dispatchPoeEvent('poexd-reveal-two-column-filters', enabled);
+    openPanel();
+    reveal(true);
+    expect(isCollapsed()).toBe(false);
+    reveal(false);
+    expect(isCollapsed()).toBe(true);
+    // 指出位置不算使用者自己收合：關掉面板後條件欄要回來
+    stopPanel!();
+    expect(isCollapsed()).toBe(false);
+
+    // 使用者自己收合的則維持收合
+    toggleColumn();
+    openPanel();
+    reveal(true);
+    reveal(false);
+    stopPanel!();
+    expect(isCollapsed()).toBe(true);
+
+    // 指出期間自己按收合，立刻照做
+    reveal(true);
+    toggleColumn();
     expect(isCollapsed()).toBe(true);
   });
 
