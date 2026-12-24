@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
+import { withHotkeyHint } from '@/utils/toggle-hotkey';
 import { usePageFeatureIssues } from '../composables/usePageFeatureIssues';
 import { computeVisibleUpperCount } from './nav-rail-overflow';
 
@@ -207,7 +208,7 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
         type="button"
         variant="ghost"
         size="icon-lg"
-        :title="[t('sidebar.header.close'), toggleHotkey].filter(Boolean).join(' · ')"
+        :title="withHotkeyHint(t('sidebar.header.close'), toggleHotkey)"
         :aria-label="t('sidebar.header.close')"
         data-sidebar-action="collapse"
         @click="emit('collapse')"

@@ -29,7 +29,11 @@ import {
   isMarketTranslationPortMessage,
   type MarketTranslationPayload,
 } from './market-translation-protocol';
-import { isSearchStateRequest, recordSearchStateResponse } from './search-state-rate-limit';
+import {
+  clearSearchStateRateLimit,
+  isSearchStateRequest,
+  recordSearchStateResponse,
+} from './search-state-rate-limit';
 import { isDropdownOptionsMutation, mutationTargetElement } from './smart-search-dom';
 import {
   findTradeStaticFromHost,
@@ -178,9 +182,10 @@ export function wrapFetchWithGate(
   const gatedFetch = async function (this: unknown, ...args: Parameters<typeof fetch>) {
     const kind = getTradeDataRequestKind(args[0], win.location.href);
     if (!kind) {
-      const pending = originalFetch.apply(this, args);
-      if (!isSearchStateRequest(args, win.location.href)) return pending;
-      const response = await pending;
+      if (!isSearchStateRequest(args, win.location.href)) return originalFetch.apply(this, args);
+      // 這次連不上時不能沿用上一次的限流說明
+      clearSearchStateRateLimit(win.document);
+      const response = await originalFetch.apply(this, args);
       recordSearchStateResponse(win.document, response);
       return response;
     }
@@ -472,7 +477,7 @@ export function startMarketTranslationPage(
    * 上面的觸發點全在掛載前跑完而落空。Vue 3 掛載完成時才在容器設 `data-v-app`，
    * 監看這個屬性，掛好後立刻回填 static_。
    *
-   * 不呼叫 forceRerenderVueApps：static_ 是 reactive，原地改欄位 Vue 就只會更新讀到它的元件；
+   * 不呼叫 forceRerenderVueApps：原地改欄位後，官方元件下一次讀取就會拿到中文；
    * 剛掛載完整樹重繪會讓官方首屏再渲染一次（實測官方 Vue flush 由 ~110ms 增至 ~380ms）。
    */
   let pendingStrings: Record<string, string> | null = null;
@@ -563,8 +568,9 @@ export function startMarketTranslationPage(
         // 官方目錄（/dist/zh_*.json）這時多半還沒抓回來，到了再補一次
         isEnabledLive = true;
       }
-    } catch {
+    } catch (error) {
       // 官網改版導致結構不符：回報失敗，由側欄請使用者重新整理
+      console.warn('[PoeXD] 市集漢化無法套用到已載入的官方資料:', error);
       applied = false;
     }
     writeMarketTranslationLiveStatus(

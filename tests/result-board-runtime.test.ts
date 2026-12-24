@@ -128,7 +128,7 @@ describe('ResultBoardRuntime', () => {
       );
       deliverFetch(cache, ['c']);
     });
-    expect(await runtime.loader.loadNext()).toBeUndefined();
+    expect(await runtime.loader.loadBatches(1)).toBeUndefined();
     expect(runtime.session.getState().ledger.entries.map((entry) => entry.id)).toEqual(['c']);
   });
 
@@ -191,7 +191,7 @@ describe('ResultBoardRuntime', () => {
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
     const button = document.querySelector<HTMLButtonElement>('.load-more-btn')!;
     button.addEventListener('click', () => deliverFetch(cache, ['c']));
-    expect(await runtime.loader.loadNext()).toBeUndefined();
+    expect(await runtime.loader.loadBatches(1)).toBeUndefined();
     expect(runtime.session.getState().ledger.entries.map((entry) => entry.id)).toEqual(['c']);
   });
 
@@ -206,7 +206,7 @@ describe('ResultBoardRuntime', () => {
 
   it('times out when the official page never answers', async () => {
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
-    const pending = runtime.loader.loadNext();
+    const pending = runtime.loader.loadBatches(1);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(await pending).toBe('timeout');
   });
@@ -214,7 +214,7 @@ describe('ResultBoardRuntime', () => {
   it('reports no button when the official button is disabled', async () => {
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
     document.querySelector('.load-more-btn')!.setAttribute('disabled', '');
-    const pending = runtime.loader.loadNext();
+    const pending = runtime.loader.loadBatches(1);
     await vi.advanceTimersByTimeAsync(500);
     expect(await pending).toBe('no-button');
   });
@@ -690,12 +690,12 @@ describe('ResultBoardRuntime', () => {
     button.addEventListener('click', () =>
       dispatchPoeEvent('poexd-fetch-response', fetchResponse([])),
     );
-    expect(await runtime.loader.loadNext()).toBeUndefined();
+    expect(await runtime.loader.loadBatches(1)).toBeUndefined();
   });
 
   it('clears the stop reason when disabled mid-load', async () => {
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
-    const pending = runtime.loader.loadNext();
+    const pending = runtime.loader.loadBatches(1);
     runtime.setEnabled(false);
     await pending;
     expect(runtime.loader.getState()).toEqual({ running: false });

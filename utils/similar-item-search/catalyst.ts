@@ -7,7 +7,8 @@
 import { resolveCompactTierTags, type ModsTiersArtifact } from '../affix-lexicon';
 import type { PoeVersion } from '../trade-context';
 import type { SourceLine } from './source-lines';
-import { isRecord, statHashOf } from './guards';
+import { isRecord } from '../is-record';
+import { statHashOf } from '../stat-domain-order';
 
 export type CatalystFamily =
   | 'attack'

@@ -34,6 +34,7 @@ import {
   computeLoadProgressRatio,
   LOAD_PRESETS,
   loadPresetLabel,
+  nextBatchLabel,
 } from '@/utils/result-board/board-load-preset';
 import { MAX_LISTED_RESULTS } from '@/utils/result-board/next-batch';
 import type { SellerSummary } from '@/utils/result-board/board-projection';
@@ -344,13 +345,7 @@ const progressRatio = computed(() =>
           @click="strip.continueResults()"
         >
           <Loader2 v-if="load.nextBatch.running" class="animate-spin" />
-          {{
-            t(
-              load.nextBatch.running
-                ? 'resultBoard.nextBatch.running'
-                : 'resultBoard.nextBatch.action',
-            )
-          }}
+          {{ nextBatchLabel(load.nextBatch.running) }}
         </Button>
         <span v-else class="tabular-nums text-muted-foreground" data-board-strip-loaded>
           {{ t('resultBoard.sellerRank.loaded', { progress: loadProgress }) }}

@@ -3,6 +3,7 @@ import { dispatchPoeEvent, listenPoeEvent } from './event-contracts';
 import { RESULT_LIST_RPC_CODECS, type ResultListRpcMethodMap } from './result-list-rpc';
 import { SIMILAR_SEARCH_RPC_CODECS, type SimilarSearchRpcMethodMap } from './similar-search-rpc';
 import { STAT_FILTER_RPC_CODECS, type StatFilterRpcMethodMap } from './stat-filter-rpc';
+import { isRecord } from './is-record';
 
 // -------------------------------------------------------------
 // Cross-World RPC Public Types
@@ -177,10 +178,6 @@ type ValidationResult<T> = { ok: true; value: T } | { ok: false };
 const VALID_NULL: ValidationResult<null> = { ok: true, value: null };
 const VALID_UNDEFINED: ValidationResult<undefined> = { ok: true, value: undefined };
 const INVALID: ValidationResult<never> = { ok: false };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function readTrimmedString(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;

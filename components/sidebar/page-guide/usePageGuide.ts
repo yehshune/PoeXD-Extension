@@ -11,15 +11,13 @@ import {
   type PageGuideTargetId,
 } from './page-guide-targets';
 
-export type { PageGuideHost };
-
 /** 單點指出的外框停留時間 */
 const POINT_DURATION_MS = 3200;
 /** 示範條件加入後，等官方與 T 階按鈕重新渲染 */
 const DEMO_RENDER_WAIT_MS = 160;
 
 /** point：框出頁面上的位置；preview：在頁面上顯示示意結果列 */
-export type GuideMode = 'idle' | 'point' | 'preview';
+type GuideMode = 'idle' | 'point' | 'preview';
 
 type ActiveDemoAction = Exclude<PageGuideDemoAction, 'restore'>;
 

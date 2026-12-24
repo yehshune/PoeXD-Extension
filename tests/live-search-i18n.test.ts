@@ -64,7 +64,7 @@ describe('LiveSearch Console & Presentation i18n (Seam 7)', () => {
       // zh-CN
       setActiveDisplayLocale('zh-CN');
       await nextTick();
-      expect(mockDoc.title).toBe('线上搜索主控台');
+      expect(mockDoc.title).toBe('在线搜索主控台');
 
       // en
       setActiveDisplayLocale('en');

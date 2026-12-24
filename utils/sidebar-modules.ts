@@ -1,5 +1,5 @@
 import type { I18nKey } from './i18n';
-import type { Preferences } from './preferences-contract';
+import type { BooleanPreferenceKey, Preferences } from './preferences-contract';
 
 /** 設定分頁中的區塊 id；模組可指向與它相關的設定區塊，讓使用者一鍵跳過去。 */
 export const SETTINGS_SECTION_IDS = [
@@ -14,10 +14,6 @@ export type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 
 export type SidebarDescriptorKind = 'module-tab' | 'action' | 'fixed-tab';
 export type SidebarTabScrollMode = 'pane' | 'shell';
-
-type BooleanPreferenceKey = {
-  [K in keyof Preferences]: Preferences[K] extends boolean ? K : never;
-}[keyof Preferences];
 
 interface SidebarDescriptorBase {
   readonly id: string;
@@ -146,10 +142,6 @@ export const SIDEBAR_MODULES: readonly SidebarModuleDefinition[] = Object.freeze
   SIDEBAR_DESCRIPTORS.filter(
     (descriptor): descriptor is SidebarModuleDefinition => descriptor.kind !== 'fixed-tab',
   ),
-);
-
-export const SIDEBAR_MODULE_IDS: readonly SidebarModuleId[] = Object.freeze(
-  SIDEBAR_MODULES.map((module) => module.id),
 );
 
 export const SIDEBAR_FIXED_TAB_IDS: readonly SidebarFixedTabId[] = Object.freeze(

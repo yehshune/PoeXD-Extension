@@ -18,7 +18,7 @@ export const RESULT_FEATURE_KEYS = [
   'enablePriceComparison',
 ] as const;
 
-export type ResultFeatureKey = (typeof RESULT_FEATURE_KEYS)[number];
+type ResultFeatureKey = (typeof RESULT_FEATURE_KEYS)[number];
 export type ResultFeatureFlags = Readonly<Record<ResultFeatureKey, boolean>>;
 
 /** 示意結果列要用的偏好 */

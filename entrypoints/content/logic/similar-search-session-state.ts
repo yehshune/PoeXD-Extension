@@ -17,6 +17,7 @@ import type { PoeVersion } from '@/utils/trade-context';
 import { translateItemName } from '@/utils/trade-stat-dictionary';
 import type { SimilarSessionPreferences } from './similar-search-host';
 import { HOME_BATCH_KEY } from './similar-search-store-presenter';
+import { isRecord } from '@/utils/is-record';
 
 export type SimilarSessionPhase = 'editing' | 'running' | 'done';
 
@@ -99,9 +100,6 @@ export const batchOfKey = (
   key: string,
 ): SimilarBatch | undefined =>
   key === HOME_BATCH_KEY ? undefined : batches.find((batch) => batch.key === key);
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * 面板標題的來源物品名稱，用顯示語系書寫。`typeLine` 可能帶品質或魔法詞綴（`Superior …`），

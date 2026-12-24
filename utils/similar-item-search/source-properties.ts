@@ -5,7 +5,7 @@
  */
 import { findPoe1Base, type Poe1BaseStats } from './base-stats';
 import { categoryOfTradeItem } from './category';
-import { isRecord } from './guards';
+import { isRecord } from '../is-record';
 import { localItemModel, roundProperty } from './local-item';
 import { readSourceLines } from './source-lines';
 import type { PropertyId } from './types';

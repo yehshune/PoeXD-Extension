@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   clampGuideRectToViewport,
   padGuideRect,
-  placeGuideBubble,
+  placeGuideLabel,
 } from '@/components/sidebar/page-guide/page-guide-geometry';
 
 const viewport = { width: 1000, height: 800 };
-const bubble = { width: 300, height: 200 };
+const label = { width: 200, height: 30 };
 
 describe('padGuideRect', () => {
   it('grows the rect evenly on every side', () => {
@@ -19,48 +19,21 @@ describe('padGuideRect', () => {
   });
 });
 
-describe('placeGuideBubble', () => {
-  it('centers the bubble when there is no target', () => {
-    expect(placeGuideBubble(null, bubble, viewport)).toEqual({
-      top: 300,
-      left: 350,
-      placement: 'center',
-    });
+describe('placeGuideLabel', () => {
+  const place = (target: Parameters<typeof placeGuideLabel>[0]) =>
+    placeGuideLabel(target, label, viewport);
+
+  it('goes below the target, centered', () => {
+    expect(place({ top: 100, left: 400, width: 200, height: 50 })).toEqual({ top: 162, left: 400 });
   });
 
-  it('prefers below the target, centered horizontally', () => {
-    const target = { top: 100, left: 400, width: 200, height: 50 };
-    expect(placeGuideBubble(target, bubble, viewport)).toEqual({
-      top: 162,
-      left: 350,
-      placement: 'bottom',
-    });
+  it('goes above when there is no room below', () => {
+    expect(place({ top: 740, left: 400, width: 200, height: 50 }).top).toBe(698);
   });
 
-  it('falls back to above when there is no room below', () => {
-    const target = { top: 650, left: 400, width: 200, height: 50 };
-    expect(placeGuideBubble(target, bubble, viewport).placement).toBe('top');
-    expect(placeGuideBubble(target, bubble, viewport).top).toBe(438);
-  });
-
-  it('uses the side for tall targets such as the vertical nav', () => {
-    const target = { top: 0, left: 950, width: 50, height: 800 };
-    const position = placeGuideBubble(target, bubble, viewport);
-    expect(position.placement).toBe('left');
-    expect(position.left).toBe(638);
-  });
-
-  it('keeps the bubble inside the viewport horizontally', () => {
-    const target = { top: 100, left: 0, width: 20, height: 20 };
-    expect(placeGuideBubble(target, bubble, viewport).left).toBe(8);
-  });
-
-  it('prefers side placement for tall targets on shorter viewports to avoid overlapping', () => {
-    const shortViewport = { width: 1280, height: 720 };
-    const tallMenu = { top: 200, left: 600, width: 420, height: 420 };
-    const position = placeGuideBubble(tallMenu, bubble, shortViewport);
-    expect(position.placement).toBe('left');
-    expect(position.left + bubble.width).toBeLessThanOrEqual(tallMenu.left);
+  it('stays inside the viewport for targets at the edge or taller than the viewport', () => {
+    expect(place({ top: 100, left: 0, width: 20, height: 20 }).left).toBe(8);
+    expect(place({ top: 0, left: 950, width: 50, height: 800 })).toEqual({ top: 762, left: 792 });
   });
 });
 

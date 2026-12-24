@@ -153,7 +153,7 @@ describe('Seam 2: In-Page Tier Dropdown (`TierDropdownHost.vue`) & Search Form I
     updateSendToConsoleButtonsLocale();
 
     expect(consoleBtn?.textContent).toBe('送入主控台');
-    expect(consoleBtn?.title).toBe('将当前搜索条件送入实时搜索控制台监听');
+    expect(consoleBtn?.title).toBe('将当前搜索条件送入在线搜索主控台监听');
     expect(selectAffixBtn?.textContent).toBe('＋ 选择词缀');
     expect(selectAffixBtn?.title).toBe('开启词缀选择器，将词缀加入筛选群组');
   });

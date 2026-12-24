@@ -68,6 +68,11 @@ export function createBoardProjection(input: BoardProjectionInput) {
     immediate: false,
     loadRates: sources.loadRates,
   });
+  /** 匯率還沒載入時先載入；抓不到時為 undefined */
+  const loadRates = async () => {
+    await ensureRates();
+    return rates.value;
+  };
   const conversionCurrency = useConversionCurrency(version);
 
   const { modDictTick, ensureModDictionary } = useTradeModDictionary(
@@ -148,6 +153,7 @@ export function createBoardProjection(input: BoardProjectionInput) {
     rates,
     conversionCurrency,
     ensureRates,
+    loadRates,
     ensureModDictionary,
     hasPendingKeyword,
     priceFilterModel,

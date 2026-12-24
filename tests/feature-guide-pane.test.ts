@@ -127,6 +127,29 @@ describe('FeatureGuidePane', () => {
     expect(itemIds()).toHaveLength(FEATURE_GUIDES.length);
   });
 
+  it('可用其他說法搜尋；有字時按 Esc 只清空搜尋', async () => {
+    await mountPane();
+    await search('live search');
+    expect(itemIds()).toEqual(['live-search']);
+    await search('匯率');
+    expect(itemIds()).toContain('price-comparison');
+
+    const onDocumentKeydown = vi.fn();
+    document.addEventListener('keydown', onDocumentKeydown);
+    const escape = async () => {
+      $('[data-guide-search]')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+      await settle();
+    };
+    await escape();
+    expect(itemIds().length).toBeGreaterThan(5);
+    expect(onDocumentKeydown).not.toHaveBeenCalled();
+    await escape();
+    expect(onDocumentKeydown).toHaveBeenCalledOnce();
+    document.removeEventListener('keydown', onDocumentKeydown);
+  });
+
   it('一次只展開一項，再按一次收起', async () => {
     await mountPane();
     await open('affix-selector');
@@ -200,6 +223,7 @@ describe('FeatureGuidePane', () => {
     openRequest.value = { id: 'pob-copy', seq: 1 };
     await settle();
     expect(inItem('pob-copy', 'ol')).not.toBeNull();
+    expect(document.activeElement).toBe(inItem('pob-copy', '[data-guide-toggle]'));
 
     // 使用者自己收起後，同一項可以再打開一次
     await open('pob-copy');

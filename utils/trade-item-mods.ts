@@ -9,6 +9,7 @@
  *
  * 看板、釘選卡片、釘選搜尋與 PoB 複製都共用此模組，避免官方格式變動時各處分散維護。
  */
+import { isRecord } from './is-record';
 
 export type TradeItemModAffixKind = 'prefix' | 'suffix';
 
@@ -77,9 +78,6 @@ const TIER_CODE_PATTERN = /^([PS])(\d+)$/i;
 /** 官方詞綴代碼，例如 `stat.explicit.stat_3261801346`；格式不符的一律不寫進 DOM 屬性 */
 const STAT_FIELD_PATTERN = /^stat\.[a-z_]+\.[A-Za-z0-9_|.+-]{1,120}$/;
 const MAX_MOD_META_LENGTH = 256;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const GEM_FRAME_TYPE = 4;
 

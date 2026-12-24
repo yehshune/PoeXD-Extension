@@ -16,7 +16,7 @@ import {
   type PageFeatureId,
   type PageFeatureIssue,
 } from './page-feature-health';
-import type { Preferences } from './preferences-contract';
+import type { BooleanPreferenceKey, Preferences } from './preferences-contract';
 import type { SettingsSectionId } from './sidebar-modules';
 import { PAGE_FRAME_SELECTOR } from './trade-page-dom';
 import type { TradePageKind } from './trade-page-kind';
@@ -24,10 +24,6 @@ import { PAGE_GUIDE_MOCK_ATTR } from './trade-results-root';
 
 export type FeatureStatus = 'working' | 'off' | 'unchecked' | 'paused' | 'not-applicable';
 export type FeatureStatusGroup = 'filters' | 'results' | 'layout' | 'data';
-
-type BooleanPreferenceKey = {
-  [K in keyof Preferences]: Preferences[K] extends boolean ? K : never;
-}[keyof Preferences];
 
 export interface FeatureSetting {
   /** 全部關閉才算「已關閉」 */

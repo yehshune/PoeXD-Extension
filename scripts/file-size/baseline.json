@@ -15,7 +15,7 @@
   "tests/filter-controls.test.ts": 824,
   "tests/filter-type-dialog.test.ts": 1053,
   "tests/history-pane-contract.test.ts": 977,
-  "tests/live-search-fetch-rate-gate.test.ts": 1446,
+  "tests/live-search-fetch-rate-gate.test.ts": 1443,
   "tests/live-search-primary-runtime.test.ts": 1296,
   "tests/live-search-primary-view.test.ts": 5607,
   "tests/live-search-result-display.test.ts": 960,
@@ -33,7 +33,7 @@
   "tests/result-board-runtime.test.ts": 864,
   "tests/result-enhancement-host.test.ts": 845,
   "tests/search-record-module.test.ts": 828,
-  "tests/settings-pane.test.ts": 2316,
+  "tests/settings-pane.test.ts": 2314,
   "tests/sidebar-dialog.test.ts": 821,
   "tests/sidebar-navigation-controls.test.ts": 850,
   "tests/sidebar-scroll-foundation.test.ts": 848,
@@ -47,6 +47,6 @@
   "utils/bookmark-transfer.ts": 932,
   "utils/market-result-translator.ts": 1256,
   "utils/search-records.ts": 1041,
-  "utils/similar-item-search/craft.ts": 899,
+  "utils/similar-item-search/craft.ts": 894,
   "utils/similar-item-search/run.ts": 1268
 }

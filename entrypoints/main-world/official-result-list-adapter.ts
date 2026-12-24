@@ -18,9 +18,7 @@ import { isSimilarLocalId } from '@/utils/similar-search-rpc';
 import type { MainWorldBridge } from './bridge-bootstrap';
 import type { HostResultBatch, HostSearchObject, HostVuexStore } from './host-types';
 import { getVueStore } from './poe-runtime-reader';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+import { isRecord } from '@/utils/is-record';
 
 function readActive(
   store: HostVuexStore | null,
@@ -52,19 +50,29 @@ export function readResultList(store: HostVuexStore | null): ResultListSnapshot 
   ) as ResultListSnapshot;
 }
 
+/** 要寫入的那一批結果；顯示中的搜尋已換掉，或官方改版無法寫入時為 undefined */
+function readWritable(
+  { localId, searchId }: Pick<ResultListAppendRequest, 'localId' | 'searchId'>,
+  store: HostVuexStore | null,
+): { batch: HostResultBatch; commit: (write: () => void) => void } | undefined {
+  const active = readActive(store);
+  if (!store || typeof store._withCommit !== 'function' || !active) return undefined;
+  if (active.search.localId !== localId || active.search.id !== searchId) return undefined;
+  return { batch: active.batch, commit: (write) => store._withCommit?.(write) };
+}
+
 /** 接上清單裡還沒有的 id；顯示中的搜尋已經換掉時回傳 undefined，不寫入 */
 export function appendResultList(
   request: ResultListAppendRequest,
   store: HostVuexStore | null,
 ): number | undefined {
-  const active = readActive(store);
-  if (!store || typeof store._withCommit !== 'function' || !active) return undefined;
-  const { search, batch } = active;
-  if (search.localId !== request.localId || search.id !== request.searchId) return undefined;
+  const writable = readWritable(request, store);
+  if (!writable) return undefined;
+  const { batch, commit } = writable;
   const known = new Set(batch.result);
   const added = request.resultIds.filter((id) => !known.has(id));
   if (added.length > 0) {
-    store._withCommit(() => {
+    commit(() => {
       batch.result.push(...added);
     });
   }
@@ -76,10 +84,9 @@ export function queueResultList(
   request: ResultListQueueRequest,
   store: HostVuexStore | null,
 ): ResultListQueueResponse | undefined {
-  const active = readActive(store);
-  if (!store || typeof store._withCommit !== 'function' || !active) return undefined;
-  const { search, batch } = active;
-  if (search.localId !== request.localId || search.id !== request.searchId) return undefined;
+  const writable = readWritable(request, store);
+  if (!writable) return undefined;
+  const { batch, commit } = writable;
   const items = batch.items ?? {};
   const lastItem = batch.result.findLastIndex((id) => Object.hasOwn(items, id));
   const loadedCount = Math.min(batch.result.length, Math.max(request.loadedCount, lastItem + 1));
@@ -96,7 +103,7 @@ export function queueResultList(
   if (queued.length > 0) {
     const queuedIds = new Set(queued);
     const rest = waiting.filter((id) => !queuedIds.has(id));
-    store._withCommit(() => {
+    commit(() => {
       batch.result.splice(loadedCount, waiting.length, ...queued, ...rest);
     });
   }

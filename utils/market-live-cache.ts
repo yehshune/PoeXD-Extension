@@ -14,6 +14,7 @@
 import type { MarketTranslationLocale } from './market-translation';
 import type { MarketTradeDictionary } from './market-translation-data';
 import type { PoeVersion } from './trade-context';
+import { isRecord } from './is-record';
 
 const MARKET_LIVE_SCHEMA_VERSION = 1;
 export const MARKET_LIVE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -177,9 +178,6 @@ const ALL_CACHE_KEYS: readonly string[] = Object.freeze([
     ]),
   ),
 ]);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isStringMap = (value: unknown): value is Record<string, string> =>
   isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string');

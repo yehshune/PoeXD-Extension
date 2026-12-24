@@ -9,6 +9,7 @@ import type { CurrencyRateSnapshot, ListingPrice } from '@/utils/price-compariso
 import { toBoardEntry, type BoardEntry } from '@/utils/result-board/board-entry';
 import type { ResultBoardSession } from '@/utils/result-board/board-session';
 import {
+  ITEMS_PER_BATCH,
   buildNextBatchQuery,
   readPriceDirection,
   resolvePriceBound,
@@ -39,8 +40,6 @@ import type {
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 
-/** 官方一次 `/fetch` 最多 10 個 id */
-const FETCH_BATCH = 10;
 /** 官方 5 秒內只給 3 次搜尋，等到這麼久代表在等更長的額度恢復 */
 const WAITING_AFTER_MS = 8000;
 /** 官方物品抓取的額度以 4 秒計，留一點餘裕 */
@@ -104,7 +103,8 @@ export interface SellerFinderInput {
   version: PoeVersion;
   /** 要買的件數 */
   quantity: number;
-  rates?: CurrencyRateSnapshot;
+  /** 換算不同通貨的價位時才載入 */
+  loadRates?: () => Promise<CurrencyRateSnapshot | undefined>;
 }
 
 const IDLE: SellerFinderState = {
@@ -209,39 +209,46 @@ export class ResultBoardSellerFinder {
   async more(input: SellerFinderInput): Promise<void> {
     if (this.abort || !this.pending?.candidates.length) return;
     const { stop: _stop, ...state } = this.state;
-    await this.start({ ...state, phase: 'counting', done: 0, total: 0 }, (signal, update) =>
-      this.countNext(input, signal, update),
-    );
+    await this.start({ ...state, phase: 'counting', done: 0, total: 0 }, async (signal, update) => {
+      // 上次抓到一半就停下的賣家先補齊價格，才比得出總價
+      await this.priceKnown(input, signal, update);
+      await this.countNext(input, signal, update);
+    });
   }
 
   /** 要買的件數變多：補抓已查到的賣家還不知道的價格，不必再搜尋 */
-  async price({ version, quantity }: SellerFinderInput): Promise<void> {
-    const { pending } = this;
-    if (this.abort || !pending) return;
-    const remaining = this.openCandidates(this.state.sellers, quantity).length;
+  async price(input: SellerFinderInput): Promise<void> {
+    if (this.abort || !this.pending) return;
+    const { sellers } = this.state;
+    const remaining = this.openCandidates(sellers, input.quantity).length;
     if (remaining !== this.state.remaining) this.commit({ ...this.state, remaining });
-    const lacking = this.state.sellers.filter((seller) => needsPrices(seller, quantity));
-    if (lacking.length === 0) return;
+    if (!sellers.some((seller) => needsPrices(seller, input.quantity))) return;
     const { stop: _stop, ...state } = this.state;
-    const initial = { ...state, phase: 'pricing' as const, done: 0, total: lacking.length };
-    await this.start(initial, async (signal, update) => {
-      for (const [index, seller] of lacking.entries()) {
-        const priced = await this.readPrices(
-          version,
-          pending.list.league,
-          seller,
-          quantity,
-          signal,
-        );
-        this.assertRunning(signal);
-        update({
-          done: index + 1,
-          sellers: this.state.sellers.map((known) =>
-            known.account === seller.account ? { ...known, ...priced } : known,
-          ),
-        });
-      }
-    });
+    await this.start({ ...state, phase: 'pricing', done: 0, total: 0 }, (signal, update) =>
+      this.priceKnown(input, signal, update),
+    );
+  }
+
+  private async priceKnown(
+    { version, quantity }: SellerFinderInput,
+    signal: AbortSignal,
+    update: Update,
+  ): Promise<void> {
+    const lacking = this.state.sellers.filter((seller) => needsPrices(seller, quantity));
+    if (!this.pending || lacking.length === 0) return;
+    const { league } = this.pending.list;
+    update({ phase: 'pricing', done: 0, total: lacking.length });
+    for (const [index, seller] of lacking.entries()) {
+      const priced = await this.readPrices(version, league, seller, quantity, signal);
+      this.assertRunning(signal);
+      update({
+        done: index + 1,
+        sellers: this.state.sellers.flatMap((known) => {
+          if (known.account !== seller.account) return [known];
+          return priced.count < MIN_BULK_COUNT ? [] : [{ ...known, ...priced }];
+        }),
+      });
+    }
   }
 
   /**
@@ -295,15 +302,17 @@ export class ResultBoardSellerFinder {
     // 被 reset() 換掉之後，這一輪不得再寫入狀態
     const isCurrent = () => this.abort === abort;
     let waitTimer: ReturnType<typeof setTimeout> | undefined;
-    const update: Update = (patch) => {
-      if (!isCurrent()) return;
+    const commit = (next: SellerFinderState) => {
       clearTimeout(waitTimer);
       waitTimer = setTimeout(() => {
         if (isCurrent()) this.commit({ ...this.state, waiting: true });
       }, WAITING_AFTER_MS);
-      this.commit({ ...this.state, ...patch, waiting: false });
+      this.commit({ ...next, waiting: false });
     };
-    this.commit(initial);
+    const update: Update = (patch) => {
+      if (isCurrent()) commit({ ...this.state, ...patch });
+    };
+    commit(initial);
     let stop: SellerFinderStop | undefined;
     try {
       await task(abort.signal, update);
@@ -415,10 +424,11 @@ export class ResultBoardSellerFinder {
       fresh.forEach((id) => seen.add(id));
       const missing = fresh.filter((id) => !loaded.has(id));
       const fetched = await this.fetchEntries(input.version, list.league, missing, source, signal);
-      // 已售出的買不到，不能算進件數與總價
-      return fresh.flatMap((id) =>
-        marks[id] === 'sold' ? [] : (loaded.get(id) ?? fetched.get(id) ?? []),
-      );
+      // 已售出或只能密語的不能直接買，不算進件數與總價
+      return fresh.flatMap((id) => {
+        const entry = loaded.get(id) ?? fetched.get(id);
+        return entry?.instantBuyout && marks[id] !== 'sold' ? [entry] : [];
+      });
     };
     const toSamples = (entries: readonly BoardEntry[]): SellerSample[] =>
       entries.map(({ seller: { account, character } }, rank) => ({
@@ -435,12 +445,12 @@ export class ResultBoardSellerFinder {
       return { samples, sellers, complete };
     }
 
-    const base = resolvePriceBound({
+    const base = await resolvePriceBound({
       query: list.query,
       direction: 'asc',
       prices: cheapest.flatMap((entry) => (entry.price ? [entry.price] : [])),
       version: input.version,
-      ...(input.rates ? { rates: input.rates } : {}),
+      loadRates: input.loadRates,
     });
     const bound = base && nextSampleBound(list.query, base);
     const query = bound && buildNextBatchQuery(list.query, bound, 'asc');
@@ -478,30 +488,34 @@ export class ResultBoardSellerFinder {
     const seller = { ...candidate, ...listed, count: available };
     try {
       const priced = await this.readPrices(version, list.league, seller, quantity, signal);
-      return { seller: { ...seller, ...priced } };
+      return priced.count < MIN_BULK_COUNT ? {} : { seller: { ...seller, ...priced } };
     } catch (error) {
       // 件數已經查到，抓不到價格時照樣列出；原因交給呼叫端停下這一輪
       return { seller, error };
     }
   }
 
-  /** 由便宜到貴補抓價格，直到湊滿要買的件數（已下架的不算）或全部看完 */
+  /** 由便宜到貴補抓價格，直到湊滿要買的件數（已下架的不算）或全部看完；只能密語的從件數扣掉 */
   private async readPrices(
     version: PoeVersion,
     league: string,
-    seller: Pick<BulkSeller, 'searchId' | 'resultIds' | 'prices' | 'pricedCount'>,
+    seller: BulkSeller,
     quantity: number,
     signal: AbortSignal,
-  ): Promise<Pick<BulkSeller, 'prices' | 'pricedCount'>> {
-    const { searchId, resultIds } = seller;
-    let { prices, pricedCount } = seller;
+  ): Promise<Pick<BulkSeller, 'count' | 'resultIds' | 'prices' | 'pricedCount'>> {
+    const { searchId } = seller;
+    let { count, resultIds, prices, pricedCount } = seller;
     while (needsPrices({ prices, pricedCount, resultIds }, quantity)) {
-      const ids = resultIds.slice(pricedCount, pricedCount + FETCH_BATCH);
+      const ids = resultIds.slice(pricedCount, pricedCount + ITEMS_PER_BATCH);
       const entries = await this.fetchEntries(version, league, ids, searchId, signal);
-      prices = [...prices, ...ids.flatMap((id) => entries.get(id)?.price ?? [])];
-      pricedCount += ids.length;
+      const whisperOnly = new Set(ids.filter((id) => entries.get(id)?.instantBuyout === false));
+      const usable = ids.filter((id) => !whisperOnly.has(id));
+      prices = [...prices, ...usable.flatMap((id) => entries.get(id)?.price ?? [])];
+      pricedCount += usable.length;
+      resultIds = resultIds.filter((id) => !whisperOnly.has(id));
+      count -= whisperOnly.size;
     }
-    return { prices, pricedCount };
+    return { count, resultIds, prices, pricedCount };
   }
 
   private async fetchEntries(
@@ -512,8 +526,8 @@ export class ResultBoardSellerFinder {
     signal: AbortSignal,
   ): Promise<ReadonlyMap<string, BoardEntry>> {
     const entries = new Map<string, BoardEntry>();
-    for (let start = 0; start < ids.length; start += FETCH_BATCH) {
-      const batch = ids.slice(start, start + FETCH_BATCH);
+    for (let start = 0; start < ids.length; start += ITEMS_PER_BATCH) {
+      const batch = ids.slice(start, start + ITEMS_PER_BATCH);
       this.lastFetchAt = Date.now();
       const data = unwrap(await this.port.fetch(version, league, batch, searchId, signal));
       this.lastFetchAt = Date.now();

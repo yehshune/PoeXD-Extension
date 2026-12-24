@@ -5,35 +5,17 @@ export interface GuideRect {
   height: number;
 }
 
-export interface GuideSize {
+interface GuideSize {
   width: number;
   height: number;
 }
 
-export type GuidePlacement = 'bottom' | 'top' | 'right' | 'left' | 'center';
-
-export interface GuideBubblePosition {
-  top: number;
-  left: number;
-  placement: GuidePlacement;
-}
-
 const VIEWPORT_MARGIN = 8;
+/** 名稱標籤與外框的間距 */
+const LABEL_GAP = 12;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
-}
-
-function rectOverlapArea(a: GuideRect, b: GuideRect): number {
-  const overlapW = Math.max(
-    0,
-    Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left),
-  );
-  const overlapH = Math.max(
-    0,
-    Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top),
-  );
-  return overlapW * overlapH;
 }
 
 /** 外框比目標元素向外多留一點空間，避免貼住文字。 */
@@ -60,98 +42,18 @@ export function clampGuideRectToViewport(rect: GuideRect, viewport: GuideSize): 
   };
 }
 
-/**
- * 說明框擺在目標下方，放不下就上方，再不行就左右（例如側欄的直立導覽列）；
- * 沒有目標時置中。四個方向都放不下時，選擇與目標重疊面積最小的方位。結果一律夾在視窗內。
- */
-export function placeGuideBubble(
-  target: GuideRect | null,
-  bubble: GuideSize,
+/** 名稱標籤擺在外框下方，放不下就上方；外框比視窗還高時貼著視窗底部。左右一律不超出視窗。 */
+export function placeGuideLabel(
+  target: GuideRect,
+  label: GuideSize,
   viewport: GuideSize,
-  gap = 12,
-): GuideBubblePosition {
-  const maxLeft = viewport.width - bubble.width - VIEWPORT_MARGIN;
-  const maxTop = viewport.height - bubble.height - VIEWPORT_MARGIN;
-  if (!target) {
-    return {
-      top: clamp((viewport.height - bubble.height) / 2, VIEWPORT_MARGIN, maxTop),
-      left: clamp((viewport.width - bubble.width) / 2, VIEWPORT_MARGIN, maxLeft),
-      placement: 'center',
-    };
-  }
-
-  const centeredLeft = clamp(
-    target.left + target.width / 2 - bubble.width / 2,
-    VIEWPORT_MARGIN,
-    maxLeft,
-  );
-  const centeredTop = clamp(
-    target.top + target.height / 2 - bubble.height / 2,
-    VIEWPORT_MARGIN,
-    maxTop,
-  );
-  const below = target.top + target.height + gap;
-  const above = target.top - gap - bubble.height;
-  const right = target.left + target.width + gap;
-  const left = target.left - gap - bubble.width;
-  const fitsBelow = below + bubble.height <= viewport.height - VIEWPORT_MARGIN;
-  const fitsAbove = above >= VIEWPORT_MARGIN;
-  const fitsRight = right + bubble.width <= viewport.width - VIEWPORT_MARGIN;
-  const fitsLeft = left >= VIEWPORT_MARGIN;
-
-  // 高目標優先放左右，避免硬塞下方或重疊
-  const preferSide = target.height >= viewport.height * 0.4;
-  if (preferSide) {
-    if (fitsRight && fitsLeft) {
-      const rightSpace = viewport.width - (target.left + target.width);
-      const leftSpace = target.left;
-      return leftSpace >= rightSpace
-        ? { top: centeredTop, left, placement: 'left' }
-        : { top: centeredTop, left: right, placement: 'right' };
-    }
-    if (fitsRight) return { top: centeredTop, left: right, placement: 'right' };
-    if (fitsLeft) return { top: centeredTop, left, placement: 'left' };
-  }
-
-  if (fitsBelow) {
-    return { top: below, left: centeredLeft, placement: 'bottom' };
-  }
-  if (fitsAbove) {
-    return { top: above, left: centeredLeft, placement: 'top' };
-  }
-  if (fitsRight) {
-    return { top: centeredTop, left: right, placement: 'right' };
-  }
-  if (fitsLeft) {
-    return { top: centeredTop, left, placement: 'left' };
-  }
-
-  // 四側皆放不下時，選擇重疊面積最小的方位（若有指定關鍵高亮區則優先避開）
-  const candidatesByPlacement: Record<Exclude<GuidePlacement, 'center'>, GuideBubblePosition> = {
-    bottom: { top: clamp(below, VIEWPORT_MARGIN, maxTop), left: centeredLeft, placement: 'bottom' },
-    top: { top: clamp(above, VIEWPORT_MARGIN, maxTop), left: centeredLeft, placement: 'top' },
-    right: { top: centeredTop, left: clamp(right, VIEWPORT_MARGIN, maxLeft), placement: 'right' },
-    left: { top: centeredTop, left: clamp(left, VIEWPORT_MARGIN, maxLeft), placement: 'left' },
+): Pick<GuideRect, 'top' | 'left'> {
+  const maxLeft = viewport.width - label.width - VIEWPORT_MARGIN;
+  const maxTop = viewport.height - label.height - VIEWPORT_MARGIN;
+  const below = target.top + target.height + LABEL_GAP;
+  const above = target.top - LABEL_GAP - label.height;
+  return {
+    top: below > maxTop && above >= VIEWPORT_MARGIN ? above : clamp(below, VIEWPORT_MARGIN, maxTop),
+    left: clamp(target.left + target.width / 2 - label.width / 2, VIEWPORT_MARGIN, maxLeft),
   };
-  const order: readonly Exclude<GuidePlacement, 'center'>[] = preferSide
-    ? ['right', 'left', 'bottom', 'top']
-    : ['bottom', 'right', 'left', 'top'];
-
-  let best = candidatesByPlacement[order[0]!];
-  let bestTargetOverlap = Infinity;
-  for (const placement of order) {
-    const candidate = candidatesByPlacement[placement];
-    const box: GuideRect = {
-      top: candidate.top,
-      left: candidate.left,
-      width: bubble.width,
-      height: bubble.height,
-    };
-    const targetOverlap = rectOverlapArea(box, target);
-    if (targetOverlap < bestTargetOverlap) {
-      best = candidate;
-      bestTargetOverlap = targetOverlap;
-    }
-  }
-  return best;
 }

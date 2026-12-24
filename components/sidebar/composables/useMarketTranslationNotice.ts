@@ -15,8 +15,8 @@ import {
   type MarketTranslationPreferenceSnapshot,
 } from '@/utils/market-translation';
 import {
-  MARKET_TRANSLATION_LIVE_ATTR,
   readMarketTranslationLiveStatus,
+  watchMarketTranslationLiveStatus,
 } from '@/utils/market-translation-live-status';
 import { getPageLoadPreferences } from '@/utils/page-load-preferences';
 
@@ -28,7 +28,7 @@ export function useMarketTranslationNotice(
   current: MaybeRefOrGetter<Readonly<MarketTranslationPreferenceSnapshot> | null>,
 ): ComputedRef<MarketTranslationNotice> {
   const live = shallowRef(readMarketTranslationLiveStatus(document));
-  let observer: MutationObserver | undefined;
+  let stopWatching: (() => void) | undefined;
 
   // 沒有開頁時的偏好可比較時，以第一次讀到的為基準
   const firstSnapshot = shallowRef<Readonly<MarketTranslationPreferenceSnapshot> | null>(null);
@@ -45,13 +45,9 @@ export function useMarketTranslationNotice(
       live.value = readMarketTranslationLiveStatus(document);
     };
     sync();
-    observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: [MARKET_TRANSLATION_LIVE_ATTR],
-    });
+    stopWatching = watchMarketTranslationLiveStatus(document, sync);
   });
-  onBeforeUnmount(() => observer?.disconnect());
+  onBeforeUnmount(() => stopWatching?.());
 
   return computed(() => {
     const snapshot = toValue(current);

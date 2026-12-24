@@ -13,7 +13,7 @@ import {
   TRADE_ITEM_MOD_FIELDS,
   unwrapItemMarkup,
 } from '../trade-item-mods';
-import { isRecord } from './guards';
+import { isRecord } from '../is-record';
 import type { CraftAffix, RollRange } from './types';
 
 const MAX_LINE_LENGTH = 300;

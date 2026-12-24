@@ -10,7 +10,6 @@ import {
 } from './board-projection';
 
 export const MIN_OFFICIAL_SELLER_COUNT = 2;
-export const DEFAULT_MIN_SELLER_COUNT = MIN_OFFICIAL_SELLER_COUNT;
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 

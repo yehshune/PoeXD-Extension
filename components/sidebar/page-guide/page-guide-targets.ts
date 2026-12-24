@@ -12,14 +12,14 @@ import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
  */
 export type PageGuideNeed = 'results' | 'search-panel' | 'filters' | 'stat-filter';
 
-export interface PageGuideTarget {
+interface PageGuideTarget {
   selectors: readonly string[];
   needs?: PageGuideNeed;
 }
 
 const RESULT_ROW = `${TRADE_RESULTS_SELECTOR} .row[data-id]`;
 
-export const PAGE_GUIDE_TARGETS = {
+const PAGE_GUIDE_TARGETS = {
   'search-input': {
     selectors: ['.search-left .multiselect', '.search-left input', '.search-bar'],
     needs: 'search-panel',

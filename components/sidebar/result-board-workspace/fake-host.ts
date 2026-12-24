@@ -54,7 +54,7 @@ export interface FakeResultBoardWorkspaceHostState {
   /** 前往時是否先觸發「連結過期、重新整理中」回呼 */
   travelRefreshes: boolean;
   travelled: string[];
-  loads: Array<'next' | 'all' | { batches: number } | 'stop'>;
+  loads: Array<'all' | { batches: number } | 'stop'>;
   complete: boolean;
   continuationOutcome: ContinuationOutcome;
   continuations: number;
@@ -183,11 +183,9 @@ export function createFakeResultBoardWorkspaceHost(
     updateQuickFilterButtons(status) {
       state.quickFilterButtons.push(status);
     },
-    readEntryItem: (id) => cache.get(id)?.item,
     readEntrySearchLines: () => [],
     readEntryLeague: (id) => cache.get(id)?.league,
     isComplete: () => state.complete,
-    loadNext: () => void state.loads.push('next'),
     loadBatches: (batches) => void state.loads.push({ batches }),
     loadAll: () => void state.loads.push('all'),
     stopLoading: () => void state.loads.push('stop'),

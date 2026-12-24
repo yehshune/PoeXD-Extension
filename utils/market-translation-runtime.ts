@@ -9,6 +9,7 @@ import { resolveStoredDisplayLocale } from './preferences-contract';
 import {
   clearMarketTranslationLiveStatus,
   readMarketTranslationLiveStatus,
+  watchMarketTranslationLiveStatus,
   writeMarketTranslationLiveStatus,
 } from './market-translation-live-status';
 import {
@@ -45,6 +46,7 @@ import {
   observeOfficialTradeToasts,
   setTradeToastUiDictionary,
 } from './trade-toast-translation';
+import { isRecord } from './is-record';
 
 /** 等主執行緒閒置最多多久就照樣執行，避免頁面一直忙碌時結果列永遠不翻譯 */
 const RESULT_TRANSLATOR_IDLE_TIMEOUT_MS = 2000;
@@ -74,9 +76,6 @@ export interface MarketTranslationRuntimeDeps {
   scheduleIdle?(task: () => void): (() => void) | void;
   now?: () => number;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isRequest = (data: unknown): boolean =>
   isRecord(data) && data.source === MARKET_MESSAGE_SOURCE && data.type === 'request';
@@ -277,31 +276,57 @@ export async function startMarketTranslationRuntime(
     );
   };
 
+  /**
+   * 等 MAIN world 換好官方資料才啟用：官方介面沒有換成中文時，結果列與通知也維持英文。
+   * 逾時先請使用者重新整理；頁面忙完後才換好的話照樣啟用。
+   */
+  const activateWhenApplied = (loaded: LoadedTranslation) => {
+    const check = () => {
+      if (stopped || readMarketTranslationLiveStatus(deps.doc)?.status !== 'applied') return;
+      stopWatching();
+      clearTimeout(timer);
+      activate(loaded);
+    };
+    const timer = setTimeout(() => {
+      if (readMarketTranslationLiveStatus(deps.doc)?.status !== 'applying') return;
+      writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });
+    }, LIVE_ENABLE_TIMEOUT_MS);
+    const stopWatching = watchMarketTranslationLiveStatus(deps.doc, check);
+    addCleanup(() => {
+      clearTimeout(timer);
+      stopWatching();
+    });
+    check();
+  };
+
   /** 開頁時沒啟用：之後偏好改成需要漢化時載入字典並套用到目前頁面，失敗可再試 */
   const enableOnPreferenceChange = () => {
     let busy = false;
-    let activated = false;
+    let posted = false;
     const tryEnable = async () => {
       busy = true;
       writeMarketTranslationLiveStatus(deps.doc, { status: 'applying' });
       try {
-        const target = await readTranslationTarget(deps);
+        let target = await readTranslationTarget(deps);
+        let loaded: LoadedTranslation | null = null;
+        while (target && !loaded && !stopped) {
+          const candidate = await loadTranslation(deps, cache, target);
+          // 載入期間使用者可能又改了語言或關掉漢化，以最新的偏好為準
+          const current = await readTranslationTarget(deps);
+          if (current?.locale === target.locale && current.bilingual === target.bilingual) {
+            loaded = candidate;
+          }
+          target = current;
+        }
         if (stopped) return;
-        if (!target) {
+        if (!loaded) {
           clearMarketTranslationLiveStatus(deps.doc);
           return;
         }
-        const loaded = await loadTranslation(deps, cache, target);
-        if (stopped) return;
         latest = createPayloadMessage(loaded.payload);
+        posted = true;
         deps.post(latest);
-        activated = true;
-        activate(loaded);
-        const timer = setTimeout(() => {
-          if (readMarketTranslationLiveStatus(deps.doc)?.status !== 'applying') return;
-          writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });
-        }, LIVE_ENABLE_TIMEOUT_MS);
-        addCleanup(() => clearTimeout(timer));
+        activateWhenApplied(loaded);
       } catch (error) {
         console.warn('[PoeXD] 市集漢化套用到目前頁面失敗，需要重新整理:', error);
         if (!stopped) writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });
@@ -311,7 +336,7 @@ export async function startMarketTranslationRuntime(
     };
     addCleanup(
       deps.subscribeStorage((changes) => {
-        if (stopped || busy || activated) return;
+        if (stopped || busy || posted) return;
         if (changes.marketTranslation?.newValue === false) {
           clearMarketTranslationLiveStatus(deps.doc);
           return;

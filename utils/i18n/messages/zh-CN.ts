@@ -4,7 +4,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   // Manifest / Extension identity
   'ext.name': 'PoeXD 交易助手',
   'ext.description':
-    '流放之路 Path of Exile 官方交易市集中文化工具（PoE 1 & 2）：提供简繁汉化与中英对照、PoB 购物清单与 pobb.in 翻译、线上搜索主控台、词缀筛选与书签管理。',
+    '流放之路 Path of Exile 官方交易市集中文化工具（PoE 1 & 2）：提供简繁汉化与中英对照、PoB 购物清单与 pobb.in 翻译、在线搜索主控台、词缀筛选与书签管理。',
 
   // Common
   'common.confirm': '确认',
@@ -27,11 +27,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'common.filterTag.itemLevel': '物品等级 {range}',
   'common.filterTag.modTag': '标签「{tag}」',
   'common.filterTag.excludeModTag': '排除标签「{tag}」',
-  'common.filterTag.price': '价格 {range}',
-  'common.filterTag.mods': '词缀 ({count})',
-  'common.filterTag.hiddenSellers': '已隐藏 {count} 位卖家',
-  'common.filterTag.minSellerItems': '至少 {count} 件直购',
-  'common.filterTag.seller': '卖家「{seller}」',
   'common.filterTag.status': '状态「{status}」',
   'common.whisperOnly': '需私信',
   'common.sellerLabel': '卖家：{name}',
@@ -48,9 +43,9 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'common.openSearch': '打开搜索',
   'common.searchPreview': '搜索条件',
   'common.invalid': '已失效',
-  'common.sendToConsole': '送入线上搜索主控台',
+  'common.sendToConsole': '送入在线搜索主控台',
   'common.sendToConsoleFailed': '送入主控台失败',
-  'common.openLiveSearch': '使用线上搜索打开',
+  'common.openLiveSearch': '使用在线搜索打开',
   'common.addToBookmarks': '加入书签',
   'common.selectItemCategory': '选择物品类别',
   'common.clearValues': '清除数值',
@@ -91,7 +86,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageHealth.feature.filterTitles': '筛选栏位名称',
   'pageHealth.feature.filterReorder': '拖拽排序筛选',
   'pageHealth.feature.statGroupButton': '分组模板按钮',
-  'pageHealth.feature.sendToConsole': '送入在线搜索控制台',
+  'pageHealth.feature.sendToConsole': '送入在线搜索主控台',
   'pageHealth.feature.twoColumn': '双栏布局',
   'pageHealth.feature.searchRecord': '搜索记录',
   'pageHealth.feature.inputHelpers': '快捷键与数值输入辅助',
@@ -137,7 +132,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.group.sidebar': 'PoeXD 侧边栏',
   'settings.section.localization': '语言与市集汉化',
   'settings.section.pageLayout': '官网布局与页面',
-  'settings.section.filterShortcuts': '快捷筛选',
   'settings.section.searchHotkeys': '搜索表单与快捷键',
   'settings.section.resultDisplay': '搜索结果增强',
   'settings.section.appearance': '侧边栏外观',
@@ -259,7 +253,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.theme.custom.importInvalid': 'JSON 格式无效或缺少有效色码',
 
   'settings.displayLocale.label': '语言',
-  'settings.displayLocale.infoAria': '语言说明',
   'settings.displayLocale.tooltip':
     '设置扩展界面与词缀、物品等游戏数据的显示语言（默认根据网站与浏览器语言自动检测）',
   'settings.displayLocale.option.auto': '自动检测',
@@ -306,22 +299,17 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
 
   // Settings Pane - Trade Features
   'settings.tierHelper.label': 'T 阶快捷按钮',
-  'settings.tierHelper.infoAria': 'T 阶快捷按钮说明',
 
   'settings.affixSelector.label': '词缀选择器',
-  'settings.affixSelector.infoAria': '词缀选择器说明',
   'settings.numberInputWheelGuard.label': '滚轮不改变数值栏位',
-  'settings.numberInputWheelGuard.infoAria': '滚轮不改变数值栏位说明',
   'settings.numberInputWheelGuard.tooltip':
     'Chrome／Edge 默认在数值栏位（如词缀 min／max）聚焦时，滚轮会增减数值。开启后滚轮只滚动页面，避免误改数值（Firefox 默认就不会改数值）',
   'settings.numberInputWheelGuard.keywords': '滚轮 误触 最小 最大 词缀数值 wheel scroll',
 
   'settings.autoTitle.label': '使用物品名称替换网页标题',
-  'settings.autoTitle.infoAria': '使用物品名称替换网页标题说明',
   'settings.autoTitle.tooltip': '将浏览器标签页标题自动替换为当前搜索的物品名称',
 
   'settings.priceComparison.label': '价格换算',
-  'settings.priceComparison.infoAria': '价格换算说明',
   'settings.priceComparison.tooltip':
     '置顶物品也会显示换算价。国际服汇率来自 poe.ninja，台服来自官方通货交易所。关闭后不影响价格排序与筛选。',
   'settings.priceConversionCurrency.label': '换算单位',
@@ -330,7 +318,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.priceConversionCurrency.auto': '自动',
 
   'settings.resultModHighlight.label': '结果词缀高亮',
-  'settings.resultModHighlight.infoAria': '结果词缀高亮说明',
   'settings.resultModHighlight.appearance.toggle': '自定义高亮样式与颜色',
   'settings.resultModHighlight.previewNormal': '+42% 火焰抗性',
   'settings.resultModHighlight.previewMatched': '+108 最大生命',
@@ -351,25 +338,19 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModHighlight.color.option.amber': '琥珀橘',
   'settings.resultModHighlight.color.option.violet': '绯紫',
   'settings.resultModQuickFilter.label': '结果词缀快筛',
-  'settings.resultModQuickFilter.infoAria': '结果词缀快筛说明',
   'settings.resultModRanges.label': '词缀阶级与数值范围',
   'settings.resultModHoverGuide.label': '悬停词缀横向对齐高亮',
-  'settings.resultModHoverGuide.infoAria': '悬停词缀横向对齐高亮说明',
   'settings.resultModHoverGuide.tooltip':
     '鼠标移到搜索结果的词缀行时，显示整行柔和横带与左侧暖金细线，方便从左侧词缀横向对齐右侧阶级、数值范围与快筛按钮',
   'settings.resultExternalLinks.label': 'PoEDB 链接',
-  'settings.resultExternalLinks.infoAria': 'PoEDB 链接说明',
   'settings.resultQuickFilter.label': '结果筛选与卖家面板',
-  'settings.resultQuickFilter.keywords': '搜索结果看板 二次筛选 卖家数量 找大量卖家',
+  'settings.resultQuickFilter.keywords': '二次筛选 卖家数量 找大量卖家',
   'settings.resultSimilarSearch.label': '找相似按钮',
-  'settings.resultSimilarSearch.infoAria': '找相似按钮说明',
   'settings.resultSimilarSearch.tooltip': '关闭后仍可从侧边栏的置顶物品找相似。',
   'settings.resultPobCopy.label': '复制 PoB 物品文字',
-  'settings.resultPobCopy.infoAria': '复制 PoB 物品文字说明',
   'settings.resultPobCopy.tooltip': '台服与腾讯服页面会自动转成英文。',
 
   'settings.pureBackground.label': '隐藏官方网页背景',
-  'settings.pureBackground.infoAria': '隐藏官方网页背景说明',
   'settings.pureBackground.tooltip': '移除官方交易网站背景底图与特效，呈现简洁纯色背景以提高可读性',
 
   'settings.twoColumnLayout.label': '宽屏双栏布局',
@@ -398,18 +379,15 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'twoColumnLayout.scrollTop.tooltip': '回到结果顶端',
 
   'settings.marketTranslation.label': '市集汉化',
-  'settings.marketTranslation.infoAria': '市集汉化说明',
   'settings.marketTranslation.tooltip':
     '把国际服英文市集的界面、筛选器与搜索结果显示为中文，依「语言」设置采用台服（繁体）或腾讯服（简体）的官方用语。只改变显示、不影响搜索内容；开启后直接应用，关闭或切换语言需要刷新页面',
   'settings.marketTranslation.bilingualGroup': '中英并列',
   'settings.marketTranslationBilingual.label': '筛选下拉菜单',
   'settings.marketTranslationBilingual.description': '显示「中文 (English)」，打英文也搜得到',
-  'settings.marketTranslationBilingual.infoAria': '筛选下拉菜单英文原文说明',
   'settings.marketTranslationBilingual.tooltip':
     '词缀、通货与物品的下拉菜单同时显示中文与英文原文（例如「属性需求提高 #% (#% increased Attribute Requirements)」），中英文都搜得到。筛选器名称只显示中文；切换后刷新页面生效',
   'settings.marketTranslationResultBilingual.label': '搜索结果词缀',
   'settings.marketTranslationResultBilingual.description': '词缀下方附淡色英文原文，切换立即生效',
-  'settings.marketTranslationResultBilingual.infoAria': '搜索结果词缀英文原文说明',
   'settings.marketTranslationResultBilingual.tooltip':
     '在搜索结果的每条词缀下方以淡色小字显示英文原文，方便核对数值与英文用语；切换后立即生效',
   'settings.marketTranslation.localeHint': '需将「语言」设为繁体中文或简体中文，市集汉化才会生效',
@@ -439,7 +417,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '开启市集汉化时一并翻译 pobb.in 页面上的装备、宝石、天赋与摘要（沿用上方语言与中英并列设置，刷新 pobb.in 页面后生效）',
 
   'settings.itemNormalizer.label': '符文试算',
-  'settings.itemNormalizer.infoAria': '符文试算说明',
 
   // Settings Pane - Bookmarks & History local popovers
   'settings.bookmarkBtnPosition.label': '添加书签按钮位置',
@@ -462,13 +439,13 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   // Settings Pane - Sidebar Modules & navigation
   'settings.section.modules': '侧边栏模块',
   'settings.modules.enabledCount': '已开启 {count} / {total}',
-  'settings.modules.item.live-search.label': '在线搜索控制台入口',
+  'settings.modules.item.live-search.label': '在线搜索主控台入口',
   'settings.modules.item.market-analytics.label': '市集统计',
   'settings.modules.item.history.description': '关闭后也会停止写入搜索历史，已有的历史会保留。',
   'settings.modules.item.stat-group-template.description': '关闭后也会隐藏“添加属性组合”旁的菜单。',
   'settings.modules.item.pinned-items.description': '关闭后也会隐藏结果上的置顶按钮。',
   'settings.modules.item.live-search.description':
-    '关闭后也会隐藏页面与菜单上的“送入主控台”，已打开的控制台不受影响。',
+    '关闭后也会隐藏页面与菜单上的“送入主控台”，已打开的主控台不受影响。',
   'settings.modules.item.market-analytics.description':
     '会在后台同步。关闭后停止抓取、同步与交易记录页的同步栏，也会隐藏导航栏按钮；已封存的记录会保留。PoE 1 与 PoE 2 都关闭时，市集统计页与扩展弹窗的入口也会关闭。',
   'settings.marketTranslation.keywords': '翻译 中文化',
@@ -960,7 +937,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'mercenaryPicker.apply': '应用到此群组',
   'mercenaryPicker.applyBatch': '新增群组',
   'injectedControls.sendToConsole': '送入主控台',
-  'injectedControls.sendToConsoleTitle': '将当前搜索条件送入实时搜索控制台监听',
+  'injectedControls.sendToConsoleTitle': '将当前搜索条件送入在线搜索主控台监听',
   'injectedControls.cannotGetUrl': '无法获取当前搜索网址',
   'injectedControls.unnamedSearch': '未命名搜索',
   'tierDropdown.triggerTitle': '此词缀阶级设置',
@@ -1396,7 +1373,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'statGroupTemplate.dialog.emptyFormNotice': '目前搜索页面尚未新增任何词缀群组',
   'statGroupTemplate.dialog.saveBtn': '保存群组',
   'statGroupTemplate.host.trigger': '常用 ▾',
-  'statGroupTemplate.host.tooltip': '保存当前词缀或套用已保存的常用词缀群组',
   'statGroupTemplate.toast.saved': '已成功保存常用词缀群组「{name}」',
   'statGroupTemplate.toast.updated': '已存回常用词缀分组「{name}」',
   'statGroupTemplate.toast.deleted': '已删除常用词缀群组「{name}」',
@@ -1405,7 +1381,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'statGroupTemplate.error.notFound': '找不到指定的常用词缀分组',
 
   // LiveSearch Primary Page / Console
-  'liveSearch.console.title': '线上搜索主控台',
+  'liveSearch.console.title': '在线搜索主控台',
   'liveSearch.console.tabBookmarks': '从书签挑选',
   'liveSearch.console.tabUrl': '输入搜索网址',
   'liveSearch.console.addConnectionTitle': '新增搜索连接',
@@ -1665,7 +1641,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.presentation.alreadyEnqueued': '「{name}」已在主控台中',
   'liveSearch.settings.maxResultsLabel': '结果展示条数上限',
   'liveSearch.settings.maxResultsDesc':
-    '控制台结果区最多保留的条数，超过时自动移除最旧的结果，避免大量卡片造成页面卡顿。',
+    '主控台结果区最多保留的条数，超过时自动移除最旧的结果，避免大量卡片造成页面卡顿。',
   'liveSearch.settings.rateLimitPolicyTitle': '查询次数用完时',
   'liveSearch.settings.fetchOrderLabel': '排队时先抓哪一笔',
   'liveSearch.settings.fetchOrderNewest': '最新优先',
@@ -1765,8 +1741,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.tempDialog.autoNameHint': '留空将自动推导名称',
   'liveSearch.tempDialog.startBtn': '开始',
   'liveSearch.tempDialog.enableBookmarksFailed': '启用书签失败',
-  'liveSearch.primary.notInitialized': '线上搜索主控台尚未完成初始化',
-  'liveSearch.primary.notInitializedHint': '请确认目前已于交易页面启动线上搜索主控台。',
+  'liveSearch.primary.notInitialized': '在线搜索主控台尚未完成初始化',
+  'liveSearch.primary.notInitializedHint': '请确认目前已于交易页面启动在线搜索主控台。',
   'liveSearch.primary.switchLeagueTitle': '切换联盟 (目前：{league})',
   'liveSearch.primary.switchLeagueConfirmTitle': '切换联盟',
   'liveSearch.primary.switchLeagueConfirm':
@@ -1834,10 +1810,10 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.rateLimit.restricted': '限制中，剩 {seconds} 秒',
   'liveSearch.rateLimit.expired': '已过区间',
   'liveSearch.rateLimit.expiredTitle':
-    '上次更新后已超过 {span}且控制台没有再发送 fetch，这段区间的次数应已归零；同账号或 IP 的其他标签页仍可能计入',
+    '上次更新后已超过 {span}且主控台没有再发送 fetch，这段区间的次数应已归零；同账号或 IP 的其他标签页仍可能计入',
   'liveSearch.rateLimit.updatedAgo': '{age}前更新',
   'liveSearch.rateLimit.note':
-    '次数是滚动区间内已发送的请求数，只在控制台发送 fetch 时更新；同账号或 IP 的其他标签页也会计入。',
+    '次数是滚动区间内已发送的请求数，只在主控台发送 fetch 时更新；同账号或 IP 的其他标签页也会计入。',
   'liveSearch.rateLimit.unitSeconds': '{n} 秒',
   'liveSearch.rateLimit.unitMinutes': '{n} 分钟',
   'liveSearch.rateLimit.unitHours': '{n} 小时',
@@ -1942,7 +1918,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'guide.group.layout': '布局',
   'guide.group.sidebar': '侧边栏',
   'guide.search.placeholder': '搜索功能',
-  'guide.search.empty': '找不到「{query}」，试试功能名称，例如「书签」',
+  'guide.search.empty': '找不到“{query}”。这里只列功能用法，其他选项请到系统设置搜索',
   'guide.action.open': '打开',
   'guide.action.howTo': '看用法',
   'guide.action.moreSettings': '更多设置',
@@ -1965,6 +1941,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'guide.resultQuickFilter.step2': '开启卖家筛选，结果右侧会列出卖家，点一位只看他的物品。',
   'guide.resultQuickFilter.step3':
     '在卖家列表按「找大量卖家」，比较向同一人买多件的总价。这一步会用到官方搜索次数。',
+  'guide.resultQuickFilter.step4':
+    '按价格排序时，结果载入完后点列表下方的“接续下一批”，继续看后面的价位。',
   'guide.modQuickFilter.summary': '看到想要或不要的词缀，直接从结果加进筛选。',
   'guide.modQuickFilter.step1': '鼠标移到结果的词缀上，按「+」加入，或按「−」排除。',
   'guide.modQuickFilter.step2': '条件加好后，再按官方的搜索按钮。',
@@ -1974,6 +1952,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'guide.priceComparison.summary': '把不同通货的报价换成同一种，方便比较。',
   'guide.priceComparison.step1': '换算价会自动出现在标价旁。',
   'guide.priceComparison.step2': '想固定用某种通货，到「更多设置」选「换算单位」。',
+  'guide.priceComparison.keywords': '汇率 换算 通货',
   'guide.modHighlight.summary': '标出符合筛选条件的词缀。',
   'guide.modHighlight.step1': '用词缀条件搜索后，结果里符合的词缀会自动标示。',
   'guide.modHighlight.step2': '样式和颜色在「更多设置」调整。',
@@ -2014,6 +1993,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'guide.liveSearch.summary': '同时监听多条搜索，有新物品上架就提醒你。',
   'guide.liveSearch.step1': '设置好条件后，按「送入主控台」。',
   'guide.liveSearch.step2': '保持主控台标签页开着，新物品会出现在那里。',
+  'guide.liveSearch.keywords': 'live search 实时搜索 监听',
   'guide.marketAnalytics.summary': '把官方的售出记录存下来，统计收入。',
   'guide.marketAnalytics.step1': '打开官方的交易记录页，PoeXD 会自动存下售出记录。',
   'guide.marketAnalytics.step2': '到市集统计查看收入与每件物品的售出记录。',
@@ -2222,21 +2202,23 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.only': '只有 {count} 件',
   'resultBoard.bulkSellers.loadLimited': '官方暂时限制载入物品，请稍等再点一次',
   'resultBoard.bulkSellers.waiting': '{progress}，等候官方限速',
-  'resultBoard.bulkSellers.empty': '没有找到持有多件的卖家',
+  'resultBoard.bulkSellers.empty': '没有找到可直接购买多件的卖家',
   'resultBoard.bulkSellers.open': '{seller}：共 {count} 件，点一下只看他的物品（不必再搜索）',
   'resultBoard.bulkSellers.openPart':
     '{seller}：共 {count} 件，点一下只看最便宜的 {listed} 件（不必再搜索）',
   'resultBoard.bulkSellers.showAll': '取消只看这位卖家',
   'resultBoard.bulkSellers.notShown': '这位卖家可直接购买的物品不足 2 件，无法在这里显示',
+  'resultBoard.bulkSellers.filteredOut':
+    '这位卖家的物品都被当前的二次筛选或隐藏卖家挡住，清除后就能看到',
   'resultBoard.bulkSellers.changed': '搜索已经更换，请重新找大量卖家',
   'resultBoard.bulkSellers.stopped': '已停止，只列出查到的',
-  'resultBoard.bulkSellers.rateLimited': '官方限制搜索次数，只列出查到的',
+  'resultBoard.bulkSellers.rateLimited': '官方限制请求次数，只列出查到的',
   'resultBoard.bulkSellers.failed': '查询中断，只列出查到的',
   'resultBoard.bulkSellers.more': '继续找',
   'resultBoard.bulkSellers.moreHint': '再找一位凑得满的卖家，最多用 {count} 次搜索',
   'resultBoard.bulkSellers.again': '重新查一次',
   'resultBoard.searchQuota.left': '搜索剩 {count} 次',
-  'resultBoard.searchQuota.restricted': '搜索限制中，剩 {seconds} 秒',
+  'resultBoard.searchQuota.restricted': '搜索限制中，剩 {time}',
   'resultBoard.searchQuota.title': '官方搜索额度（{age}前更新）',
   'resultBoard.searchQuota.window': '近 {span}：已用 {used}/{limit} 次',
   'resultBoard.searchQuota.low': '剩余次数可能不够：找大量卖家最多用 {count} 次',
@@ -2252,7 +2234,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.nextBatch.blocked': '其余物品和已列出的价位太接近，无法再接续；可缩小搜索条件',
   'resultBoard.nextBatch.noPrice': '看不出最后一条的价格，这次搜索无法接续',
   'resultBoard.nextBatch.failed': '接续搜索失败，请稍后再试',
-  'resultBoard.nextBatch.waitLimited': '官方搜索限制中，请约 {seconds} 秒后再试',
+  'resultBoard.nextBatch.waitLimited': '官方搜索限制中，请约 {time}后再试',
   'resultBoard.load.stop.noButton': '找不到官方的「载入更多」按钮',
   'resultBoard.load.stop.failed': '官方载入失败，已停止',
   'resultBoard.load.stop.timeout': '官方没有响应，已停止',
@@ -2296,7 +2278,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.hidden.restore': '显示已隐藏的卖家（{count}）',
   'resultBoard.mark.visited': '已前往',
   'resultBoard.action.locate': '在官方结果中定位',
-  'resultBoard.action.hideSeller': '在这次看板中隐藏这位卖家',
+  'resultBoard.action.hideSeller': '在这次搜索中隐藏这位卖家',
   'resultBoard.locateFailed': '官方结果列中找不到这条结果',
   'resultBoard.travelUnavailable': '这条结果目前无法直接前往藏身处',
   'resultBoard.travelRefreshing': '前往藏身处的链接已过期，正在刷新这条结果…',

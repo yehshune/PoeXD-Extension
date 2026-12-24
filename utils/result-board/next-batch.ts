@@ -9,9 +9,13 @@ import {
   type ListingPrice,
 } from '@/utils/price-comparison';
 import type { PoeVersion } from '@/utils/trade-context';
+import { isRecord } from '@/utils/is-record';
 
 /** 一次搜尋接續後最多列出的結果數（每批要 1～4 次 search，每 10 筆 1 次 fetch，不讓請求無限累加） */
 export const MAX_LISTED_RESULTS = 300;
+
+/** 官方一次 `/fetch` 最多 10 個 id，「讀取更多」每次也是 10 筆 */
+export const ITEMS_PER_BATCH = 10;
 
 export type PriceDirection = 'asc' | 'desc';
 
@@ -35,13 +39,13 @@ const CONVERSION_MARGIN = 0.7;
 const LOOSEN_CONVERTED = 0.5;
 /** 最後幾筆內有基準通貨標價時直接用它，重複的筆數有限又不必換算 */
 const EXACT_ANCHOR_WINDOW = 20;
+/** 沒有匯率可換算時，離清單末端這麼近的標價還用得上；再遠，整批都是列過的 */
+const EXACT_FALLBACK_WINDOW = 40;
 /** 同價物品塞滿一整批時，跨到下一個價位的倍率 */
 const STEP_EXACT = 1.001;
 /** 換算的界線已往回放寬，倍率要大到能真的跨過去 */
 const STEP_CONVERTED = 1.6;
 
-const isRecord = (value: unknown): value is QueryRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const recordOf = (value: unknown): QueryRecord => (isRecord(value) ? value : {});
 const round = (value: number): number => Number(value.toPrecision(8));
 
@@ -56,28 +60,42 @@ function readPriceFilter(query: QueryRecord): QueryRecord {
   return group.disabled === true ? {} : recordOf(recordOf(group.filters).price);
 }
 
-/** 接續的價格界線；`prices` 依清單順序。看不出最後的價位時為 undefined */
-export function resolvePriceBound(input: {
+interface PriceBoundInput {
   query: QueryRecord;
   direction: PriceDirection;
+  /** 依清單順序 */
   prices: readonly ListingPrice[];
   version: PoeVersion;
-  rates?: CurrencyRateSnapshot;
-}): PriceBound | undefined {
-  const { query, direction, prices, version, rates } = input;
-  const option = readPriceFilter(query).option;
-  const unit =
-    typeof option === 'string' && option && !EQUIVALENT_OPTIONS.has(option)
-      ? option
-      : BASE_CURRENCY[version];
-  const exactIndex = prices.findLastIndex((price) => price.currency === unit);
-  const exact =
-    exactIndex >= 0 ? { amount: prices[exactIndex].amount, exact: true as const } : undefined;
-  if (exact && prices.length - exactIndex <= EXACT_ANCHOR_WINDOW) return exact;
+}
 
+function readPriceUnit({ query, version }: PriceBoundInput): string {
+  const { option } = readPriceFilter(query);
+  return typeof option === 'string' && option && !EQUIVALENT_OPTIONS.has(option)
+    ? option
+    : BASE_CURRENCY[version];
+}
+
+/** 最後 `window` 筆內以搜尋單位標的價，不必換算 */
+function findExactBound(input: PriceBoundInput, window: number): PriceBound | undefined {
+  const unit = readPriceUnit(input);
+  const price = input.prices.slice(-window).findLast(({ currency }) => currency === unit);
+  return price && { amount: price.amount, exact: true };
+}
+
+/** 接續的價格界線，真的要換算時才載入匯率；看不出最後的價位時為 undefined */
+export async function resolvePriceBound(
+  input: PriceBoundInput & { loadRates?: () => Promise<CurrencyRateSnapshot | undefined> },
+): Promise<PriceBound | undefined> {
+  const nearby = findExactBound(input, EXACT_ANCHOR_WINDOW);
+  if (nearby) return nearby;
+
+  const { direction, prices, loadRates } = input;
+  const rates = await loadRates?.();
   const last = convertPrice(prices.at(-1), rates);
-  const unitRate = convertPrice({ amount: 1, currency: unit }, rates);
-  if (last === undefined || last <= 0 || !unitRate) return exact;
+  const unitRate = convertPrice({ amount: 1, currency: readPriceUnit(input) }, rates);
+  if (last === undefined || last <= 0 || !unitRate) {
+    return findExactBound(input, EXACT_FALLBACK_WINDOW);
+  }
   const amount = last / unitRate;
   return {
     amount: round(direction === 'asc' ? amount * CONVERSION_MARGIN : amount / CONVERSION_MARGIN),

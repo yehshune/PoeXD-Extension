@@ -2,6 +2,7 @@
  * 找相似（ADR-0020 Decision 6）跨 world RPC 合約：每一批結果都是官方 store 裡的一個合成 search。
  * 合成 search 的 localId 一律帶 `poexd_similar_` 前綴，Main World 只會建立、覆寫或移除這些 search。
  */
+import { isRecord } from './is-record';
 
 export const SIMILAR_SEARCH_LOCAL_ID_PREFIX = 'poexd_similar_';
 /** 一批最多的物品數（一次放寬搜尋最多 100 個 id） */
@@ -87,9 +88,6 @@ export interface SimilarSearchRpcMethodMap {
 
 type Validation<T> = { ok: true; value: T } | { ok: false };
 const INVALID: Validation<never> = { ok: false };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function readNonEmptyString(value: unknown, maxLength = MAX_ID_LENGTH): string | undefined {
   if (typeof value !== 'string') return undefined;

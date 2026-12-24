@@ -153,6 +153,20 @@ describe('installTwoColumnHint', () => {
     expect(hint()).toBeNull();
   });
 
+  it('自己開過雙欄就算看過，關掉後不再提示', async () => {
+    const { preferences, read } = await setup({ prefs: { enableTwoColumnLayout: true } });
+    expect(read().twoColumnHintDone).toBe(true);
+    await preferences.update({ enableTwoColumnLayout: false });
+    await flush();
+    expect(hint()).toBeNull();
+  });
+
+  it('官方清空結果時一起收起', async () => {
+    await setup();
+    dispatchPoeEvent('poexd-results-cleared');
+    expect(hint()).toBeNull();
+  });
+
   it('在其他分頁回答過就收起', async () => {
     const { store } = await setup();
     expect(hint()).not.toBeNull();

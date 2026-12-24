@@ -28,6 +28,7 @@ import {
 } from '@/utils/sidebar-modules';
 import { createVersionedStorageKeys, readStorageValue } from '@/utils/storage-contracts';
 import type { PoeVersion } from '@/utils/trade-context';
+import { resolveToggleHotkey } from '@/utils/toggle-hotkey';
 import { SIDEBAR_NAV_TABS } from '../sidebar-module-presentation';
 
 export interface UseSidebarPreferencesSyncOptions {
@@ -171,8 +172,7 @@ export function useSidebarPreferencesSync({
         previewFontSizeScale.value = null;
       }
       densityScale.value = snapshot.densityScale;
-      toggleHotkey.value =
-        snapshot.enableHotkeys === false ? '' : (snapshot.hotkeyToggleSidebar ?? '');
+      toggleHotkey.value = resolveToggleHotkey(snapshot);
       const nextModulePrefs = Object.fromEntries(
         SIDEBAR_MODULE_PREFERENCE_KEYS.map((key) => [key, snapshot[key] !== false]),
       ) as Record<SidebarModulePreferenceKey, boolean>;

@@ -46,7 +46,8 @@ export type ContinuationOutcome =
 
 export interface ContinuationInput {
   version: PoeVersion;
-  rates?: CurrencyRateSnapshot;
+  /** 換算最後的價位時使用 */
+  loadRates?: () => Promise<CurrencyRateSnapshot | undefined>;
 }
 
 export interface ContinuationPort extends Pick<SellerFinderPort, 'read' | 'search'> {
@@ -197,12 +198,13 @@ export class ResultBoardContinuation {
     const listed = board.ledger.entries.flatMap(({ id, price }) =>
       price && !board.queuedIds?.has(id) ? [{ id, price }] : [],
     );
-    const bound = resolvePriceBound({
+    const bound = await resolvePriceBound({
       query: list.query,
       direction,
       prices: listed.map(({ price }) => price),
       ...input,
     });
+    if (signal.aborted) return { kind: 'search-changed' };
     if (!bound) return { kind: 'no-price' };
 
     const known = new Set(list.resultIds);

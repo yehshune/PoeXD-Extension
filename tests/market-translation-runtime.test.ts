@@ -14,6 +14,7 @@ import { readMarketDropdownLocale } from '@/utils/market-translation';
 import {
   clearMarketTranslationLiveStatus,
   readMarketTranslationLiveStatus,
+  writeMarketTranslationLiveStatus,
 } from '@/utils/market-translation-live-status';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import {
@@ -337,6 +338,8 @@ describe('startMarketTranslationRuntime', () => {
       status: 'applying',
     });
     await vi.waitFor(() => expect(h.posted).toHaveLength(2));
+    // 頁面太忙而逾時，之後才換好也要啟用
+    writeMarketTranslationLiveStatus(h.doc, { status: 'failed' });
     expect(h.posted[1]).toMatchObject({
       type: 'payload',
       payload: { locale: 'zh-TW' },
@@ -345,6 +348,15 @@ describe('startMarketTranslationRuntime', () => {
     h.receive(createRequestMessage());
     expect(h.posted[2]).toEqual(h.posted[1]);
 
+    // 官方介面換好之前先不翻結果列
+    await h.runIdle();
+    expect(row.textContent).not.toContain('精魂');
+    writeMarketTranslationLiveStatus(h.doc, {
+      status: 'applied',
+      locale: 'zh-TW',
+      bilingual: true,
+    });
+    await flushAsync();
     await h.runIdle();
     expect(row.textContent).toContain('精魂');
 
@@ -353,6 +365,16 @@ describe('startMarketTranslationRuntime', () => {
     h.emitStorageChange({ marketTranslation: true });
     await flushAsync();
     expect(h.posted).toHaveLength(3);
+    stop();
+  });
+
+  it('載入字典期間又改了偏好時，以最新的偏好為準', async () => {
+    const h = createHarness({ storageInitial: { marketTranslation: false } });
+    const stop = await startMarketTranslationRuntime(h.deps);
+    h.emitStorageChange({ marketTranslation: true });
+    h.emitStorageChange({ marketTranslation: false });
+    await vi.waitFor(() => expect(readMarketTranslationLiveStatus(h.doc)).toBeNull());
+    expect(h.posted).toHaveLength(1);
     stop();
   });
 

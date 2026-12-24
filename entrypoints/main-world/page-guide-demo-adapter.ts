@@ -51,7 +51,6 @@ export function createPageGuideDemo(form: MainWorldSearchForm) {
     showFilters,
     addStatFilter,
     restore,
-    isActive: () => addedGroups.size > 0 || revealedFilters,
   };
 }
 

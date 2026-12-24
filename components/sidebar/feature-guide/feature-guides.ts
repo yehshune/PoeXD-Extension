@@ -30,7 +30,7 @@ import type { SidebarModuleId, SidebarPaneTabId } from '@/utils/sidebar-modules'
 import type { PoeVersion } from '@/utils/trade-context';
 import type { PageGuideTargetId } from '../page-guide/page-guide-targets';
 
-export type FeatureGuideGroup = 'filters' | 'results' | 'layout' | 'sidebar';
+type FeatureGuideGroup = 'filters' | 'results' | 'layout' | 'sidebar';
 
 /** 圖解裡的一個小元件；mark 對應下方步驟的編號 */
 export interface FeatureGuideFigurePart {
@@ -55,6 +55,8 @@ export interface FeatureGuide {
   readonly labelKey: I18nKey;
   readonly summaryKey: I18nKey;
   readonly stepKeys: readonly I18nKey[];
+  /** 只用來搜尋的其他說法 */
+  readonly keywordKeys?: readonly I18nKey[];
   readonly figure?: readonly (readonly FeatureGuideFigurePart[])[];
   /** 開關會一起切換 setting.keys */
   readonly setting: FeatureSetting;
@@ -161,6 +163,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     labelKey: 'settings.smartSearch.label',
     summaryKey: 'guide.smartSearch.summary',
     stepKeys: ['guide.smartSearch.step1'],
+    keywordKeys: ['settings.smartSearch.keywords'],
     setting: searchRow('enable-smart-search', 'enableSearchTilde', 'enableFilterTilde'),
     pointTarget: 'search-input',
   },
@@ -192,7 +195,9 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       'guide.resultQuickFilter.step1',
       'guide.resultQuickFilter.step2',
       'guide.resultQuickFilter.step3',
+      'guide.resultQuickFilter.step4',
     ],
+    keywordKeys: ['settings.resultQuickFilter.keywords'],
     figure: [
       [
         { kind: 'button', textKey: 'resultBoard.officialFilter.secondary', mark: 1 },
@@ -204,6 +209,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
         },
       ],
       [{ kind: 'button', textKey: 'resultBoard.bulkSellers.action', mark: 3 }],
+      [{ kind: 'button', textKey: 'resultBoard.nextBatch.action', mark: 4 }],
     ],
     setting: resultRow('enable-result-quick-filter', 'sidebarModuleResultBoard'),
     feature: 'result-quick-filter',
@@ -234,6 +240,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     labelKey: 'settings.priceComparison.label',
     summaryKey: 'guide.priceComparison.summary',
     stepKeys: ['guide.priceComparison.step1', 'guide.priceComparison.step2'],
+    keywordKeys: ['guide.priceComparison.keywords'],
     figure: [
       [
         { kind: 'text', textKey: 'pricePresenter.currency.divine', prefix: '3 × ' },
@@ -435,6 +442,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     labelKey: 'liveSearch.console.title',
     summaryKey: 'guide.liveSearch.summary',
     stepKeys: ['guide.liveSearch.step1', 'guide.liveSearch.step2'],
+    keywordKeys: ['guide.liveSearch.keywords'],
     figure: [[{ kind: 'button', textKey: 'injectedControls.sendToConsole', mark: 1 }]],
     setting: moduleRow('live-search', 'sidebarModuleLiveSearch'),
     feature: 'send-to-console',

@@ -27,11 +27,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'common.filterTag.itemLevel': 'Item level {range}',
   'common.filterTag.modTag': 'Tag "{tag}"',
   'common.filterTag.excludeModTag': 'Exclude tag "{tag}"',
-  'common.filterTag.price': 'Price {range}',
-  'common.filterTag.mods': 'Mods ({count})',
-  'common.filterTag.hiddenSellers': '{count} hidden sellers',
-  'common.filterTag.minSellerItems': 'At least {count} instant buyout',
-  'common.filterTag.seller': 'Seller "{seller}"',
   'common.filterTag.status': 'Status "{status}"',
   'common.whisperOnly': 'Whisper only',
   'common.sellerLabel': 'Seller: {name}',
@@ -137,7 +132,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.group.sidebar': 'PoeXD Sidebar',
   'settings.section.localization': 'Language & Translation',
   'settings.section.pageLayout': 'Page Layout & Display',
-  'settings.section.filterShortcuts': 'Filter Shortcuts',
   'settings.section.searchHotkeys': 'Search Form & Hotkeys',
   'settings.section.resultDisplay': 'Search Results',
   'settings.section.appearance': 'Sidebar Appearance',
@@ -260,7 +254,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.theme.custom.importInvalid': 'Invalid JSON or no valid hex colors found',
 
   'settings.displayLocale.label': 'Language',
-  'settings.displayLocale.infoAria': 'Language info',
   'settings.displayLocale.tooltip':
     'Set the display language for the extension UI and game data such as affixes and items (auto-detected from the Trade site and browser by default)',
   'settings.displayLocale.option.auto': 'Auto',
@@ -307,23 +300,18 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   // Settings Pane - Trade Features
   'settings.tierHelper.label': 'Tier Quick Button',
-  'settings.tierHelper.infoAria': 'Tier Quick Button info',
 
   'settings.affixSelector.label': 'Affix Selector',
-  'settings.affixSelector.infoAria': 'Affix Selector info',
   'settings.numberInputWheelGuard.label': 'Mouse wheel does not change number fields',
-  'settings.numberInputWheelGuard.infoAria': 'Mouse wheel number field info',
   'settings.numberInputWheelGuard.tooltip':
     'Chrome and Edge change a focused number field (such as stat min/max) when you scroll over it. When on, the wheel only scrolls the page (Firefox never changes it by default)',
   'settings.numberInputWheelGuard.keywords': 'mouse wheel scroll accidental min max stat value',
 
   'settings.autoTitle.label': 'Replace page title with item name',
-  'settings.autoTitle.infoAria': 'Replace page title with item name info',
   'settings.autoTitle.tooltip':
     'Automatically replace the browser tab title with the currently searched item name',
 
   'settings.priceComparison.label': 'Price Conversion',
-  'settings.priceComparison.infoAria': 'Price Conversion info',
   'settings.priceComparison.tooltip':
     'Pinned items show it too. Rates come from poe.ninja on International and the official Currency Exchange on Taiwan. Price sorting and filtering still work when this is off.',
   'settings.priceConversionCurrency.label': 'Conversion currency',
@@ -332,7 +320,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.priceConversionCurrency.auto': 'Auto',
 
   'settings.resultModHighlight.label': 'Highlight Matched Affixes',
-  'settings.resultModHighlight.infoAria': 'Highlight Matched Affixes info',
   'settings.resultModHighlight.appearance.toggle': 'Customize highlight style & color',
   'settings.resultModHighlight.previewNormal': '+42% to Fire Resistance',
   'settings.resultModHighlight.previewMatched': '+108 to maximum Life',
@@ -353,27 +340,21 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModHighlight.color.option.amber': 'Amber',
   'settings.resultModHighlight.color.option.violet': 'Violet',
   'settings.resultModQuickFilter.label': 'Result Affix Quick Filter',
-  'settings.resultModQuickFilter.infoAria': 'Result Affix Quick Filter info',
   'settings.resultModRanges.label': 'Affix Tiers & Ranges',
   'settings.resultModHoverGuide.label': 'Affix Row Hover Guide',
-  'settings.resultModHoverGuide.infoAria': 'Affix Row Hover Guide info',
   'settings.resultModHoverGuide.tooltip':
     'Highlight the hovered result affix row with a subtle band and warm gold left bar so your eyes can easily track from the left text to right-side tiers, ranges, and quick-filter buttons',
   'settings.resultExternalLinks.label': 'PoEDB Link',
-  'settings.resultExternalLinks.infoAria': 'PoEDB Link info',
   'settings.resultQuickFilter.label': 'Result filters and seller panel',
   'settings.resultQuickFilter.keywords': 'result board secondary filter seller count bulk sellers',
   'settings.resultSimilarSearch.label': 'Find Similar Button',
-  'settings.resultSimilarSearch.infoAria': 'Find Similar Button info',
   'settings.resultSimilarSearch.tooltip':
     'You can still find similar items from Pinned Items when this is off.',
   'settings.resultPobCopy.label': 'Copy PoB Item Text',
-  'settings.resultPobCopy.infoAria': 'Copy PoB Item Text info',
   'settings.resultPobCopy.tooltip':
     'Taiwan and China realm pages are converted to English automatically.',
 
   'settings.pureBackground.label': 'Hide Official Page Background',
-  'settings.pureBackground.infoAria': 'Hide Official Page Background info',
   'settings.pureBackground.tooltip':
     'Remove the official Trade site background artwork for a clean solid background',
 
@@ -404,21 +385,17 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'twoColumnLayout.scrollTop.tooltip': 'Scroll back to top',
 
   'settings.marketTranslation.label': 'Chinese Trade Site',
-  'settings.marketTranslation.infoAria': 'Chinese Trade Site info',
   'settings.marketTranslation.tooltip':
     'Show the international English Trade site (interface, filters and results) in Chinese, using the official wording of the Taiwan (Traditional) or China (Simplified) realm according to Language. Display only: searches are unchanged. Turning it on applies right away; reload the page after turning it off or switching languages',
   'settings.marketTranslation.bilingualGroup': 'Show English alongside',
   'settings.marketTranslationBilingual.label': 'Filter dropdowns',
   'settings.marketTranslationBilingual.description':
     'Shows "中文 (English)" so English keywords still match',
-  'settings.marketTranslationBilingual.infoAria': 'Filter dropdowns original English text info',
   'settings.marketTranslationBilingual.tooltip':
     'Stat, currency and item dropdowns show the Chinese text followed by the English original, so either language finds the same entry. Filter names show Chinese only. Reload the page after changing this.',
   'settings.marketTranslationResultBilingual.label': 'Result mod lines',
   'settings.marketTranslationResultBilingual.description':
     'Muted English subtitle below each mod, applies immediately',
-  'settings.marketTranslationResultBilingual.infoAria':
-    'Result mod lines original English text info',
   'settings.marketTranslationResultBilingual.tooltip':
     'Show the original English text in muted smaller text below each translated mod line in search results. Takes effect immediately.',
   'settings.marketTranslation.localeHint':
@@ -451,7 +428,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'When Chinese Trade Site is enabled, also translate gear, gems, passives, and summaries on pobb.in using the same language and bilingual settings (reload pobb.in to apply)',
 
   'settings.itemNormalizer.label': 'Rune Override Calculator',
-  'settings.itemNormalizer.infoAria': 'Rune Override Calculator info',
 
   // Settings Pane - Bookmarks & History local popovers
   'settings.bookmarkBtnPosition.label': 'Add Bookmark Button Position',
@@ -1463,7 +1439,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'statGroupTemplate.dialog.emptyFormNotice': 'No stat groups found on current search form',
   'statGroupTemplate.dialog.saveBtn': 'Save Template',
   'statGroupTemplate.host.trigger': 'Templates ▾',
-  'statGroupTemplate.host.tooltip': 'Save current stats or overlay a saved template',
   'statGroupTemplate.toast.saved': 'Saved stat group template "{name}"',
   'statGroupTemplate.toast.updated': 'Updated stat template "{name}"',
   'statGroupTemplate.toast.deleted': 'Deleted stat group template "{name}"',
@@ -2043,7 +2018,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'guide.group.layout': 'Layout',
   'guide.group.sidebar': 'Sidebar',
   'guide.search.placeholder': 'Search features',
-  'guide.search.empty': 'Nothing found for "{query}". Try a feature name, such as "bookmarks"',
+  'guide.search.empty':
+    'Nothing matches “{query}”. This page only covers features; search System settings for other options',
   'guide.action.open': 'Open',
   'guide.action.howTo': 'How to use',
   'guide.action.moreSettings': 'More settings',
@@ -2075,6 +2051,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Turn on the seller filter to list sellers beside the results. Click one to see only their items.',
   'guide.resultQuickFilter.step3':
     'In the seller list, click "Find bulk sellers" to compare the total for buying several items from one person. This uses official searches.',
+  'guide.resultQuickFilter.step4':
+    'When sorted by price and everything is loaded, press “Get next batch” below the list to go on.',
   'guide.modQuickFilter.summary': 'Add a mod you want, or rule one out, straight from a result.',
   'guide.modQuickFilter.step1':
     'Hover over a mod in a result, then click "+" to add it or "−" to exclude it.',
@@ -2087,6 +2065,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'guide.priceComparison.step1': 'The converted price appears next to the listed price.',
   'guide.priceComparison.step2':
     'To always use one currency, open More settings and set "Conversion currency".',
+  'guide.priceComparison.keywords': 'exchange rate conversion currency',
   'guide.modHighlight.summary': 'Mark the mods that match your filters.',
   'guide.modHighlight.step1': 'Search with a mod filter. Matching mods in the results are marked.',
   'guide.modHighlight.step2': 'Change the style and color in More settings.',
@@ -2134,6 +2113,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'guide.liveSearch.summary': 'Watch several searches at once and get notified about new items.',
   'guide.liveSearch.step1': 'Set up your filters, then click "Send to Console".',
   'guide.liveSearch.step2': 'Keep the console tab open. New items appear there.',
+  'guide.liveSearch.keywords': 'live search monitor',
   'guide.marketAnalytics.summary': 'Save your official sale history and track income.',
   'guide.marketAnalytics.step1':
     'Open the official trade history page. PoeXD saves your sales automatically.',
@@ -2362,7 +2342,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.loadLimited':
     'The official site is limiting item loads; wait a moment and click again',
   'resultBoard.bulkSellers.waiting': '{progress}, waiting for the official rate limit',
-  'resultBoard.bulkSellers.empty': 'No seller with several items found',
+  'resultBoard.bulkSellers.empty': 'No seller with several instant-buyout items found',
   'resultBoard.bulkSellers.open':
     '{seller}: {count} items. Click to see only this seller, no new search needed',
   'resultBoard.bulkSellers.openPart':
@@ -2370,16 +2350,19 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.showAll': 'Stop showing only this seller',
   'resultBoard.bulkSellers.notShown':
     'This seller has fewer than 2 items you can buy directly, so they cannot be shown here',
+  'resultBoard.bulkSellers.filteredOut':
+    "This seller's items are hidden by the current secondary filters or hidden sellers; clear them to see the items",
   'resultBoard.bulkSellers.changed': 'The search changed. Find bulk sellers again',
   'resultBoard.bulkSellers.stopped': 'Stopped; showing what was found',
-  'resultBoard.bulkSellers.rateLimited': 'Search limit reached; showing what was found',
+  'resultBoard.bulkSellers.rateLimited':
+    'The official site is limiting requests; showing what was found',
   'resultBoard.bulkSellers.failed': 'Interrupted; showing what was found',
   'resultBoard.bulkSellers.more': 'Keep looking',
   'resultBoard.bulkSellers.moreHint':
     'Looks for one more seller with enough items, up to {count} searches',
   'resultBoard.bulkSellers.again': 'Look again',
   'resultBoard.searchQuota.left': '{count} searches left',
-  'resultBoard.searchQuota.restricted': 'Search limited, {seconds}s left',
+  'resultBoard.searchQuota.restricted': 'Search limited, {time} left',
   'resultBoard.searchQuota.title': 'Official search limit (updated {age} ago)',
   'resultBoard.searchQuota.window': 'Last {span}: {used}/{limit} used',
   'resultBoard.searchQuota.low': 'May not be enough: finding bulk sellers uses up to {count}',
@@ -2398,7 +2381,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.nextBatch.noPrice': 'The last price is unclear, so this search cannot be continued',
   'resultBoard.nextBatch.failed': 'Could not get the next batch; try again later',
   'resultBoard.nextBatch.waitLimited':
-    'The official site is limiting searches; try again in about {seconds} seconds',
+    'The official site is limiting searches; try again in about {time}',
   'resultBoard.load.stop.noButton': 'The official Load more button is not available',
   'resultBoard.load.stop.failed': 'The official site failed to load more; stopped',
   'resultBoard.load.stop.timeout': 'The official site did not respond; stopped',
@@ -2442,7 +2425,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.hidden.restore': 'Show hidden sellers ({count})',
   'resultBoard.mark.visited': 'Visited',
   'resultBoard.action.locate': 'Show in official results',
-  'resultBoard.action.hideSeller': 'Hide this seller on this board',
+  'resultBoard.action.hideSeller': 'Hide this seller for this search',
   'resultBoard.locateFailed': 'This result is not in the official list',
   'resultBoard.travelUnavailable': 'Travel to hideout is not available for this result',
   'resultBoard.travelRefreshing': 'The hideout link expired. Refreshing this result…',

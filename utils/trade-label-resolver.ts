@@ -47,6 +47,7 @@ import poe1ZhCn from '../public/json/poe1/locales/zh-CN/trade-filters.json';
 import poe2En from '../public/json/poe2/locales/en/trade-filters.json';
 import poe2ZhTw from '../public/json/poe2/locales/zh-TW/trade-filters.json';
 import poe2ZhCn from '../public/json/poe2/locales/zh-CN/trade-filters.json';
+import { isRecord } from '@/utils/is-record';
 
 // ───────────────────────────── 資料形狀 ─────────────────────────────
 
@@ -87,9 +88,6 @@ interface StatShard {
   readonly stats: StatTexts;
   readonly labels: StatDomainLabels;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // ───────────────────────────── 即時市集資料 ─────────────────────────────
 

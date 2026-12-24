@@ -113,6 +113,33 @@ describe('bulk sellers in the workspace', () => {
     workspace.dispose();
   });
 
+  it('tells filtered items apart from too few items', async () => {
+    const { host, workspace, bulk } = openSeller(3);
+    host.board.hideSeller('Whale#1234');
+    await bulk.show('Whale#1234');
+    expect(host.state.toasts.at(-1)?.message).toBe('resultBoard.bulkSellers.filteredOut');
+    workspace.dispose();
+  });
+
+  it.each(['closeSellerRanking', 'toggleSellerFilter', 'restoreAllResults'] as const)(
+    'stops looking when %s closes the seller panel',
+    (close) => {
+      const { host, workspace } = openSeller(3);
+      host.setSellerFinder(finderState({ phase: 'counting' }));
+      workspace.official[close]();
+      expect(host.state.sellerFinderCalls).toEqual(['stop']);
+      workspace.dispose();
+    },
+  );
+
+  it('stops looking when Find Similar takes over the results', () => {
+    const { host, workspace } = openSeller(3);
+    host.setSellerFinder(finderState({ phase: 'counting' }));
+    host.setSimilarBatchActive(true);
+    expect(host.state.sellerFinderCalls).toEqual(['stop']);
+    workspace.dispose();
+  });
+
   it('waits for the lookup to end before a seller can be shown', async () => {
     const { host, workspace, bulk } = openSeller(3);
     host.setSellerFinder(finderState({ phase: 'counting' }));

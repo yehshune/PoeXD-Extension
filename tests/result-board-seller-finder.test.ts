@@ -83,6 +83,19 @@ describe('seller finder planning', () => {
     const [{ quote: unknown }] = rankSellers([mixed], 2);
     expect(unknown).toMatchObject({ complete: true, mixed: true });
     expect(unknown.total).toBeUndefined();
+    // 用不到的那幾件換算不了，不影響總價
+    expect(rankSellers([mixed], 1, rates)[0].quote.total).toBe(150);
+    const extra = seller('B', 2, [
+      [1, 'chaos'],
+      [1, 'mystery'],
+    ]);
+    expect(rankSellers([extra], 1, rates)[0].quote.total).toBe(1);
+  });
+
+  it('still compares totals without rates when everyone asks for the same currency', () => {
+    const dear = seller('Dear', 9, [[8, 'divine']]);
+    const cheap = seller('Cheap', 2, [[3, 'divine']]);
+    expect(rankSellers([dear, cheap], 1).map(({ account }) => account)).toEqual(['Cheap', 'Dear']);
   });
 
   it('prefers sellers seen several times, then the cheapest of every sampled price', () => {
@@ -133,6 +146,8 @@ function setup(options: {
   counts?: Record<string, number>;
   total?: number;
   failCountAt?: number;
+  /** 只能密語、不能直購的物品 */
+  whisperOnly?: readonly string[];
 }) {
   const total = options.total ?? 10000;
   const all = new Map(
@@ -196,6 +211,7 @@ function setup(options: {
         item: { typeLine: 'Map', frameType: 2 },
         listing: {
           price: { type: '~b/o', amount: all.get(id)![2], currency: 'chaos' },
+          ...(options.whisperOnly?.includes(id) ? {} : { hideout_token: 'token' }),
           account: { name: all.get(id)![1] },
         },
       })),
@@ -325,6 +341,46 @@ describe('ResultBoardSellerFinder', () => {
       sellers: [{ account: 'S0', count: 2, prices: [] }],
       remaining: 2,
     });
+    // 繼續找時先補上他的價格，總價才比得出來
+    await finder.more(INPUT);
+    expect(finder.getState().sellers.find(({ account }) => account === 'S0')?.prices).toHaveLength(
+      2,
+    );
+  });
+
+  it('drops a seller whose other items turn out to be whisper-only', async () => {
+    const { finder, port } = setup({
+      listed: [
+        ['1', 'A', 1],
+        ['2', 'A', 2],
+        ['3', 'B', 3],
+      ],
+      whisperOnly: ['2'],
+    });
+    const answer = port.fetch.getMockImplementation()!;
+    port.fetch.mockImplementationOnce(answer);
+    port.fetch.mockResolvedValueOnce({ ok: false, rateLimited: true, error: '429' } as never);
+    await run(finder);
+    expect(finder.getState().sellers).toMatchObject([{ account: 'A', count: 2, prices: [] }]);
+    await finder.more(INPUT);
+    expect(finder.getState().sellers).toEqual([]);
+  });
+
+  it('leaves out items that can only be bought by whisper', async () => {
+    const { finder } = setup({
+      listed: [
+        ['1', 'A', 1],
+        ['2', 'A', 1],
+        ['3', 'A', 1],
+        ['4', 'B', 2],
+        ['5', 'B', 2],
+      ],
+      whisperOnly: ['3', '4'],
+    });
+    await run(finder);
+    expect(finder.getState().sellers).toMatchObject([
+      { account: 'A', count: 2, resultIds: ['1', '2'], pricedCount: 2 },
+    ]);
   });
 
   it('samples the cheapest items even when the list is sorted another way', async () => {

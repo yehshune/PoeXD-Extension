@@ -37,7 +37,7 @@ describe('next batch planning', () => {
       direction: direction as 'asc' | 'desc',
       prices,
       version: 'poe2',
-      rates,
+      loadRates: async () => rates,
     });
 
   it('only continues a search sorted by price alone', () => {
@@ -47,19 +47,26 @@ describe('next batch planning', () => {
     expect(readPriceDirection({ price: 'asc', ilvl: 'desc' })).toBeUndefined();
   });
 
-  it('uses a nearby base-currency price as is, and otherwise converts with a margin', () => {
+  it('uses a nearby base-currency price as is, and otherwise converts with a margin', async () => {
     expect(
-      bound([
+      await bound([
         { amount: 5, currency: 'exalted' },
         { amount: 900, currency: 'aug' },
       ]),
     ).toEqual({ amount: 5, exact: true });
-    expect(bound([{ amount: 200, currency: 'aug' }])).toEqual({ amount: 1.4, exact: false });
-    expect(bound([{ amount: 70, currency: 'aug' }], {}, 'desc')).toEqual({
+    expect(await bound([{ amount: 200, currency: 'aug' }])).toEqual({ amount: 1.4, exact: false });
+    expect(await bound([{ amount: 70, currency: 'aug' }], {}, 'desc')).toEqual({
       amount: 1,
       exact: false,
     });
-    expect(bound([{ amount: 3, currency: 'unknown' }])).toBeUndefined();
+    expect(await bound([{ amount: 3, currency: 'unknown' }])).toBeUndefined();
+    // 不能換算時退回較遠的標價；太遠的話，再搜尋也只會看到列過的
+    const after = (count: number) => [
+      { amount: 5, currency: 'exalted' },
+      ...Array.from({ length: count }, () => ({ amount: 3, currency: 'unknown' })),
+    ];
+    expect(await bound(after(30))).toEqual({ amount: 5, exact: true });
+    expect(await bound(after(60))).toBeUndefined();
   });
 
   it('calibrates a converted bound without trusting an item repriced after it loaded', () => {
@@ -78,9 +85,12 @@ describe('next batch planning', () => {
     ).toEqual({ bound: { amount: 1866.6667, exact: false }, maySkip: false });
   });
 
-  it('counts in the currency the search is limited to', () => {
+  it('counts in the currency the search is limited to', async () => {
     const query = { filters: { trade_filters: { filters: { price: { option: 'aug' } } } } };
-    expect(bound([{ amount: 7, currency: 'aug' }], query)).toEqual({ amount: 7, exact: true });
+    expect(await bound([{ amount: 7, currency: 'aug' }], query)).toEqual({
+      amount: 7,
+      exact: true,
+    });
   });
 
   it('keeps the other conditions and the opposite price limit', () => {
@@ -112,11 +122,11 @@ describe('next batch planning', () => {
     });
   });
 
-  it('steps past a price in the sort direction', () => {
+  it('steps past a price in the sort direction', async () => {
     expect(stepPastPrice({ amount: 5, exact: true }, 'asc').amount).toBeGreaterThan(5);
     expect(stepPastPrice({ amount: 5, exact: true }, 'desc').amount).toBeLessThan(5);
     // 換算的界線已往回放寬，仍要跨過原本的價格
-    const converted = bound([{ amount: 200, currency: 'aug' }])!;
+    const converted = (await bound([{ amount: 200, currency: 'aug' }]))!;
     expect(stepPastPrice(converted, 'asc').amount).toBeGreaterThan(2);
   });
 });
@@ -193,7 +203,7 @@ describe('next batch against an official price order', () => {
     await continuation.refresh();
     const outcome = await continuation.run({
       version: 'poe1',
-      rates: { primary: 'chaos', rates: { chaos: 1, divine: 200 } } as never,
+      loadRates: async () => ({ primary: 'chaos', rates: { chaos: 1, divine: 200 } }) as never,
     });
     const appended = port.append.mock.calls[0]?.[0].resultIds ?? [];
     return {
@@ -379,7 +389,7 @@ describe('ResultBoardContinuation', () => {
     await continuation.refresh();
     await continuation.run({
       version: 'poe2',
-      rates: { primary: 'exalted', rates: { exalted: 1, aug: 0.05 } } as any,
+      loadRates: async () => ({ primary: 'exalted', rates: { exalted: 1, aug: 0.05 } }) as any,
     });
     expect(port.search).toHaveBeenCalledTimes(2);
   });
@@ -407,7 +417,9 @@ describe('ResultBoardContinuation', () => {
       batches: [ids(300, 100), ids(60, 100)],
     });
     await continuation.refresh();
-    await expect(continuation.run({ version: 'poe2', rates })).resolves.toEqual({
+    await expect(
+      continuation.run({ version: 'poe2', loadRates: async () => rates }),
+    ).resolves.toEqual({
       kind: 'added',
       count: 60,
       maySkip: false,
@@ -453,7 +465,9 @@ describe('ResultBoardContinuation', () => {
   it('loosens a converted price that overshot every remaining result', async () => {
     const { port, continuation } = setup({ currency: 'aug', batches: [[], ids(60, 100)] });
     await continuation.refresh();
-    await expect(continuation.run({ version: 'poe2', rates })).resolves.toMatchObject({
+    await expect(
+      continuation.run({ version: 'poe2', loadRates: async () => rates }),
+    ).resolves.toMatchObject({
       kind: 'added',
       count: 60,
     });
@@ -464,7 +478,9 @@ describe('ResultBoardContinuation', () => {
     const query = { filters: { trade_filters: { filters: { price: { max: 0.03 } } } } };
     const { port, continuation } = setup({ currency: 'aug', query, batches: [ids(60, 100)] });
     await continuation.refresh();
-    await expect(continuation.run({ version: 'poe2', rates })).resolves.toMatchObject({
+    await expect(
+      continuation.run({ version: 'poe2', loadRates: async () => rates }),
+    ).resolves.toMatchObject({
       kind: 'added',
       count: 60,
     });
@@ -487,7 +503,9 @@ describe('ResultBoardContinuation', () => {
       })
       .mockResolvedValueOnce({ ok: false, rateLimited: true, error: '429' } as never);
     await continuation.refresh();
-    await expect(continuation.run({ version: 'poe2', rates })).resolves.toEqual({
+    await expect(
+      continuation.run({ version: 'poe2', loadRates: async () => rates }),
+    ).resolves.toEqual({
       kind: 'rate-limited',
     });
   });
@@ -667,7 +685,7 @@ describe('next batch in the workspace', () => {
       expect(host.state.toasts.at(-1)).toEqual({
         message: 'resultBoard.nextBatch.waitLimited',
         tone: 'error',
-        params: { seconds: 60 },
+        params: { time: '1 分鐘' },
       }),
     );
 
@@ -696,6 +714,7 @@ describe('next batch in the workspace', () => {
         totalCount: 100,
         hasSecondary: true,
         hasSeller: false,
+        hasHiddenSellers: false,
         sellerStripVisible: false,
         running: false,
         disabled,

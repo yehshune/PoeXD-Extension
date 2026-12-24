@@ -37,6 +37,7 @@ import SidebarGlobalDialog from './sidebar/layout/SidebarGlobalDialog.vue';
 import TierDropdownHost from './injected/TierDropdownHost.vue';
 import PageGuideHost from './sidebar/page-guide/PageGuideHost.vue';
 import { usePageGuide } from './sidebar/page-guide/usePageGuide';
+import { usePageGuideStepAside } from './sidebar/page-guide/usePageGuideStepAside';
 import { FONT_SIZE_SCALE_PREVIEW_KEY } from './sidebar/settings/font-size-preview';
 import StatGroupTemplateHost from './injected/StatGroupTemplateHost.vue';
 import MercenaryPickerHost from './injected/mercenary/MercenaryPickerHost.vue';
@@ -76,6 +77,7 @@ import type { SettingsFocusRequest } from '@/utils/release-highlights';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
+import { withHotkeyHint } from '@/utils/toggle-hotkey';
 import type { LiveSearchConsoleHandles } from '@/entrypoints/content/logic/live-search-primary-session';
 
 /** 從瀏覽器擴充資訊清單讀取目前版本號，避免在元件中寫死版本字串 */
@@ -221,13 +223,7 @@ const pageGuide = usePageGuide();
 
 // 未釘住時是浮在頁面上的抽屜；指出頁面位置或顯示預覽時不收起
 const isFloating = computed(() => !sidebarPinned.value && !isCollapsed.value);
-/** 浮著的側邊欄蓋住正在指出的位置時先讓開，指完就回來；不改收合狀態 */
-const isSteppingAside = computed(() => {
-  const target = pageGuide.element.value?.getBoundingClientRect();
-  const own = sidebarWrapperEl.value?.getBoundingClientRect();
-  if (!isFloating.value || !target || !own) return false;
-  return target.left < own.right && target.right > own.left;
-});
+const isSteppingAside = usePageGuideStepAside({ isFloating, sidebar: sidebarWrapperEl });
 useSidebarOverlayDismiss({
   active: () => isFloating.value && pageGuide.state.mode === 'idle',
   host: () => {
@@ -411,7 +407,7 @@ const stopPobPrewarmWatch = watchEffectOnce(() => {
   return true;
 });
 
-// 先於子元件 PageGuideHost.onBeforeUnmount 的 guide.stop() 卸離，避免 unmount 時誤觸發 expandOnTourExit
+// 先於子元件 PageGuideHost.onBeforeUnmount 的 guide.stop() 卸離，免得卸載時又還原頁面
 onBeforeUnmount(() => {
   pageGuide.detachHost();
 });
@@ -472,7 +468,7 @@ onUnmounted(() => {
           size="default"
           class="pxd-collapsed-tab relative w-[var(--pxd-sidebar-collapsed-width)] px-[var(--pxd-sidebar-collapsed-padding-x)] flex items-center justify-between touch-none select-none"
           :class="isCollapsedTabDragging ? 'cursor-grabbing' : 'cursor-grab'"
-          :title="[t('sidebar.header.expandDraggable'), toggleHotkey].filter(Boolean).join(' · ')"
+          :title="withHotkeyHint(t('sidebar.header.expandDraggable'), toggleHotkey)"
           :aria-label="t('sidebar.header.expand')"
           data-sidebar-action="expand"
           :data-edge="sidebarPosition"

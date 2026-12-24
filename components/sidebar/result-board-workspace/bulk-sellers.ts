@@ -5,6 +5,7 @@ import {
   type SellerFinderState,
 } from '@/entrypoints/content/logic/result-board-seller-finder';
 import type { LoaderState } from '@/utils/result-board/board-loader';
+import type { BoardState } from '@/utils/result-board/board-session';
 import {
   COUNT_BATCH,
   MIN_BULK_COUNT,
@@ -20,6 +21,7 @@ import type { BoardProjection } from './projection';
 export function createBoardBulkSellers(input: {
   host: ResultBoardWorkspaceHost;
   version: PoeVersion;
+  session: Readonly<Ref<BoardState>>;
   filters: Readonly<Ref<BoardFilterState>>;
   loader: Readonly<Ref<LoaderState>>;
   sellerFinder: Readonly<Ref<SellerFinderState>>;
@@ -30,9 +32,18 @@ export function createBoardBulkSellers(input: {
   projection: BoardProjection;
   prefs: Pick<BoardPrefs, 'buyQuantity' | 'setBuyQuantity'>;
 }) {
-  const { host, version, filters, loader, sellerFinder, similarBatchActive, projection, prefs } =
-    input;
-  const { loadingAccount } = input;
+  const {
+    host,
+    version,
+    session,
+    filters,
+    loader,
+    sellerFinder,
+    loadingAccount,
+    similarBatchActive,
+    projection,
+    prefs,
+  } = input;
   const { board, feedback } = host;
   const store = board.filters;
   onScopeDispose(() => board.resetSellerFinder());
@@ -67,12 +78,11 @@ export function createBoardBulkSellers(input: {
     action: 'findBulkSellers' | 'findMoreBulkSellers' | 'priceBulkSellers',
   ): Promise<void> {
     if (view.value.showDisabled || similarBatchActive.value) return;
-    await projection.ensureRates();
-    const rates = projection.rates.value;
+    void projection.ensureRates(); // 前面沒載入成功時再試一次，總價才換算得出來
     await board[action]({
       version,
       quantity: prefs.buyQuantity.value,
-      ...(rates ? { rates } : {}),
+      loadRates: projection.loadRates,
     });
   }
 
@@ -115,13 +125,29 @@ export function createBoardBulkSellers(input: {
     }
   }
 
+  /** 已載入、還能直購的件數，不管二次篩選與隱藏賣家 */
+  function countLoaded(account: string): number {
+    const { ledger, marks } = session.value;
+    return ledger.entries.filter(
+      ({ id, seller, instantBuyout }) =>
+        seller.account === account && instantBuyout && marks[id] !== 'sold',
+    ).length;
+  }
+
   /** 賣家列只留下可直購件數達門檻的賣家：門檻太高就降到剛好看得到他 */
   function revealSeller(account: string, finished: boolean): void {
     const count = projection.view.value?.sellerInstantCounts.get(account) ?? 0;
     if (count < MIN_BULK_COUNT) {
       store.selectSellerAccount(null);
       // 載入沒有完成時還不能斷定他的物品不夠
-      if (finished) feedback.toast('resultBoard.bulkSellers.notShown', 'default');
+      if (finished) {
+        feedback.toast(
+          countLoaded(account) >= MIN_BULK_COUNT
+            ? 'resultBoard.bulkSellers.filteredOut'
+            : 'resultBoard.bulkSellers.notShown',
+          'default',
+        );
+      }
     } else if (count < filters.value.itemMinSellerCount) {
       store.setSellerThreshold(count);
     }

@@ -464,6 +464,12 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
       expect(isBelowSidebar()).toBe(true);
 
+      // 從浮動的側邊欄裡開啟時停在它旁邊，不是底下
+      host.syncAppearance({ sidebarPosition: 'left' });
+      host.dockBesideSidebar(380);
+      await nextTick();
+      expect(shadow?.querySelector('[style*="left: 388px"]')).not.toBeNull();
+
       // 拖曳標題列脫離停靠位置，點擊一鍵歸位鈕恢復停靠
       const panelEl = () => shadow?.querySelector('[data-similar-panel]');
       const handleEl = shadow?.querySelector<HTMLElement>('[data-similar-drag-handle]');
@@ -495,9 +501,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       );
       await flush();
       expect(panelEl()?.getAttribute('data-detached')).toBe('true');
-      const redockBtn = shadow?.querySelector<HTMLButtonElement>('[data-similar-redock]');
-      expect(redockBtn).not.toBeNull();
-      redockBtn?.click();
+      shadow!.querySelector<HTMLButtonElement>('[data-similar-redock]')!.click();
       await flush();
       expect(panelEl()?.getAttribute('data-detached')).toBe('false');
 

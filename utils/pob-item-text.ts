@@ -9,6 +9,7 @@
  */
 import type { PoeVersion } from './trade-context';
 import { readTradeItemModLines, unwrapItemMarkup } from './trade-item-mods';
+import { isRecord } from './is-record';
 
 /** 把頁面語系的文字轉回英文（見 pob-text-lexicon.ts） */
 export interface PobTextLexicon {
@@ -103,9 +104,6 @@ const FALLBACK_ITEM_NAME = 'New Item';
 /** PoE 2 只對特定昇華生效的 Bonded 行，PoB 無法解析 */
 const BONDED_LINE = /^\[ShamanOnlyMods\|/;
 const STAT_HASH = /stat_(\d+)/;
-
-const isRecord = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 

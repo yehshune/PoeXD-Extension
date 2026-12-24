@@ -9,6 +9,7 @@ import { resolveDisplayLocale } from './locale-resolution';
 import { isMarketTranslationHost, MARKET_TRANSLATION_LOCALES } from './market-translation';
 import type { DisplayLocalePreference } from './preferences-contract';
 import type { PoeVersion } from './trade-context';
+import { isRecord } from './is-record';
 
 export const ONBOARDING_STORAGE_KEY = 'poexdOnboarding';
 
@@ -50,10 +51,6 @@ export const NO_ONBOARDING: OnboardingState = Object.freeze({
   tourPending: false,
   expandHintPending: false,
 });
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** 舊版以 `welcomePending`（歡迎卡片）記錄同一件事，讀取時視為 `tourPending` */
 function readTourPending(raw: Record<string, unknown>): boolean | undefined {

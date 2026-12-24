@@ -22,7 +22,7 @@ export interface UseCurrencyRatesOptions {
 
 /**
  * 依目前聯盟載入通貨匯率快照（國際服一律啟用），
- * 具備聯盟切換失效與請求世代 (requestId) 防競態保護，
+ * 換聯盟時舊請求作廢，
  * 同時支援元件 setup 與獨立 `effectScope()`（Result Board、快速篩選浮層與 Pinned Item 共用）。
  */
 export function useCurrencyRates({
@@ -35,44 +35,35 @@ export function useCurrencyRates({
   const rates = computed(() => loadedRates.value);
 
   let loadedRatesLeague: string | undefined;
-  let loadingRatesLeague: string | undefined;
-  let ratesLoading = false;
-  let ratesRequestId = 0;
+  /** 進行中的請求；換聯盟後舊的那一個作廢 */
+  let pending: { league: string; done: Promise<void> } | undefined;
   let disposed = false;
 
+  /** 載入目前聯盟的匯率；已經在載入時等同一個請求完成 */
   async function ensureRates(): Promise<void> {
-    const currentLeague = resolveLeague();
-    if (!currentLeague || !isPriceConversionSupported()) {
-      return;
-    }
-    if (loadedRates.value && loadedRatesLeague === currentLeague) return;
-    if (ratesLoading && loadingRatesLeague === currentLeague) return;
-    if (loadedRatesLeague && loadedRatesLeague !== currentLeague) {
+    const league = resolveLeague();
+    if (!league || !isPriceConversionSupported()) return;
+    if (loadedRates.value && loadedRatesLeague === league) return;
+    if (pending?.league === league) return pending.done;
+    if (loadedRatesLeague !== league) {
       loadedRates.value = undefined;
       loadedRatesLeague = undefined;
     }
-    const requestId = ++ratesRequestId;
-    ratesLoading = true;
-    loadingRatesLeague = currentLeague;
-    try {
-      const loaded = await loadRates(version, currentLeague);
-      if (
-        !disposed &&
-        requestId === ratesRequestId &&
-        loaded &&
-        resolveLeague() === currentLeague
-      ) {
+    const request = { league, done: Promise.resolve() };
+    pending = request;
+    request.done = (async () => {
+      try {
+        const loaded = await loadRates(version, league);
+        if (disposed || pending !== request || !loaded || resolveLeague() !== league) return;
         loadedRates.value = loaded;
-        loadedRatesLeague = currentLeague;
+        loadedRatesLeague = league;
+      } catch {
+        // 無法取得匯率時僅隱藏價格換算功能，不中斷其他操作
+      } finally {
+        if (pending === request) pending = undefined;
       }
-    } catch {
-      // 無法取得匯率時僅隱藏價格換算功能，不中斷其他操作
-    } finally {
-      if (requestId === ratesRequestId) {
-        ratesLoading = false;
-        loadingRatesLeague = undefined;
-      }
-    }
+    })();
+    return request.done;
   }
 
   if (immediate) {

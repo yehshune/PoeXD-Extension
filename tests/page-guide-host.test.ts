@@ -10,10 +10,10 @@ import {
   readResultPreviewSettings,
   type ResultFeatureFlags,
 } from '@/components/sidebar/page-guide/page-guide-result-preview';
+import type { PageGuideHost as PageGuideHostSeam } from '@/components/sidebar/page-guide/page-guide-host-bridge';
 import {
   createPageGuideSession,
   usePageGuide,
-  type PageGuideHost as PageGuideHostSeam,
   type PageGuideSession,
 } from '@/components/sidebar/page-guide/usePageGuide';
 import { removeLeftActionsByClass } from '@/entrypoints/content/logic/result-left-actions';

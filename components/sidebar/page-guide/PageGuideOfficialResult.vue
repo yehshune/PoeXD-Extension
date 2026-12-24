@@ -298,10 +298,7 @@ const highlightAttrs = computed(() => ({
                 </div>
               </div>
               <!-- 與真實結果列相同：左上角主要列（釘選、找相似），左欄底部次要列（PoB、外部連結） -->
-              <div
-                data-mock-actions
-                style="position: absolute; top: 0; bottom: 0; left: 0; width: 200px"
-              >
+              <div style="position: absolute; top: 0; bottom: 0; left: 0; width: 200px">
                 <div class="poexd-left-actions">
                   <button
                     v-if="features.sidebarModulePinnedItems"
@@ -411,9 +408,9 @@ const highlightAttrs = computed(() => ({
                     >
                   </div>
                   <hr class="item-popup__separator" />
-                  <!-- 整塊詞綴區由 data-mock-mods 包裹，與單行高亮外框／左側暖金線保持外圍淨空；
+                  <!-- 整塊詞綴區多留邊距，與單行高亮外框／左側暖金線保持外圍淨空；
                        三行分工：第 1 行示範詞綴高亮、第 2 行示範懸停對齊與快篩、第 3 行示範非懸停常駐數值範圍 -->
-                  <div data-mock-mods style="margin: 0 -4px; padding: 4px">
+                  <div style="margin: 0 -4px; padding: 4px">
                     <div
                       v-for="mod in mods"
                       :key="mod.key"
@@ -424,9 +421,6 @@ const highlightAttrs = computed(() => ({
                           mod.highlight && features.enableResultModHighlight,
                       }"
                       v-bind="mod.hoverDemo ? revealAttrs : {}"
-                      :data-mock-mod="
-                        mod.highlight ? 'highlight' : mod.hoverDemo ? 'hover' : undefined
-                      "
                     >
                       <span class="s lc"
                         ><span>{{ t(mod.key) }}</span

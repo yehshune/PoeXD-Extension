@@ -9,11 +9,11 @@ import {
   DATA_UPDATE_STATE_KEY,
   SHA256,
   blobStorageKey,
-  isRecord,
   parseDataUpdateIndex,
   type ActiveBatch,
   type DataUpdateIndex,
 } from './data-update-store';
+import { isRecord } from './is-record';
 import type { PoeVersion } from './trade-context';
 
 const SUPPORTED_MANIFEST_VERSION = 1;

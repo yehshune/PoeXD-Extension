@@ -2,7 +2,9 @@
 /** 首次使用卡片：只問會影響整個畫面的兩件事，按「完成」或關閉才結束。 */
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
 import { ArrowRight, X } from '@lucide/vue';
+import { RadioGroupItem } from 'reka-ui';
 import { Button } from '@/components/ui/button';
+import { RadioGroup } from '@/components/ui/radio-group';
 import {
   Select,
   SelectContent,
@@ -16,6 +18,7 @@ import { buildMarketTranslationTogglePatch } from '@/utils/market-translation';
 import { shouldOfferMarketTranslation } from '@/utils/onboarding';
 import type { DisplayLocalePreference, Preferences } from '@/utils/preferences-contract';
 import { getPreferences, type PreferencesModule } from '@/utils/preferences';
+import { resolveToggleHotkey } from '@/utils/toggle-hotkey';
 import type { PoeVersion } from '@/utils/trade-context';
 import { useMarketTranslationNotice } from '../composables/useMarketTranslationNotice';
 
@@ -34,14 +37,18 @@ const LOCALE_CHOICES: readonly { value: DisplayLocalePreference; label?: string 
   { value: 'en', label: 'English' },
 ];
 
-const PINNING_CHOICES: readonly { pinned: boolean; label: I18nKey; description: I18nKey }[] = [
+const PINNING_CHOICES: readonly {
+  value: 'pinned' | 'floating';
+  label: I18nKey;
+  description: I18nKey;
+}[] = [
   {
-    pinned: true,
+    value: 'pinned',
     label: 'onboarding.welcome.pinning.pinned',
     description: 'onboarding.welcome.pinning.pinnedDescription',
   },
   {
-    pinned: false,
+    value: 'floating',
     label: 'onboarding.welcome.pinning.floating',
     description: 'onboarding.welcome.pinning.floatingDescription',
   },
@@ -56,12 +63,10 @@ const displayLocale = computed(() => snapshot.value?.displayLocale ?? 'auto');
 const localeLabel = computed(
   () =>
     LOCALE_CHOICES.find(({ value }) => value === displayLocale.value)?.label ??
-    t('settings.displayLocale.option.auto'),
+    t(`settings.displayLocale.option.${displayLocale.value}`),
 );
-const isPinned = computed(() => snapshot.value?.sidebarPinned !== false);
-const hotkey = computed(() =>
-  snapshot.value?.enableHotkeys === false ? '' : (snapshot.value?.hotkeyToggleSidebar ?? ''),
-);
+const pinning = computed(() => (snapshot.value?.sidebarPinned === false ? 'floating' : 'pinned'));
+const hotkey = computed(() => resolveToggleHotkey(snapshot.value));
 
 const isTranslated = computed(() => snapshot.value?.marketTranslation === true);
 const offersTranslation = computed(
@@ -210,8 +215,9 @@ const HINT_CLASS = 'm-0 text-[length:var(--pxd-font-caption)] leading-[1.45] tex
         </Button>
       </div>
     </div>
+    <!-- 改成非中文介面後頁面仍是漢化的樣子，重新整理的提示要留著 -->
     <div
-      v-else-if="offersTranslation"
+      v-else-if="offersTranslation || notice !== 'none'"
       data-welcome-market="answered"
       :data-welcome-market-notice="notice"
       class="flex min-h-[var(--control-height-default)] items-center justify-between gap-[var(--pxd-space-sm)] border-t border-border px-[var(--pxd-space-lg)] py-[var(--pxd-space-sm)]"
@@ -249,25 +255,25 @@ const HINT_CLASS = 'm-0 text-[length:var(--pxd-font-caption)] leading-[1.45] tex
       <h3 id="pxd-welcome-pinning" :class="QUESTION_CLASS">
         {{ t('onboarding.welcome.pinning.question') }}
       </h3>
-      <div
-        role="radiogroup"
+      <RadioGroup
+        :model-value="pinning"
         aria-labelledby="pxd-welcome-pinning"
-        class="grid grid-cols-2 gap-[var(--pxd-space-sm)]"
+        class="grid-cols-2 gap-[var(--pxd-space-sm)]"
+        @update:model-value="
+          (value) => void updatePreference({ sidebarPinned: value === 'pinned' })
+        "
       >
-        <button
+        <RadioGroupItem
           v-for="choice in PINNING_CHOICES"
-          :key="String(choice.pinned)"
-          type="button"
-          role="radio"
-          :aria-checked="isPinned === choice.pinned"
-          :data-welcome-pinning="choice.pinned ? 'pinned' : 'floating'"
+          :key="choice.value"
+          :value="choice.value"
+          :data-welcome-pinning="choice.value"
           class="flex cursor-pointer flex-col items-start gap-[2px] rounded-sm border p-[var(--pxd-space-md)] text-left font-[inherit] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           :class="
-            isPinned === choice.pinned
+            pinning === choice.value
               ? 'border-primary bg-accent text-primary'
               : 'border-border bg-background text-muted-foreground hover:border-foreground/50'
           "
-          @click="void updatePreference({ sidebarPinned: choice.pinned })"
         >
           <svg
             viewBox="0 0 96 44"
@@ -277,7 +283,7 @@ const HINT_CLASS = 'm-0 text-[length:var(--pxd-font-caption)] leading-[1.45] tex
             stroke-width="1.5"
             aria-hidden="true"
           >
-            <template v-if="choice.pinned">
+            <template v-if="choice.value === 'pinned'">
               <rect x="1" y="1" width="30" height="42" fill="currentColor" fill-opacity="0.35" />
               <rect x="35" y="1" width="60" height="42" />
               <path d="M42 11h46M42 21h46M42 31h28" />
@@ -300,8 +306,8 @@ const HINT_CLASS = 'm-0 text-[length:var(--pxd-font-caption)] leading-[1.45] tex
           <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground">
             {{ t(choice.description) }}
           </span>
-        </button>
-      </div>
+        </RadioGroupItem>
+      </RadioGroup>
     </div>
 
     <footer

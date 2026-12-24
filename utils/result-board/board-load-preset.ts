@@ -3,11 +3,11 @@
  * 預設值的持久化由 Result Board Workspace 經 host 負責。
  */
 import { t } from '@/utils/i18n';
+import { ITEMS_PER_BATCH } from './next-batch';
 
 export const LOAD_PRESETS = [10, 20, 30, 50, 'all'] as const;
 export type BoardLoadPreset = (typeof LOAD_PRESETS)[number];
 export const DEFAULT_LOAD_PRESET: BoardLoadPreset = 10;
-export const ITEMS_PER_BATCH = 10;
 
 /** 載入新批次時筆數強調與 `+N` 增量徽記的顯示時間 */
 export const BOARD_COUNT_PULSE_MS = 520;
@@ -52,6 +52,9 @@ export function loadPresetLabel(preset: BoardLoadPreset): string {
     : t('resultBoard.load.batch', { count: preset });
 }
 
+export const nextBatchLabel = (running: boolean): string =>
+  t(running ? 'resultBoard.nextBatch.running' : 'resultBoard.nextBatch.action');
+
 export function triggerBoardLoad(
   loader: { loadAll(): void; loadBatches(batches: number): void },
   preset: BoardLoadPreset,
@@ -95,6 +98,8 @@ export function buildOfficialFilterSyncPayload(input: {
   totalCount: number;
   hasSecondary: boolean;
   hasSeller: boolean;
+  /** 有隱藏的賣家：「恢復官方結果」才會把他們放回來 */
+  hasHiddenSellers: boolean;
   /** 內嵌賣家帶實際顯示中（找相似合成批次時不顯示，橫條須保留載入與恢復按鈕） */
   sellerStripVisible: boolean;
   running: boolean;
@@ -118,7 +123,7 @@ export function buildOfficialFilterSyncPayload(input: {
     totalCount: input.totalCount,
     onReset: input.onReset,
     onClearSecondary: input.hasSecondary ? input.onClearSecondary : undefined,
-    secondaryOnly: input.hasSecondary && !input.hasSeller,
+    secondaryOnly: input.hasSecondary && !input.hasSeller && !input.hasHiddenSellers,
     sellerRankingVisible: input.sellerStripVisible,
     loadAction: {
       ...buildBannerLoadAction({
@@ -135,11 +140,7 @@ export function buildOfficialFilterSyncPayload(input: {
       ...(continuing && input.nextBatch
         ? {
             canLoadMore: true,
-            label: t(
-              input.nextBatch.running
-                ? 'resultBoard.nextBatch.running'
-                : 'resultBoard.nextBatch.action',
-            ),
+            label: nextBatchLabel(input.nextBatch.running),
             onLoad: input.nextBatch.onContinue,
             onSelectPreset: undefined,
           }

@@ -246,7 +246,7 @@ describe('board-projection: item filtering', () => {
 });
 
 describe('board-projection: seller aggregation, sorting, filtering and item-vs-seller parity', () => {
-  it('groups characters per account, calculates totals/ranges/presence, and sorts sellers', () => {
+  it('groups characters per account, calculates totals, and sorts sellers', () => {
     const list = entries([
       {
         id: 'a',
@@ -284,29 +284,12 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
     expect(sellers[0]).toMatchObject({
       account: 'A#1',
       character: 'New',
-      presence: 'afk',
       instantBuyoutCount: 2,
       total: { kind: 'converted', currency: 'chaos', amount: 250, unconverted: 0 },
-      priceRange: {
-        min: { amount: 50, currency: 'chaos' },
-        max: { amount: 999, currency: 'chaos' },
-      },
     });
   });
 
-  it('handles price range without rates (single vs mixed currency) and ranks incomplete totals after complete ones', () => {
-    const singleCurrency = project(
-      entries([
-        { id: 'a', amount: 3, currency: 'divine' },
-        { id: 'b', amount: 1, currency: 'divine' },
-      ]),
-      { rates: undefined, itemMinSellerCount: 1 },
-    );
-    expect(singleCurrency.itemSellers[0].priceRange).toEqual({
-      min: { amount: 1, currency: 'divine' },
-      max: { amount: 3, currency: 'divine' },
-    });
-
+  it('adds up each currency without rates and ranks incomplete totals after complete ones', () => {
     const mixedCurrency = project(
       entries([
         { id: 'a', amount: 3, currency: 'divine' },
@@ -314,7 +297,6 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       ]),
       { rates: undefined, itemMinSellerCount: 1 },
     );
-    expect(mixedCurrency.itemSellers[0].priceRange).toBeUndefined();
     expect(mixedCurrency.itemSellers[0].total).toEqual({
       kind: 'per-currency',
       totals: [
@@ -357,7 +339,6 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
     expect(res.itemSellers[0]).toMatchObject({
       instantBuyoutCount: 1,
       totalInstantBuyoutCount: 2,
-      soldCount: 1,
       allSold: false,
       stashTabCount: 1,
       total: { kind: 'converted', currency: 'chaos', amount: 20, unconverted: 0 },
@@ -365,7 +346,6 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
     expect(res.itemSellers[1]).toMatchObject({
       instantBuyoutCount: 0,
       totalInstantBuyoutCount: 2,
-      soldCount: 2,
       allSold: true,
     });
   });

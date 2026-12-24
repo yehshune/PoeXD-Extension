@@ -20,7 +20,7 @@ import {
   readGoneFetchIds,
   readMissingFetchIds,
 } from '@/utils/result-board/board-events';
-import { ITEMS_PER_BATCH } from '@/utils/result-board/board-load-preset';
+import { ITEMS_PER_BATCH } from '@/utils/result-board/next-batch';
 import { ResultBoardFilterStore } from '@/utils/result-board/board-filter-store';
 import { ResultBoardLoader, type BatchOutcome } from '@/utils/result-board/board-loader';
 import {
@@ -256,10 +256,6 @@ export class ResultBoardRuntime {
     return !this.loader.getState().running && !this.continuation.getState().running;
   }
 
-  loadNext(): void {
-    if (this.canLoad()) void this.loader.loadNext();
-  }
-
   loadBatches(batches: number): void {
     if (this.canLoad()) void this.loader.loadBatches(batches);
   }
@@ -354,11 +350,6 @@ export class ResultBoardRuntime {
   /** 同步暫時過濾左側官方結果列（純 CSS 隱藏未命中列＋頂部還原橫條） */
   syncOfficialFilter(filter: OfficialFilterSync | null): void {
     this.dom.syncOfficialFilter(filter);
-  }
-
-  /** 讀取結果快取內的原始物品 JSON（避免 UI 直接跨 seam 讀快取） */
-  readEntryItem(id: string): unknown {
-    return this.cache.get(id)?.item;
   }
 
   cleanup(): void {
@@ -488,7 +479,9 @@ export class ResultBoardRuntime {
     this.sellerFinder.reset();
     this.loader.reset();
     this.travelController.reset();
-    this.filters.setOfficialFilterMode('none');
+    // 再啟用時沿用舊條件或隱藏名單，會默默少掉結果
+    this.session.showAllSellers();
+    this.filters.resetForNewSearch();
     this.dom.cleanup();
     this.cleanups.forEach((cleanup) => cleanup());
     this.cleanups = [];

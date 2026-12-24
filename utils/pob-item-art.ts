@@ -7,6 +7,7 @@
  * 網址的主機固定寫在這裡，資料只提供路徑，且路徑必須是單純的檔名路徑。
  */
 import type { PoeVersion } from './trade-context';
+import { isRecord } from './is-record';
 
 type BaseArt = readonly [string, number, number];
 type UniqueArt = readonly [string] | readonly [string, number, number];
@@ -80,9 +81,6 @@ const TRANSFIGURED_SUFFIX = / of (?:the )?(?=[A-Z])(?:(?! of )[A-Za-z' ])+$/;
  */
 const FOULBORN_PREFIX = 'https://web.poecdn.com/gen/image/';
 const SAFE_GEN_IMAGE = /^[A-Za-z0-9_-]+\/[0-9a-f]+\/[A-Za-z0-9_'.%-]+\.png$/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function parseItemArt(
   value: unknown,

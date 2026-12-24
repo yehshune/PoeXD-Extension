@@ -136,7 +136,10 @@ watch(
     if (request === 0) return;
     userExpanded.value = true;
     // 分頁剛切過來，等版面排好再捲
-    requestAnimationFrame(() => rootRef.value?.scrollIntoView({ block: 'start' }));
+    requestAnimationFrame(() => {
+      rootRef.value?.scrollIntoView({ block: 'start' });
+      rootRef.value?.querySelector('button')?.focus({ preventScroll: true });
+    });
   },
   { immediate: true, flush: 'post' },
 );

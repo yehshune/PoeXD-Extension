@@ -36,6 +36,7 @@ import {
   getStatAliasesAssetPath,
   type PoeVersion,
 } from './trade-context';
+import { isRecord } from './is-record';
 
 /** 市集 stat 代碼 → 文字；同一代碼有多種寫法時是陣列 */
 export type TradeStatTexts = Readonly<Record<string, string | readonly string[]>>;
@@ -399,9 +400,6 @@ export function createModLineTranslator(
 
   return { translate: translateLine };
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'string');

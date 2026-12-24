@@ -297,11 +297,14 @@ describe('SeasonalHeaderEffect', () => {
     visible.value = true;
     await mount();
     expect(replayButton()).not.toBeNull();
+    await vi.waitFor(() => expect(flakeCount()).toBeGreaterThan(0));
 
     reducedMotion = true;
     motionListeners.forEach((listener) => listener({ matches: true }));
     await nextTick();
     expect(replayButton()).toBeNull();
+    // 正在下的雪也要停
+    expect(flakeCount()).toBe(0);
   });
 
   it('頁面開到過期後，切回分頁就移除', async () => {
