@@ -26,9 +26,10 @@ export function readSelectedItemName(): string {
 
 function readTypeFilter(position: 1 | 2): string {
   const value = readSelectValue(
-    document.querySelector(
-      `.search-advanced-items .filter-group:nth-of-type(1) .filter-property:nth-of-type(${position})`,
-    ),
+    // 擴充的「只看已填」列插在第一組前面，不能用 :nth-of-type 找第一組
+    document
+      .querySelector('.search-advanced-items .filter-group')
+      ?.querySelectorAll('.filter-property')[position - 1] ?? null,
   );
   return ANY_OPTIONS.has(value) ? '' : value;
 }

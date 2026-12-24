@@ -9,7 +9,6 @@ import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import {
   boardSearchKey,
   listedResultCount,
-  OFFICIAL_RESULT_CAP,
   type BoardState,
   type ResultBoardSession,
 } from '@/utils/result-board/board-session';
@@ -35,7 +34,7 @@ export interface ContinuationState {
 
 export type ContinuationOutcome =
   | { kind: 'added'; count: number; skippedTies: boolean }
-  | { kind: 'exhausted' | 'no-price' | 'rate-limited' | 'failed' | 'search-changed' };
+  | { kind: 'exhausted' | 'blocked' | 'no-price' | 'rate-limited' | 'failed' | 'search-changed' };
 
 export interface ContinuationInput {
   version: PoeVersion;
@@ -89,7 +88,8 @@ type BatchSearch =
       fresh: string[];
       /** 這批含有已列出的結果，代表中間沒有跳過價位 */
       overlaps: boolean;
-      full: boolean;
+      /** 官方還有符合的結果沒列在這批裡 */
+      clipped: boolean;
     };
 
 const IDLE: ContinuationState = { available: false, running: false };
@@ -145,7 +145,7 @@ export class ResultBoardContinuation {
     this.update({ running: true });
     try {
       const outcome = await this.continueList(input);
-      if (outcome.kind === 'exhausted' || outcome.kind === 'no-price') {
+      if (['exhausted', 'blocked', 'no-price'].includes(outcome.kind)) {
         this.update({ available: false });
       }
       return outcome;
@@ -173,7 +173,8 @@ export class ResultBoardContinuation {
     const known = new Set(list.resultIds);
     const searchFrom = async (from: PriceBound): Promise<BatchSearch> => {
       const query = buildNextBatchQuery(list.query, from, direction);
-      if (!query) return { ok: false, outcome: { kind: 'exhausted' } };
+      // 界線已超出使用者的價格範圍，不必搜尋也知道是空的
+      if (!query) return { ok: true, fresh: [], overlaps: false, clipped: false };
       const response = await this.port.search(input.version, list.league, {
         query,
         sort: list.sort,
@@ -190,25 +191,30 @@ export class ResultBoardContinuation {
         ok: true,
         fresh: fresh.slice(0, MAX_LISTED_RESULTS - known.size),
         overlaps: fresh.length < found.length,
-        full: found.length >= OFFICIAL_RESULT_CAP,
+        clipped: response.data.inexact || response.data.total > found.length,
       };
     };
 
     const first = await searchFrom(bound);
     if (!first.ok) return first.outcome;
-    if (first.fresh.length > 0) {
-      if (bound.exact || first.overlaps) return this.append(list, first.fresh, false);
-      // 換算的界線可能跳過了中間的物品：放寬再找一次，找不到新的就用第一次的
+    let found = first;
+    if (!bound.exact && !first.overlaps) {
+      // 換算的界線跟已列出的完全不重疊，可能跳過了中間的物品（甚至跳過全部）：放寬再找一次
       const looser = await searchFrom(loosenBound(bound, direction));
-      if (!looser.ok && looser.outcome.kind === 'search-changed') return looser.outcome;
-      const fresh = looser.ok && looser.fresh.length > 0 ? looser.fresh : first.fresh;
-      return this.append(list, fresh, false);
+      if (looser.ok) {
+        if (looser.fresh.length > 0 || first.fresh.length === 0) found = looser;
+      } else if (first.fresh.length === 0 || looser.outcome.kind === 'search-changed') {
+        return looser.outcome;
+      }
+    } else if (first.fresh.length === 0 && first.clipped) {
+      // 同價物品擋住整批，跨到下一個價位
+      const next = await searchFrom(stepPastPrice(bound, direction));
+      if (!next.ok) return next.outcome;
+      if (next.fresh.length > 0) return this.append(list, next.fresh, true);
     }
-    // 沒有新的而且沒滿一批：後面真的沒有了；滿一批則是同價物品擋住，跨到下一個價位
-    if (!first.full) return { kind: 'exhausted' };
-    const next = await searchFrom(stepPastPrice(bound, direction));
-    if (!next.ok) return next.outcome;
-    return next.fresh.length > 0 ? this.append(list, next.fresh, true) : { kind: 'exhausted' };
+    if (found.fresh.length > 0) return this.append(list, found.fresh, false);
+    // 官方還有沒列出的結果，只是用價格跨不過去；都列出了才是真的沒有
+    return { kind: found.clipped ? 'blocked' : 'exhausted' };
   }
 
   private async append(
@@ -227,7 +233,7 @@ export class ResultBoardContinuation {
     const listed = listedResultCount(board);
     if (!board.summary || listed === undefined || !this.isComplete()) return false;
     return (
-      listed >= OFFICIAL_RESULT_CAP &&
+      listed > 0 &&
       listed < MAX_LISTED_RESULTS &&
       (board.summary.total > listed || board.summary.inexact)
     );

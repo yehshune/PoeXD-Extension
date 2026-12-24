@@ -11,6 +11,7 @@ import type { BoardProjection } from './projection';
 
 const FAILURE_MESSAGES: Readonly<Record<Exclude<ContinuationOutcome['kind'], 'added'>, I18nKey>> = {
   exhausted: 'resultBoard.nextBatch.exhausted',
+  blocked: 'resultBoard.nextBatch.blocked',
   'no-price': 'resultBoard.nextBatch.noPrice',
   'rate-limited': 'resultBoard.load.stop.rateLimited',
   failed: 'resultBoard.nextBatch.failed',
@@ -44,7 +45,7 @@ export function createBoardContinuation(input: {
     if (outcome.kind !== 'added') {
       feedback.toast(
         FAILURE_MESSAGES[outcome.kind],
-        outcome.kind === 'exhausted' ? 'default' : 'error',
+        outcome.kind === 'exhausted' || outcome.kind === 'blocked' ? 'default' : 'error',
       );
       return;
     }

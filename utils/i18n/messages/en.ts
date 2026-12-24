@@ -2331,7 +2331,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.total.unconverted': '(+{count} not converted)',
   'resultBoard.status.retrieved': '{count} / {listed} retrieved',
   'resultBoard.status.retrievedOnly': '{count} retrieved',
-  'resultBoard.status.matched': '{total} matched; the official site lists at most 100 per search',
   'resultBoard.load.batch': 'Load {count} more',
   'resultBoard.load.all': 'Load all',
   'resultBoard.load.choosePreset': 'Choose batch size',
@@ -2344,6 +2343,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.nextBatch.skippedTies':
     'Too many items share one price, so some were skipped; added {count} results from the next price',
   'resultBoard.nextBatch.exhausted': 'No more results',
+  'resultBoard.nextBatch.blocked':
+    'The remaining items are priced too close to the listed ones to continue; try a narrower search',
   'resultBoard.nextBatch.noPrice': 'The last price is unclear, so this search cannot be continued',
   'resultBoard.nextBatch.failed': 'Could not get the next batch; try again later',
   'resultBoard.load.stop.complete': 'All results retrieved',

@@ -17,7 +17,7 @@ import {
   resolveSearchQueryObservation,
   type SearchQueryObservationSource,
 } from './search-query-observation';
-import { readSelectedCategory, readSelectedItemName } from './official-search-name';
+import { readSelectedItemName } from './official-search-name';
 import { createSearchRecordCaptureAdapter } from './search-record-capture';
 import { isValidPoeCdnImageUrl } from '@/utils/poe-cdn-url';
 import { t } from '@/utils/i18n';
@@ -338,8 +338,9 @@ class SearchObservationSession {
     return parseTradeSearchUrl(window.location.href)?.searchId;
   }
 
+  /** 只用物品名稱；沒選物品時存成未命名，顯示時由搜尋條件產生標題（比單純的分類名稱完整） */
   private getSearchName(): string | null {
-    return readSelectedItemName() || readSelectedCategory() || null;
+    return readSelectedItemName() || null;
   }
 }
 

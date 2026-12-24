@@ -5,8 +5,7 @@
 const MAX_ID_LENGTH = 200;
 /** 官方 search id 可能是壓縮後的查詢字串，長度可達數千字 */
 const MAX_SEARCH_ID_LENGTH = 8192;
-/** 一次 search 最多回傳的 id 數 */
-const MAX_APPEND_IDS = 100;
+/** 只防異常資料；官方一次 search 回傳幾筆由官方決定，不寫死 */
 const MAX_LIST_IDS = 1000;
 
 export interface ResultListSnapshot {
@@ -64,7 +63,7 @@ export const RESULT_LIST_RPC_CODECS = {
     validateRequest(raw: unknown): Validation<ResultListAppendRequest> {
       if (!isRecord(raw)) return INVALID;
       const { localId, searchId } = raw;
-      const resultIds = readIds(raw.resultIds, MAX_APPEND_IDS);
+      const resultIds = readIds(raw.resultIds, MAX_LIST_IDS);
       if (!isText(localId) || !isText(searchId, MAX_SEARCH_ID_LENGTH) || !resultIds) return INVALID;
       return { ok: true, value: { localId, searchId, resultIds } };
     },

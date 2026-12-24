@@ -102,9 +102,19 @@ describe('next batch planning', () => {
 
 describe('ResultBoardContinuation', () => {
   function setup(
-    options: { sort?: Record<string, unknown>; batches?: string[][]; currency?: string } = {},
+    options: {
+      sort?: Record<string, unknown>;
+      batches?: string[][];
+      currency?: string;
+      listedCount?: number;
+      total?: number;
+      /** 每次接續搜尋回報的符合數；預設遠多於回傳的筆數 */
+      batchTotal?: number;
+      query?: Record<string, unknown>;
+    } = {},
   ) {
-    const listed = ids(0, 100);
+    const { listedCount = 100, total = 10000, batchTotal = 10000 } = options;
+    const listed = ids(0, listedCount);
     const entries = listed.map(
       (id): TradeResultEntry =>
         ({
@@ -130,18 +140,18 @@ describe('ResultBoardContinuation', () => {
         localId: 'search_1',
         searchId: 'S',
         league: 'L',
-        query: {},
+        query: options.query ?? {},
         sort: options.sort ?? { price: 'asc' },
         resultIds: listed,
       })),
       append: vi.fn(async ({ resultIds }: { resultIds: string[] }) => resultIds.length),
       search: vi.fn(async () => {
         const result = batches.shift() ?? [];
-        return { ok: true as const, data: { id: 'N', result, total: 10000, inexact: true } };
+        return { ok: true as const, data: { id: 'N', result, total: batchTotal, inexact: false } };
       }),
     } satisfies ContinuationPort;
     const continuation = new ResultBoardContinuation(session, isComplete, port);
-    session.setSummary({ searchId: 'S', total: 10000, resultCount: 100, inexact: true });
+    session.setSummary({ searchId: 'S', total, resultCount: listedCount, inexact: false });
     session.observeFetch('S');
     return { session, port, continuation };
   }
@@ -198,10 +208,76 @@ describe('ResultBoardContinuation', () => {
   });
 
   it('is not offered again once nothing follows', async () => {
-    const { continuation } = setup({ batches: [ids(50, 50)] });
+    const { continuation } = setup({ batches: [ids(50, 50)], batchTotal: 50 });
     await continuation.refresh();
     await expect(continuation.run({ version: 'poe2' })).resolves.toEqual({ kind: 'exhausted' });
     expect(continuation.getState().available).toBe(false);
+  });
+
+  it('continues whatever number of results the official site lists per search', async () => {
+    const { session, port, continuation } = setup({
+      listedCount: 50,
+      total: 576,
+      batches: [ids(0, 50), ids(50, 50)],
+      batchTotal: 576,
+    });
+    await continuation.refresh();
+    expect(continuation.getState().available).toBe(true);
+    await expect(continuation.run({ version: 'poe2' })).resolves.toEqual({
+      kind: 'added',
+      count: 50,
+      skippedTies: true,
+    });
+    expect(port.search).toHaveBeenCalledTimes(2);
+    expect(listedResultCount(session.getState())).toBe(100);
+  });
+
+  it('is not offered when the official site already lists every match', async () => {
+    const { continuation } = setup({ listedCount: 50, total: 50 });
+    await continuation.refresh();
+    expect(continuation.getState().available).toBe(false);
+  });
+
+  it('loosens a converted price that overshot every remaining result', async () => {
+    const { port, continuation } = setup({ currency: 'aug', batches: [[], ids(60, 100)] });
+    await continuation.refresh();
+    await expect(continuation.run({ version: 'poe2', rates })).resolves.toMatchObject({
+      kind: 'added',
+      count: 60,
+    });
+    expect(port.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('loosens a converted price that overshot the price limit of the search', async () => {
+    const query = { filters: { trade_filters: { filters: { price: { max: 0.03 } } } } };
+    const { port, continuation } = setup({ currency: 'aug', query, batches: [ids(60, 100)] });
+    await continuation.refresh();
+    await expect(continuation.run({ version: 'poe2', rates })).resolves.toMatchObject({
+      kind: 'added',
+      count: 60,
+    });
+    expect(port.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('says it is blocked, not finished, when the rest shares the last price', async () => {
+    const { continuation } = setup({ batches: [ids(0, 100), []], batchTotal: 576 });
+    await continuation.refresh();
+    await expect(continuation.run({ version: 'poe2' })).resolves.toEqual({ kind: 'blocked' });
+    expect(continuation.getState().available).toBe(false);
+  });
+
+  it('reports a rate limit when the looser search could not run', async () => {
+    const { port, continuation } = setup({ currency: 'aug' });
+    port.search
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { id: 'N', result: [], total: 0, inexact: false },
+      })
+      .mockResolvedValueOnce({ ok: false, rateLimited: true, error: '429' } as never);
+    await continuation.refresh();
+    await expect(continuation.run({ version: 'poe2', rates })).resolves.toEqual({
+      kind: 'rate-limited',
+    });
   });
 
   it('stops on a rate limit without retrying and stays available', async () => {
@@ -285,7 +361,8 @@ describe('official result list adapter', () => {
     expect(validateRequest({ ...base, resultIds: ['a'] }).ok).toBe(true);
     expect(validateRequest({ ...base, resultIds: [] }).ok).toBe(false);
     expect(validateRequest({ ...base, resultIds: ['a', 'a'] }).ok).toBe(false);
-    expect(validateRequest({ ...base, resultIds: ids(0, 101) }).ok).toBe(false);
+    expect(validateRequest({ ...base, resultIds: ids(0, 200) }).ok).toBe(true);
+    expect(validateRequest({ ...base, resultIds: ids(0, 1001) }).ok).toBe(false);
   });
 });
 

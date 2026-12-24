@@ -1016,7 +1016,7 @@ class SimilarRun {
 
   /**
    * 放寬條件跟嚴格一樣時的深入：不再搜尋，往後取嚴格結果清單裡還沒抓的物品
-   * （官方一次回傳最多 100 筆 ID，嚴格只抓了最便宜的一頁）。
+   * （官方一次只回一部分 ID，嚴格只抓了最便宜的一頁）。
    */
   private async pageStrict(): Promise<SimilarStopReason> {
     const strict = this.strictResult;
@@ -1040,7 +1040,7 @@ class SimilarRun {
 
   /**
    * 放寬條件跟嚴格一樣、嚴格的全部結果也都抓過了：同樣條件換價位帶或外掃都找不到新物品。
-   * 嚴格超過 100 筆（官方只回前 100 個 ID）時仍可以用價位帶往下找。
+   * 嚴格的符合數比官方列出的多時仍可以用價位帶往下找。
    */
   private strictFullyCovered(): boolean {
     const strict = this.strictResult;

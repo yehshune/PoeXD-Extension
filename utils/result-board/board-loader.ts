@@ -32,7 +32,7 @@ export interface LoaderDeps {
   /** 等待剛觸發的那一批：官方 fetch 回應、失敗或逾時 */
   waitForBatch(timeoutMs: number): Promise<BatchOutcome>;
   pause(ms: number): Promise<void>;
-  /** 已取得全部可取得的結果（官方 search 回傳的 id 數，最多 100） */
+  /** 已取得全部可取得的結果（官方清單列出的筆數） */
   isComplete(): boolean;
   currentSearchId(): string;
 }

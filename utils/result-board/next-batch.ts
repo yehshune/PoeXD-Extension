@@ -1,5 +1,6 @@
 /**
- * 「接續下一批」的規劃（純函式，ADR-0018 補充）：官方一次 search 最多回 100 個結果 id，
+ * 「接續下一批」的規劃（純函式，ADR-0018 補充）：官方一次 search 只回一部分結果 id
+ * （上限由官方決定，2026-12-24 從 100 變成 50），
  * 要看後面的只能依價格排序、從最後一筆的價格再搜尋一次，再把沒看過的 id 接到清單後面。
  */
 import {
@@ -9,7 +10,7 @@ import {
 } from '@/utils/price-comparison';
 import type { PoeVersion } from '@/utils/trade-context';
 
-/** 一次搜尋接續後最多列出的結果數（每批要 1 次 search 與最多 10 次 fetch，不讓請求無限累加） */
+/** 一次搜尋接續後最多列出的結果數（每批要 1～2 次 search，每 10 筆 1 次 fetch，不讓請求無限累加） */
 export const MAX_LISTED_RESULTS = 300;
 
 export type PriceDirection = 'asc' | 'desc';

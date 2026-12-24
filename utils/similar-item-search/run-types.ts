@@ -164,7 +164,7 @@ export interface SimilarPriceProbe {
 }
 
 /** 供「深入搜尋（Search Deeper）」承接的執行狀態，不重複 fetch 已取過的物品 */
-/** 嚴格搜尋的官方結果清單（最多 100 筆 ID）與條件摘要，深入時可直接往後取 */
+/** 嚴格搜尋的官方結果清單（官方一次只回一部分 ID）與條件摘要，深入時可直接往後取 */
 export interface SimilarStrictResult {
   id: string;
   result: string[];
