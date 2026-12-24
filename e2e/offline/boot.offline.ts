@@ -25,10 +25,9 @@ test.describe('啟動', () => {
   test.describe('全新安裝', () => {
     test.use({ freshInstall: true });
 
-    test('第一次展開側邊欄時顯示首次使用卡片，按完成後不再出現', async ({ page }) => {
+    test('側邊欄自動打開並顯示首次使用卡片，按完成後不再出現', async ({ page }) => {
       await page.goto(TRADE2_SEARCH_URL);
       const sidebar = page.locator('poexd-sidebar-container');
-      await sidebar.getByRole('button', { name: 'Expand panel' }).click();
       const card = sidebar.locator('[data-onboarding-welcome]');
       await expect(card).toBeInViewport();
       await expect(card).toContainText('F2');

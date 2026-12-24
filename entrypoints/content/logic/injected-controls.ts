@@ -277,8 +277,10 @@ export function injectCustomStyles(): void {
       border-radius: var(--radius) !important;
     }
 
-    /* 官方結果列離屏虛擬化：80～100 筆結果時跳過畫面外卡片排版與繪製，避免調整側欄或視窗寬度時卡頓 */
-    ${TRADE_ROOT_SELECTOR} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row {
+    /* 官方結果列離屏虛擬化：80～100 筆結果時跳過畫面外卡片排版與繪製，避免調整側欄或視窗寬度時卡頓。
+       不含「載入更多」列（.controls）：清空結果時只剩這一列，先以 280px 估算再縮回實際高度，
+       會讓瀏覽器的捲動錨定在新結果插入後把頁面帶到最下方 */
+    ${TRADE_ROOT_SELECTOR} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row:not(.controls) {
       content-visibility: auto !important;
       contain-intrinsic-block-size: auto 280px !important;
     }
