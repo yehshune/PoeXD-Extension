@@ -65,6 +65,11 @@ function convertedHint({ quote }: BulkSellersView['sellers'][number]): string {
     : `\n≈ ${formatConverted(quote.total)} ${primary}`;
 }
 
+function stockMessage({ atLeast }: { atLeast?: boolean }, enough: boolean): I18nKey {
+  if (atLeast) return 'resultBoard.bulkSellers.atLeast';
+  return enough ? 'resultBoard.bulkSellers.has' : 'resultBoard.bulkSellers.only';
+}
+
 const chips = computed(() => {
   const { sellers, quantity } = bulkSellers.value;
   return sellers.map((seller) => {
@@ -75,9 +80,7 @@ const chips = computed(() => {
       name: seller.account.replace(/#\d+$/, ''),
       hint: sellerHint(seller) + convertedHint(seller),
       enough,
-      stock: t(enough ? 'resultBoard.bulkSellers.has' : 'resultBoard.bulkSellers.only', {
-        count: seller.count,
-      }),
+      stock: t(stockMessage(seller, enough), { count: seller.count }),
       // 件數夠卻沒有足夠的標價，代表價格沒抓齊，不能當成這麼多件的總價
       total:
         prices.length > 0 && (complete || !enough)
@@ -92,7 +95,7 @@ const chips = computed(() => {
 const railRef = useTemplateRef<HTMLElement>('rail');
 const rail = useSellerRail({
   rail: railRef,
-  accounts: () => chips.value.map((chip) => chip.account),
+  chips: () => chips.value,
   selected: () => chips.value.find((chip) => chip.selected)?.account ?? null,
   datasetKey: 'boardBulkSeller',
 });
@@ -153,7 +156,7 @@ async function commitQuantity(event: Event): Promise<void> {
         class="w-[5ch] px-0 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         :min="MIN_BUY_QUANTITY"
         :max="MAX_BUY_QUANTITY"
-        :disabled="bulkSellers.running"
+        :disabled="bulkSellers.showDisabled"
         data-board-bulk-quantity
         @change="commitQuantity($event)"
       />
@@ -248,15 +251,17 @@ async function commitQuantity(event: Event): Promise<void> {
         variant="ghost"
         size="sm"
         class="tabular-nums"
+        :disabled="bulkSellers.showDisabled"
         :title="t('resultBoard.bulkSellers.moreHint', { count: bulkSellers.nextCount })"
         data-board-bulk-more
         @click="strip.findMoreBulkSellers()"
       >
-        {{ t('resultBoard.bulkSellers.more', { count: bulkSellers.nextCount }) }}
+        {{ t('resultBoard.bulkSellers.more') }}
       </Button>
       <Button
         variant="ghost"
         size="icon-sm"
+        :disabled="bulkSellers.showDisabled"
         :title="t('resultBoard.bulkSellers.again')"
         :aria-label="t('resultBoard.bulkSellers.again')"
         data-board-bulk-again

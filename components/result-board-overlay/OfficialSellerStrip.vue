@@ -48,6 +48,7 @@ import { sumPrices, type SellerSummary } from '@/utils/result-board/board-projec
 import { useSellerStripContext } from './quick-filter-overlay-context';
 import OfficialBulkSellerRow from './OfficialBulkSellerRow.vue';
 import OfficialSellerStashRow from './OfficialSellerStashRow.vue';
+import SearchQuotaLabel from './SearchQuotaLabel.vue';
 import { useSellerRail } from './seller-rail';
 
 const strip = useSellerStripContext();
@@ -179,7 +180,7 @@ const isSoleSeller = computed(() => sellerChipViews.value.length === 1);
 const railRef = useTemplateRef<HTMLElement>('rail');
 const rail = useSellerRail({
   rail: railRef,
-  accounts: () => sellerChipViews.value.map((chip) => chip.seller.account),
+  chips: () => sellerChipViews.value,
   selected: () => selectedSeller.value?.account ?? null,
   datasetKey: 'boardStripSeller',
 });
@@ -428,6 +429,7 @@ const progressRatio = computed(() =>
       </template>
 
       <div class="flex shrink-0 items-center">
+        <SearchQuotaLabel />
         <Button
           v-if="!isBulkVisible"
           variant="ghost"

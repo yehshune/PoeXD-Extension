@@ -44,6 +44,7 @@ type ExpectedMainToContent =
   | 'poexd-equipment-type-changed'
   | 'poexd-search-result-summary'
   | 'poexd-fetch-failed'
+  | 'poexd-search-rate-limit'
   | 'poexd-whisper-outcome'
   | 'poexd-trade-history-observed'
   | 'poexd-rpc-response';

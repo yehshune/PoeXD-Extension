@@ -78,6 +78,8 @@ export interface BoardState {
   summary?: SearchResultSummary;
   /** 「接續下一批」接到官方清單後面的筆數 */
   appendedCount?: number;
+  /** 其中為了看某位賣家而加入的筆數；不算進「接續下一批」的上限 */
+  queuedCount?: number;
   /** 為了看某位賣家而插隊載入的結果；它們不照搜尋的排序 */
   queuedIds?: ReadonlySet<string>;
   ledger: BoardLedger;
@@ -185,6 +187,7 @@ export class ResultBoardSession {
     this.commit({
       ...this.state,
       appendedCount: (this.state.appendedCount ?? 0) + added,
+      queuedCount: (this.state.queuedCount ?? 0) + added,
       queuedIds: new Set([...(this.state.queuedIds ?? []), ...ids]),
     });
   }

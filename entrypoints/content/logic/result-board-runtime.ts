@@ -18,6 +18,7 @@ import { capturePinnedCardDom } from '@/utils/pinned-card-dom';
 import { createPinnedItemSnapshot, type PinnedItemSnapshot } from '@/utils/pinned-items';
 import {
   parseFetchFailure,
+  parseRateLimitObservation,
   parseSearchResultSummary,
   parseWhisperOutcome,
   readGoneFetchIds,
@@ -48,6 +49,7 @@ import {
   type SellerFinderState,
   type ShowSellerOutcome,
 } from './result-board-seller-finder';
+import { tradeSearchQuota } from './trade-search-quota';
 import {
   ResultBoardDom,
   findLoadMoreButton,
@@ -304,7 +306,8 @@ export class ResultBoardRuntime {
   async showBulkSeller(account: string): Promise<ShowSellerOutcome> {
     if (this.loader.getState().running) return 'busy';
     await this.sellerFinder.waitForFetchQuota();
-    if (this.loader.getState().running) return 'busy';
+    // 等額度時使用者可能按了別的載入，等它結束再接著載入這位賣家
+    await this.whenLoaderIdle();
     const queued = await this.sellerFinder.queueSeller(account);
     if (queued === undefined) return 'search-changed';
     if (queued === 0) return 'shown';
@@ -313,6 +316,18 @@ export class ResultBoardRuntime {
     const reason = await this.loader.loadBatches(Math.ceil(queued / ITEMS_PER_BATCH));
     if (reason === 'rate-limited') return reason;
     return reason === undefined || reason === 'complete' ? 'shown' : 'interrupted';
+  }
+
+  private async whenLoaderIdle(): Promise<void> {
+    while (this.loader.getState().running) {
+      await new Promise<void>((resolve) => {
+        const unsubscribe = this.loader.subscribe(({ running }) => {
+          if (running) return;
+          unsubscribe();
+          resolve();
+        });
+      });
+    }
   }
 
   stopSellerFinder(): void {
@@ -388,6 +403,10 @@ export class ResultBoardRuntime {
         const searchId = fetchSearchId(failure.url);
         if (searchId && isSimilarSearchId(searchId)) return;
         this.resolveBatch({ kind: 'failed', status: failure.status });
+      }),
+      listenPoeEvent('poexd-search-rate-limit', (detail) => {
+        const observation = parseRateLimitObservation(detail);
+        if (observation) tradeSearchQuota.record(observation.headers);
       }),
       subscribeSimilarBatchActive((active) => {
         this.dom.setOfficialFilterSuspended(active);

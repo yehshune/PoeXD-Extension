@@ -14,6 +14,7 @@ import type {
   SimilarTradeTransport,
   TransportOutcome,
 } from '@/utils/similar-item-search';
+import { tradeSearchQuota } from './trade-search-quota';
 import {
   LiveSearchFetchRateGate,
   type ILiveSearchFetchRateGate,
@@ -108,6 +109,7 @@ async function send<T>(
   init: RequestInit,
   parse: (body: unknown) => T | undefined,
   signal?: AbortSignal,
+  onResponse?: (response: Response) => void,
 ): Promise<TransportOutcome<T>> {
   if (signal?.aborted) return cancelled;
   let cancelWait: (() => void) | undefined;
@@ -125,6 +127,7 @@ async function send<T>(
         if (signal?.aborted) cancel();
       },
     });
+    if (response) onResponse?.(response);
     if (!response || signal?.aborted) return cancelled;
     const body = await readJson(response);
     if (signal?.aborted) return cancelled;
@@ -169,6 +172,7 @@ export function createSimilarTradeTransport(
         },
         parseSearch,
         signal,
+        (response) => tradeSearchQuota.record(response.headers),
       );
     },
     fetch(ids, searchId, signal) {

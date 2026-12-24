@@ -82,12 +82,15 @@ function coordsText(entry: BoardEntry): string {
 <template>
   <div
     class="flex flex-col gap-[var(--pxd-space-xs)] py-[var(--pxd-space-xs)]"
-    :class="group.allSold ? 'opacity-60' : ''"
     data-board-strip-stash-group
     :data-board-stash-name="group.stashName ?? ''"
     :data-board-stash-visited="tabVisited ? '' : undefined"
   >
-    <div class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]">
+    <!-- 淡化只加在這一行：展開的清單浮在官方結果上，不能透出底下的文字 -->
+    <div
+      class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]"
+      :class="group.allSold ? 'opacity-60' : ''"
+    >
       <slot name="tabs" />
       <Checkbox
         v-if="group.instantBuyoutCount > 0"

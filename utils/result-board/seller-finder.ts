@@ -17,8 +17,10 @@ import {
 
 /** 每個價位看幾件（每 10 件 1 次 fetch） */
 export const SAMPLE_SIZE = 50;
-/** 每次查幾位賣家（每位 1 次 search；官方限制每分鐘 15 次） */
+/** 每次最多查幾位賣家（每位 1 次 search）；有人湊滿要買的件數就提早停 */
 export const COUNT_BATCH = 3;
+/** 一次查詢最多用掉的搜尋次數：挑賣家時可能要 1 次 */
+export const MAX_SEARCHES_PER_RUN = COUNT_BATCH + 1;
 /** 最多保留幾位候選賣家讓使用者繼續查 */
 export const MAX_CANDIDATES = 20;
 /** 至少這麼多件才算大量 */
@@ -49,6 +51,8 @@ export interface SellerCandidate {
 export interface BulkSeller extends SellerCandidate {
   /** 官方回報符合條件的件數 */
   count: number;
+  /** 沒有另外搜尋，只從最便宜的那批看到這麼多件，實際可能更多 */
+  atLeast?: boolean;
   /** 已知的標價，由便宜到貴，對應 `resultIds` 的前 `pricedCount` 件（已下架的不列入） */
   prices: readonly ListingPrice[];
   pricedCount: number;
@@ -115,12 +119,17 @@ export function buildSellerQuery(query: QueryRecord, account: string): QueryReco
   return withTradeFilters(query, { account: { input: account } });
 }
 
+/** 已知的標價湊得滿要買的件數：可以停止找下一位 */
+export function canFillOrder(seller: Pick<BulkSeller, 'prices'>, quantity: number): boolean {
+  return seller.prices.length >= quantity;
+}
+
 /** 算總價還要不要再抓價格 */
 export function needsPrices(
   seller: Pick<BulkSeller, 'prices' | 'pricedCount' | 'resultIds'>,
   quantity: number,
 ): boolean {
-  return seller.prices.length < quantity && seller.pricedCount < seller.resultIds.length;
+  return !canFillOrder(seller, quantity) && seller.pricedCount < seller.resultIds.length;
 }
 
 export interface SellerQuote {

@@ -156,6 +156,7 @@ const EARLY_PAGE_EVENTS = [
   'poexd-trade-history-observed',
   'poexd-fetch-response',
   'poexd-fetch-failed',
+  'poexd-search-rate-limit',
   'poexd-search-query-observed',
   'poexd-search-triggered',
   'poexd-search-result-summary',

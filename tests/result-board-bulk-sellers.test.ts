@@ -113,6 +113,15 @@ describe('bulk sellers in the workspace', () => {
     workspace.dispose();
   });
 
+  it('waits for the lookup to end before a seller can be shown', async () => {
+    const { host, workspace, bulk } = openSeller(3);
+    host.setSellerFinder(finderState({ phase: 'counting' }));
+    expect(bulk.view.value.showDisabled).toBe(true);
+    await bulk.show('Whale#1234');
+    expect(host.state.shownSellers).toEqual([]);
+    workspace.dispose();
+  });
+
   it('does not start twice, or while similar items are shown', async () => {
     const host = createFakeResultBoardWorkspaceHost();
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
@@ -200,7 +209,7 @@ describe('OfficialBulkSellerRow', () => {
   it('offers more sellers only while some are left', async () => {
     const { root, current } = mount(finderState({ remaining: 8 }));
     const more = () => root.querySelector<HTMLButtonElement>('[data-board-bulk-more]');
-    expect(more()?.textContent).toContain('再查 3 位');
+    expect(more()?.textContent).toContain('繼續找');
     more()?.click();
     expect(actions.findMoreBulkSellers).toHaveBeenCalledTimes(1);
     current.value = finderState();

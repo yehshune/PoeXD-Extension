@@ -127,13 +127,20 @@ type Listing = [id: string, account: string, amount: number];
 
 function setup(options: {
   listed: Listing[];
+  /** 官方清單沒列出、查賣家時才看得到的物品 */
+  owned?: Listing[];
   sampled?: Listing[][];
   counts?: Record<string, number>;
   total?: number;
   failCountAt?: number;
 }) {
   const total = options.total ?? 10000;
-  const all = new Map([...options.listed, ...(options.sampled ?? []).flat()].map((l) => [l[0], l]));
+  const all = new Map(
+    [...options.listed, ...(options.sampled ?? []).flat(), ...(options.owned ?? [])].map((l) => [
+      l[0],
+      l,
+    ]),
+  );
   const session = new ResultBoardSession(
     () => [],
     () => 0,
@@ -228,6 +235,95 @@ describe('ResultBoardSellerFinder', () => {
       1 + index,
     ]);
 
+  it('stops as soon as one seller has enough items', async () => {
+    const { finder, port } = setup({
+      listed: repeatedListing(4),
+      counts: { S0: 2, S1: 2, S2: 2, S3: 2 },
+    });
+    await finder.run({ ...INPUT, quantity: 3 });
+    expect(port.search).toHaveBeenCalledTimes(COUNT_BATCH);
+
+    const enough = setup({ listed: repeatedListing(4) });
+    const answer = enough.port.search.getMockImplementation()!;
+    enough.port.search.mockImplementation(async (...args) => {
+      const response = await answer(...args);
+      if (!response.ok) return response;
+      return { ...response, data: { ...response.data, result: ['0', '1', '2', '3'], total: 4 } };
+    });
+    await enough.finder.run({ ...INPUT, quantity: 3 });
+    expect(enough.port.search).toHaveBeenCalledTimes(1);
+    expect(enough.finder.getState()).toMatchObject({ phase: 'done', remaining: 3 });
+    await enough.finder.more({ ...INPUT, quantity: 3 });
+    expect(enough.port.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('needs no search when the cheapest items already fill the order', async () => {
+    const { finder, port } = setup({ listed: [...repeatedListing(2), ['x', 'S0', 9]] });
+    await finder.run({ ...INPUT, quantity: 3 });
+    expect(port.search).not.toHaveBeenCalled();
+    expect(finder.getState()).toMatchObject({
+      phase: 'done',
+      sellers: [{ account: 'S0', count: 3, atLeast: true }],
+      remaining: 1,
+    });
+    await expect(finder.queueSeller('S0')).resolves.toBe(3);
+
+    // 改買更多件時，才需要查他實際有幾件
+    await finder.price({ ...INPUT, quantity: 5 });
+    expect(finder.getState().remaining).toBe(2);
+    await finder.more({ ...INPUT, quantity: 5 });
+    const known = finder.getState().sellers.filter(({ account }) => account === 'S0');
+    expect(known).toHaveLength(1);
+    expect(known[0].atLeast).toBeUndefined();
+  });
+
+  it('stops at a rate limit while reading prices, and keeps the seller', async () => {
+    const { finder, port } = setup({ listed: repeatedListing(3) });
+    const answer = port.fetch.getMockImplementation()!;
+    port.fetch.mockImplementationOnce(answer);
+    port.fetch.mockResolvedValueOnce({ ok: false, rateLimited: true, error: '429' } as never);
+    await run(finder);
+    expect(port.search).toHaveBeenCalledTimes(1);
+    expect(finder.getState()).toMatchObject({
+      stop: 'rate-limited',
+      sellers: [{ account: 'S0', count: 2, prices: [] }],
+      remaining: 2,
+    });
+  });
+
+  it('samples the cheapest items even when the list is sorted another way', async () => {
+    const { finder, port } = setup({
+      listed: [
+        ['9', 'Dear', 900],
+        ['8', 'Dear', 800],
+      ],
+      sampled: [
+        [
+          ['1', 'Cheap', 1],
+          ['2', 'Cheap', 2],
+        ],
+      ],
+    });
+    const list = await port.read();
+    port.read.mockResolvedValue({ ...list, sort: { price: 'desc' } });
+    await finder.run({ ...INPUT, quantity: 2 });
+    expect(port.search).toHaveBeenCalledTimes(1);
+    expect((port.search.mock.calls[0][2] as any).sort).toEqual({ price: 'asc' });
+    expect(finder.getState().sellers.map(({ account }) => account)).toEqual(['Cheap']);
+  });
+
+  it('samples the same items again after a seller was moved to the front', async () => {
+    const { finder, port } = setup({ listed: repeatedListing(3) });
+    await run(finder);
+    const first = port.search.mock.calls.map(([, , body]) => accountOf(body.query as any));
+    await finder.queueSeller('S2');
+    const list = await port.read();
+    port.read.mockResolvedValue({ ...list, resultIds: [...list.resultIds].reverse() });
+    port.search.mockClear();
+    await run(finder);
+    expect(port.search.mock.calls.map(([, , body]) => accountOf(body.query as any))).toEqual(first);
+  });
+
   it('spends no search on other prices once a seller repeats', async () => {
     const { finder, port } = setup({ listed: [...repeatedListing(1), ['x', 'X', 9]] });
     await run(finder);
@@ -236,7 +332,7 @@ describe('ResultBoardSellerFinder', () => {
 
   it('gets the prices for the number of items to buy, and more later without a search', async () => {
     const own = Array.from({ length: 34 }, (_, index): Listing => [`${index}`, 'A', 1 + index]);
-    const { finder, port } = setup({ listed: own });
+    const { finder, port } = setup({ listed: own.slice(0, 2), owned: own });
     await run(finder);
     expect(finder.getState().sellers[0]).toMatchObject({ count: 34, pricedCount: 10 });
     expect(finder.getState().sellers[0].prices[9].amount).toBe(10);
@@ -253,7 +349,7 @@ describe('ResultBoardSellerFinder', () => {
 
   it('fetches further when some of the cheapest items are already gone', async () => {
     const own = Array.from({ length: 25 }, (_, index): Listing => [`${index}`, 'A', 1 + index]);
-    const { finder, port } = setup({ listed: own });
+    const { finder, port } = setup({ listed: own.slice(0, 2), owned: own });
     const answer = port.fetch.getMockImplementation()!;
     port.fetch.mockImplementation(async (...args) => {
       const response = await answer(...args);
@@ -266,7 +362,7 @@ describe('ResultBoardSellerFinder', () => {
 
   it('reports a rate limit while adding up prices, and can go on later', async () => {
     const own = Array.from({ length: 30 }, (_, index): Listing => [`${index}`, 'A', 1 + index]);
-    const { finder, port } = setup({ listed: own });
+    const { finder, port } = setup({ listed: own.slice(0, 2), owned: own });
     await run(finder);
     port.fetch.mockResolvedValueOnce({ ok: false, rateLimited: true, error: '429' } as never);
     await finder.price({ ...INPUT, quantity: 20 });
@@ -310,7 +406,7 @@ describe('ResultBoardSellerFinder', () => {
   });
 
   it('can go on with the sellers left when the official site limited searches', async () => {
-    const { finder } = setup({ listed: repeatedListing(3), total: 6, failCountAt: 2 });
+    const { finder } = setup({ listed: repeatedListing(3), failCountAt: 2 });
     await run(finder);
     expect(finder.getState()).toMatchObject({ stop: 'rate-limited', remaining: 2 });
     await finder.more(INPUT);
@@ -349,7 +445,7 @@ describe('ResultBoardSellerFinder', () => {
     expect(finder.getState()).toMatchObject({ phase: 'done', sellers: [] });
   });
 
-  it('only looks up repeated sellers when every match is already listed', async () => {
+  it('needs no search when every match is already listed', async () => {
     const { finder, port } = setup({
       listed: [
         ['1', 'A', 1],
@@ -359,8 +455,11 @@ describe('ResultBoardSellerFinder', () => {
       total: 3,
     });
     await run(finder);
-    expect(port.search).toHaveBeenCalledTimes(1);
-    expect(finder.getState().sellers.map((seller) => seller.account)).toEqual(['A']);
+    expect(port.search).not.toHaveBeenCalled();
+    expect(finder.getState()).toMatchObject({
+      sellers: [{ account: 'A', count: 2 }],
+      remaining: 0,
+    });
   });
 
   it('keeps what it found when the official site limits searches', async () => {

@@ -6,6 +6,7 @@ import {
 } from './live-trade-data';
 import type {
   FetchFailure,
+  RateLimitObservation,
   SearchResultSummary,
   WhisperOutcome,
 } from './result-board/board-events';
@@ -137,7 +138,7 @@ export interface PoeLiveSearchConsoleGuardPayload {
 // -------------------------------------------------------------
 
 /**
- * Main World -> Content World (12 個事件)
+ * Main World -> Content World (13 個事件)
  * 帶有 JSON 結構之事件在 CustomEvent 傳輸時採用 serialized JSON string 以維持 wire 相容。
  */
 export interface PoeMainToContentEventMap {
@@ -150,6 +151,7 @@ export interface PoeMainToContentEventMap {
   'poexd-equipment-type-changed': { type: string | null };
   'poexd-search-result-summary': string; // Wire format: serialized JSON of SearchResultSummary
   'poexd-fetch-failed': string; // Wire format: serialized JSON of FetchFailure
+  'poexd-search-rate-limit': string; // Wire format: serialized JSON of RateLimitObservation
   'poexd-whisper-outcome': string; // Wire format: serialized JSON of WhisperOutcome
   'poexd-rpc-response': string; // Wire format: serialized JSON of Cross-World RPC response envelope
   'poexd-trade-history-observed': string; // Wire format: serialized JSON of TradeHistoryObservedPayload
@@ -172,7 +174,7 @@ export interface PoeContentToMainEventMap {
 }
 
 /**
- * 22 個跨世界通訊事件合約（Main World <-> Content World）
+ * 23 個跨世界通訊事件合約（Main World <-> Content World）
  */
 export type PoeCrossWorldEventMap = PoeMainToContentEventMap & PoeContentToMainEventMap;
 
@@ -197,6 +199,7 @@ export interface PoeCrossWorldPayloadMap {
   'poexd-livesearch-console-guard': PoeLiveSearchConsoleGuardPayload;
   'poexd-search-result-summary': SearchResultSummary;
   'poexd-fetch-failed': FetchFailure;
+  'poexd-search-rate-limit': RateLimitObservation;
   'poexd-whisper-outcome': WhisperOutcome;
   'poexd-rpc-request': string;
   'poexd-rpc-response': string;

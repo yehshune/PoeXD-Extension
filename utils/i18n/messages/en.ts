@@ -2339,7 +2339,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.load.stop': 'Stop',
   'resultBoard.bulkSellers.action': 'Find bulk sellers',
   'resultBoard.bulkSellers.hint':
-    'Finds sellers you can buy a whole batch from: compares the price of the cheapest items of each seller that match your filters, values included. Uses up to 4 searches. For maps or currency of any value, Bulk Item Exchange is faster',
+    'Finds a seller you can buy the whole batch from: starts with the cheapest items that match your filters, values included, and stops once a seller has enough. Uses up to 4 searches. For maps or currency of any value, Bulk Item Exchange is faster',
   'resultBoard.bulkSellers.sampling': 'Finding sellers {done}/{total}',
   'resultBoard.bulkSellers.counting': 'Checking sellers {done}/{total}',
   'resultBoard.bulkSellers.pricing': 'Adding up prices {done}/{total}',
@@ -2349,6 +2349,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.buyHint':
     'How many items to buy ({min} to {max}). Changing it compares prices again without searching',
   'resultBoard.bulkSellers.has': '{count} in total',
+  'resultBoard.bulkSellers.atLeast': 'at least {count}',
   'resultBoard.bulkSellers.only': 'only {count}',
   'resultBoard.sellerRank.switchTab': 'Switch stash tab',
   'resultBoard.bulkSellers.loadLimited':
@@ -2366,9 +2367,17 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.stopped': 'Stopped; showing what was found',
   'resultBoard.bulkSellers.rateLimited': 'Search limit reached; showing what was found',
   'resultBoard.bulkSellers.failed': 'Interrupted; showing what was found',
-  'resultBoard.bulkSellers.more': 'Check {count} more',
-  'resultBoard.bulkSellers.moreHint': 'Looks up {count} more likely sellers, one search each',
+  'resultBoard.bulkSellers.more': 'Keep looking',
+  'resultBoard.bulkSellers.moreHint':
+    'Looks for one more seller with enough items, up to {count} searches',
   'resultBoard.bulkSellers.again': 'Look again',
+  'resultBoard.searchQuota.left': '{count} searches left',
+  'resultBoard.searchQuota.restricted': 'Search limited, {seconds}s left',
+  'resultBoard.searchQuota.title': 'Official search limit (updated {age} ago)',
+  'resultBoard.searchQuota.window': 'Last {span}: {used}/{limit} used',
+  'resultBoard.searchQuota.low': 'May not be enough: finding bulk sellers uses up to {count}',
+  'resultBoard.searchQuota.note':
+    'Shared by the official page and PoeXD. Searches from other tabs show up after the next search',
   'resultBoard.nextBatch.action': 'Get next batch',
   'resultBoard.nextBatch.running': 'Getting next batch…',
   'resultBoard.nextBatch.hint':

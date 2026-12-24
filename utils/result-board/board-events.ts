@@ -87,6 +87,52 @@ export function parseFetchFailure(detail: unknown): FetchFailure | undefined {
   return { url, status };
 }
 
+/** 官方回應裡的限速標頭；內容不可信，由讀取端解析 */
+export interface RateLimitObservation {
+  status: number;
+  headers: Readonly<Record<string, string>>;
+}
+
+const MAX_HEADER_LENGTH = 512;
+const MAX_RATE_LIMIT_RULES = 8;
+const RATE_LIMIT_RULE = /^[a-z0-9_-]{1,32}$/i;
+
+/** 只取限速相關的標頭；回應沒有限速資訊時為 undefined */
+export function observeRateLimit(
+  status: number,
+  readHeader: (name: string) => string | null | undefined,
+): RateLimitObservation | undefined {
+  const rules = readHeader('x-rate-limit-rules');
+  if (!rules) return undefined;
+  const names = rules
+    .split(',')
+    .map((rule) => rule.trim())
+    .filter((rule) => RATE_LIMIT_RULE.test(rule))
+    .slice(0, MAX_RATE_LIMIT_RULES)
+    .flatMap((rule) => [`x-rate-limit-${rule}`, `x-rate-limit-${rule}-state`]);
+  const headers = Object.fromEntries(
+    ['x-rate-limit-rules', 'retry-after', ...names].flatMap((name) => {
+      const value = readHeader(name);
+      return value ? [[name.toLowerCase(), value]] : [];
+    }),
+  );
+  return { status, headers };
+}
+
+export function serializeRateLimitObservation(observation: RateLimitObservation): string {
+  return JSON.stringify(observation);
+}
+
+export function parseRateLimitObservation(detail: unknown): RateLimitObservation | undefined {
+  const raw = parseJsonRecord(detail);
+  if (!raw || !isStatus(raw.status) || !isRecord(raw.headers)) return undefined;
+  const entries = Object.entries(raw.headers).filter(
+    (entry): entry is [string, string] =>
+      typeof entry[1] === 'string' && entry[1].length <= MAX_HEADER_LENGTH,
+  );
+  return { status: raw.status, headers: Object.fromEntries(entries) };
+}
+
 export function serializeWhisperOutcome(outcome: WhisperOutcome): string {
   return JSON.stringify(outcome);
 }

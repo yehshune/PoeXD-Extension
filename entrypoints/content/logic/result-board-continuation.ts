@@ -186,6 +186,8 @@ export class ResultBoardContinuation {
     if (!bound) return { kind: 'no-price' };
 
     const known = new Set(list.resultIds);
+    // 為了看某位賣家而加入的結果不佔額度，也不能證明中間沒有跳過價位
+    const room = MAX_LISTED_RESULTS - (known.size - (board.queuedCount ?? 0));
     const searchFrom = async (from: PriceBound): Promise<BatchSearch> => {
       const query = buildNextBatchQuery(list.query, from, direction);
       // 界線已超出使用者的價格範圍，不必搜尋也知道是空的
@@ -204,8 +206,8 @@ export class ResultBoardContinuation {
       const fresh = found.filter((id) => !known.has(id));
       return {
         ok: true,
-        fresh: fresh.slice(0, MAX_LISTED_RESULTS - known.size),
-        overlaps: fresh.length < found.length,
+        fresh: fresh.slice(0, Math.max(0, room)),
+        overlaps: found.some((id) => known.has(id) && !board.queuedIds?.has(id)),
         clipped: response.data.inexact || response.data.total > found.length,
       };
     };
@@ -249,7 +251,7 @@ export class ResultBoardContinuation {
     if (!board.summary || listed === undefined || !this.isComplete()) return false;
     return (
       listed > 0 &&
-      listed < MAX_LISTED_RESULTS &&
+      listed - (board.queuedCount ?? 0) < MAX_LISTED_RESULTS &&
       (board.summary.total > listed || board.summary.inexact)
     );
   }

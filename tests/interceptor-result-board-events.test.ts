@@ -61,6 +61,20 @@ describe('fetch interceptor result board events', () => {
     });
   });
 
+  it('reports the search limits, also when the search was refused', async () => {
+    const headers = new Headers({
+      'x-rate-limit-rules': 'Ip',
+      'x-rate-limit-ip': '8:10:60',
+      'x-rate-limit-ip-state': '9:10:60',
+    });
+    const win = install({ ...fakeResponse({ error: {} }, { ok: false, status: 429 }), headers });
+    await win.fetch('https://www.pathofexile.com/api/trade/search/Standard', { method: 'POST' });
+    expect(payloadOf('poexd-search-rate-limit')).toEqual({
+      status: 429,
+      headers: Object.fromEntries(headers),
+    });
+  });
+
   it('dispatches a fetch failure instead of a fetch response', async () => {
     const url = 'https://www.pathofexile.com/api/trade/fetch/a,b?query=abc';
     const win = install(fakeResponse({ error: { code: 3 } }, { ok: false, status: 429 }));

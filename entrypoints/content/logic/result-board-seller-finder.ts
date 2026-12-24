@@ -1,15 +1,21 @@
 /**
- * 「找大量賣家」：抽查幾個價位找出候選賣家，再逐一查官方回報的實際件數（ADR-0018 補充）。
+ * 「找大量賣家」：從最便宜的一批找出候選賣家，再逐一查官方回報的實際件數（ADR-0018 補充）。
  *
+ * 有一位賣家湊得滿要買的件數就停，想比較更多由使用者決定。
  * 只在使用者按下時執行；抓回的物品只用來認出賣家，不進看板也不進官方清單。
  * 停止、限速或失敗時保留已查到的賣家；換搜尋時全部作廢。
  */
 import type { CurrencyRateSnapshot, ListingPrice } from '@/utils/price-comparison';
 import { toBoardEntry, type BoardEntry } from '@/utils/result-board/board-entry';
 import type { ResultBoardSession } from '@/utils/result-board/board-session';
-import { buildNextBatchQuery, resolvePriceBound } from '@/utils/result-board/next-batch';
+import {
+  buildNextBatchQuery,
+  readPriceDirection,
+  resolvePriceBound,
+} from '@/utils/result-board/next-batch';
 import {
   buildSellerQuery,
+  canFillOrder,
   COUNT_BATCH,
   hasRepeatedSeller,
   nextSampleBound,
@@ -115,11 +121,40 @@ function unwrap<T>(outcome: TransportOutcome<T>): T {
   throw new FinderStopped(outcome.rateLimited ? 'rate-limited' : 'failed');
 }
 
+/**
+ * 光看最便宜的一批就知道的賣家：已經湊滿要買的件數，或符合的物品全都在這一批裡。
+ * 他們最便宜的幾件就在眼前，不必再花搜尋。
+ */
+function sellersInSample(
+  entries: readonly BoardEntry[],
+  options: { searchId: string; complete: boolean; quantity: number },
+): BulkSeller[] {
+  const { searchId, complete, quantity } = options;
+  const byAccount = Map.groupBy(entries, ({ seller }) => seller.account);
+  return [...byAccount.values()].flatMap((own) => {
+    const { account, character } = own[0].seller;
+    const prices = own.flatMap(({ price }) => price ?? []);
+    if (complete ? own.length < MIN_BULK_COUNT : !canFillOrder({ prices }, quantity)) return [];
+    return {
+      account,
+      ...(character ? { character } : {}),
+      count: own.length,
+      ...(complete ? {} : { atLeast: true }),
+      prices,
+      pricedCount: own.length,
+      searchId,
+      resultIds: own.map(({ id }) => id),
+    };
+  });
+}
+
 export class ResultBoardSellerFinder {
   private state = IDLE;
   private abort: AbortController | undefined;
   /** 這次搜尋，以及還沒查件數的候選賣家 */
   private pending: { list: ResultListSnapshot; candidates: SellerCandidate[] } | undefined;
+  /** 還沒為了看某位賣家而調整順序的清單；重新查詢時仍從最便宜的一批找 */
+  private original: Pick<ResultListSnapshot, 'searchId' | 'resultIds'> | undefined;
   private lastFetchAt = 0;
   private readonly listeners = new Set<(state: SellerFinderState) => void>();
 
@@ -147,6 +182,7 @@ export class ResultBoardSellerFinder {
     const running = this.abort;
     this.abort = undefined;
     this.pending = undefined;
+    this.original = undefined;
     running?.abort();
     if (this.state !== IDLE) this.commit(IDLE);
   }
@@ -156,7 +192,8 @@ export class ResultBoardSellerFinder {
     this.pending = undefined;
     await this.start({ ...IDLE, phase: 'sampling', total: 1 }, async (signal, update) => {
       await this.findCandidates(input, signal, update);
-      await this.countNext(input, signal, update);
+      const isFilled = this.state.sellers.some((seller) => canFillOrder(seller, input.quantity));
+      if (!isFilled) await this.countNext(input, signal, update);
     });
   }
 
@@ -172,8 +209,11 @@ export class ResultBoardSellerFinder {
   /** 要買的件數變多：補抓已查到的賣家還不知道的價格，不必再搜尋 */
   async price({ version, quantity }: SellerFinderInput): Promise<void> {
     const { pending } = this;
+    if (this.abort || !pending) return;
+    const remaining = this.openCandidates(this.state.sellers, quantity).length;
+    if (remaining !== this.state.remaining) this.commit({ ...this.state, remaining });
     const lacking = this.state.sellers.filter((seller) => needsPrices(seller, quantity));
-    if (this.abort || !pending || lacking.length === 0) return;
+    if (lacking.length === 0) return;
     const { stop: _stop, ...state } = this.state;
     const initial = { ...state, phase: 'pricing' as const, done: 0, total: lacking.length };
     await this.start(initial, async (signal, update) => {
@@ -279,64 +319,89 @@ export class ResultBoardSellerFinder {
     if (!list || list.searchId !== board.searchId) throw new FinderStopped('failed');
     update({ league: list.league });
 
-    const { samples, complete } = await this.sample(input, list, signal, update);
-    const candidates = pickSellerCandidates(samples, {
-      hidden: board.hiddenAccounts,
-      // 符合的都看過了：只出現一次的賣家確定只有一件
-      ...(complete ? { minSeen: MIN_BULK_COUNT } : {}),
-    });
-
+    const { samples, sellers, complete } = await this.sample(input, list, signal, update);
     this.assertRunning(signal);
+    // 符合的都看過了：每位賣家的件數已經確定，不必再查
+    const candidates = complete
+      ? []
+      : pickSellerCandidates(samples, { hidden: board.hiddenAccounts });
     this.pending = { list, candidates };
-    update({ remaining: candidates.length });
+    update({ sellers, remaining: this.openCandidates(sellers, input.quantity).length });
   }
 
-  /** 查下一批候選賣家；查完一位才移出名單，中斷後可以從同一位繼續 */
+  /** 還值得花搜尋去查的候選賣家：已經看得出湊得滿的不必再查 */
+  private openCandidates(sellers: readonly BulkSeller[], quantity: number): SellerCandidate[] {
+    const filled = new Set(
+      sellers.filter((seller) => canFillOrder(seller, quantity)).map(({ account }) => account),
+    );
+    return (this.pending?.candidates ?? []).filter(({ account }) => !filled.has(account));
+  }
+
+  /** 查候選賣家，直到有人湊滿件數或查滿一批；查完一位才移出名單，中斷後可以從同一位繼續 */
   private async countNext(
     { version, quantity }: SellerFinderInput,
     signal: AbortSignal,
     update: Update,
   ): Promise<void> {
     if (!this.pending) return;
-    const { list, candidates } = this.pending;
-    const batch = candidates.slice(0, COUNT_BATCH);
+    const { list } = this.pending;
+    const batch = this.openCandidates(this.state.sellers, quantity).slice(0, COUNT_BATCH);
     update({ phase: 'counting', done: 0, total: batch.length });
     for (const [index, candidate] of batch.entries()) {
-      const seller = await this.count(version, list, candidate, quantity, signal);
+      const { seller, error } = await this.count(version, list, candidate, quantity, signal);
       this.assertRunning(signal);
-      this.pending = { list, candidates: candidates.slice(index + 1) };
+      const isOther = ({ account }: SellerCandidate) => account !== candidate.account;
+      const sellers = [...this.state.sellers.filter(isOther), ...(seller ? [seller] : [])];
+      this.pending = { list, candidates: this.pending.candidates.filter(isOther) };
       update({
         done: index + 1,
-        remaining: candidates.length - index - 1,
-        ...(seller ? { sellers: [...this.state.sellers, seller] } : {}),
+        remaining: this.openCandidates(sellers, quantity).length,
+        sellers,
       });
+      if (error) throw error;
+      if (seller && canFillOrder(seller, quantity)) return;
       this.assertRunning(signal);
     }
   }
 
-  /** 最便宜的一批（已列在官方清單上）；每件都是不同賣家時才多看一個稍高的價位 */
+  /** 最便宜的一批：官方清單依價格由低到高時直接用它，否則用同樣條件另外搜尋一次 */
+  private async readCheapest(
+    { version }: SellerFinderInput,
+    list: ResultListSnapshot,
+    signal: AbortSignal,
+  ): Promise<{ searchId: string; ids: readonly string[]; complete: boolean; searched: boolean }> {
+    if (readPriceDirection(list.sort) !== 'asc') {
+      const body = { query: list.query, sort: PRICE_ASCENDING };
+      const { id, result, total, inexact } = unwrap(
+        await this.port.search(version, list.league, body, signal),
+      );
+      const complete = !inexact && total <= result.length;
+      return { searchId: id, ids: result, complete, searched: true };
+    }
+    const { summary, queuedIds } = this.session.getState();
+    if (this.original?.searchId !== list.searchId || !queuedIds?.size) this.original = list;
+    const { searchId, resultIds: ids } = this.original;
+    const complete = summary !== undefined && !summary.inexact && summary.total <= ids.length;
+    return { searchId, ids, complete, searched: false };
+  }
+
+  /** 看最便宜的一批；每件都是不同賣家時才多看一個稍高的價位 */
   private async sample(
     input: SellerFinderInput,
     list: ResultListSnapshot,
     signal: AbortSignal,
     update: Update,
-  ): Promise<{ samples: SellerSample[]; complete: boolean }> {
-    const { summary, ledger, hiddenAccounts } = this.session.getState();
-    const complete =
-      summary !== undefined && !summary.inexact && summary.total <= list.resultIds.length;
+  ): Promise<{ samples: SellerSample[]; sellers: BulkSeller[]; complete: boolean }> {
+    const { ledger, hiddenAccounts } = this.session.getState();
+    const { searchId, ids, complete, searched } = await this.readCheapest(input, list, signal);
+    this.assertRunning(signal);
     const loaded = new Map(ledger.entries.map((entry) => [entry.id, entry]));
     const seen = new Set<string>();
-    const readBatch = async (ids: readonly string[], searchId: string): Promise<BoardEntry[]> => {
-      const fresh = ids.filter((id) => !seen.has(id)).slice(0, complete ? undefined : SAMPLE_SIZE);
+    const readBatch = async (from: readonly string[], source: string): Promise<BoardEntry[]> => {
+      const fresh = from.filter((id) => !seen.has(id)).slice(0, complete ? undefined : SAMPLE_SIZE);
       fresh.forEach((id) => seen.add(id));
       const missing = fresh.filter((id) => !loaded.has(id));
-      const fetched = await this.fetchEntries(
-        input.version,
-        list.league,
-        missing,
-        searchId,
-        signal,
-      );
+      const fetched = await this.fetchEntries(input.version, list.league, missing, source, signal);
       return fresh.flatMap((id) => loaded.get(id) ?? fetched.get(id) ?? []);
     };
     const toSamples = (entries: readonly BoardEntry[]): SellerSample[] =>
@@ -346,9 +411,13 @@ export class ResultBoardSellerFinder {
         rank,
       }));
 
-    const cheapest = await readBatch(list.resultIds, list.searchId);
-    let samples = toSamples(cheapest);
-    if (complete || hasRepeatedSeller(samples, hiddenAccounts)) return { samples, complete };
+    const cheapest = await readBatch(ids, searchId);
+    const samples = toSamples(cheapest);
+    const visible = cheapest.filter(({ seller }) => !hiddenAccounts.has(seller.account));
+    const sellers = sellersInSample(visible, { searchId, complete, quantity: input.quantity });
+    if (complete || searched || hasRepeatedSeller(samples, hiddenAccounts)) {
+      return { samples, sellers, complete };
+    }
 
     const base = resolvePriceBound({
       query: list.query,
@@ -359,14 +428,13 @@ export class ResultBoardSellerFinder {
     });
     const bound = base && nextSampleBound(list.query, base);
     const query = bound && buildNextBatchQuery(list.query, bound, 'asc');
-    if (query) {
-      update({ done: 1, total: 2 });
-      const body = { query, sort: PRICE_ASCENDING };
-      const found = unwrap(await this.port.search(input.version, list.league, body, signal));
-      samples = [...samples, ...toSamples(await readBatch(found.result, found.id))];
-      update({ done: 2 });
-    }
-    return { samples, complete };
+    if (!query) return { samples, sellers, complete };
+    update({ done: 1, total: 2 });
+    const body = { query, sort: PRICE_ASCENDING };
+    const found = unwrap(await this.port.search(input.version, list.league, body, signal));
+    const higher = toSamples(await readBatch(found.result, found.id));
+    update({ done: 2 });
+    return { samples: [...samples, ...higher], sellers, complete };
   }
 
   private async count(
@@ -375,12 +443,12 @@ export class ResultBoardSellerFinder {
     candidate: SellerCandidate,
     quantity: number,
     signal: AbortSignal,
-  ): Promise<BulkSeller | undefined> {
+  ): Promise<{ seller?: BulkSeller; error?: unknown }> {
     const query = buildSellerQuery(list.query, candidate.account);
     const found = unwrap(
       await this.port.search(version, list.league, { query, sort: PRICE_ASCENDING }, signal),
     );
-    if (found.total < MIN_BULK_COUNT) return undefined;
+    if (found.total < MIN_BULK_COUNT) return {};
     const listed = {
       searchId: found.id,
       resultIds: [...new Set(found.result)],
@@ -390,10 +458,10 @@ export class ResultBoardSellerFinder {
     const seller = { ...candidate, ...listed, count: found.total };
     try {
       const priced = await this.readPrices(version, list.league, seller, quantity, signal);
-      return { ...seller, ...priced };
-    } catch {
-      // 件數已經查到，抓不到價格時照樣列出
-      return seller;
+      return { seller: { ...seller, ...priced } };
+    } catch (error) {
+      // 件數已經查到，抓不到價格時照樣列出；原因交給呼叫端停下這一輪
+      return { seller, error };
     }
   }
 

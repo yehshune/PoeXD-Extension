@@ -7,22 +7,23 @@ import { computed, nextTick, shallowRef, watch, type Ref } from 'vue';
  */
 export function useSellerRail(input: {
   rail: Readonly<Ref<HTMLElement | null>>;
-  accounts: () => readonly string[];
+  /** 晶片顯示的內容；任何變動都可能改變寬度，要重新判斷放不放得下 */
+  chips: () => readonly unknown[];
   selected: () => string | null;
   /** 每張賣家晶片上記錄帳號的 `dataset` 名稱 */
   datasetKey: string;
 }) {
-  const { rail, accounts, selected, datasetKey } = input;
+  const { rail, chips, selected, datasetKey } = input;
   const expanded = shallowRef(false);
   const overflowed = shallowRef<ReadonlySet<string>>(new Set());
   const pinned = shallowRef<string | null>(null);
 
   /** 換到第二行以後的賣家就是放不下的 */
   function measure(): void {
-    const chips = Array.from(rail.value?.children ?? []) as HTMLElement[];
-    const firstTop = Math.min(...chips.map((chip) => chip.offsetTop));
+    const elements = Array.from(rail.value?.children ?? []) as HTMLElement[];
+    const firstTop = Math.min(...elements.map((chip) => chip.offsetTop));
     const next = new Set<string>();
-    for (const chip of chips) {
+    for (const chip of elements) {
       const account = chip.dataset[datasetKey];
       if (account && chip.offsetTop > firstTop + 2) next.add(account);
     }
@@ -32,9 +33,7 @@ export function useSellerRail(input: {
   }
 
   useResizeObserver(rail, measure);
-  watch([() => accounts().join('\n'), pinned, rail], () => void nextTick(measure), {
-    flush: 'post',
-  });
+  watch([chips, pinned, rail], () => void nextTick(measure), { flush: 'post' });
   watch(
     [selected, overflowed],
     ([account]) => {

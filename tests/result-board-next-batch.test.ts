@@ -115,6 +115,7 @@ describe('ResultBoardContinuation', () => {
       /** 每次接續搜尋回報的符合數；預設遠多於回傳的筆數 */
       batchTotal?: number;
       query?: Record<string, unknown>;
+      complete?: boolean;
     } = {},
   ) {
     const { listedCount = 100, total = 10000, batchTotal = 10000 } = options;
@@ -137,6 +138,7 @@ describe('ResultBoardContinuation', () => {
       () => 0,
     );
     const isComplete = () =>
+      options.complete ??
       session.getState().ledger.entries.length >= (listedResultCount(session.getState()) ?? 0);
     const batches = [...(options.batches ?? [])];
     const port = {
@@ -197,6 +199,27 @@ describe('ResultBoardContinuation', () => {
     await continuation.run({ version: 'poe2' });
     const [, , body] = port.search.mock.calls[0] as any;
     expect(body.query.filters.trade_filters.filters.price).toEqual({ min: 5 });
+  });
+
+  it('does not take a seller moved to the front as a sign that no price was skipped', async () => {
+    const { session, port, continuation } = setup({
+      batches: [[...ids(95, 5), ...ids(300, 5)], ids(90, 20)],
+      currency: 'aug',
+    });
+    session.queueListed('S', 0, ids(95, 5));
+    await continuation.refresh();
+    await continuation.run({
+      version: 'poe2',
+      rates: { primary: 'exalted', rates: { exalted: 1, aug: 0.05 } } as any,
+    });
+    expect(port.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('can still go on after looking at many sellers', async () => {
+    const { session, continuation } = setup({ complete: true });
+    session.queueListed('S', 250, ids(1000, 250));
+    await continuation.refresh();
+    expect(continuation.getState().available).toBe(true);
   });
 
   it('moves to the next price when one price fills a whole batch', async () => {

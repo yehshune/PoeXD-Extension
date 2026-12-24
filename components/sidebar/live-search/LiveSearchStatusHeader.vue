@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { t } from '@/utils/i18n';
+import { formatRateLimitAge, formatRateLimitSpan } from '@/utils/rate-limit-format';
 import type {
   LiveSearchPrimaryViewSnapshot,
   TradeRateLimitWindow,
@@ -136,21 +137,6 @@ const remainingWaitSeconds = computed(() => {
   return diffMs > 0 ? Math.ceil(diffMs / 1000) : 0;
 });
 
-function formatSpan(seconds: number): string {
-  const n = Math.max(0, Math.round(seconds));
-  if (n >= 3600 && n % 3600 === 0) return t('liveSearch.rateLimit.unitHours', { n: n / 3600 });
-  if (n >= 60 && n % 60 === 0) return t('liveSearch.rateLimit.unitMinutes', { n: n / 60 });
-  return t('liveSearch.rateLimit.unitSeconds', { n });
-}
-
-/** 「幾秒前更新」：一分鐘內以秒、一小時內以分鐘、其餘以小時（無條件捨去） */
-function formatAge(seconds: number): string {
-  const n = Math.max(0, Math.floor(seconds));
-  if (n < 60) return t('liveSearch.rateLimit.unitSeconds', { n });
-  if (n < 3600) return t('liveSearch.rateLimit.unitMinutes', { n: Math.floor(n / 60) });
-  return t('liveSearch.rateLimit.unitHours', { n: Math.floor(n / 3600) });
-}
-
 const rateElapsedSeconds = computed(() => {
   const observedAtMs = rateLimit?.observedAtMs;
   if (typeof observedAtMs !== 'number' || observedAtMs <= 0) return null;
@@ -160,7 +146,7 @@ const rateElapsedSeconds = computed(() => {
 const rateObservedAgeLabel = computed(() => {
   const elapsed = rateElapsedSeconds.value;
   if (elapsed === null || rateRuleEntries.value.length === 0) return '';
-  return t('liveSearch.rateLimit.updatedAgo', { age: formatAge(elapsed) });
+  return t('liveSearch.rateLimit.updatedAgo', { age: formatRateLimitAge(elapsed) });
 });
 
 interface RateWindowView {
@@ -175,11 +161,11 @@ interface RateWindowView {
 }
 
 function buildWindowView(win: TradeRateLimitWindow, elapsedSeconds: number): RateWindowView {
-  const span = formatSpan(win.window);
+  const span = formatRateLimitSpan(win.window);
   const title = t('liveSearch.rateLimit.windowTitle', {
     span,
     limit: win.limit,
-    cooldown: formatSpan(win.cooldown),
+    cooldown: formatRateLimitSpan(win.cooldown),
   });
   const base = { label: t('liveSearch.rateLimit.windowLabel', { span }), title };
   const cooldownLeft = Math.ceil(Math.max(0, win.cooldownLeft - elapsedSeconds));

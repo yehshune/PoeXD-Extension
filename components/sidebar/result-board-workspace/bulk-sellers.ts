@@ -38,12 +38,14 @@ export function createBoardBulkSellers(input: {
   const view = computed(() => {
     const { sellers, league: _league, ...progress } = state.value;
     const selected = projection.view.value?.selectedSellerAccount;
+    const running = progress.phase !== 'idle' && progress.phase !== 'done';
     return {
       ...progress,
       nextCount: Math.min(progress.remaining, COUNT_BATCH),
-      showDisabled: loader.value.running || loadingAccount.value !== undefined,
+      // 查詢與載入共用官方的物品抓取額度，同時進行會撞上限速
+      showDisabled: running || loader.value.running || loadingAccount.value !== undefined,
       quantity: prefs.buyQuantity.value,
-      running: progress.phase !== 'idle' && progress.phase !== 'done',
+      running,
       sellers: rankSellers(sellers, prefs.buyQuantity.value, projection.rates.value).map(
         (seller) => ({
           ...seller,
@@ -57,7 +59,8 @@ export function createBoardBulkSellers(input: {
   async function start(
     action: 'findBulkSellers' | 'findMoreBulkSellers' | 'priceBulkSellers',
   ): Promise<void> {
-    if (view.value.running || similarBatchActive.value) return;
+    if (view.value.running || loadingAccount.value !== undefined || similarBatchActive.value)
+      return;
     await projection.ensureRates();
     const rates = projection.rates.value;
     await board[action]({
@@ -70,8 +73,8 @@ export function createBoardBulkSellers(input: {
   /** 改變要買的件數：重新算總價，不必再搜尋 */
   async function setQuantity(value: unknown): Promise<void> {
     const quantity = parseBuyQuantity(value);
-    if (quantity === undefined || quantity === prefs.buyQuantity.value || view.value.running)
-      return;
+    if (quantity === undefined || quantity === prefs.buyQuantity.value) return;
+    if (view.value.running || loadingAccount.value !== undefined) return;
     prefs.setBuyQuantity(quantity);
     if (view.value.sellers.length > 0) await start('priceBulkSellers');
   }

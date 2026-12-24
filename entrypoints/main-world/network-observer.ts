@@ -11,9 +11,11 @@ import {
   type TradeHistoryObservedPayload,
 } from '@/utils/event-protocol-types';
 import {
+  observeRateLimit,
   readWhisperErrorCode,
   readWhisperSuccess,
   serializeFetchFailure,
+  serializeRateLimitObservation,
   serializeSearchResultSummary,
   serializeWhisperOutcome,
   summarizeSearchResponse,
@@ -133,6 +135,22 @@ function dispatchSearchSummary(bridge: MainWorldBridge, data: unknown) {
   }
 }
 
+/** 官方頁面自己的搜尋也用掉同一份額度，成功或被限速都回報 */
+function dispatchSearchRateLimit(
+  bridge: MainWorldBridge,
+  status: number,
+  readHeader: (name: string) => string | null,
+) {
+  try {
+    const observation = observeRateLimit(status, readHeader);
+    if (observation) {
+      bridge.dispatchEvent('poexd-search-rate-limit', serializeRateLimitObservation(observation));
+    }
+  } catch {
+    // 讀不到標頭時只是不更新額度
+  }
+}
+
 /** XHR 的回應內容（JSON）；解析失敗時為 undefined */
 function readXhrJson(xhr: XMLHttpRequest): unknown {
   try {
@@ -173,6 +191,7 @@ async function observeTradeResponse(
   } else if (historyRequest) {
     await dispatchTradeHistoryResponse(bridge, historyRequest, response);
   } else if (isOfficialTradeSearchEndpoint(url)) {
+    dispatchSearchRateLimit(bridge, response.status, (name) => response.headers?.get(name) ?? null);
     try {
       const clone = response.clone();
       const data = await clone.json();
@@ -424,6 +443,7 @@ export function installXhrInterceptor(bridge: MainWorldBridge, win: Window = win
           } else {
             cancelPendingSearchSubmission(currentReqId);
           }
+          dispatchSearchRateLimit(bridge, this.status, (name) => this.getResponseHeader(name));
 
           try {
             const data = readXhrJson(this) as { id?: unknown } | undefined;
