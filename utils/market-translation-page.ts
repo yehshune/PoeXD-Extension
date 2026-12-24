@@ -6,6 +6,7 @@
  * - 收到介面字典後交給 `localeContext` 橋接（官網 `createTranslate()` 每次顯示文字都會查它），
  *   回填 Trade `static_` 裡已求值的英文選項；若 Vue app 已經掛載，對所有元件 `$forceUpdate()` 讓已顯示的文字重新取字。
  *
+ * - 記下讀取搜尋條件的請求是否被限流，供 isolated world 更正官方 toast（search-state-rate-limit.ts）。
  * - payload 帶 data API 字典時，把四份 data API 的回應換成中文版（只換顯示文字，id 不變）。
  *
  * 只改頁面記憶體，不寫入官網的 localStorage / cookie，也不改送往 API 的請求內容。
@@ -25,6 +26,7 @@ import {
   isMarketTranslationPortMessage,
   type MarketTranslationPayload,
 } from './market-translation-protocol';
+import { isSearchStateRequest, recordSearchStateResponse } from './search-state-rate-limit';
 import { isDropdownOptionsMutation, mutationTargetElement } from './smart-search-dom';
 import {
   findTradeStaticFromHost,
@@ -165,7 +167,13 @@ export function wrapFetchWithGate(
 
   const gatedFetch = async function (this: unknown, ...args: Parameters<typeof fetch>) {
     const kind = getTradeDataRequestKind(args[0], win.location.href);
-    if (!kind) return originalFetch.apply(this, args);
+    if (!kind) {
+      const pending = originalFetch.apply(this, args);
+      if (!isSearchStateRequest(args, win.location.href)) return pending;
+      const response = await pending;
+      recordSearchStateResponse(win.document, response);
+      return response;
+    }
     const payload = await gate.wait();
     const url = requestUrl(args[0], win.location.href);
     if (kind === 'items' && url) {
