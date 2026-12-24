@@ -549,6 +549,43 @@ describe('Result Board UX enhancements', () => {
     }
   });
 
+  it('shows one stash tab at a time and floats the item list above the results', async () => {
+    setupOfficialDom(['a1', 'a2']);
+    const tab = (name: string) => ({ name, x: 0, y: 0 });
+    deliverResults(cache, [
+      { id: 'a1', account: 'TwoTabs', name: 'A1', amount: 1, currency: 'chaos', stash: tab('One') },
+      { id: 'a2', account: 'TwoTabs', name: 'A2', amount: 1, currency: 'chaos', stash: tab('Two') },
+    ]);
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    await flush();
+    runtime.filters.setOfficialSellerThreshold(2);
+    await flush();
+
+    const strip = getSellerStripShadow();
+    const shown = () =>
+      Array.from(strip.querySelectorAll('[data-board-strip-stash-group]')).map((group) =>
+        group.getAttribute('data-board-stash-name'),
+      );
+    expect(shown()).toEqual(['One']);
+    const menu = strip.querySelector<HTMLButtonElement>('[data-board-strip-stash-menu]')!;
+    expect(menu.textContent?.replace(/\s/g, '')).toBe('1/2');
+    menu.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    menu.click();
+    await flush();
+    const option = getSellerStripShadow().querySelector<HTMLElement>(
+      '[data-board-strip-stash-option="Two"]',
+    )!;
+    option.click();
+    await flush();
+    expect(shown()).toEqual(['Two']);
+
+    strip.querySelector<HTMLButtonElement>('[data-board-strip-pick-toggle]')!.click();
+    await flush();
+    const float = strip.querySelector('[data-board-strip-float]')!;
+    expect(float.classList.contains('absolute')).toBe(true);
+    expect(float.querySelector('[data-board-strip-items]')).not.toBeNull();
+  });
+
   it('persists loadPreset to chrome.storage.local from the ranking row, and closing a synced ranking keeps the sidebar filter', async () => {
     const storageSet = vi.fn(async () => undefined);
     const prevChrome = (globalThis as { chrome?: unknown }).chrome;

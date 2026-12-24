@@ -3,9 +3,17 @@
  *
  * 官方依 `batch.result` 決定還有沒有「讀取更多」與顯示的筆數，並以原搜尋的 id 載入物品
  * （2026-12-24 於 PoE 2 實測：接到 200 筆後標題與按鈕都跟著更新）。合成搜尋與即時搜尋不適用。
+ *
+ * 官方依清單順序載入，所以排在「已載入」後面的 id 就是下一批（2026-12-24 於 PoE 2 新網域實測）。
  */
 import { rpcFail } from '@/utils/cross-world-rpc';
-import type { ResultListAppendRequest, ResultListSnapshot } from '@/utils/result-list-rpc';
+import {
+  MAX_LIST_IDS,
+  type ResultListAppendRequest,
+  type ResultListQueueRequest,
+  type ResultListQueueResponse,
+  type ResultListSnapshot,
+} from '@/utils/result-list-rpc';
 import { isSimilarLocalId } from '@/utils/similar-search-rpc';
 import type { MainWorldBridge } from './bridge-bootstrap';
 import type { HostResultBatch, HostSearchObject, HostVuexStore } from './host-types';
@@ -63,6 +71,38 @@ export function appendResultList(
   return added.length;
 }
 
+/** 把指定結果移到（或加到）已載入的後面；已載入的部分不動。搜尋已換掉時回傳 undefined */
+export function queueResultList(
+  request: ResultListQueueRequest,
+  store: HostVuexStore | null,
+): ResultListQueueResponse | undefined {
+  const active = readActive(store);
+  if (!store || typeof store._withCommit !== 'function' || !active) return undefined;
+  const { search, batch } = active;
+  if (search.localId !== request.localId || search.id !== request.searchId) return undefined;
+  const items = batch.items ?? {};
+  const lastItem = batch.result.findLastIndex((id) => Object.hasOwn(items, id));
+  const loadedCount = Math.min(batch.result.length, Math.max(request.loadedCount, lastItem + 1));
+  const loaded = batch.result.slice(0, loadedCount);
+  const waiting = batch.result.slice(loadedCount);
+  const known = new Set(batch.result);
+  const loadedIds = new Set(loaded);
+  const room = Math.max(0, MAX_LIST_IDS - batch.result.length);
+  const added = request.resultIds.filter((id) => !known.has(id)).slice(0, room);
+  const addedIds = new Set(added);
+  const queued = request.resultIds.filter(
+    (id) => addedIds.has(id) || (known.has(id) && !loadedIds.has(id)),
+  );
+  if (queued.length > 0) {
+    const queuedIds = new Set(queued);
+    const rest = waiting.filter((id) => !queuedIds.has(id));
+    store._withCommit(() => {
+      batch.result.splice(loadedCount, waiting.length, ...queued, ...rest);
+    });
+  }
+  return { added: added.length, queued: queued.length };
+}
+
 export function initOfficialResultListAdapter(
   bridge: MainWorldBridge,
   storeProvider: () => HostVuexStore | null = getVueStore,
@@ -80,6 +120,12 @@ export function initOfficialResultListAdapter(
         ? rpcFail('RESULT_LIST_CHANGED', 'The displayed search changed')
         : { appended };
     }),
+    bridge.handle(
+      'result-list.queue',
+      (payload) =>
+        queueResultList(payload, storeProvider()) ??
+        rpcFail('RESULT_LIST_CHANGED', 'The displayed search changed'),
+    ),
   ];
   return () => {
     for (const unsub of unsubs) unsub();

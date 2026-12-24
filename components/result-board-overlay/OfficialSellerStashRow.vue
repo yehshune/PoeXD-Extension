@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 官方頁內嵌賣家工作帶中的單一倉庫分頁列：
- * 採細線分隔、件數與狀態清晰對齊，共用 `useStashSectionView` 提供「挑選物品（含漢化）」「複製搜尋字串」「前往分頁」連貫動線。
+ * 平常只佔一行，物品清單與搜尋字串展開時浮在官方結果上方（以賣家列為定位基準）；共用 `useStashSectionView` 提供「挑選物品（含漢化）」「複製搜尋字串」「前往分頁」連貫動線。
  */
 import { shallowRef, useTemplateRef, watch } from 'vue';
 import {
@@ -88,6 +88,7 @@ function coordsText(entry: BoardEntry): string {
     :data-board-stash-visited="tabVisited ? '' : undefined"
   >
     <div class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]">
+      <slot name="tabs" />
       <Checkbox
         v-if="group.instantBuyoutCount > 0"
         :model-value="group.pickState"
@@ -142,6 +143,7 @@ function coordsText(entry: BoardEntry): string {
           <Check class="size-[var(--control-icon-sm)]" />
         </span>
       </button>
+      <slot name="summary" />
 
       <div class="flex shrink-0 flex-wrap items-center gap-[var(--pxd-space-xs)]">
         <template v-if="group.regex">
@@ -218,23 +220,6 @@ function coordsText(entry: BoardEntry): string {
       {{ t('resultBoard.regex.empty') }}
     </p>
 
-    <div
-      v-if="isRegexOpen && parts.length > 0"
-      class="flex flex-col gap-[var(--pxd-space-xs)]"
-      data-board-strip-regex-preview
-    >
-      <button
-        v-for="(part, index) in parts"
-        :key="index"
-        type="button"
-        class="w-full cursor-pointer break-all rounded-sm border border-border bg-muted/50 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-left font-mono text-[length:var(--pxd-font-micro)] text-foreground hover:bg-muted"
-        :title="t('resultBoard.regex.copy')"
-        @click="handleCopy(part, `preview-${index}`)"
-      >
-        {{ part }}
-      </button>
-    </div>
-
     <ul
       v-if="warnings.length > 0"
       class="m-0 flex list-none flex-col gap-[var(--pxd-space-xs)] p-0 text-[length:var(--pxd-font-micro)] text-status-warning"
@@ -250,71 +235,94 @@ function coordsText(entry: BoardEntry): string {
       </li>
     </ul>
 
-    <ul
-      v-if="isItemsOpen"
-      ref="itemsList"
-      class="m-0 flex list-none flex-col gap-[var(--pxd-space-xs)] border-t border-border/50 pt-[var(--pxd-space-xs)] p-0"
-      data-board-strip-items
+    <div
+      v-if="isItemsOpen || (isRegexOpen && parts.length > 0)"
+      class="absolute -inset-x-px top-full z-10 flex max-h-[45vh] flex-col gap-[var(--pxd-space-sm)] overflow-y-auto overscroll-contain border border-border bg-card p-[var(--pxd-space-sm)] shadow-md"
+      data-board-strip-float
     >
-      <li
-        v-for="entry in group.entries"
-        :key="entry.id"
-        class="flex items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)]"
-        :class="marks[entry.id] === 'sold' || !isPicked(entry) ? 'opacity-55' : ''"
-        :data-board-strip-item-id="entry.id"
+      <div
+        v-if="isRegexOpen && parts.length > 0"
+        class="flex flex-col gap-[var(--pxd-space-xs)]"
+        data-board-strip-regex-preview
       >
-        <Checkbox
-          :model-value="isPicked(entry)"
-          :disabled="!entry.instantBuyout || marks[entry.id] === 'sold'"
-          :aria-label="t('resultBoard.seller.pick')"
-          data-board-strip-item-pick
-          @update:model-value="emit('pick', entry)"
-        />
-        <span
-          class="min-w-0 flex-1 truncate font-medium"
-          :class="rarityHeaderClass(entry)"
-          :style="{ color: rarityColour(entry) }"
-          :title="entryTitle(entry)"
+        <button
+          v-for="(part, index) in parts"
+          :key="index"
+          type="button"
+          class="w-full cursor-pointer break-all rounded-sm border border-border bg-muted/50 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-left font-mono text-[length:var(--pxd-font-micro)] text-foreground hover:bg-muted"
+          :title="t('resultBoard.regex.copy')"
+          @click="handleCopy(part, `preview-${index}`)"
         >
+          {{ part }}
+        </button>
+      </div>
+
+      <ul
+        v-if="isItemsOpen"
+        ref="itemsList"
+        class="m-0 flex list-none flex-col gap-[var(--pxd-space-xs)] p-0"
+        data-board-strip-items
+      >
+        <li
+          v-for="entry in group.entries"
+          :key="entry.id"
+          class="flex items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)]"
+          :class="marks[entry.id] === 'sold' || !isPicked(entry) ? 'opacity-55' : ''"
+          :data-board-strip-item-id="entry.id"
+        >
+          <Checkbox
+            :model-value="isPicked(entry)"
+            :disabled="!entry.instantBuyout || marks[entry.id] === 'sold'"
+            :aria-label="t('resultBoard.seller.pick')"
+            data-board-strip-item-pick
+            @update:model-value="emit('pick', entry)"
+          />
           <span
-            v-for="(line, index) in entryNameLines(entry)"
-            :key="index"
-            class="item-popup__header-line"
-            :class="{ 'ml-[0.35em]': index > 0 }"
-            >{{ line }}</span
+            class="min-w-0 flex-1 truncate font-medium"
+            :class="rarityHeaderClass(entry)"
+            :style="{ color: rarityColour(entry) }"
+            :title="entryTitle(entry)"
           >
-        </span>
-        <span
-          v-if="coordsText(entry)"
-          class="shrink-0 text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
-        >
-          {{ coordsText(entry) }}
-        </span>
-        <BoardCurrencyAmount
-          v-if="entry.price"
-          :amount="entry.price.amount"
-          :currency="entry.price.currency"
-          :currencies="currencies"
-          class="shrink-0 text-[length:var(--pxd-font-micro)] text-foreground"
-        />
-        <span
-          v-if="marks[entry.id] === 'sold'"
-          class="shrink-0 text-[length:var(--pxd-font-micro)] text-destructive"
-        >
-          {{ t('common.sold') }}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          class="shrink-0 text-muted-foreground"
-          :title="t('resultBoard.action.locate')"
-          :aria-label="t('resultBoard.action.locate')"
-          data-board-strip-item-locate
-          @click="emit('locate', entry.id)"
-        >
-          <Crosshair />
-        </Button>
-      </li>
-    </ul>
+            <span
+              v-for="(line, index) in entryNameLines(entry)"
+              :key="index"
+              class="item-popup__header-line"
+              :class="{ 'ml-[0.35em]': index > 0 }"
+              >{{ line }}</span
+            >
+          </span>
+          <span
+            v-if="coordsText(entry)"
+            class="shrink-0 text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
+          >
+            {{ coordsText(entry) }}
+          </span>
+          <BoardCurrencyAmount
+            v-if="entry.price"
+            :amount="entry.price.amount"
+            :currency="entry.price.currency"
+            :currencies="currencies"
+            class="shrink-0 text-[length:var(--pxd-font-micro)] text-foreground"
+          />
+          <span
+            v-if="marks[entry.id] === 'sold'"
+            class="shrink-0 text-[length:var(--pxd-font-micro)] text-destructive"
+          >
+            {{ t('common.sold') }}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            class="shrink-0 text-muted-foreground"
+            :title="t('resultBoard.action.locate')"
+            :aria-label="t('resultBoard.action.locate')"
+            data-board-strip-item-locate
+            @click="emit('locate', entry.id)"
+          >
+            <Crosshair />
+          </Button>
+        </li>
+      </ul>
+    </div>
   </div>
 </template>

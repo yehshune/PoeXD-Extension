@@ -23,6 +23,7 @@ import {
   readGoneFetchIds,
   readMissingFetchIds,
 } from '@/utils/result-board/board-events';
+import { ITEMS_PER_BATCH } from '@/utils/result-board/board-load-preset';
 import { ResultBoardFilterStore } from '@/utils/result-board/board-filter-store';
 import { ResultBoardLoader, type BatchOutcome } from '@/utils/result-board/board-loader';
 import {
@@ -34,12 +35,19 @@ import {
 import type { PoeVersion } from '@/utils/trade-context';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
 import {
+  createContinuationPort,
   ResultBoardContinuation,
   type ContinuationInput,
   type ContinuationOutcome,
   type ContinuationPort,
   type ContinuationState,
 } from './result-board-continuation';
+import {
+  ResultBoardSellerFinder,
+  type SellerFinderInput,
+  type SellerFinderState,
+  type ShowSellerOutcome,
+} from './result-board-seller-finder';
 import {
   ResultBoardDom,
   findLoadMoreButton,
@@ -92,6 +100,7 @@ export class ResultBoardRuntime {
   readonly filters: ResultBoardFilterStore;
   readonly loader: ResultBoardLoader;
   private readonly continuation: ResultBoardContinuation;
+  private readonly sellerFinder: ResultBoardSellerFinder;
   private readonly dom: ResultBoardDom;
   private readonly travelController: ResultBoardTravel;
   private readonly quickFilterClickListeners = new Set<
@@ -112,6 +121,7 @@ export class ResultBoardRuntime {
     private readonly now: () => number = Date.now,
     continuationPort?: ContinuationPort,
   ) {
+    const listPort = createContinuationPort();
     this.session = new ResultBoardSession(
       (searchId) => this.cache.entriesForSearch(searchId),
       this.now,
@@ -127,8 +137,9 @@ export class ResultBoardRuntime {
     this.continuation = new ResultBoardContinuation(
       this.session,
       () => this.isComplete(),
-      continuationPort,
+      continuationPort ?? listPort,
     );
+    this.sellerFinder = new ResultBoardSellerFinder(this.session, listPort);
     this.dom = new ResultBoardDom({
       doc: this.doc,
       isEnabled: () => this.enabled,
@@ -266,6 +277,52 @@ export class ResultBoardRuntime {
     return this.continuation.run(input);
   }
 
+  getSellerFinderState(): SellerFinderState {
+    return this.sellerFinder.getState();
+  }
+
+  subscribeSellerFinder(listener: (state: SellerFinderState) => void): () => void {
+    return this.sellerFinder.subscribe(listener);
+  }
+
+  /** 抽查幾個價位並查出賣家實際持有的件數；進度與結果由訂閱取得 */
+  findBulkSellers(input: SellerFinderInput): Promise<void> {
+    return this.sellerFinder.run(input);
+  }
+
+  /** 接著查還沒查過的候選賣家 */
+  findMoreBulkSellers(input: SellerFinderInput): Promise<void> {
+    return this.sellerFinder.more(input);
+  }
+
+  /** 要買的件數變多時補抓價格 */
+  priceBulkSellers(input: SellerFinderInput): Promise<void> {
+    return this.sellerFinder.price(input);
+  }
+
+  /** 在目前的官方清單載入這位賣家的物品，不必再搜尋 */
+  async showBulkSeller(account: string): Promise<ShowSellerOutcome> {
+    if (this.loader.getState().running) return 'busy';
+    await this.sellerFinder.waitForFetchQuota();
+    if (this.loader.getState().running) return 'busy';
+    const queued = await this.sellerFinder.queueSeller(account);
+    if (queued === undefined) return 'search-changed';
+    if (queued === 0) return 'shown';
+    // 官方清單變長後，「讀取更多」要等下一次重繪才會出現
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const reason = await this.loader.loadBatches(Math.ceil(queued / ITEMS_PER_BATCH));
+    if (reason === 'rate-limited') return reason;
+    return reason === undefined || reason === 'complete' ? 'shown' : 'interrupted';
+  }
+
+  stopSellerFinder(): void {
+    this.sellerFinder.stop();
+  }
+
+  resetSellerFinder(): void {
+    this.sellerFinder.reset();
+  }
+
   /** 官方結果清單下方的「接續下一批」按鈕；null 代表收起 */
   syncNextBatchButton(view: NextBatchButtonView | null): void {
     this.dom.syncNextBatchButton(view);
@@ -339,6 +396,7 @@ export class ResultBoardRuntime {
         // 找相似批次的切換也會換掉結果清單，離開批次時要恢復原本的篩選
         if (isSimilarBatchActive()) return;
         this.continuation.reset();
+        this.sellerFinder.reset();
         this.filters.resetForNewSearch();
         this.syncOfficialFilter(null);
       }),
@@ -422,6 +480,7 @@ export class ResultBoardRuntime {
     const observed = this.observedSearch;
     if (observed?.searchId === searchId && observed.startedAt === startedAt) return;
     this.observedSearch = { searchId, startedAt };
+    this.sellerFinder.reset();
     this.travelController.reset();
     this.loader.reset();
     this.filters.resetForNewSearch();
@@ -430,6 +489,7 @@ export class ResultBoardRuntime {
 
   private detach(): void {
     this.continuation.reset();
+    this.sellerFinder.reset();
     this.loader.reset();
     this.travelController.reset();
     this.filters.setOfficialFilterMode('none');

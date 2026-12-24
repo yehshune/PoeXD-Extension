@@ -8,6 +8,7 @@ import { NextBatchButtonController } from '@/entrypoints/content/logic/result-bo
 import type { HostVuexStore } from '@/entrypoints/main-world/host-types';
 import {
   appendResultList,
+  queueResultList,
   readResultList,
 } from '@/entrypoints/main-world/official-result-list-adapter';
 import { createResultBoardWorkspace } from '@/components/sidebar/result-board-workspace/workspace';
@@ -52,8 +53,8 @@ describe('next batch planning', () => {
         { amount: 900, currency: 'aug' },
       ]),
     ).toEqual({ amount: 5, exact: true });
-    expect(bound([{ amount: 200, currency: 'aug' }])).toEqual({ amount: 1.8, exact: false });
-    expect(bound([{ amount: 90, currency: 'aug' }], {}, 'desc')).toEqual({
+    expect(bound([{ amount: 200, currency: 'aug' }])).toEqual({ amount: 1.4, exact: false });
+    expect(bound([{ amount: 70, currency: 'aug' }], {}, 'desc')).toEqual({
       amount: 1,
       exact: false,
     });
@@ -97,6 +98,9 @@ describe('next batch planning', () => {
   it('steps past a price in the sort direction', () => {
     expect(stepPastPrice({ amount: 5, exact: true }, 'asc').amount).toBeGreaterThan(5);
     expect(stepPastPrice({ amount: 5, exact: true }, 'desc').amount).toBeLessThan(5);
+    // 換算的界線已往回放寬，仍要跨過原本的價格
+    const converted = bound([{ amount: 200, currency: 'aug' }])!;
+    expect(stepPastPrice(converted, 'asc').amount).toBeGreaterThan(2);
   });
 });
 
@@ -179,6 +183,22 @@ describe('ResultBoardContinuation', () => {
     expect(session.getState().startedAt).toBe(startedAt);
   });
 
+  it('ignores results of a single seller when it looks for the last price', async () => {
+    const { session, port, continuation } = setup({ batches: [ids(90, 100)] });
+    // 前 95 筆是照順序載入的，最後 5 筆是為了看某位賣家而插隊的
+    session.queueListed('S', 0, ids(95, 5));
+    session
+      .getState()
+      .ledger.entries.slice(95)
+      .forEach((entry) => {
+        Object.assign(entry, { price: { amount: 900, currency: 'exalted' } });
+      });
+    await continuation.refresh();
+    await continuation.run({ version: 'poe2' });
+    const [, , body] = port.search.mock.calls[0] as any;
+    expect(body.query.filters.trade_filters.filters.price).toEqual({ min: 5 });
+  });
+
   it('moves to the next price when one price fills a whole batch', async () => {
     const { port, continuation } = setup({ batches: [ids(0, 100), ids(200, 100)] });
     await continuation.refresh();
@@ -203,7 +223,7 @@ describe('ResultBoardContinuation', () => {
     const mins = (port.search.mock.calls as unknown as [string, string, { query: any }][]).map(
       ([, , body]) => body.query.filters.trade_filters.filters.price.min,
     );
-    expect(mins).toEqual([0.045, 0.0225]);
+    expect(mins).toEqual([0.035, 0.0175]);
     expect(port.append.mock.calls[0][0].resultIds).toEqual(ids(100, 60));
   });
 
@@ -344,6 +364,30 @@ describe('official result list adapter', () => {
     const request = { localId: 'search_1', searchId: 'S', resultIds: ['b', 'c'] };
     expect(appendResultList(request, store)).toBe(1);
     expect(active.results[0].result).toEqual(['a', 'b', 'c']);
+  });
+
+  it('puts results right after the loaded ones, so the official site loads them next', () => {
+    const { store, active } = createStore({
+      results: [{ id: 'r', result: ['a', 'b', 'c', 'd'], items: { a: {}, b: {} }, total: 10000 }],
+    });
+    const request = {
+      localId: 'search_1',
+      searchId: 'S',
+      resultIds: ['a', 'd', 'x'],
+      loadedCount: 2,
+    };
+    expect(queueResultList(request, store)).toEqual({ added: 1, queued: 2 });
+    expect(active.results[0].result).toEqual(['a', 'b', 'd', 'x', 'c']);
+  });
+
+  it('keeps the loaded part untouched when the official store knows more is loaded', () => {
+    const { store, active } = createStore({
+      results: [{ id: 'r', result: ['a', 'b', 'c'], items: { a: {}, b: {} }, total: 10000 }],
+    });
+    const request = { localId: 'search_1', searchId: 'S', resultIds: ['x'], loadedCount: 0 };
+    expect(queueResultList(request, store)).toEqual({ added: 1, queued: 1 });
+    expect(active.results[0].result).toEqual(['a', 'b', 'x', 'c']);
+    expect(queueResultList({ ...request, searchId: 'T' }, store)).toBeUndefined();
   });
 
   it('does not touch live, synthetic or replaced searches', () => {

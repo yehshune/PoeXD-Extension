@@ -25,6 +25,7 @@ import type { BoardSortMode, BoardViewProjection } from '@/utils/result-board/bo
 import { boardSearchKey } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
 import { createBoardActions } from './actions';
+import { createBoardBulkSellers } from './bulk-sellers';
 import { createBoardContinuation } from './continuation';
 import type { ResultBoardWorkspaceHost } from './host';
 import { createOfficialCoordinator } from './official';
@@ -105,6 +106,16 @@ export function createResultBoardWorkspace(
       filters,
       similarBatchActive,
       projection,
+    });
+
+    const bulkSellers = createBoardBulkSellers({
+      host,
+      version,
+      filters,
+      loader,
+      similarBatchActive,
+      projection,
+      prefs,
     });
 
     const official = createOfficialCoordinator({
@@ -236,6 +247,7 @@ export function createResultBoardWorkspace(
       sidebarAttached,
       projection,
       continuation,
+      bulkSellers,
       prefs,
       official,
       view,
@@ -252,7 +264,8 @@ export function createResultBoardWorkspace(
     };
   })!;
 
-  const { projection, continuation, prefs, official, selection, expansion, actions } = built;
+  const { projection, continuation, bulkSellers, prefs, official, selection, expansion, actions } =
+    built;
 
   return {
     version,
@@ -304,6 +317,7 @@ export function createResultBoardWorkspace(
       sellerView: official.sellerView,
       sellerStripView: official.sellerStripView,
       sellerStripLoad: official.sellerStripLoad,
+      bulkSellers,
     },
     sellers: {
       list: built.sellers,

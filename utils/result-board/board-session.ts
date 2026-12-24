@@ -78,6 +78,8 @@ export interface BoardState {
   summary?: SearchResultSummary;
   /** 「接續下一批」接到官方清單後面的筆數 */
   appendedCount?: number;
+  /** 為了看某位賣家而插隊載入的結果；它們不照搜尋的排序 */
+  queuedIds?: ReadonlySet<string>;
   ledger: BoardLedger;
   hiddenAccounts: ReadonlySet<string>;
   /** 以結果 id 為 key */
@@ -175,6 +177,16 @@ export class ResultBoardSession {
   extendListed(searchId: string, count: number): void {
     if (count <= 0 || searchId !== this.state.searchId) return;
     this.commit({ ...this.state, appendedCount: (this.state.appendedCount ?? 0) + count });
+  }
+
+  /** 某位賣家的結果排到下一批載入，其中 `added` 筆原本不在清單裡 */
+  queueListed(searchId: string, added: number, ids: readonly string[]): void {
+    if (ids.length === 0 || searchId !== this.state.searchId) return;
+    this.commit({
+      ...this.state,
+      appendedCount: (this.state.appendedCount ?? 0) + added,
+      queuedIds: new Set([...(this.state.queuedIds ?? []), ...ids]),
+    });
   }
 
   /** 記下新看到的通貨圖示（已知的不覆蓋） */

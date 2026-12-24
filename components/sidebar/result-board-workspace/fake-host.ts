@@ -2,6 +2,10 @@ import type {
   ContinuationOutcome,
   ContinuationState,
 } from '@/entrypoints/content/logic/result-board-continuation';
+import type {
+  SellerFinderState,
+  ShowSellerOutcome,
+} from '@/entrypoints/content/logic/result-board-seller-finder';
 import type { NextBatchButtonView } from '@/entrypoints/content/logic/result-board-next-batch-button';
 import type {
   OfficialFilterSync,
@@ -65,6 +69,9 @@ export interface FakeResultBoardWorkspaceHostState {
   continuationOutcome: ContinuationOutcome;
   continuations: number;
   nextBatchButtons: Array<NextBatchButtonView | null>;
+  sellerFinderCalls: Array<'run' | 'more' | 'price' | 'stop' | 'reset'>;
+  shownSellers: string[];
+  showSellerOutcome: ShowSellerOutcome;
 }
 
 export interface FakeResultBoardWorkspaceHost extends ResultBoardWorkspaceHost {
@@ -77,6 +84,7 @@ export interface FakeResultBoardWorkspaceHost extends ResultBoardWorkspaceHost {
   setSimilarBatchActive(active: boolean): void;
   setTravelStates(states: TravelStateMap): void;
   setContinuation(state: ContinuationState): void;
+  setSellerFinder(state: SellerFinderState): void;
 }
 
 /**
@@ -118,6 +126,9 @@ export function createFakeResultBoardWorkspaceHost(
     continuationOutcome: { kind: 'added', count: 100, skippedTies: false },
     continuations: 0,
     nextBatchButtons: [],
+    sellerFinderCalls: [],
+    shownSellers: [],
+    showSellerOutcome: 'shown',
     ...overrides,
   };
 
@@ -134,6 +145,15 @@ export function createFakeResultBoardWorkspaceHost(
 
   let travelStates: TravelStateMap = {};
   let continuation: ContinuationState = { available: false, running: false };
+  let sellerFinder: SellerFinderState = {
+    phase: 'idle',
+    done: 0,
+    total: 0,
+    sellers: [],
+    league: '',
+    remaining: 0,
+  };
+  const sellerFinderListeners = new Set<(state: SellerFinderState) => void>();
   const continuationListeners = new Set<(state: ContinuationState) => void>();
   const travelListeners = new Set<(states: TravelStateMap) => void>();
   const pinnedListeners = new Set<(ids: ReadonlySet<string>) => void>();
@@ -205,6 +225,26 @@ export function createFakeResultBoardWorkspaceHost(
       return state.continuationOutcome;
     },
     syncNextBatchButton: (view) => void state.nextBatchButtons.push(view),
+    getSellerFinderState: () => sellerFinder,
+    subscribeSellerFinder(listener) {
+      sellerFinderListeners.add(listener);
+      return () => sellerFinderListeners.delete(listener);
+    },
+    async findBulkSellers() {
+      state.sellerFinderCalls.push('run');
+    },
+    async findMoreBulkSellers() {
+      state.sellerFinderCalls.push('more');
+    },
+    async priceBulkSellers() {
+      state.sellerFinderCalls.push('price');
+    },
+    async showBulkSeller(account) {
+      state.shownSellers.push(account);
+      return state.showSellerOutcome;
+    },
+    stopSellerFinder: () => void state.sellerFinderCalls.push('stop'),
+    resetSellerFinder: () => void state.sellerFinderCalls.push('reset'),
   };
 
   let runeOverride: RuneOverrideRuntime | undefined;
@@ -295,6 +335,10 @@ export function createFakeResultBoardWorkspaceHost(
     setContinuation(next) {
       continuation = next;
       continuationListeners.forEach((listener) => listener(next));
+    },
+    setSellerFinder(next) {
+      sellerFinder = next;
+      sellerFinderListeners.forEach((listener) => listener(next));
     },
     setTravelStates(next) {
       travelStates = next;

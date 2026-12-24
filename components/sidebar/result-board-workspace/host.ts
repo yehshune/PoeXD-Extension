@@ -36,10 +36,18 @@ export type ResultBoardPort = Pick<
   | 'subscribeContinuation'
   | 'continueResults'
   | 'syncNextBatchButton'
+  | 'getSellerFinderState'
+  | 'subscribeSellerFinder'
+  | 'findBulkSellers'
+  | 'findMoreBulkSellers'
+  | 'priceBulkSellers'
+  | 'showBulkSeller'
+  | 'stopSellerFinder'
+  | 'resetSellerFinder'
 >;
 
-/** 看板的三項本機偏好（版本化儲存鍵） */
-export type ResultBoardPrefKey = 'loadPreset' | 'hideSold' | 'searchVisible';
+/** 看板的本機偏好（版本化儲存鍵） */
+export type ResultBoardPrefKey = 'loadPreset' | 'hideSold' | 'searchVisible' | 'buyQuantity';
 
 export interface ResultBoardStorageHost {
   /** 讀回已儲存的偏好；值未經驗證，由 Workspace 判斷是否可用 */

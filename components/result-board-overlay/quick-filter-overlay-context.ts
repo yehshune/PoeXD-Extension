@@ -5,6 +5,7 @@ import type {
   QuickFilterKind,
   TravelStateMap,
 } from '@/entrypoints/content/logic/result-board-runtime';
+import type { BulkSellersView } from '@/components/sidebar/result-board-workspace/bulk-sellers';
 import type { StashCopyFeedback } from '@/components/sidebar/result-board/stash-section';
 import type { ConversionCurrency, CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
@@ -127,6 +128,12 @@ export interface SellerStripContext {
   readonly loadMore: () => void;
   readonly stopLoading: () => void;
   readonly continueResults: () => Promise<void>;
+  readonly bulkSellers: Readonly<Ref<BulkSellersView>>;
+  readonly findBulkSellers: () => Promise<void>;
+  readonly findMoreBulkSellers: () => Promise<void>;
+  readonly showBulkSeller: (account: string) => Promise<void>;
+  readonly stopBulkSellers: () => void;
+  readonly setBuyQuantity: (value: unknown) => Promise<void>;
   readonly selectLoadPreset: (preset: BoardLoadPreset) => void;
   readonly clearSecondary: () => void;
   readonly closeRanking: () => void;

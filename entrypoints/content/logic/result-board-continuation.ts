@@ -22,9 +22,10 @@ import {
   type PriceBound,
 } from '@/utils/result-board/next-batch';
 import type { ResultListAppendRequest, ResultListSnapshot } from '@/utils/result-list-rpc';
-import type { SimilarSearchResponse, TransportOutcome } from '@/utils/similar-item-search';
+import type { SimilarTradeTransport } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import { LiveSearchFetchRateGate } from './live-search-fetch-rate-gate';
+import type { SellerFinderPort } from './result-board-seller-finder';
 import { createSimilarTradeTransport } from './similar-search-transport';
 
 export interface ContinuationState {
@@ -41,20 +42,38 @@ export interface ContinuationInput {
   rates?: CurrencyRateSnapshot;
 }
 
-export interface ContinuationPort {
-  read(): Promise<ResultListSnapshot | undefined>;
+export interface ContinuationPort extends Pick<SellerFinderPort, 'read' | 'search'> {
   /** 接上的筆數；顯示中的搜尋已換掉時為 undefined */
   append(request: ResultListAppendRequest): Promise<number | undefined>;
-  search(
-    version: PoeVersion,
-    league: string,
-    body: Record<string, unknown>,
-  ): Promise<TransportOutcome<SimilarSearchResponse>>;
 }
 
 /** 正式環境：官方 store 走跨 world RPC，搜尋由 content world 送出，看板不會把它當成新的搜尋 */
-export function createContinuationPort(): ContinuationPort {
-  let searchGate: LiveSearchFetchRateGate | undefined;
+export function createContinuationPort(): ContinuationPort & SellerFinderPort {
+  // 兩個功能共用同一組閘門，官方回報的剩餘額度才會一起計算
+  let gates:
+    | { searchGate: LiveSearchFetchRateGate; fetchGate: LiveSearchFetchRateGate }
+    | undefined;
+  const withTransport = async <T>(
+    version: PoeVersion,
+    league: string,
+    send: (transport: SimilarTradeTransport) => Promise<T>,
+  ): Promise<T> => {
+    gates ??= {
+      searchGate: new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 }),
+      fetchGate: new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 }),
+    };
+    const transport = createSimilarTradeTransport({
+      origin: window.location.origin,
+      version,
+      league,
+      ...gates,
+    });
+    try {
+      return await send(transport);
+    } finally {
+      transport.dispose();
+    }
+  };
   return {
     async read() {
       const outcome = await requestMainWorld('result-list.read', undefined);
@@ -64,20 +83,14 @@ export function createContinuationPort(): ContinuationPort {
       const outcome = await requestMainWorld('result-list.append', request);
       return outcome.ok ? outcome.data.appended : undefined;
     },
-    async search(version, league, body) {
-      searchGate ??= new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
-      const transport = createSimilarTradeTransport({
-        origin: window.location.origin,
-        version,
-        league,
-        searchGate,
-      });
-      try {
-        return await transport.search(body);
-      } finally {
-        transport.dispose();
-      }
+    async queue(request) {
+      const outcome = await requestMainWorld('result-list.queue', request);
+      return outcome.ok ? outcome.data : undefined;
     },
+    search: (version, league, body, signal) =>
+      withTransport(version, league, (transport) => transport.search(body, signal)),
+    fetch: (version, league, ids, searchId, signal) =>
+      withTransport(version, league, (transport) => transport.fetch(ids, searchId, signal)),
   };
 }
 
@@ -165,7 +178,9 @@ export class ResultBoardContinuation {
     const bound = resolvePriceBound({
       query: list.query,
       direction,
-      prices: board.ledger.entries.flatMap((entry) => (entry.price ? [entry.price] : [])),
+      prices: board.ledger.entries.flatMap(({ id, price }) =>
+        price && !board.queuedIds?.has(id) ? [price] : [],
+      ),
       ...input,
     });
     if (!bound) return { kind: 'no-price' };

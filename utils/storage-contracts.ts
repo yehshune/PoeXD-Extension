@@ -10,6 +10,7 @@ export function createVersionedStorageKeys(version: PoeVersion) {
     resultBoardSearchVisible: key('resultBoardSearchVisible'),
     resultBoardHideSold: key('resultBoardHideSold'),
     resultBoardLoadPreset: key('resultBoardLoadPreset'),
+    resultBoardBuyQuantity: key('resultBoardBuyQuantity'),
     itemNormalizerRunes: key('itemNormalizerRunes'),
   } as const;
 }

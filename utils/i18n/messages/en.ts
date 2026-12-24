@@ -2337,6 +2337,38 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.load.all': 'Load all',
   'resultBoard.load.choosePreset': 'Choose batch size',
   'resultBoard.load.stop': 'Stop',
+  'resultBoard.bulkSellers.action': 'Find bulk sellers',
+  'resultBoard.bulkSellers.hint':
+    'Finds sellers you can buy a whole batch from: compares the price of the cheapest items of each seller that match your filters, values included. Uses up to 4 searches. For maps or currency of any value, Bulk Item Exchange is faster',
+  'resultBoard.bulkSellers.sampling': 'Finding sellers {done}/{total}',
+  'resultBoard.bulkSellers.counting': 'Checking sellers {done}/{total}',
+  'resultBoard.bulkSellers.pricing': 'Adding up prices {done}/{total}',
+  'resultBoard.bulkSellers.backHint': 'Back to the ranking of loaded items',
+  'resultBoard.bulkSellers.buy': 'Buy',
+  'resultBoard.bulkSellers.items': 'items',
+  'resultBoard.bulkSellers.buyHint':
+    'How many items to buy ({min} to {max}). Changing it compares prices again without searching',
+  'resultBoard.bulkSellers.has': '{count} in total',
+  'resultBoard.bulkSellers.only': 'only {count}',
+  'resultBoard.sellerRank.switchTab': 'Switch stash tab',
+  'resultBoard.bulkSellers.loadLimited':
+    'The official site is limiting item loads. Wait about 10 seconds and click again',
+  'resultBoard.bulkSellers.waiting': '{progress}, waiting for the official rate limit',
+  'resultBoard.bulkSellers.empty': 'No seller with several items found',
+  'resultBoard.bulkSellers.open':
+    '{seller}: {count} items. Click to see only this seller, no new search needed',
+  'resultBoard.bulkSellers.openPart':
+    '{seller}: {count} items. Click to see only the cheapest {listed}, no new search needed',
+  'resultBoard.bulkSellers.showAll': 'Stop showing only this seller',
+  'resultBoard.bulkSellers.notShown':
+    'This seller has fewer than 2 items you can buy directly, so they cannot be shown here',
+  'resultBoard.bulkSellers.changed': 'The search changed. Find bulk sellers again',
+  'resultBoard.bulkSellers.stopped': 'Stopped; showing what was found',
+  'resultBoard.bulkSellers.rateLimited': 'Search limit reached; showing what was found',
+  'resultBoard.bulkSellers.failed': 'Interrupted; showing what was found',
+  'resultBoard.bulkSellers.more': 'Check {count} more',
+  'resultBoard.bulkSellers.moreHint': 'Looks up {count} more likely sellers, one search each',
+  'resultBoard.bulkSellers.again': 'Look again',
   'resultBoard.nextBatch.action': 'Get next batch',
   'resultBoard.nextBatch.running': 'Getting next batch…',
   'resultBoard.nextBatch.hint':

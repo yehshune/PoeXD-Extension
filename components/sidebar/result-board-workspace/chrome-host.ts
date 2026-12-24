@@ -37,6 +37,7 @@ export function createChromeResultBoardWorkspaceHost(
     loadPreset: keys.resultBoardLoadPreset,
     hideSold: keys.resultBoardHideSold,
     searchVisible: keys.resultBoardSearchVisible,
+    buyQuantity: keys.resultBoardBuyQuantity,
   };
   const prefKeys = Object.keys(storageKeys) as ResultBoardPrefKey[];
 

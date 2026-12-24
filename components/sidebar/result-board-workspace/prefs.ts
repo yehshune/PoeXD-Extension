@@ -5,6 +5,7 @@ import {
   triggerBoardLoad,
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
+import { DEFAULT_BUY_QUANTITY, parseBuyQuantity } from '@/utils/result-board/seller-finder';
 import type { ResultBoardPrefKey, ResultBoardWorkspaceHost } from './host';
 
 export interface BoardPrefsInput {
@@ -14,7 +15,7 @@ export interface BoardPrefsInput {
 }
 
 /**
- * 看板三項本機偏好（批次載入量、隱藏已售出、側邊欄搜尋列）：建立時讀取一次，
+ * 看板本機偏好（批次載入量、隱藏已售出、側邊欄搜尋列、找大量賣家的件數）：建立時讀取一次，
  * 使用者在讀回前已自行選擇的鍵不被覆寫（單一競態保護），之後的變更直接寫回 host。
  */
 export function createBoardPrefs(input: BoardPrefsInput) {
@@ -29,6 +30,7 @@ export function createBoardPrefs(input: BoardPrefsInput) {
   let sidebarAttached = false;
 
   const searchVisible = shallowRef(false);
+  const buyQuantity = shallowRef(DEFAULT_BUY_QUANTITY);
 
   function write(key: ResultBoardPrefKey, value: unknown): void {
     writtenSinceLoad.add(key);
@@ -57,6 +59,9 @@ export function createBoardPrefs(input: BoardPrefsInput) {
         }
         if (!written.has('loadPreset') && isBoardLoadPreset(stored.loadPreset)) {
           store.setLoadPreset(stored.loadPreset);
+        }
+        if (!written.has('buyQuantity')) {
+          buyQuantity.value = parseBuyQuantity(stored.buyQuantity) ?? buyQuantity.value;
         }
         if (sidebarAttached) applySidebarPrefs();
       })
@@ -89,7 +94,14 @@ export function createBoardPrefs(input: BoardPrefsInput) {
     write('searchVisible', visible);
   }
 
+  function setBuyQuantity(quantity: number): void {
+    buyQuantity.value = quantity;
+    write('buyQuantity', quantity);
+  }
+
   return {
+    buyQuantity: readonly(buyQuantity),
+    setBuyQuantity,
     searchVisible: readonly(searchVisible),
     selectPreset,
     setHideSold,
@@ -102,3 +114,5 @@ export function createBoardPrefs(input: BoardPrefsInput) {
     },
   };
 }
+
+export type BoardPrefs = ReturnType<typeof createBoardPrefs>;
