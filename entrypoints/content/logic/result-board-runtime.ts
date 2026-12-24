@@ -488,7 +488,9 @@ export class ResultBoardRuntime {
     this.sellerFinder.reset();
     this.loader.reset();
     this.travelController.reset();
-    this.filters.setOfficialFilterMode('none');
+    // 再啟用時沿用舊條件或隱藏名單，會默默少掉結果
+    this.session.showAllSellers();
+    this.filters.resetForNewSearch();
     this.dom.cleanup();
     this.cleanups.forEach((cleanup) => cleanup());
     this.cleanups = [];

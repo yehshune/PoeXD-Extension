@@ -55,6 +55,14 @@ describe('showing a bulk seller', () => {
     cache.ingestFetchResponse(detail);
   }
 
+  it('forgets hidden sellers and filters when the feature is turned off', () => {
+    runtime.hideSeller('Whale#1');
+    runtime.filters.setKeyword('ring');
+    runtime.setEnabled(false);
+    expect(runtime.session.getState().hiddenAccounts.size).toBe(0);
+    expect(runtime.filters.getState().keyword).toBe('');
+  });
+
   it('waits for a load that started while waiting for the fetch quota', async () => {
     const queueSeller = holdQuota();
     const shown = runtime.showBulkSeller('Whale#1');

@@ -2219,9 +2219,11 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '{seller}：共 {count} 件，点一下只看最便宜的 {listed} 件（不必再搜索）',
   'resultBoard.bulkSellers.showAll': '取消只看这位卖家',
   'resultBoard.bulkSellers.notShown': '这位卖家可直接购买的物品不足 2 件，无法在这里显示',
+  'resultBoard.bulkSellers.filteredOut':
+    '这位卖家的物品都被当前的二次筛选或隐藏卖家挡住，清除后就能看到',
   'resultBoard.bulkSellers.changed': '搜索已经更换，请重新找大量卖家',
   'resultBoard.bulkSellers.stopped': '已停止，只列出查到的',
-  'resultBoard.bulkSellers.rateLimited': '官方限制搜索次数，只列出查到的',
+  'resultBoard.bulkSellers.rateLimited': '官方限制请求次数，只列出查到的',
   'resultBoard.bulkSellers.failed': '查询中断，只列出查到的',
   'resultBoard.bulkSellers.more': '继续找',
   'resultBoard.bulkSellers.moreHint': '再找一位凑得满的卖家，最多用 {count} 次搜索',

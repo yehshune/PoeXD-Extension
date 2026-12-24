@@ -173,6 +173,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
           totalCount,
           hasSecondary: activeSecondaryCount.value > 0,
           hasSeller: sellerFilterActive.value,
+          hasHiddenSellers: session.value.hiddenAccounts.size > 0,
           sellerStripVisible: sellerStripVisible.value,
           running,
           disabled: sellerBusy.value,
@@ -313,7 +314,11 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     closePanel,
     toggleSellerFilter,
     restoreAllResults,
-    closeSellerRanking: () => store.resetSellerFilter(),
+    closeSellerRanking: () => {
+      // 面板關掉後看不到結果，不再花搜尋額度
+      board.stopSellerFinder();
+      store.resetSellerFilter();
+    },
     loadMore: () => triggerBoardLoad(board, filters.value.loadPreset),
     stopLoading: () => board.stopLoading(),
     selectLoadPreset: input.selectPreset,

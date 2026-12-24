@@ -3,11 +3,14 @@ import { buildOfficialFilterSyncPayload } from '@/utils/result-board/board-load-
 
 const noop = () => {};
 
-const payload = (overrides: { hasSeller: boolean; sellerStripVisible: boolean }) =>
+const payload = (overrides: Partial<Parameters<typeof buildOfficialFilterSyncPayload>[0]>) =>
   buildOfficialFilterSyncPayload({
     matchedIds: new Set(['a']),
     totalCount: 10,
     hasSecondary: false,
+    hasSeller: false,
+    hasHiddenSellers: false,
+    sellerStripVisible: false,
     running: false,
     canLoadMore: true,
     hasSearchId: true,
@@ -29,5 +32,10 @@ describe('buildOfficialFilterSyncPayload', () => {
     expect(payload({ hasSeller: true, sellerStripVisible: false }).sellerRankingVisible).toBe(
       false,
     );
+  });
+
+  it('有隱藏的賣家時保留「恢復官方結果」，只清除二次篩選放不回他們', () => {
+    expect(payload({ hasSecondary: true }).secondaryOnly).toBe(true);
+    expect(payload({ hasSecondary: true, hasHiddenSellers: true }).secondaryOnly).toBe(false);
   });
 });

@@ -9,6 +9,8 @@ export const SELLER_PANEL_WIDTH = 280;
 const PANEL_GAP = 12;
 /** 面板與結果區右緣的間距（讓開捲軸） */
 const PANEL_EDGE = 8;
+/** 雙欄時結果區自己的捲軸寬度，一直保留（見 two-column-layout-styles） */
+const RESULTS_SCROLLBAR = 6;
 /** 並排時結果卡片至少要留的寬度，再窄詞綴就讀不下去 */
 const MIN_CARD_WIDTH = 600;
 /** 低於此寬度時一行兩張卡片會疊在一起，暫時排成一張 */
@@ -83,7 +85,7 @@ export function shouldCollapseForSellerPanel(
   expandedResultsWidth: number,
   collapsedResultsWidth: number,
 ): boolean {
-  const needed = MIN_CARD_WIDTH + PANEL_GAP + panelWidth + PANEL_EDGE;
+  const needed = MIN_CARD_WIDTH + PANEL_GAP + panelWidth + PANEL_EDGE + RESULTS_SCROLLBAR;
   return expandedResultsWidth < needed && collapsedResultsWidth >= needed;
 }
 

@@ -35,6 +35,8 @@ const CONVERSION_MARGIN = 0.7;
 const LOOSEN_CONVERTED = 0.5;
 /** 最後幾筆內有基準通貨標價時直接用它，重複的筆數有限又不必換算 */
 const EXACT_ANCHOR_WINDOW = 20;
+/** 沒有匯率可換算時，離清單末端這麼近的標價還用得上；再遠，整批都是列過的 */
+const EXACT_FALLBACK_WINDOW = 40;
 /** 同價物品塞滿一整批時，跨到下一個價位的倍率 */
 const STEP_EXACT = 1.001;
 /** 換算的界線已往回放寬，倍率要大到能真的跨過去 */
@@ -71,13 +73,18 @@ export function resolvePriceBound(input: {
       ? option
       : BASE_CURRENCY[version];
   const exactIndex = prices.findLastIndex((price) => price.currency === unit);
-  const exact =
-    exactIndex >= 0 ? { amount: prices[exactIndex].amount, exact: true as const } : undefined;
-  if (exact && prices.length - exactIndex <= EXACT_ANCHOR_WINDOW) return exact;
+  const exactWithin = (window: number): PriceBound | undefined =>
+    exactIndex >= 0 && prices.length - exactIndex <= window
+      ? { amount: prices[exactIndex].amount, exact: true }
+      : undefined;
+  const nearby = exactWithin(EXACT_ANCHOR_WINDOW);
+  if (nearby) return nearby;
 
   const last = convertPrice(prices.at(-1), rates);
   const unitRate = convertPrice({ amount: 1, currency: unit }, rates);
-  if (last === undefined || last <= 0 || !unitRate) return exact;
+  if (last === undefined || last <= 0 || !unitRate) {
+    return exactWithin(EXACT_FALLBACK_WINDOW);
+  }
   const amount = last / unitRate;
   return {
     amount: round(direction === 'asc' ? amount * CONVERSION_MARGIN : amount / CONVERSION_MARGIN),

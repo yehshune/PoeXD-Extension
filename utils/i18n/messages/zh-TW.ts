@@ -2217,9 +2217,11 @@ export const ZH_TW_MESSAGES = {
     '{seller}：共 {count} 件，點一下只看最便宜的 {listed} 件（不必再搜尋）',
   'resultBoard.bulkSellers.showAll': '取消只看這位賣家',
   'resultBoard.bulkSellers.notShown': '這位賣家可直接購買的物品不足 2 件，無法在這裡顯示',
+  'resultBoard.bulkSellers.filteredOut':
+    '這位賣家的物品都被目前的二次篩選或隱藏賣家擋住，清除後就看得到',
   'resultBoard.bulkSellers.changed': '搜尋已經更換，請重新找大量賣家',
   'resultBoard.bulkSellers.stopped': '已停止，只列出查到的',
-  'resultBoard.bulkSellers.rateLimited': '官方限制搜尋次數，只列出查到的',
+  'resultBoard.bulkSellers.rateLimited': '官方限制請求次數，只列出查到的',
   'resultBoard.bulkSellers.failed': '查詢中斷，只列出查到的',
   'resultBoard.bulkSellers.more': '繼續找',
   'resultBoard.bulkSellers.moreHint': '再找一位湊得滿的賣家，最多用 {count} 次搜尋',

@@ -150,27 +150,39 @@ export function quoteSeller(
   rates?: CurrencyRateSnapshot,
 ): SellerQuote {
   const converted = seller.prices.map((price) => ({ price, value: convertPrice(price, rates) }));
+  const canConvert = (prices: typeof converted) => prices.every(({ value }) => value !== undefined);
   // 官方排序用的匯率可能較舊；能換算就照換算後的價格挑，否則照官方順序
-  const isConvertible = converted.every(({ value }) => value !== undefined);
   const cheapest = (
-    isConvertible ? converted.toSorted((a, b) => (a.value ?? 0) - (b.value ?? 0)) : converted
+    canConvert(converted)
+      ? converted.toSorted((a, b) => (a.value ?? 0) - (b.value ?? 0))
+      : converted
   ).slice(0, quantity);
   return {
     prices: cheapest.map(({ price }) => price),
     complete: cheapest.length >= quantity,
     mixed: new Set(cheapest.map(({ price }) => price.currency)).size > 1,
-    ...(isConvertible && cheapest.length > 0
+    ...(canConvert(cheapest) && cheapest.length > 0
       ? { total: cheapest.reduce((sum, { value }) => sum + (value ?? 0), 0) }
       : {}),
   };
+}
+
+/** 沒有匯率時，大家都用同一種通貨標價就直接比 */
+function sharedCurrencyRates(sellers: readonly BulkSeller[]): CurrencyRateSnapshot | undefined {
+  const currencies = new Set(
+    sellers.flatMap(({ prices }) => prices.map(({ currency }) => currency)),
+  );
+  const [primary] = currencies;
+  return currencies.size === 1 ? { primary, rates: { [primary]: 1 } } : undefined;
 }
 
 /** 能湊滿的在前，再依總價由低到高；湊不滿的先列件數多的 */
 export function rankSellers(
   sellers: readonly BulkSeller[],
   quantity: number,
-  rates?: CurrencyRateSnapshot,
+  knownRates?: CurrencyRateSnapshot,
 ): Array<BulkSeller & { quote: SellerQuote }> {
+  const rates = knownRates ?? sharedCurrencyRates(sellers);
   return sellers
     .map((seller) => ({ ...seller, quote: quoteSeller(seller, quantity, rates) }))
     .toSorted((a, b) => {

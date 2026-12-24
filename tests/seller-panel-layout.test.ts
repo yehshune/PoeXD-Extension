@@ -73,6 +73,8 @@ describe('seller panel placement', () => {
 
   it('collapses the search column only when that makes room', () => {
     expect(shouldCollapseForSellerPanel(280, 820, 1470)).toBe(true);
+    // 結果區的捲軸也佔寬度：差一點放不下時同樣要收合
+    expect(shouldCollapseForSellerPanel(280, 904, 1470)).toBe(true);
     expect(shouldCollapseForSellerPanel(280, 1325, 1880)).toBe(false);
     expect(shouldCollapseForSellerPanel(280, 540, 890)).toBe(false);
   });

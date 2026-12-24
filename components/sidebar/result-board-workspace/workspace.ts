@@ -102,6 +102,7 @@ export function createResultBoardWorkspace(
     const bulkSellers = createBoardBulkSellers({
       host,
       version,
+      session,
       filters,
       loader,
       sellerFinder,

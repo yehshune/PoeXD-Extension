@@ -2357,9 +2357,12 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.showAll': 'Stop showing only this seller',
   'resultBoard.bulkSellers.notShown':
     'This seller has fewer than 2 items you can buy directly, so they cannot be shown here',
+  'resultBoard.bulkSellers.filteredOut':
+    "This seller's items are hidden by the current secondary filters or hidden sellers; clear them to see the items",
   'resultBoard.bulkSellers.changed': 'The search changed. Find bulk sellers again',
   'resultBoard.bulkSellers.stopped': 'Stopped; showing what was found',
-  'resultBoard.bulkSellers.rateLimited': 'Search limit reached; showing what was found',
+  'resultBoard.bulkSellers.rateLimited':
+    'The official site is limiting requests; showing what was found',
   'resultBoard.bulkSellers.failed': 'Interrupted; showing what was found',
   'resultBoard.bulkSellers.more': 'Keep looking',
   'resultBoard.bulkSellers.moreHint':

@@ -95,6 +95,8 @@ export function buildOfficialFilterSyncPayload(input: {
   totalCount: number;
   hasSecondary: boolean;
   hasSeller: boolean;
+  /** 有隱藏的賣家：「恢復官方結果」才會把他們放回來 */
+  hasHiddenSellers: boolean;
   /** 內嵌賣家帶實際顯示中（找相似合成批次時不顯示，橫條須保留載入與恢復按鈕） */
   sellerStripVisible: boolean;
   running: boolean;
@@ -118,7 +120,7 @@ export function buildOfficialFilterSyncPayload(input: {
     totalCount: input.totalCount,
     onReset: input.onReset,
     onClearSecondary: input.hasSecondary ? input.onClearSecondary : undefined,
-    secondaryOnly: input.hasSecondary && !input.hasSeller,
+    secondaryOnly: input.hasSecondary && !input.hasSeller && !input.hasHiddenSellers,
     sellerRankingVisible: input.sellerStripVisible,
     loadAction: {
       ...buildBannerLoadAction({

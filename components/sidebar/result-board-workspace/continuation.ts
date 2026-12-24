@@ -40,9 +40,7 @@ export function createBoardContinuation(input: {
 
   async function run(): Promise<void> {
     if (state.value.running || !state.value.available || blocked.value) return;
-    await projection.ensureRates();
-    const rates = projection.rates.value;
-    const outcome = await board.continueResults({ version, ...(rates ? { rates } : {}) });
+    const outcome = await board.continueResults({ version, loadRates: projection.loadRates });
     if (!outcome) return;
     if (outcome.kind === 'rate-limited' && outcome.retryAfterSeconds !== undefined) {
       feedback.toast('resultBoard.nextBatch.waitLimited', 'error', {
