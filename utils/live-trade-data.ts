@@ -10,6 +10,7 @@
  * 呼叫端退回打包資料。全部是純函式、不改動輸入；這支在頁面環境也會執行，不能依賴擴充 API。
  */
 import type { TradeFiltersData } from './trade-label-resolver';
+import { isRecord } from './is-record';
 
 /** 驗證上限：比官方資料（2026-11 PoE 1 約 12 群組、18,000 筆 stats）寬鬆數倍，只擋異常輸入 */
 export const LIVE_TRADE_DATA_LIMITS = Object.freeze({
@@ -51,9 +52,6 @@ class InvalidLiveData extends Error {}
 const fail = (reason: string): never => {
   throw new InvalidLiveData(reason);
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function requireArray(value: unknown, max: number, label: string): unknown[] {
   if (!Array.isArray(value)) return fail(`${label} 不是陣列`);

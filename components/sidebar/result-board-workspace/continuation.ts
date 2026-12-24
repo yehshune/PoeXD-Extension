@@ -2,7 +2,8 @@ import { shallowReadonly, shallowRef, onScopeDispose, watch, type Ref } from 'vu
 import type { ContinuationOutcome } from '@/entrypoints/content/logic/result-board-continuation';
 import { t, type I18nKey } from '@/utils/i18n';
 import type { BoardFilterState } from '@/utils/result-board/board-filter-store';
-import { triggerBoardLoad } from '@/utils/result-board/board-load-preset';
+import { formatRateLimitWait } from '@/utils/rate-limit-format';
+import { nextBatchLabel, triggerBoardLoad } from '@/utils/result-board/board-load-preset';
 import type { BoardState } from '@/utils/result-board/board-session';
 import { MAX_LISTED_RESULTS } from '@/utils/result-board/next-batch';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -18,7 +19,7 @@ const FAILURE_MESSAGES: Readonly<Record<Exclude<ContinuationOutcome['kind'], 'ad
   'search-changed': 'resultBoard.load.stop.searchChanged',
 };
 
-/** 「接續下一批」：官方清單下方、賣家排行列、篩選橫條與側邊欄共用的狀態與動作 */
+/** 「接續下一批」：官方清單下方、賣家排行列、篩選橫條共用的狀態與動作 */
 export function createBoardContinuation(input: {
   host: ResultBoardWorkspaceHost;
   version: PoeVersion;
@@ -44,7 +45,7 @@ export function createBoardContinuation(input: {
     if (!outcome) return;
     if (outcome.kind === 'rate-limited' && outcome.retryAfterSeconds !== undefined) {
       feedback.toast('resultBoard.nextBatch.waitLimited', 'error', {
-        seconds: outcome.retryAfterSeconds,
+        time: formatRateLimitWait(outcome.retryAfterSeconds),
       });
       return;
     }
@@ -71,7 +72,7 @@ export function createBoardContinuation(input: {
       board.syncNextBatchButton(
         available && !similarActive
           ? {
-              label: t(running ? 'resultBoard.nextBatch.running' : 'resultBoard.nextBatch.action'),
+              label: nextBatchLabel(running),
               title: t('resultBoard.nextBatch.hint', { max: MAX_LISTED_RESULTS }),
               disabled: running || isBlocked,
               onClick: () => void run(),

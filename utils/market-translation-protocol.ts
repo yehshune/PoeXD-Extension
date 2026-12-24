@@ -11,6 +11,7 @@
  */
 
 import type { MarketTradeDictionary } from './market-translation-data';
+import { isRecord } from './is-record';
 
 export const MARKET_MESSAGE_SOURCE = 'poexd-market-translation';
 
@@ -49,9 +50,6 @@ export type MarketTranslationMessage =
       locale?: MarketTranslationPayloadLocale;
     }
   | { source: typeof MARKET_MESSAGE_SOURCE; type: 'payload'; payload: MarketTranslationPayload };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isStringMap = (value: unknown): value is Record<string, string> =>
   isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string');

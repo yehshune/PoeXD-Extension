@@ -219,6 +219,12 @@ describe('Sidebar first-install onboarding', () => {
     expect(query('[data-welcome-market]')).toBeNull();
   });
 
+  it('shows the current language even when the card does not offer it', async () => {
+    snapshot = { ...snapshot, displayLocale: 'ko' };
+    await mountSidebar(freshExpanded);
+    expect(query('[data-welcome-locale]')?.textContent).toContain('한국어');
+  });
+
   it('applies the sidebar display choice and language right away', async () => {
     await mountSidebar(freshExpanded);
     expect(query('[data-welcome-pinning="pinned"]')!.getAttribute('aria-checked')).toBe('true');
@@ -259,11 +265,16 @@ describe('Sidebar first-install onboarding', () => {
       target.getBoundingClientRect = () => new DOMRect(left, 50, 40, 40);
       document.body.appendChild(target);
 
+      const pressed = wrapper.querySelector<HTMLElement>('button')!;
+      pressed.focus();
       await usePageGuide().pointAt('search-input', '智慧搜尋');
       await settle();
       expect(wrapper.classList.contains('invisible')).toBe(aside);
+      // 瀏覽器會讓隱藏的按鈕失去焦點
+      if (aside) pressed.blur();
       await usePageGuide().stop();
       await settle();
+      expect(document.activeElement).toBe(pressed);
       expect(wrapper.classList.contains('invisible')).toBe(false);
       expect(mockStorage.isCollapsed_poe2).toBe(false);
     },

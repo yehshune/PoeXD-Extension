@@ -7,6 +7,7 @@
 import type { TradeResultEntry } from '@/utils/trade-result-cache';
 import type { SearchResultSummary } from './board-events';
 import { toBoardEntry, type BoardEntry } from './board-entry';
+import { isRecord } from '@/utils/is-record';
 
 export interface BoardLedger {
   searchId: string;
@@ -14,9 +15,6 @@ export interface BoardLedger {
   /** 格式不符、無法放進看板的結果 id（同一筆重複送來只算一次） */
   skippedIds: readonly string[];
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function createLedger(searchId: string): BoardLedger {
   return { searchId, entries: [], skippedIds: [] };
@@ -210,13 +208,6 @@ export class ResultBoardSession {
       ...this.state,
       hiddenAccounts: new Set([...this.state.hiddenAccounts, account]),
     });
-  }
-
-  showSeller(account: string): void {
-    if (!this.state.hiddenAccounts.has(account)) return;
-    const next = new Set(this.state.hiddenAccounts);
-    next.delete(account);
-    this.commit({ ...this.state, hiddenAccounts: next });
   }
 
   showAllSellers(): void {

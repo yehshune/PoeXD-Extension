@@ -7,13 +7,11 @@
  */
 import { expandKnownItemFilters, localizeTradeData } from './market-translation-data';
 import type { MarketTranslationPayload } from './market-translation-protocol';
+import { isRecord } from './is-record';
 
 type Json = Record<string, unknown>;
 
 const TEXT_KEYS = ['label', 'title', 'text', 'tip'] as const;
-
-const isRecord = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function copyTexts(target: Json, source: Json): void {
   for (const key of TEXT_KEYS) {

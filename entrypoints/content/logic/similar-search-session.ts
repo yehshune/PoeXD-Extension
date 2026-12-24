@@ -35,12 +35,12 @@ import {
   type SimilarSearchDraft,
   type SimilarSortMode,
 } from '@/utils/similar-item-search';
+import { isRecord } from '@/utils/is-record';
 import { SIMILAR_SEARCH_MISSING } from '@/utils/similar-search-rpc';
 import type { SimilarSearchHost, SimilarSessionPreferences } from './similar-search-host';
 import {
   batchOfKey,
   INITIAL_STATE,
-  isRecord,
   nameOf,
   prefersCompareOff,
   weaponModePreferenceOf,

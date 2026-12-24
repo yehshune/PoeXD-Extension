@@ -1,10 +1,10 @@
 /**
  * 看板的賣家聚合：找出能在同一個賣家倉庫一次直購多件的賣家。
  *
- * 依帳號分組（同帳號不同角色算同一位賣家）。總價只算可直購的結果；價格範圍涵蓋該賣家所有結果。
+ * 依帳號分組（同帳號不同角色算同一位賣家）。總價只算可直購的結果。
  */
 import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
-import type { BoardEntry, BoardPrice, SellerPresence } from './board-entry';
+import type { BoardEntry, BoardPrice } from './board-entry';
 
 export type PriceTotal =
   | {
@@ -58,32 +58,22 @@ export function sumPrices(
   };
 }
 
-export interface PriceRange {
-  min: BoardPrice;
-  max: BoardPrice;
-}
-
 export interface SellerSummary {
   account: string;
   /** 最近一筆刊登的角色名稱 */
   character?: string;
-  presence: SellerPresence;
   /** 依官方順序 */
   entries: readonly BoardEntry[];
   /** 尚未售出的可直購件數 */
   instantBuyoutCount: number;
   /** 包含已售出在內的總可直購件數（用於篩選門檻，避免賣掉一件就讓正在看的卡片突然消失） */
   totalInstantBuyoutCount: number;
-  /** 已標記為售出的件數 */
-  soldCount: number;
   /** 該賣家所有結果皆已售出 */
   allSold: boolean;
   /** 尚可購買（或全部已售出時所有結果）涵蓋的倉庫分頁數 */
   stashTabCount: number;
   /** 尚未售出的可直購結果總價 */
   total: PriceTotal;
-  /** 無法比較價格（沒有匯率且混用幣種，或沒有標價）時為 undefined */
-  priceRange?: PriceRange;
   /** 第一次出現在官方結果中的順序 */
   firstOrder: number;
 }
@@ -93,45 +83,11 @@ export interface SellerFilter {
   hiddenAccounts: ReadonlySet<string>;
 }
 
-const PRESENCE_RANK: Readonly<Record<SellerPresence, number>> = { online: 2, afk: 1, offline: 0 };
-
 function latestCharacter(entries: readonly BoardEntry[]): string | undefined {
   const latest = entries.reduce((best, entry) =>
     (entry.indexedAt ?? -Infinity) > (best.indexedAt ?? -Infinity) ? entry : best,
   );
   return latest.seller.character;
-}
-
-function bestPresence(entries: readonly BoardEntry[]): SellerPresence {
-  return entries.reduce<SellerPresence>(
-    (best, entry) =>
-      PRESENCE_RANK[entry.seller.presence] > PRESENCE_RANK[best] ? entry.seller.presence : best,
-    'offline',
-  );
-}
-
-function rangeBy(
-  prices: readonly BoardPrice[],
-  value: (price: BoardPrice) => number,
-): PriceRange | undefined {
-  if (prices.length === 0) return undefined;
-  const sorted = [...prices].sort((a, b) => value(a) - value(b));
-  return { min: sorted[0], max: sorted[sorted.length - 1] };
-}
-
-function priceRangeOf(
-  entries: readonly BoardEntry[],
-  rates: CurrencyRateSnapshot | undefined,
-): PriceRange | undefined {
-  const prices = entries
-    .map((entry) => entry.price)
-    .filter((price): price is BoardPrice => price !== undefined);
-  if (rates) {
-    const convertible = prices.filter((price) => convertPrice(price, rates) !== undefined);
-    return rangeBy(convertible, (price) => convertPrice(price, rates) ?? 0);
-  }
-  const currencies = new Set(prices.map((price) => price.currency));
-  return currencies.size === 1 ? rangeBy(prices, (price) => price.amount) : undefined;
 }
 
 function stashTabCountOf(entries: readonly BoardEntry[]): number {
@@ -145,28 +101,23 @@ function summarize(
   rates: CurrencyRateSnapshot | undefined,
   soldIds: ReadonlySet<string>,
 ): SellerSummary {
-  const soldCount = entries.reduce((count, entry) => count + (soldIds.has(entry.id) ? 1 : 0), 0);
-  const allSold = entries.length > 0 && soldCount === entries.length;
+  const allSold = entries.every((entry) => soldIds.has(entry.id));
   const activeEntries = allSold ? entries : entries.filter((entry) => !soldIds.has(entry.id));
   const totalBuyable = entries.filter((entry) => entry.instantBuyout);
   const availableBuyable = totalBuyable.filter((entry) => !soldIds.has(entry.id));
   const character = latestCharacter(entries);
-  const priceRange = priceRangeOf(activeEntries, rates);
   return {
     account,
     ...(character ? { character } : {}),
-    presence: bestPresence(entries),
     entries,
     instantBuyoutCount: availableBuyable.length,
     totalInstantBuyoutCount: totalBuyable.length,
-    soldCount,
     allSold,
     stashTabCount: stashTabCountOf(availableBuyable.length > 0 ? availableBuyable : activeEntries),
     total: sumPrices(
       availableBuyable.map((entry) => entry.price),
       rates,
     ),
-    ...(priceRange ? { priceRange } : {}),
     firstOrder: entries[0].order,
   };
 }

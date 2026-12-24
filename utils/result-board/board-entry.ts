@@ -3,7 +3,6 @@
  *
  * 只取看板需要的欄位，不保留 token 或密語字串；缺少賣家帳號或物品名稱的結果無法放進看板。
  */
-import { isValidPoeCdnImageUrl } from '@/utils/poe-cdn-url';
 import {
   readTradeItemModData,
   readTradeItemModLines,
@@ -12,16 +11,14 @@ import {
   type TradeItemModRoll,
 } from '@/utils/trade-item-mods';
 import type { TradeResultEntry } from '@/utils/trade-result-cache';
+import { isRecord } from '@/utils/is-record';
 
 export type BoardModRoll = TradeItemModRoll;
-
-export type SellerPresence = 'online' | 'afk' | 'offline';
 
 export interface BoardSeller {
   /** 帳號名稱：同帳號不同角色算同一位賣家 */
   account: string;
   character?: string;
-  presence: SellerPresence;
 }
 
 export interface BoardPrice {
@@ -45,11 +42,7 @@ export interface BoardEntry {
   /** 基底名稱（魔法物品的 typeLine 含詞綴）；倉庫搜尋 regex 用 */
   baseType?: string;
   frameType?: number;
-  /** 官方 CDN 的物品圖示 */
-  icon?: string;
   price?: BoardPrice;
-  /** 直購金幣手續費（官方 `listing.fee`） */
-  fee?: number;
   stash?: BoardStash;
   /** 遊戲內物品的標價備註，市集寫法（例如 `~b/o 2 chaos`）；倉庫搜尋 regex 用 */
   note?: string;
@@ -68,9 +61,6 @@ export interface BoardEntry {
 
 const MAX_TEXT_LENGTH = 256;
 const MAX_MOD_LINE_LENGTH = 512;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const text = (value: unknown): string =>
   typeof value === 'string' && value.length <= MAX_TEXT_LENGTH ? value : '';
@@ -127,11 +117,6 @@ function readIndexedAt(value: unknown): number | undefined {
   return Number.isNaN(parsed) ? undefined : parsed;
 }
 
-function readPresence(online: unknown): SellerPresence {
-  if (!isRecord(online)) return 'offline';
-  return online.status === 'afk' ? 'afk' : 'online';
-}
-
 function readSeller(account: unknown): BoardSeller | undefined {
   if (!isRecord(account)) return undefined;
   const name = text(account.name);
@@ -140,7 +125,6 @@ function readSeller(account: unknown): BoardSeller | undefined {
   return {
     account: name,
     ...(character ? { character } : {}),
-    presence: readPresence(account.online),
   };
 }
 
@@ -164,10 +148,6 @@ export function toBoardEntry(raw: TradeResultEntry, order: number): BoardEntry |
   if (!seller || (!name && !typeLine)) return undefined;
 
   const price = readPrice(listing.price);
-  const fee =
-    typeof listing.fee === 'number' && Number.isFinite(listing.fee) && listing.fee > 0
-      ? listing.fee
-      : undefined;
   const stash = readStash(listing.stash);
   const note = readNote(item, listing.price);
   const mods = readMods(item);
@@ -181,9 +161,7 @@ export function toBoardEntry(raw: TradeResultEntry, order: number): BoardEntry |
     typeLine,
     ...(baseType ? { baseType } : {}),
     ...(frameType !== undefined ? { frameType } : {}),
-    ...(isValidPoeCdnImageUrl(item.icon) ? { icon: item.icon } : {}),
     ...(price ? { price } : {}),
-    ...(fee !== undefined ? { fee } : {}),
     ...(stash ? { stash } : {}),
     ...(note ? { note } : {}),
     ...(mods ? { mods } : {}),

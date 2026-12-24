@@ -3,6 +3,8 @@
  * 接上的 id 由官方自己的「讀取更多」載入，所以每一筆仍是官方結果列（ADR-0018）。
  * 「找大量賣家」則把某位賣家的結果排到下一批載入。
  */
+import { isRecord } from './is-record';
+
 const MAX_ID_LENGTH = 200;
 /** 官方 search id 可能是壓縮後的查詢字串，長度可達數千字 */
 const MAX_SEARCH_ID_LENGTH = 8192;
@@ -48,9 +50,6 @@ export interface ResultListRpcMethodMap {
 
 type Validation<T> = { ok: true; value: T } | { ok: false };
 const INVALID: Validation<never> = { ok: false };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isText = (value: unknown, maxLength = MAX_ID_LENGTH): value is string =>
   typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;

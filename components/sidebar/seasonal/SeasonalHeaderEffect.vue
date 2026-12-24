@@ -99,6 +99,10 @@ watch(
   { immediate: true },
 );
 
+watch(prefersReducedMotion, (reduced) => {
+  if (reduced) playing.value = false;
+});
+
 onMounted(() => document.addEventListener('visibilitychange', handleVisibilityChange));
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', handleVisibilityChange);

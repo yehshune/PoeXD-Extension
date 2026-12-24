@@ -7,6 +7,7 @@ import { t } from '@/utils/i18n';
 export const LOAD_PRESETS = [10, 20, 30, 50, 'all'] as const;
 export type BoardLoadPreset = (typeof LOAD_PRESETS)[number];
 export const DEFAULT_LOAD_PRESET: BoardLoadPreset = 10;
+/** 官方一次 `/fetch` 最多 10 個 id，「讀取更多」每次也是 10 筆 */
 export const ITEMS_PER_BATCH = 10;
 
 /** 載入新批次時筆數強調與 `+N` 增量徽記的顯示時間 */
@@ -51,6 +52,9 @@ export function loadPresetLabel(preset: BoardLoadPreset): string {
     ? t('resultBoard.load.all')
     : t('resultBoard.load.batch', { count: preset });
 }
+
+export const nextBatchLabel = (running: boolean): string =>
+  t(running ? 'resultBoard.nextBatch.running' : 'resultBoard.nextBatch.action');
 
 export function triggerBoardLoad(
   loader: { loadAll(): void; loadBatches(batches: number): void },
@@ -137,11 +141,7 @@ export function buildOfficialFilterSyncPayload(input: {
       ...(continuing && input.nextBatch
         ? {
             canLoadMore: true,
-            label: t(
-              input.nextBatch.running
-                ? 'resultBoard.nextBatch.running'
-                : 'resultBoard.nextBatch.action',
-            ),
+            label: nextBatchLabel(input.nextBatch.running),
             onLoad: input.nextBatch.onContinue,
             onSelectPreset: undefined,
           }

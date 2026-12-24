@@ -13,6 +13,7 @@
  * 這支在頁面環境執行，只能 import 不依賴擴充 API 的模組。
  */
 import type { MarketTranslationPayloadLocale } from './market-translation-protocol';
+import { isRecord } from './is-record';
 
 type TranslateFn = (
   msgid: string,
@@ -48,9 +49,6 @@ export interface LocaleContextBridgeOptions {
 
 const DEFAULT_CDN_BASE = 'https://web.poecdn.com/';
 const DIST_JS_PATH_RE = /\/dist\/js\/[^/?#]+\.js(?:[?#]|$)/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function toOfficialLocaleKey(locale: MarketTranslationPayloadLocale): 'zh_TW' | 'zh_CN' {
   return locale === 'zh-CN' ? 'zh_CN' : 'zh_TW';

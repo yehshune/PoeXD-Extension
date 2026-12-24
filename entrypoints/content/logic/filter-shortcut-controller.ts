@@ -43,6 +43,7 @@ import {
   type FilterShortcutValue,
 } from '@/utils/filter-shortcuts';
 import type { CriteriaOverlayPageChannel } from './criteria-overlay-manager';
+import { isRecord } from '@/utils/is-record';
 
 export type ShortcutStatus = 'on' | 'off' | 'disabled';
 
@@ -101,9 +102,6 @@ type RawFiltersMap = Record<
   string,
   { disabled?: boolean; filters?: Record<string, Record<string, unknown>> }
 >;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function getSnapshotFilters(snapshot: Record<string, unknown>): RawFiltersMap {
   if (!isRecord(snapshot.filters)) return {};

@@ -9,6 +9,7 @@
 import type { PinnedItemSnapshot } from './pinned-items';
 import { tradeVersionProfiles } from './trade-context';
 import { findTradeRealm, getTradeRouteRootForOrigin } from './trade-realms';
+import { isRecord } from './is-record';
 
 /** token 剩餘有效時間不足這麼久就重新取得，避免送出途中過期 */
 const TOKEN_EXPIRY_MARGIN_MS = 15_000;
@@ -45,9 +46,6 @@ export interface HideoutTravelDeps {
   whisperGate: PinnedItemFetcher;
   now?: () => number;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** 解析 JWT payload 的 `exp`（秒）；格式不符時回傳 undefined。不驗證簽章，只用來判斷是否過期 */
 export function readTokenExpiryMs(token: unknown): number | undefined {

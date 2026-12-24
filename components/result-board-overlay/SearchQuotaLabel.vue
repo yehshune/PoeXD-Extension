@@ -7,7 +7,11 @@ import {
   tradeSearchGate,
 } from '@/entrypoints/content/logic/trade-search-quota';
 import { t } from '@/utils/i18n';
-import { formatRateLimitAge, formatRateLimitSpan } from '@/utils/rate-limit-format';
+import {
+  formatRateLimitAge,
+  formatRateLimitSpan,
+  formatRateLimitWait,
+} from '@/utils/rate-limit-format';
 import { MAX_SEARCHES_PER_RUN } from '@/utils/result-board/seller-finder';
 
 const snapshot = shallowRef(tradeSearchGate.getStateSnapshot());
@@ -29,7 +33,7 @@ const text = computed(() => {
   if (!quota.value) return '';
   const { restrictedSeconds, remaining } = quota.value;
   return restrictedSeconds > 0
-    ? t('resultBoard.searchQuota.restricted', { seconds: restrictedSeconds })
+    ? t('resultBoard.searchQuota.restricted', { time: formatRateLimitWait(restrictedSeconds) })
     : t('resultBoard.searchQuota.left', { count: remaining });
 });
 const details = computed(() => {

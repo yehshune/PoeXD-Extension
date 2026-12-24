@@ -2,6 +2,7 @@
  * 詞綴選擇器與官方表單的跨 world RPC 合約：讀取一個詞綴群組，或在同一筆請求內新增、改值、移除條件。
  * 每次都回傳寫入後的群組內容，選擇器以此為準，不自己另存一份清單。
  */
+import { isRecord } from './is-record';
 
 export interface StatGroupFilterEntry {
   statId: string;
@@ -50,9 +51,6 @@ type ValidationResult<T> = { ok: true; value: T } | { ok: false };
 
 const INVALID: ValidationResult<never> = { ok: false };
 const MAX_OPS = 2000;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 

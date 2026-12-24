@@ -7,6 +7,7 @@
  *   不會把它們當成新的搜尋（ADR-0018 不變）；物品另外寫進 `TradeResultCache`，帶著這次的搜尋 id。
  */
 import { tradeVersionProfiles, type PoeVersion } from '@/utils/trade-context';
+import { ITEMS_PER_BATCH } from '@/utils/result-board/board-load-preset';
 import { getTradeRouteRootForOrigin } from '@/utils/trade-realms';
 import type {
   FetchedResult,
@@ -19,11 +20,10 @@ import {
   type ILiveSearchFetchRateGate,
   type LiveSearchFetchRateGateTimer,
 } from './live-search-fetch-rate-gate';
+import { isRecord } from '@/utils/is-record';
 
 const JSON_HEADERS = { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' } as const;
 const MAX_ERROR_LENGTH = 200;
-/** 官方一次 `/fetch` 最多 10 個 id */
-const MAX_FETCH_IDS = 10;
 /** 已知要等這麼久以上才能送出時不排隊，直接回報被限速 */
 const DEFAULT_MAX_WAIT_MS = 60_000;
 
@@ -42,9 +42,6 @@ export interface SimilarTransportOptions {
 export interface DisposableSimilarTransport extends SimilarTradeTransport {
   dispose(): void;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function apiBase(origin: string, version: PoeVersion): string {
   return `${origin}/api/${getTradeRouteRootForOrigin(version, origin)}`;
@@ -205,7 +202,7 @@ export function createSimilarTradeTransport(
       const url = buildSimilarFetchUrl(
         options.origin,
         options.version,
-        ids.slice(0, MAX_FETCH_IDS),
+        ids.slice(0, ITEMS_PER_BATCH),
         searchId,
       );
       return send(

@@ -13,6 +13,7 @@ import {
   translateFilterGroup,
   translateFilterKey,
 } from './trade-label-resolver';
+import { isRecord } from './is-record';
 
 export type FilterFieldKind = 'numeric' | 'option' | 'boolean';
 
@@ -37,9 +38,6 @@ export interface FilterShortcutCatalog {
 
 const EXCLUDED_GROUPS = new Set(['stats', 'pseudo', 'status_filters']);
 const EXCLUDED_FIELDS = new Set(['price', 'account']);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function catalogFieldKey(group: string, field: string): string {
   return `${group}.${field}`;

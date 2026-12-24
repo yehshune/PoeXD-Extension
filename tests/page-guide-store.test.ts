@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  createPageGuideSession,
-  type PageGuideHost,
-} from '@/components/sidebar/page-guide/usePageGuide';
+import type { PageGuideHost } from '@/components/sidebar/page-guide/page-guide-host-bridge';
+import { createPageGuideSession } from '@/components/sidebar/page-guide/usePageGuide';
 import type { PageGuideDemoAction } from '@/utils/cross-world-rpc';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { createInMemoryPreferencesStorage, createPreferencesModule } from '@/utils/preferences';

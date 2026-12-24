@@ -338,6 +338,11 @@ export interface Preferences {
   twoColumnMaxWidth: TwoColumnMaxWidth;
 }
 
+/** 值是開關的偏好 */
+export type BooleanPreferenceKey = {
+  [K in keyof Preferences]: Preferences[K] extends boolean ? K : never;
+}[keyof Preferences];
+
 /** 設定頁可錄製的網頁快捷鍵；同一組按鍵只能綁其中一個 */
 export type HotkeyPreferenceKey = 'hotkeyFocus' | 'hotkeyClear' | 'hotkeyToggleSidebar';
 

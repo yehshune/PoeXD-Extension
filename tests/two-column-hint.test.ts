@@ -5,6 +5,7 @@ import {
   installTwoColumnHint,
   TWO_COLUMN_HINT_CLASS,
 } from '@/entrypoints/content/logic/two-column-hint';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { resetI18nStateForTests, setActiveDisplayLocalePreference } from '@/utils/i18n';
 import type { OnboardingState, OnboardingStore } from '@/utils/onboarding';
 import {
@@ -113,6 +114,20 @@ describe('installTwoColumnHint', () => {
     ['還沒有結果', { html: '<div class="results"></div>' }],
   ])('%s時不提示', async (_name, options) => {
     await setup(options);
+    expect(hint()).toBeNull();
+  });
+
+  it('自己開過雙欄就算看過，關掉後不再提示', async () => {
+    const { preferences, read } = await setup({ prefs: { enableTwoColumnLayout: true } });
+    expect(read().twoColumnHintPending).toBeUndefined();
+    await preferences.update({ enableTwoColumnLayout: false });
+    await flush();
+    expect(hint()).toBeNull();
+  });
+
+  it('官方清空結果時一起收起', async () => {
+    await setup();
+    dispatchPoeEvent('poexd-results-cleared');
     expect(hint()).toBeNull();
   });
 

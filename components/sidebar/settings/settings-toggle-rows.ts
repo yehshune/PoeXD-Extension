@@ -1,11 +1,7 @@
 import type { I18nKey } from '@/utils/i18n';
-import type { Preferences } from '@/utils/preferences-contract';
+import type { BooleanPreferenceKey } from '@/utils/preferences-contract';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { PageGuideTargetId } from '../page-guide/page-guide-targets';
-
-type BooleanPreferenceKey = {
-  [K in keyof Preferences]: Preferences[K] extends boolean ? K : never;
-}[keyof Preferences];
 
 export interface SettingsToggleRow {
   /** 控制項 id，沿用舊版 checkbox id 讓既有連結與測試仍可定位 */

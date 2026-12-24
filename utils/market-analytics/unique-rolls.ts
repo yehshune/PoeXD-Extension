@@ -7,6 +7,7 @@
  * 只用目前版本的範圍（變體名稱不是 `Pre x.y` 的都算目前，例如 Impresence 的五種元素）；
  * 舊版數值或範圍外的數值不猜。
  */
+import { isRecord } from '../is-record';
 
 export interface UniqueModLine {
   readonly text: string;
@@ -29,9 +30,6 @@ export interface UniquesArtifact {
   readonly patch?: string;
   readonly uniques: readonly UniqueEntry[];
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isModLine = (value: unknown): value is UniqueModLine =>
   isRecord(value) &&

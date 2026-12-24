@@ -62,7 +62,7 @@ export function isMarketTranslationDisplayLocale(
 /**
  * 切換市集漢化開關時要寫入偏好的最小更新：
  * 啟用且目前 Display Locale 在國際服上不會解析為中文時，一併切到使用者偏好的中文語系，
- * 避免重整後漢化仍未生效。由 SettingsPane 與 PageGuideSession 共用。
+ * 避免重整後漢化仍未生效。設定頁與首次使用卡片共用。
  */
 export function buildMarketTranslationTogglePatch(
   enabled: boolean,

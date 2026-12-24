@@ -46,6 +46,7 @@ import {
   observeOfficialTradeToasts,
   setTradeToastUiDictionary,
 } from './trade-toast-translation';
+import { isRecord } from './is-record';
 
 /** 等主執行緒閒置最多多久就照樣執行，避免頁面一直忙碌時結果列永遠不翻譯 */
 const RESULT_TRANSLATOR_IDLE_TIMEOUT_MS = 2000;
@@ -75,9 +76,6 @@ export interface MarketTranslationRuntimeDeps {
   scheduleIdle?(task: () => void): (() => void) | void;
   now?: () => number;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isRequest = (data: unknown): boolean =>
   isRecord(data) && data.source === MARKET_MESSAGE_SOURCE && data.type === 'request';

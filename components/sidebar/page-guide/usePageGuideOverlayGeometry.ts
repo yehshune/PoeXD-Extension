@@ -10,8 +10,7 @@ import {
 import {
   clampGuideRectToViewport,
   padGuideRect,
-  placeGuideBubble,
-  type GuideBubblePosition,
+  placeGuideLabel,
   type GuideRect,
 } from './page-guide-geometry';
 import type { PageGuideSession } from './usePageGuide';
@@ -24,7 +23,7 @@ const sameRect = (a: GuideRect | null, b: GuideRect | null) =>
     a && b && a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height,
   );
 
-export interface UsePageGuideOverlayGeometryOptions {
+interface UsePageGuideOverlayGeometryOptions {
   guide: PageGuideSession;
   /** 指出位置時的名稱標籤 */
   label: Readonly<Ref<HTMLElement | null>>;
@@ -33,7 +32,7 @@ export interface UsePageGuideOverlayGeometryOptions {
 /** 量測外框、名稱標籤與預覽列的位置。頁面捲動、縮放或內容改變時才重算，不逐幀輪詢。 */
 export function usePageGuideOverlayGeometry({ guide, label }: UsePageGuideOverlayGeometryOptions) {
   const ringRect = shallowRef<GuideRect | null>(null);
-  const labelPosition = shallowRef<GuideBubblePosition | null>(null);
+  const labelPosition = shallowRef<Pick<GuideRect, 'top' | 'left'> | null>(null);
   const previewRect = shallowRef<GuideRect | null>(null);
   const mode = computed(() => guide.state.mode);
 
@@ -56,8 +55,8 @@ export function usePageGuideOverlayGeometry({ guide, label }: UsePageGuideOverla
       : null;
     if (!sameRect(preview, previewRect.value)) previewRect.value = preview;
 
-    if (!label.value) return;
-    const next = placeGuideBubble(
+    if (!label.value || !ring) return;
+    const next = placeGuideLabel(
       ring,
       { width: label.value.offsetWidth, height: label.value.offsetHeight },
       viewport,

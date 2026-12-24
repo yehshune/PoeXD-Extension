@@ -7,6 +7,7 @@
  *
  * 本模組不碰 DOM、Vuex 或 chrome.*，所有輸入輸出皆為可序列化的純資料。
  */
+import { isRecord } from './is-record';
 
 const WEIGHTED_STAT_GROUP_TYPES = new Set(['weight', 'weight2']);
 
@@ -122,10 +123,6 @@ export interface CriteriaOverlayPart {
 // -------------------------------------------------------------
 // Normalization helpers
 // -------------------------------------------------------------
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || value === '';

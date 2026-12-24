@@ -112,8 +112,13 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
   // 釘選物品的入口（一般搜尋頁與線上搜尋主控台皆提供）：面板貼齊側邊欄外側
   const stopEntry = provideSimilarSearchEntry({
     version,
-    open: (item, anchor, options) =>
-      void session.openItem(item, { ...anchorOf(anchor), placement: 'sidebar' }, options?.league),
+    open: (item, anchor, options) => {
+      const root = anchor.getRootNode();
+      if (root instanceof ShadowRoot) {
+        panel.dockBesideSidebar(root.host.getBoundingClientRect().width);
+      }
+      void session.openItem(item, { ...anchorOf(anchor), placement: 'sidebar' }, options?.league);
+    },
   });
 
   return () => {

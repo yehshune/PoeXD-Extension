@@ -98,13 +98,11 @@ describe('createPageGuideDemo', () => {
       type: 'and',
       filters: [{ id: 'explicit.stat_3299347043', value: {}, disabled: false }],
     });
-    expect(demo.isActive()).toBe(true);
 
     demo.restore();
     expect(store._withCommit).toHaveBeenCalled();
     expect(store.state.persistent.stats).toEqual([]);
     expect(store.commit).not.toHaveBeenCalledWith('save', expect.anything());
-    expect(demo.isActive()).toBe(false);
   });
 
   it('keeps the first snapshot when the filter is added twice', () => {
@@ -126,14 +124,12 @@ describe('createPageGuideDemo', () => {
     demo.restore();
     expect(store.state.transient.advancedSearchHidden).toBe(true);
     expect(store.state.persistent.stats).toEqual([]);
-    expect(demo.isActive()).toBe(false);
   });
 
   it('leaves an already open panel alone', () => {
     const store = createStore(false);
     const demo = createPageGuideDemo(formFor(store).form);
     demo.showFilters();
-    expect(demo.isActive()).toBe(false);
     demo.restore();
     expect(store.commit).not.toHaveBeenCalledWith('toggleSearch', undefined);
   });

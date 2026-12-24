@@ -6,6 +6,7 @@
  * `listing` 內的 token 只留在記憶體，不可寫入儲存或 log。
  */
 import { parsePoeFetchResponse } from './event-contracts';
+import { isRecord } from './is-record';
 
 /** 即時搜尋會不斷收到新物品，只保留最近的這麼多筆 */
 export const TRADE_RESULT_CACHE_LIMIT = 500;
@@ -26,9 +27,6 @@ export interface TradeResultContext {
   /** 同筆結果已有 sourceSearchId 時保留既有歸屬與順序（避免找相似覆寫官方搜尋結果） */
   preserveExistingSourceSearchId?: boolean;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function readQueryParam(url: string): string | undefined {
   try {

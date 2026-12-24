@@ -157,7 +157,7 @@ export function useSettingsNavigation({
     }, HIGHLIGHT_MS);
   };
 
-  const openSection = (section: SettingsSectionId, rowId?: string) => {
+  const openSection = (section: SettingsSectionId, rowId?: string, takeFocus = false) => {
     const seq = ++openSectionSeq;
     const wasSearching = isSearching.value || isSearchVisible.value;
     const wasCollapsed = collapsedSections.value.has(section);
@@ -173,6 +173,13 @@ export function useSettingsNavigation({
       triggerHighlight(section, rowVisible ? rowId : undefined);
       const willScroll = scrollToSettingsSection(root, section, rowId);
       scrollSpy?.commitProgrammaticScroll(willScroll);
+      if (!takeFocus) return;
+      const target =
+        (rowId !== undefined ? findVisibleSettingsRow(root, rowId) : null) ??
+        root?.querySelector<HTMLElement>(`[data-settings-section="${section}"]`);
+      target
+        ?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled])')
+        ?.focus({ preventScroll: true });
     };
     // 清除搜尋或展開區塊會改變版面高度，等更新後再捲
     if (wasSearching || wasCollapsed) void nextTick(scroll);
@@ -188,7 +195,8 @@ export function useSettingsNavigation({
       if (request) {
         void nextTick(() => {
           if (disposed || token !== focusRequestToken) return;
-          openSection(request.section, request.rowId);
+          // 從別的分頁跳過來：原本按下的按鈕已經看不到，焦點跟著移到目標
+          openSection(request.section, request.rowId, true);
         });
       }
     },

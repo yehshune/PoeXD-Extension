@@ -7,6 +7,7 @@
  */
 import type { CurrencyRateSnapshot, ListingPrice } from '@/utils/price-comparison';
 import { toBoardEntry, type BoardEntry } from '@/utils/result-board/board-entry';
+import { ITEMS_PER_BATCH } from '@/utils/result-board/board-load-preset';
 import type { ResultBoardSession } from '@/utils/result-board/board-session';
 import {
   buildNextBatchQuery,
@@ -39,8 +40,6 @@ import type {
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 
-/** 官方一次 `/fetch` 最多 10 個 id */
-const FETCH_BATCH = 10;
 /** 官方 5 秒內只給 3 次搜尋，等到這麼久代表在等更長的額度恢復 */
 const WAITING_AFTER_MS = 8000;
 /** 官方物品抓取的額度以 4 秒計，留一點餘裕 */
@@ -506,7 +505,7 @@ export class ResultBoardSellerFinder {
     const { searchId } = seller;
     let { count, resultIds, prices, pricedCount } = seller;
     while (needsPrices({ prices, pricedCount, resultIds }, quantity)) {
-      const ids = resultIds.slice(pricedCount, pricedCount + FETCH_BATCH);
+      const ids = resultIds.slice(pricedCount, pricedCount + ITEMS_PER_BATCH);
       const entries = await this.fetchEntries(version, league, ids, searchId, signal);
       const whisperOnly = new Set(ids.filter((id) => entries.get(id)?.instantBuyout === false));
       const usable = ids.filter((id) => !whisperOnly.has(id));
@@ -526,8 +525,8 @@ export class ResultBoardSellerFinder {
     signal: AbortSignal,
   ): Promise<ReadonlyMap<string, BoardEntry>> {
     const entries = new Map<string, BoardEntry>();
-    for (let start = 0; start < ids.length; start += FETCH_BATCH) {
-      const batch = ids.slice(start, start + FETCH_BATCH);
+    for (let start = 0; start < ids.length; start += ITEMS_PER_BATCH) {
+      const batch = ids.slice(start, start + ITEMS_PER_BATCH);
       this.lastFetchAt = Date.now();
       const data = unwrap(await this.port.fetch(version, league, batch, searchId, signal));
       this.lastFetchAt = Date.now();

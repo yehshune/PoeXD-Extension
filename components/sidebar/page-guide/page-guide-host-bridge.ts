@@ -31,98 +31,59 @@ function prefersReducedMotion(): boolean {
     : false;
 }
 
-/**
- * 封裝指出位置時對官方頁面 DOM 與主世界 RPC 的操作，測試可由 host 逐項替換。
- */
-export function createPageGuideHostBridge(attachedHost: Readonly<Ref<PageGuideHost | null>>) {
-  let revealedTwoColumnFilters = false;
+const isTwoColumnCollapsed = (): boolean => {
+  const root = document.documentElement;
+  return (
+    root.getAttribute(TWO_COLUMN_ATTR) === 'active' &&
+    root.getAttribute(TWO_COLUMN_COLLAPSED_ATTR) === 'true'
+  );
+};
 
-  const wait = (ms: number): Promise<void> =>
-    attachedHost.value?.wait
-      ? attachedHost.value.wait(ms)
-      : new Promise((resolve) => setTimeout(resolve, ms));
-
-  const requestDemo = async (action: PageGuideDemoAction): Promise<boolean> => {
-    if (attachedHost.value?.requestDemo) {
-      return attachedHost.value.requestDemo(action);
-    }
-    return (
-      await requestMainWorld(
-        'page-guide.demo',
-        { action },
-        { timeoutMs: PAGE_GUIDE_DEMO_TIMEOUT_MS },
-      )
-    ).ok;
-  };
-
-  const notify = (message: string): void => {
-    if (attachedHost.value?.notify) {
-      attachedHost.value.notify(message);
-      return;
-    }
-    dispatchPoeEvent('poexd-toast', { message });
-  };
-
-  const scrollIntoView = (el: Element): void => {
-    if (attachedHost.value?.scrollIntoView) {
-      attachedHost.value.scrollIntoView(el);
-      return;
-    }
+/** 正式環境對官方頁面 DOM 與主世界 RPC 的操作 */
+const PAGE_HOST: Required<Omit<PageGuideHost, 'preferences'>> = {
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  requestDemo: async (action) => {
+    const options = { timeoutMs: PAGE_GUIDE_DEMO_TIMEOUT_MS };
+    return (await requestMainWorld('page-guide.demo', { action }, options)).ok;
+  },
+  notify: (message) => dispatchPoeEvent('poexd-toast', { message }),
+  scrollIntoView: (el) =>
     el.scrollIntoView?.({
       block: 'center',
       inline: 'nearest',
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    });
-  };
-
-  const revealResults = (selectors: readonly string[] | null): void => {
-    if (attachedHost.value?.revealResults) {
-      attachedHost.value.revealResults(selectors);
-      return;
-    }
+    }),
+  revealResults: (selectors) => {
     if (selectors) revealResultWith(selectors);
     else clearResultReveal();
-  };
+  },
+  revealTwoColumnFilters: (enabled) => {
+    if (enabled && !isTwoColumnCollapsed()) return false;
+    dispatchPoeEvent('poexd-reveal-two-column-filters', enabled);
+    return enabled;
+  },
+};
 
-  const isTwoColumnCollapsed = (): boolean => {
-    if (typeof document === 'undefined') return false;
-    const root = document.documentElement;
-    return (
-      root.getAttribute(TWO_COLUMN_ATTR) === 'active' &&
-      root.getAttribute(TWO_COLUMN_COLLAPSED_ATTR) === 'true'
-    );
-  };
-
-  const ensureTwoColumnFiltersVisible = (): void => {
-    if (revealedTwoColumnFilters) return;
-    if (attachedHost.value?.revealTwoColumnFilters) {
-      if (attachedHost.value.revealTwoColumnFilters(true) === true) revealedTwoColumnFilters = true;
-      return;
-    }
-    if (!isTwoColumnCollapsed()) return;
-    dispatchPoeEvent('poexd-reveal-two-column-filters', true);
-    revealedTwoColumnFilters = true;
-  };
-
-  const restoreTwoColumnFilters = (): void => {
-    if (!revealedTwoColumnFilters) return;
-    revealedTwoColumnFilters = false;
-    if (attachedHost.value?.revealTwoColumnFilters) {
-      attachedHost.value.revealTwoColumnFilters(false);
-      return;
-    }
-    dispatchPoeEvent('poexd-reveal-two-column-filters', false);
-  };
+/** 指出位置時對官方頁面的操作；host 有提供的項目以 host 為準（測試逐項替換） */
+export function createPageGuideHostBridge(attachedHost: Readonly<Ref<PageGuideHost | null>>) {
+  let revealedTwoColumnFilters = false;
+  const operation = <K extends keyof typeof PAGE_HOST>(name: K): (typeof PAGE_HOST)[K] =>
+    (attachedHost.value?.[name] as (typeof PAGE_HOST)[K] | undefined) ?? PAGE_HOST[name];
 
   return {
-    wait,
-    requestDemo,
-    notify,
-    scrollIntoView,
-    revealResults,
-    ensureTwoColumnFiltersVisible,
-    restoreTwoColumnFilters,
+    wait: (ms: number) => operation('wait')(ms),
+    requestDemo: (action: PageGuideDemoAction) => operation('requestDemo')(action),
+    notify: (message: string) => operation('notify')(message),
+    scrollIntoView: (el: Element) => operation('scrollIntoView')(el),
+    revealResults: (selectors: readonly string[] | null) => operation('revealResults')(selectors),
+    ensureTwoColumnFiltersVisible(): void {
+      if (revealedTwoColumnFilters) return;
+      revealedTwoColumnFilters = operation('revealTwoColumnFilters')(true) === true;
+    },
+    restoreTwoColumnFilters(): void {
+      if (!revealedTwoColumnFilters) return;
+      revealedTwoColumnFilters = false;
+      operation('revealTwoColumnFilters')(false);
+    },
   };
 }
-
-export type PageGuideHostBridge = ReturnType<typeof createPageGuideHostBridge>;

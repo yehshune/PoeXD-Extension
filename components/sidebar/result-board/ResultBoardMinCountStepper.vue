@@ -7,9 +7,9 @@ import { Input } from '@/components/ui/input';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 
-const { min = 0 } = defineProps<{
-  /** 允許調整的最小值（側邊欄賣家檢視預設 0，官方頁賣家篩選為 2） */
-  min?: number;
+const { min } = defineProps<{
+  /** 允許調整的最小值 */
+  min: number;
 }>();
 
 const model = defineModel<number>({ required: true });

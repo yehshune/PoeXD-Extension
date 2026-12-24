@@ -25,11 +25,6 @@ export const ZH_TW_MESSAGES = {
   'common.filterTag.itemLevel': '物品等級 {range}',
   'common.filterTag.modTag': '標籤「{tag}」',
   'common.filterTag.excludeModTag': '排除標籤「{tag}」',
-  'common.filterTag.price': '價格 {range}',
-  'common.filterTag.mods': '詞綴 ({count})',
-  'common.filterTag.hiddenSellers': '已隱藏 {count} 位賣家',
-  'common.filterTag.minSellerItems': '至少 {count} 件直購',
-  'common.filterTag.seller': '賣家「{seller}」',
   'common.filterTag.status': '狀態「{status}」',
   'common.whisperOnly': '需私訊',
   'common.sellerLabel': '賣家：{name}',
@@ -135,7 +130,6 @@ export const ZH_TW_MESSAGES = {
   'settings.group.sidebar': 'PoeXD 側邊欄',
   'settings.section.localization': '語言與市集漢化',
   'settings.section.pageLayout': '官網版面與頁面',
-  'settings.section.filterShortcuts': '快捷篩選',
   'settings.section.searchHotkeys': '搜尋表單與快捷鍵',
   'settings.section.resultDisplay': '搜尋結果增強',
   'settings.section.appearance': '側邊欄外觀',
@@ -257,7 +251,6 @@ export const ZH_TW_MESSAGES = {
   'settings.theme.custom.importInvalid': 'JSON 格式無效或缺少有效色碼',
 
   'settings.displayLocale.label': '語言',
-  'settings.displayLocale.infoAria': '語言說明',
   'settings.displayLocale.tooltip':
     '設定擴充功能介面與詞綴、道具等遊戲資料的顯示語言（預設依網站與瀏覽器語系自動偵測）',
   'settings.displayLocale.option.auto': '自動偵測',
@@ -304,22 +297,17 @@ export const ZH_TW_MESSAGES = {
 
   // Settings Pane - Trade Features
   'settings.tierHelper.label': 'T 階快捷按鈕',
-  'settings.tierHelper.infoAria': 'T 階快捷按鈕說明',
 
   'settings.affixSelector.label': '詞綴選擇器',
-  'settings.affixSelector.infoAria': '詞綴選擇器說明',
   'settings.numberInputWheelGuard.label': '滾輪不改變數值欄位',
-  'settings.numberInputWheelGuard.infoAria': '滾輪不改變數值欄位說明',
   'settings.numberInputWheelGuard.tooltip':
     'Chrome／Edge 預設在數值欄位（如詞綴 min／max）聚焦時，滾輪會增減數值。開啟後滾輪只捲動頁面，避免誤改數值（Firefox 預設就不會改數值）',
   'settings.numberInputWheelGuard.keywords': '滾輪 誤觸 最小 最大 詞綴數值 wheel scroll',
 
   'settings.autoTitle.label': '使用道具名稱替換網頁標題',
-  'settings.autoTitle.infoAria': '使用道具名稱替換網頁標題說明',
   'settings.autoTitle.tooltip': '將瀏覽器分頁標題自動替換為目前搜尋的道具名稱',
 
   'settings.priceComparison.label': '價格換算',
-  'settings.priceComparison.infoAria': '價格換算說明',
   'settings.priceComparison.tooltip':
     '釘選物品也會顯示換算價。國際服匯率來自 poe.ninja，台服來自官方通貨交易所。關閉後不影響價格排序與篩選。',
   'settings.priceConversionCurrency.label': '換算單位',
@@ -328,7 +316,6 @@ export const ZH_TW_MESSAGES = {
   'settings.priceConversionCurrency.auto': '自動',
 
   'settings.resultModHighlight.label': '結果詞綴高亮',
-  'settings.resultModHighlight.infoAria': '結果詞綴高亮說明',
   'settings.resultModHighlight.appearance.toggle': '自訂高亮樣式與顏色',
   'settings.resultModHighlight.previewNormal': '+42% 火焰抗性',
   'settings.resultModHighlight.previewMatched': '+108 最大生命',
@@ -349,25 +336,19 @@ export const ZH_TW_MESSAGES = {
   'settings.resultModHighlight.color.option.amber': '琥珀橘',
   'settings.resultModHighlight.color.option.violet': '緋紫',
   'settings.resultModQuickFilter.label': '結果詞綴快篩',
-  'settings.resultModQuickFilter.infoAria': '結果詞綴快篩說明',
   'settings.resultModRanges.label': '詞綴階級與數值範圍',
   'settings.resultModHoverGuide.label': '懸停詞綴橫向對齊高亮',
-  'settings.resultModHoverGuide.infoAria': '懸停詞綴橫向對齊高亮說明',
   'settings.resultModHoverGuide.tooltip':
     '滑鼠移至搜尋結果的詞綴列時，顯示整列柔和橫帶與左側暖金細線，方便從左側詞綴橫向對齊右側階級、數值範圍與快篩按鈕',
   'settings.resultExternalLinks.label': 'PoEDB 連結',
-  'settings.resultExternalLinks.infoAria': 'PoEDB 連結說明',
   'settings.resultQuickFilter.label': '結果篩選與賣家面板',
-  'settings.resultQuickFilter.keywords': '搜尋結果看板 二次篩選 賣家數量 找大量賣家',
+  'settings.resultQuickFilter.keywords': '二次篩選 賣家數量 找大量賣家',
   'settings.resultSimilarSearch.label': '找相似按鈕',
-  'settings.resultSimilarSearch.infoAria': '找相似按鈕說明',
   'settings.resultSimilarSearch.tooltip': '關閉後仍可從側邊欄的釘選物品找相似。',
   'settings.resultPobCopy.label': '複製 PoB 物品文字',
-  'settings.resultPobCopy.infoAria': '複製 PoB 物品文字說明',
   'settings.resultPobCopy.tooltip': '台服與騰訊服頁面會自動轉成英文。',
 
   'settings.pureBackground.label': '隱藏官方網頁背景',
-  'settings.pureBackground.infoAria': '隱藏官方網頁背景說明',
   'settings.pureBackground.tooltip': '移除官方交易網站背景底圖與特效，呈現簡潔純色背景以提高可讀性',
 
   'settings.twoColumnLayout.label': '寬螢幕雙欄版面',
@@ -398,18 +379,15 @@ export const ZH_TW_MESSAGES = {
   'twoColumnLayout.scrollTop.tooltip': '回到結果頂端',
 
   'settings.marketTranslation.label': '市集漢化',
-  'settings.marketTranslation.infoAria': '市集漢化說明',
   'settings.marketTranslation.tooltip':
     '把國際服英文市集的介面、篩選器與搜尋結果顯示成中文，依「語言」設定採用台服（繁體）或騰訊服（簡體）的官方用語。只改變顯示、不影響搜尋內容；開啟後直接套用，關閉或換語言要重新整理頁面',
   'settings.marketTranslation.bilingualGroup': '中英並列',
   'settings.marketTranslationBilingual.label': '篩選下拉選單',
   'settings.marketTranslationBilingual.description': '顯示「中文 (English)」，打英文也搜得到',
-  'settings.marketTranslationBilingual.infoAria': '篩選下拉選單英文原文說明',
   'settings.marketTranslationBilingual.tooltip':
     '詞綴、通貨與物品的下拉選單同時顯示中文與英文原文（例如「增加#%能力值需求 (#% increased Attribute Requirements)」），中英文都搜得到。篩選器名稱只顯示中文；切換後重新整理頁面生效',
   'settings.marketTranslationResultBilingual.label': '搜尋結果詞綴',
   'settings.marketTranslationResultBilingual.description': '詞綴下方附淡色英文原文，切換即時生效',
-  'settings.marketTranslationResultBilingual.infoAria': '搜尋結果詞綴英文原文說明',
   'settings.marketTranslationResultBilingual.tooltip':
     '在搜尋結果的每條詞綴下方以淡色小字顯示英文原文，方便核對數值與英文用語；切換後立即生效',
   'settings.marketTranslation.localeHint': '需將「語言」設為繁體中文或簡體中文，市集漢化才會生效',
@@ -439,7 +417,6 @@ export const ZH_TW_MESSAGES = {
     '開啟市集漢化時一併翻譯 pobb.in 頁面上的裝備、寶石、天賦與摘要（沿用上方語言與中英並列設定，重新整理 pobb.in 頁面後生效）',
 
   'settings.itemNormalizer.label': '符文試算',
-  'settings.itemNormalizer.infoAria': '符文試算說明',
 
   // Settings Pane - Bookmarks & History local popovers
   'settings.bookmarkBtnPosition.label': '加入書籤按鈕位置',
@@ -1397,7 +1374,6 @@ export const ZH_TW_MESSAGES = {
   'statGroupTemplate.dialog.emptyFormNotice': '目前搜尋頁面尚未新增任何詞綴群組',
   'statGroupTemplate.dialog.saveBtn': '儲存群組',
   'statGroupTemplate.host.trigger': '常用 ▾',
-  'statGroupTemplate.host.tooltip': '儲存目前詞綴或套用已儲存的常用詞綴群組',
   'statGroupTemplate.toast.saved': '已成功儲存常用詞綴群組「{name}」',
   'statGroupTemplate.toast.updated': '已存回常用詞綴群組「{name}」',
   'statGroupTemplate.toast.deleted': '已刪除常用詞綴群組「{name}」',
@@ -1941,7 +1917,7 @@ export const ZH_TW_MESSAGES = {
   'guide.group.results': '搜尋結果',
   'guide.group.sidebar': '側邊欄',
   'guide.search.placeholder': '搜尋功能',
-  'guide.search.empty': '找不到「{query}」，試試功能名稱，例如「書籤」',
+  'guide.search.empty': '找不到「{query}」。這裡只列功能用法，其他選項請到系統設定搜尋',
   'guide.action.open': '打開',
   'guide.action.howTo': '看用法',
   'guide.action.moreSettings': '更多設定',
@@ -1964,6 +1940,8 @@ export const ZH_TW_MESSAGES = {
   'guide.resultQuickFilter.step2': '開啟賣家篩選，結果右側會列出賣家，點一位只看他的物品。',
   'guide.resultQuickFilter.step3':
     '在賣家清單按「找大量賣家」，比較向同一人買多件的總價。這一步會用到官方搜尋次數。',
+  'guide.resultQuickFilter.step4':
+    '依價格排序時，結果載完後按清單下方的「接續下一批」，繼續看後面的價位。',
   'guide.modQuickFilter.summary': '看到想要或不要的詞綴，直接從結果加進篩選。',
   'guide.modQuickFilter.step1': '滑鼠移到結果的詞綴上，按「+」加入，或按「−」排除。',
   'guide.modQuickFilter.step2': '條件加好後，再按官方的「搜尋」。',
@@ -1973,6 +1951,7 @@ export const ZH_TW_MESSAGES = {
   'guide.priceComparison.summary': '把不同通貨的報價換成同一種，方便比較。',
   'guide.priceComparison.step1': '換算價會自動出現在標價旁。',
   'guide.priceComparison.step2': '想固定用某種通貨，到「更多設定」選「換算單位」。',
+  'guide.priceComparison.keywords': '匯率 換算 通貨',
   'guide.modHighlight.summary': '標出符合篩選條件的詞綴。',
   'guide.modHighlight.step1': '用詞綴條件搜尋後，結果裡符合的詞綴會自動標示。',
   'guide.modHighlight.step2': '樣式和顏色在「更多設定」調整。',
@@ -2006,6 +1985,7 @@ export const ZH_TW_MESSAGES = {
   'guide.liveSearch.summary': '同時監聽多筆搜尋，有新物品上架就提醒你。',
   'guide.liveSearch.step1': '設定好條件後，按「送入主控台」。',
   'guide.liveSearch.step2': '保持主控台分頁開著，新物品會出現在那裡。',
+  'guide.liveSearch.keywords': 'live search 即時搜尋 監聽',
   'guide.marketAnalytics.summary': '把官方的售出紀錄存下來，統計收入。',
   'guide.marketAnalytics.step1': '打開官方的交易紀錄頁，PoeXD 會自動存下售出紀錄。',
   'guide.marketAnalytics.step2': '到市集統計查看收入與每件物品的售出紀錄。',
@@ -2227,7 +2207,7 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.bulkSellers.moreHint': '再找一位湊得滿的賣家，最多用 {count} 次搜尋',
   'resultBoard.bulkSellers.again': '重新查一次',
   'resultBoard.searchQuota.left': '搜尋剩 {count} 次',
-  'resultBoard.searchQuota.restricted': '搜尋限制中，剩 {seconds} 秒',
+  'resultBoard.searchQuota.restricted': '搜尋限制中，剩 {time}',
   'resultBoard.searchQuota.title': '官方搜尋額度（{age}前更新）',
   'resultBoard.searchQuota.window': '近 {span}：已用 {used}/{limit} 次',
   'resultBoard.searchQuota.low': '剩餘次數可能不夠：找大量賣家最多用 {count} 次',
@@ -2243,7 +2223,7 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.nextBatch.blocked': '其餘物品和已列出的價位太接近，無法再接續；可縮小搜尋條件',
   'resultBoard.nextBatch.noPrice': '看不出最後一筆的價格，這次搜尋無法接續',
   'resultBoard.nextBatch.failed': '接續搜尋失敗，請稍後再試',
-  'resultBoard.nextBatch.waitLimited': '官方搜尋限制中，請約 {seconds} 秒後再試',
+  'resultBoard.nextBatch.waitLimited': '官方搜尋限制中，請約 {time}後再試',
   'resultBoard.load.stop.noButton': '找不到官方的「載入更多」按鈕',
   'resultBoard.load.stop.failed': '官方載入失敗，已停止',
   'resultBoard.load.stop.timeout': '官方沒有回應，已停止',
@@ -2287,7 +2267,7 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.hidden.restore': '顯示已隱藏的賣家（{count}）',
   'resultBoard.mark.visited': '已前往',
   'resultBoard.action.locate': '在官方結果中定位',
-  'resultBoard.action.hideSeller': '在這次看板中隱藏這位賣家',
+  'resultBoard.action.hideSeller': '在這次搜尋中隱藏這位賣家',
   'resultBoard.locateFailed': '官方結果列中找不到這筆結果',
   'resultBoard.travelUnavailable': '這筆結果目前無法直接前往藏身處',
   'resultBoard.travelRefreshing': '前往藏身處的連結已過期，正在重新整理這筆結果…',

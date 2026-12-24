@@ -183,11 +183,9 @@ export function createFakeResultBoardWorkspaceHost(
     updateQuickFilterButtons(status) {
       state.quickFilterButtons.push(status);
     },
-    readEntryItem: (id) => cache.get(id)?.item,
     readEntrySearchLines: () => [],
     readEntryLeague: (id) => cache.get(id)?.league,
     isComplete: () => state.complete,
-    loadNext: () => void state.loads.push('next'),
     loadBatches: (batches) => void state.loads.push({ batches }),
     loadAll: () => void state.loads.push('all'),
     stopLoading: () => void state.loads.push('stop'),

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import type { FeatureSetting } from '@/utils/page-feature-status';
 import { getPreferences, type Preferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
@@ -86,10 +87,19 @@ watch(
     query.value = '';
     expandedId.value = id;
     await nextTick();
-    rootEl.value?.querySelector(`[data-guide-item="${id}"]`)?.scrollIntoView?.({ block: 'center' });
+    const item = rootEl.value?.querySelector<HTMLElement>(`[data-guide-item="${id}"]`);
+    item?.scrollIntoView?.({ block: 'center' });
+    // 原本按下的按鈕已隨分頁隱藏，鍵盤操作要能從這一項接著用
+    item?.querySelector<HTMLElement>('[data-guide-toggle]')?.focus({ preventScroll: true });
   },
   { immediate: true },
 );
+
+/** 有字先清掉；沒有字時交給側邊欄處理（浮動時收起） */
+const handleSearchEscape = (event: KeyboardEvent) => {
+  if (!query.value) return;
+  runIfNotComposing(event, () => (query.value = ''), { stop: true, prevent: true });
+};
 
 const sections = computed(() =>
   FEATURE_GUIDE_GROUPS.map(({ id, labelKey }) => ({
@@ -100,7 +110,9 @@ const sections = computed(() =>
         guide.group === id &&
         matchesSettingsQuery(
           query.value,
-          [guide.labelKey, guide.summaryKey, ...guide.stepKeys].map((key) => t(key)),
+          [guide.labelKey, guide.summaryKey, ...guide.stepKeys, ...(guide.keywordKeys ?? [])].map(
+            (key) => t(key),
+          ),
         ),
     ),
   })).filter(({ items }) => items.length > 0),
@@ -123,6 +135,7 @@ const sections = computed(() =>
         :placeholder="t('guide.search.placeholder')"
         :aria-label="t('guide.search.placeholder')"
         @update:model-value="query = String($event ?? '')"
+        @keydown.esc="handleSearchEscape"
       />
       <Button
         v-if="query"

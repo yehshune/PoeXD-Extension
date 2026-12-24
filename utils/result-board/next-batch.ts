@@ -9,6 +9,7 @@ import {
   type ListingPrice,
 } from '@/utils/price-comparison';
 import type { PoeVersion } from '@/utils/trade-context';
+import { isRecord } from '@/utils/is-record';
 
 /** 一次搜尋接續後最多列出的結果數（每批要 1～4 次 search，每 10 筆 1 次 fetch，不讓請求無限累加） */
 export const MAX_LISTED_RESULTS = 300;
@@ -42,8 +43,6 @@ const STEP_EXACT = 1.001;
 /** 換算的界線已往回放寬，倍率要大到能真的跨過去 */
 const STEP_CONVERTED = 1.6;
 
-const isRecord = (value: unknown): value is QueryRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 const recordOf = (value: unknown): QueryRecord => (isRecord(value) ? value : {});
 const round = (value: number): number => Number(value.toPrecision(8));
 

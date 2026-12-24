@@ -3,8 +3,7 @@
  */
 
 /** 是不是一般物件（排除 null 與陣列） */
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+export { isRecord } from '../is-record';
 
 /** `explicit.stat_123` → `stat_123`（去掉網域前綴） */
 export const statHashOf = (statId: string): string => statId.slice(statId.indexOf('.') + 1);

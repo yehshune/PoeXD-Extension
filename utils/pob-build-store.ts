@@ -18,6 +18,7 @@ import {
 import { isGzipHash } from './trade-url-codec';
 import type { PoeVersion } from './trade-context';
 import { normalizeTradePrice } from './trade-price-filter';
+import { isRecord } from './is-record';
 
 export interface PobBuildStorage {
   get(keys: readonly string[]): Promise<Record<string, unknown>>;
@@ -116,9 +117,6 @@ function createChromeLocalStorage(): PobBuildStorage {
     },
   };
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const toKeyList = (value: unknown): string[] =>
   Array.isArray(value)

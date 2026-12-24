@@ -477,7 +477,7 @@ export function startMarketTranslationPage(
    * 上面的觸發點全在掛載前跑完而落空。Vue 3 掛載完成時才在容器設 `data-v-app`，
    * 監看這個屬性，掛好後立刻回填 static_。
    *
-   * 不呼叫 forceRerenderVueApps：static_ 是 reactive，原地改欄位 Vue 就只會更新讀到它的元件；
+   * 不呼叫 forceRerenderVueApps：原地改欄位後，官方元件下一次讀取就會拿到中文；
    * 剛掛載完整樹重繪會讓官方首屏再渲染一次（實測官方 Vue flush 由 ~110ms 增至 ~380ms）。
    */
   let pendingStrings: Record<string, string> | null = null;

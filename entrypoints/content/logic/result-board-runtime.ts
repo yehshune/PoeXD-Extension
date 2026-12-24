@@ -256,10 +256,6 @@ export class ResultBoardRuntime {
     return !this.loader.getState().running && !this.continuation.getState().running;
   }
 
-  loadNext(): void {
-    if (this.canLoad()) void this.loader.loadNext();
-  }
-
   loadBatches(batches: number): void {
     if (this.canLoad()) void this.loader.loadBatches(batches);
   }
@@ -354,11 +350,6 @@ export class ResultBoardRuntime {
   /** 同步暫時過濾左側官方結果列（純 CSS 隱藏未命中列＋頂部還原橫條） */
   syncOfficialFilter(filter: OfficialFilterSync | null): void {
     this.dom.syncOfficialFilter(filter);
-  }
-
-  /** 讀取結果快取內的原始物品 JSON（避免 UI 直接跨 seam 讀快取） */
-  readEntryItem(id: string): unknown {
-    return this.cache.get(id)?.item;
   }
 
   cleanup(): void {

@@ -138,9 +138,9 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
 
   const act = async (action: HintAction) => {
     if (action === 'try') {
-      if (!(await setTwoColumn(true)) || disposed) return;
       phase = 'applied';
-      markSeen();
+      if (await setTwoColumn(true)) markSeen();
+      else phase = 'offer';
       render();
       return;
     }
@@ -195,9 +195,18 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
     retryTimer = setTimeout(() => renderWhenReady(retries - 1), RENDER_RETRY_MS);
   };
 
+  /** 使用者自己開過雙欄就不必再介紹，之後關掉也不提示 */
+  const skipIfUsed = () => {
+    if (phase !== 'offer' || !state.twoColumnHintPending) return;
+    if (!preferences.read().enableTwoColumnLayout) return;
+    phase = 'done';
+    markSeen();
+  };
+
   const applyState = (next: OnboardingState) => {
     if (disposed) return;
     state = next;
+    skipIfUsed();
     renderWhenReady();
   };
 
@@ -206,7 +215,13 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
     preferences.subscribe(() => {
       // 使用者自己關掉雙欄時，「保留／還原」就不再適用
       if (phase === 'applied' && !preferences.read().enableTwoColumnLayout) phase = 'done';
+      skipIfUsed();
       renderWhenReady();
+    }),
+    // 官方清空結果時提示不能獨自留著；有新結果再顯示
+    listenPoeEvent('poexd-results-cleared', () => {
+      clearTimeout(retryTimer);
+      findHint()?.remove();
     }),
     store.subscribe(applyState),
   ];

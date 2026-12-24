@@ -3,6 +3,7 @@
  *
  * 都是頁面送來的不可信輸入：parse 時完整驗證，不符就丟棄。
  */
+import { isRecord } from '../is-record';
 
 /** 官方 search 回應的摘要：結果 id 數（官方上限 100）與符合總數 */
 export interface SearchResultSummary {
@@ -29,9 +30,6 @@ export interface WhisperOutcome {
 
 const MAX_URL_LENGTH = 4096;
 const MAX_SEARCH_ID_LENGTH = 2048;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0;
