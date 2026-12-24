@@ -1850,6 +1850,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.stage.connectingTitle': 'Connecting',
   'liveSearch.stage.connectingHint': 'Once connected, matching new listings appear here',
   'liveSearch.stage.idleTitle': 'No searches are being watched',
+  'liveSearch.stage.errorTitle': 'Watching has stopped',
+  'liveSearch.stage.errorHint':
+    'Searches stopped by errors: {count}. Each reason is listed in the sidebar',
   'liveSearch.stage.previousHint':
     'Searches from last time: {count}. Resume them and new listings appear here',
   'liveSearch.stage.pausedHint':
@@ -1904,8 +1907,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.primary.removeTempSearch': 'Remove temporary search',
   'liveSearch.primary.releaseToRemove': 'Release to remove connection',
   'liveSearch.primary.filterAll': 'All',
-  'liveSearch.primary.filterEnabled': 'Watching',
-  'liveSearch.primary.filterDisabled': 'Not watching',
+  'liveSearch.primary.filterEnabled': 'Enabled',
+  'liveSearch.primary.filterDisabled': 'Disabled',
   'liveSearch.primary.filterError': 'Error',
   'liveSearch.primary.diffVersion': 'Different version',
   'liveSearch.primary.diffLeague': 'Different league',

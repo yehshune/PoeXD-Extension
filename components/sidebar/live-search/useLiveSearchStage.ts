@@ -7,15 +7,24 @@ import {
 } from '@/entrypoints/content/logic/live-search-sources';
 import type { LiveSearchPrimaryViewSnapshot } from '@/utils/live-search-contract';
 
-/** watching：監聽中但還沒有結果；connecting：都還沒連上；previous／paused：沒有監聽，列出可恢復的搜尋；empty：沒有任何連線 */
-export type LiveSearchStageMode = 'watching' | 'connecting' | 'previous' | 'paused' | 'empty';
+/**
+ * watching：監聽中但還沒有結果；connecting：都還沒連上；error：沒有監聽，且有搜尋因錯誤停止；
+ * previous／paused：沒有監聽，列出可恢復的搜尋；empty：沒有任何連線
+ */
+export type LiveSearchStageMode =
+  | 'watching'
+  | 'connecting'
+  | 'error'
+  | 'previous'
+  | 'paused'
+  | 'empty';
 
 export interface LiveSearchStage {
   mode: LiveSearchStageMode;
   /** 「恢復」按鈕啟用的分組 */
   groupId: string;
   items: readonly LiveSearchSourceItem[];
-  /** 最早開始監聽的時間 */
+  /** 目前連著的搜尋中，最早連上的時間 */
   startedAt: number | null;
 }
 
@@ -35,19 +44,19 @@ export function useLiveSearchStage(options: {
     const session = itemsOf(SESSION_CONNECTIONS_GROUP_ID);
 
     if (options.activeSubscriptionCount.value > 0) {
-      const createdAts = (options.snapshot.value?.subscriptions ?? [])
+      const activeSinces = (options.snapshot.value?.subscriptions ?? [])
         .filter((sub) => sub.status === 'active')
-        .map((sub) => sub.createdAt);
+        .map((sub) => sub.activeSince ?? sub.createdAt);
       return {
-        mode: createdAts.length > 0 ? 'watching' : 'connecting',
+        mode: activeSinces.length > 0 ? 'watching' : 'connecting',
         groupId: SESSION_CONNECTIONS_GROUP_ID,
         items: session,
-        startedAt: createdAts.length > 0 ? Math.min(...createdAts) : null,
+        startedAt: activeSinces.length > 0 ? Math.min(...activeSinces) : null,
       };
     }
     if (session.length > 0) {
       return {
-        mode: 'paused',
+        mode: session.some((item) => item.status === 'error') ? 'error' : 'paused',
         groupId: SESSION_CONNECTIONS_GROUP_ID,
         items: session,
         startedAt: null,

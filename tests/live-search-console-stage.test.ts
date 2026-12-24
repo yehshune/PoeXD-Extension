@@ -96,6 +96,7 @@ async function mountPane(sources: LiveSearchSourceSnapshot, runtime = runtimeSna
   const source = createSource(sources);
   const live = createSource(runtime);
   const enableMany = vi.fn(async () => ({}));
+  const retry = vi.fn(() => ({ success: true }));
   const hitTracker = createLiveSearchHitTracker();
   const onOpenAddConnection = vi.fn();
   const { container } = mountVue(LiveSearchPrimaryPane, {
@@ -104,6 +105,7 @@ async function mountPane(sources: LiveSearchSourceSnapshot, runtime = runtimeSna
       sourceController: {
         ...source,
         enableMany,
+        retry,
         stopMany: vi.fn(),
       } as unknown as LiveSearchSourceController,
       hitTracker,
@@ -119,6 +121,7 @@ async function mountPane(sources: LiveSearchSourceSnapshot, runtime = runtimeSna
     source,
     live,
     enableMany,
+    retry,
     hitTracker,
     onOpenAddConnection,
     stage: () => target.querySelector<HTMLElement>('[data-test="console-stage"]'),
@@ -177,6 +180,51 @@ describe('線上搜尋主控台：待命、監聽中、有命中', () => {
     pane.source.push(sourceSnapshot([]));
     await flushPromises();
     expect(pane.stage()).not.toBeNull();
+  });
+
+  it('來源載入失敗時不顯示右側畫面，但仍可新增連線', async () => {
+    const pane = await mountPane(sourceSnapshot([], [], { error: '讀取失敗' }));
+    expect(pane.stage()).toBeNull();
+    expect(pane.paneText('connections-source-error')).toContain('讀取失敗');
+    await pane.click(pane.container, 'btn-add-connection');
+    expect(pane.onOpenAddConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it('因錯誤停止：說明原因，重試只針對異常的搜尋', async () => {
+    const failed = (id: string, errorMessage: string) => ({
+      ...makeItem(id, 'error', SESSION),
+      errorMessage,
+    });
+    const pane = await mountPane(
+      sourceSnapshot([failed('a', '帳號被限速'), makeItem('b', 'idle', SESSION)]),
+    );
+    expect(pane.stage()?.dataset.mode).toBe('error');
+    expect(pane.stageText('console-stage-title')).toBe('監聽已中斷');
+    expect(pane.stageText('console-stage-hint')).toBe('帳號被限速');
+    await pane.click(pane.target, 'btn-stage-retry');
+    expect(pane.retry.mock.calls).toEqual([['a']]);
+
+    pane.source.push(sourceSnapshot([failed('a', '帳號被限速'), failed('b', '連線失敗')]));
+    await flushPromises();
+    expect(pane.stageText('console-stage-hint')).toContain('2 條搜尋因錯誤停止');
+  });
+
+  it('曾經命中的搜尋停止後，右側仍寫出異常狀態', async () => {
+    const pane = await mountPane(sourceSnapshot([makeItem('a', 'error', SESSION)]));
+    pane.hitTracker.record('key-a');
+    await flushPromises();
+    expect(pane.stageText('console-stage-row-status')).toBe('異常，剛剛命中');
+  });
+
+  it('重試後以重新連上的時間為準，不沿用建立時間', async () => {
+    const runtime = runtimeSnapshot(['a']);
+    const [sub] = runtime.subscriptions;
+    const activeSince = new Date(2026, 11, 24, 21, 0).getTime();
+    const pane = await mountPane(sourceSnapshot([makeItem('a', 'active', SESSION)]), {
+      ...runtime,
+      subscriptions: [{ ...sub, activeSince }],
+    });
+    expect(pane.stageText('console-stage-hint')).toContain('21:00 開始監聽');
   });
 
   it('監聽中：顯示最早的開始時間，命中後更新清單列；有結果時右側讓位，清空後仍保留命中時間', async () => {
@@ -266,5 +314,9 @@ describe('連線搜尋列', () => {
     const items = Array.from({ length: 9 }, (_, i) => makeItem(`i${i}`, 'idle', PREVIOUS));
     const { container } = await mountPane(sourceSnapshot([], items));
     expect(isOpen(container)).toBe(true);
+    // 篩選包含連線中與重連中，標籤不能寫「監聽中」
+    expect(container.querySelector('[data-test="filter-status-enabled"]')?.textContent).toContain(
+      '已啟用',
+    );
   });
 });

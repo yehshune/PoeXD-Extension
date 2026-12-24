@@ -214,12 +214,18 @@ function focusSearchInput() {
 const stage = useLiveSearchStage({
   isReady: () =>
     Boolean(controller && sourceSnapshot.value) &&
-    (!sourceSnapshot.value?.loading || hasAnySources.value),
+    (hasAnySources.value || !(sourceSnapshot.value?.loading || sourceSnapshot.value?.error)),
   snapshot,
   displayedResultCount,
   activeSubscriptionCount,
   normalizedGroups,
 });
+
+function handleStageRetry() {
+  for (const item of stage.value?.items ?? []) {
+    if (item.status === 'error') handleRetrySource(item);
+  }
+}
 
 const { activeEntityKey, activePreviewData, loadPreview, clearActivePreview } =
   useTradeSearchPreview({
@@ -696,17 +702,20 @@ const isDevBuild = import.meta.env.DEV;
                 :group="group"
                 :stats="getGroupStats(group.id)"
               />
-              <Button
-                type="button"
-                variant="outline"
-                data-test="btn-add-connection"
-                class="mx-[var(--pxd-pane-padding)] mt-[var(--pxd-space-lg)] w-[calc(100%-2*var(--pxd-pane-padding))]"
-                @click="handleOpenAddConnection"
-              >
-                <Plus />
-                {{ t('liveSearch.console.addConnectionTitle') }}
-              </Button>
             </template>
+
+            <!-- 載入失敗時右側待命畫面不顯示，這裡仍要能新增 -->
+            <Button
+              v-if="hasAnySources || sourceSnapshot?.error"
+              type="button"
+              variant="outline"
+              data-test="btn-add-connection"
+              class="mx-[var(--pxd-pane-padding)] mt-[var(--pxd-space-lg)] w-[calc(100%-2*var(--pxd-pane-padding))]"
+              @click="handleOpenAddConnection"
+            >
+              <Plus />
+              {{ t('liveSearch.console.addConnectionTitle') }}
+            </Button>
           </ScrollAreaViewport>
           <ScrollBar />
           <ScrollAreaCorner />
@@ -760,6 +769,7 @@ const isDevBuild = import.meta.env.DEV;
           :can-resume="getGroupStats(stage.groupId).hasEnableable"
           :is-busy="isBatchRunning"
           :hit-label="hitLabel"
+          @retry="handleStageRetry"
           @resume="handleBatchEnableGroup(stage.groupId)"
           @add="handleOpenAddConnection"
         />

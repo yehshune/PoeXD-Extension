@@ -26,6 +26,23 @@ export function useLiveSearchHits(tracker: MaybeRefOrGetter<LiveSearchHitTracker
     nowMs.value = Date.now();
   };
 
+  /** 排定下一次熄滅：以最早到期的命中為準，後來的命中不會延長先前的 */
+  function scheduleFreshEnd() {
+    if (freshTimer !== null) clearTimeout(freshTimer);
+    freshTimer = null;
+    const remaining = [...hits.value.values()]
+      .map((at) => at + FRESH_HIT_MS - nowMs.value)
+      .filter((ms) => ms > 0);
+    if (remaining.length === 0) return;
+    freshTimer = setTimeout(
+      () => {
+        tick();
+        scheduleFreshEnd();
+      },
+      Math.min(...remaining),
+    );
+  }
+
   function stopTimers() {
     if (ageTimer !== null) clearInterval(ageTimer);
     if (freshTimer !== null) clearTimeout(freshTimer);
@@ -44,8 +61,7 @@ export function useLiveSearchHits(tracker: MaybeRefOrGetter<LiveSearchHitTracker
         tick();
         if (next.size === 0) return;
         ageTimer ??= setInterval(tick, AGE_TICK_MS);
-        if (freshTimer !== null) clearTimeout(freshTimer);
-        freshTimer = setTimeout(tick, FRESH_HIT_MS);
+        scheduleFreshEnd();
       });
       onWatcherCleanup(unsubscribe);
     },

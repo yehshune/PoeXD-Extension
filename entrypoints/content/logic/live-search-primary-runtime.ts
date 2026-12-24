@@ -489,8 +489,7 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
       subscriptions: this.getSubscriptions(),
       rateLimit: this.fetchRateGate.getStateSnapshot(),
       ...(this.droppedGroups.size > 0 ? { droppedGroups: this.readDroppedGroups() } : {}),
-      ...(displayedResultCount > 0 ? { displayedResultCount } : {}),
-      ...(displayedResultCount > 0 ? { resultCountsByOwner } : {}),
+      ...(displayedResultCount > 0 ? { displayedResultCount, resultCountsByOwner } : {}),
       ...(resultFilterKey ? { resultFilterKey } : {}),
     };
   }
@@ -733,6 +732,7 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
           subCtx.subscription.status = status;
           subCtx.subscription.errorMessage = metadata?.errorMessage;
           subCtx.subscription.reconnectInSeconds = metadata?.reconnectInSeconds;
+          subCtx.subscription.activeSince = status === 'active' ? this.now() : undefined;
           this.notifyListeners();
         },
         onToken: (token) => {

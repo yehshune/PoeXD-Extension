@@ -84,9 +84,9 @@
     - **群組快捷操作与選單 (Group Quick Actions & Menu)**：群組 Header 若存在可直接啟用之來源（相容且非 active/pending/error），提供低干擾的快捷「啟用」操作（以 Lucide `Play` icon-only 呈現，套用 `Button size="icon-sm"`，具備 `title="啟用群組"` 與 `aria-label="啟用群組"`），一律走既有 batch controller / `enableMany()`；「本次連線」全部啟用後，同一位置改為「全部停止」；其選單額外提供「移除已停止的連線」快捷清理，空狀態時提供「＋ 新增搜尋連線」入口按鈕。
     - **連線搜尋列**：搜尋框與狀態篩選預設收在頂部的放大鏡按鈕後，連線超過 8 條時預設展開；收起時一併清除篩選。
     - **情境感知篩選批次列 (Context-Sensitive Filtered Batch Bar)**：預設（無關鍵字搜尋且狀態篩選為「全部」）時不渲染「符合 X 項 / 批次」操作列，節省垂直空間；僅在有搜尋關鍵字或非「全部」篩選時動態呈現。
-  - **右側待命畫面 (`LiveSearchConsoleStage.vue`)**：展示區沒有任何結果時，於側邊欄旁顯示正在監聽的搜尋，或可恢復的「本次連線」／「上次連線」與「恢復上次連線」按鈕；第一筆結果出現後立即讓位給官方結果卡。只有真的連上官方時才標示「監聽中」，全部仍在連線或重連時顯示「連線中」。畫面掛在 `Sidebar.vue` 的 ShadowRoot 內，只覆蓋頁面、不改動官方 DOM。
-  - **新結果標示**：剛送達的官方結果列左側顯示 6 秒金線（`data-poexd-live-fresh`）。
     - **不相容提示降噪**：不相容項目維持淡化顯示，右側僅保留簡短不相容提示，完整 compatibilityMessage 統一由 Tooltip 提供。
+  - **右側待命畫面 (`LiveSearchConsoleStage.vue`)**：展示區沒有任何結果時，於側邊欄旁顯示正在監聽的搜尋，或可恢復的「本次連線」／「上次連線」與「恢復上次連線」按鈕；第一筆結果出現後立即讓位給官方結果卡。只有真的連上官方時才標示「監聽中」，全部仍在連線或重連時顯示「連線中」。沒有監聽且有搜尋因錯誤停止時顯示「監聽已中斷」、原因與「重試」按鈕。連線清單載入失敗且沒有任何連線時不顯示。畫面掛在 `Sidebar.vue` 的 ShadowRoot 內，只覆蓋頁面、不改動官方 DOM。
+  - **新結果標示**：剛送達的官方結果列左側顯示 6 秒金線（`data-poexd-live-fresh`）。
 
 ## 6. Primary Page Runtime Pipeline 契約 (Phase 2B/2C Foundation)
 

@@ -84,6 +84,19 @@ describe('useLiveSearchHits', () => {
     expect(hits.hitLabel('a')).toMatch(/^2 ?分鐘?前命中$/);
   });
 
+  it('其他連線後來的命中不會延長先前的亮起時間', () => {
+    const tracker = createLiveSearchHitTracker();
+    const { result: hits } = runInScope(() => useLiveSearchHits(tracker));
+    tracker.record('a');
+    vi.advanceTimersByTime(5_000);
+    tracker.record('b');
+    vi.advanceTimersByTime(FRESH_HIT_MS - 5_000);
+    expect(hits.isFreshHit('a')).toBe(false);
+    expect(hits.isFreshHit('b')).toBe(true);
+    vi.advanceTimersByTime(5_000);
+    expect(hits.isFreshHit('b')).toBe(false);
+  });
+
   it('更換 tracker 時清掉舊紀錄並取消訂閱，scope 結束後不留計時器', async () => {
     const first = createLiveSearchHitTracker();
     first.record('a');

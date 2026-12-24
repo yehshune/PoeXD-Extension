@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Play, Plus, Search } from '@lucide/vue';
+import { Play, Plus, RotateCcw, Search } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import type { LiveSearchSourceItem } from '@/entrypoints/content/logic/live-search-sources';
 import { t } from '@/utils/i18n';
 import ConnectionLamp from './ConnectionLamp.vue';
-import { getConnectionLamp, getConnectionStatusText } from './connection-status';
+import { describeConnection, getConnectionLamp } from './connection-status';
 import type { LiveSearchStageMode } from './useLiveSearchStage';
 
 /** 列數超過此值時改用較矮的列，避免清單一開始就超出畫面 */
@@ -14,21 +14,30 @@ const ROOMY_ROW_LIMIT = 4;
 const { mode, items, startedAt, hitLabel } = defineProps<{
   mode: LiveSearchStageMode;
   items: readonly LiveSearchSourceItem[];
-  /** 最早開始監聽的時間 */
+  /** 目前連著的搜尋中，最早連上的時間 */
   startedAt: number | null;
   canResume: boolean;
   isBusy: boolean;
   hitLabel: (canonicalKey: string | null) => string;
 }>();
 
-const emit = defineEmits<{ resume: []; add: [] }>();
+const emit = defineEmits<{ retry: []; resume: []; add: [] }>();
 
 const isListening = computed(() => mode === 'watching' || mode === 'connecting');
 
 const title = computed(() => {
   if (mode === 'watching') return t('liveSearch.stage.watchingTitle');
   if (mode === 'connecting') return t('liveSearch.stage.connectingTitle');
+  if (mode === 'error') return t('liveSearch.stage.errorTitle');
   return t('liveSearch.stage.idleTitle');
+});
+
+/** 所有異常的原因相同時直接說明（例如帳號被限速），不同時由側邊欄各列說明 */
+const sharedErrorMessage = computed(() => {
+  const messages = new Set(
+    items.filter((item) => item.status === 'error').map((item) => item.errorMessage),
+  );
+  return messages.size === 1 ? [...messages][0] : undefined;
 });
 
 const hint = computed(() => {
@@ -43,6 +52,13 @@ const hint = computed(() => {
       });
     case 'connecting':
       return t('liveSearch.stage.connectingHint');
+    case 'error':
+      return (
+        sharedErrorMessage.value ??
+        t('liveSearch.stage.errorHint', {
+          count: items.filter((item) => item.status === 'error').length,
+        })
+      );
     case 'previous':
       return t('liveSearch.stage.previousHint', { count: items.length });
     case 'paused':
@@ -56,8 +72,8 @@ const isRoomy = computed(() => items.length <= ROOMY_ROW_LIMIT);
 
 function rowStatus(item: LiveSearchSourceItem): string {
   const hit = hitLabel(item.canonicalKey);
-  if (hit) return hit;
-  return item.status === 'active' ? t('liveSearch.hit.none') : getConnectionStatusText(item);
+  // 監聽中時標題已說明狀態，只列命中時間；其他狀態一定要寫出來
+  return item.status === 'active' ? hit || t('liveSearch.hit.none') : describeConnection(item, hit);
 }
 
 function hideBrokenImage(event: Event) {
@@ -129,8 +145,20 @@ function hideBrokenImage(event: Event) {
 
       <div v-if="!isListening" class="mt-6 flex flex-wrap gap-3">
         <Button
+          v-if="mode === 'error'"
+          type="button"
+          size="lg"
+          data-test="btn-stage-retry"
+          :disabled="isBusy"
+          @click="emit('retry')"
+        >
+          <RotateCcw aria-hidden="true" />
+          {{ t('liveSearch.primary.retry') }}
+        </Button>
+        <Button
           v-if="canResume"
           type="button"
+          :variant="mode === 'error' ? 'secondary' : 'default'"
           size="lg"
           data-test="btn-stage-resume"
           :disabled="isBusy"
@@ -145,7 +173,7 @@ function hideBrokenImage(event: Event) {
         </Button>
         <Button
           type="button"
-          :variant="canResume ? 'secondary' : 'default'"
+          :variant="canResume || mode === 'error' ? 'secondary' : 'default'"
           size="lg"
           data-test="btn-stage-add"
           @click="emit('add')"

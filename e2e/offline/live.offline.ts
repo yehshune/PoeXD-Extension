@@ -152,7 +152,11 @@ test.describe('線上搜尋主控台', () => {
     await expect(connection).toContainText('rate-limiting your account');
     await expect(connection.locator('[data-status^="Reconnecting"]')).toHaveCount(0);
 
-    await connection.locator('[data-test^="btn-retry-"]').click();
+    // 右側同樣說明原因並可重試
+    const stage = consolePage.locator('[data-test="console-stage"]');
+    await expect(stage).toHaveAttribute('data-mode', 'error');
+    await expect(stage).toContainText('rate-limiting your account');
+    await stage.locator('[data-test="btn-stage-retry"]').click();
     await liveSockets.waitFor(TRADE1_SEARCH_ID, 2);
     await expect(connection.getByRole('button', { name: 'Pause' })).toBeVisible();
   });
