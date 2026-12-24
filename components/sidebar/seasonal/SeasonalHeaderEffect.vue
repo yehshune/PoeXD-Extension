@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
     <button
       v-if="!prefersReducedMotion"
       type="button"
-      class="seasonal-replay absolute top-1/2 z-1 -translate-y-1/2 cursor-pointer rounded-full border-0 bg-transparent p-0 outline-none transition-colors duration-150 hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
+      class="seasonal-replay absolute top-1/2 z-(--pxd-z-raised) -translate-y-1/2 cursor-pointer rounded-full border-0 bg-transparent p-0 outline-none transition-colors duration-150 hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
       :title="t(EFFECTS[activeEvent.effect].replayLabel)"
       :aria-label="t(EFFECTS[activeEvent.effect].replayLabel)"
       data-seasonal-replay
