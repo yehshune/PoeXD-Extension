@@ -84,7 +84,7 @@ describe('release highlights', () => {
   });
 
   it('points every shipped entry at a settings row', () => {
-    const rows = getReleaseHighlights('1.19.0', RELEASE_HIGHLIGHTS, '1.18.1').map(
+    const rows = getReleaseHighlights('2.0.0', RELEASE_HIGHLIGHTS, '1.18.1').map(
       ({ section, rowId }) => [section, rowId],
     );
     expect(rows).toEqual([

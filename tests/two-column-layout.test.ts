@@ -247,7 +247,7 @@ describe('createTwoColumnLayoutController', () => {
     // #trade > .trade__navigation 右內距改由控制器依實際捲軸寬度動態同步，不在 CSS 寫死 6px
     expect(css).not.toContain('padding-right: 6px !important;');
     expect(css).toContain(
-      `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row`,
+      `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row:not(.controls) {`,
     );
     expect(css).toContain('display: flow-root !important;');
     expect(css).toContain('height: 100vh !important;');

@@ -33,13 +33,14 @@ export interface UseSidebarOnboardingOptions {
   sidebarStateReady: MaybeRefOrGetter<boolean>;
   preferencesReady: MaybeRefOrGetter<boolean>;
   isCollapsed: MaybeRefOrGetter<boolean>;
+  openSidebar: () => void;
   appVersion: string;
   gameVersion?: MaybeRefOrGetter<PoeVersion>;
   store?: OnboardingStore;
 }
 
 /**
- * 初次安裝引導與改版更新提示狀態：管理展開提示圓點、首次使用卡片、改版通知，
+ * 初次安裝引導與改版更新提示狀態：第一次自動打開側邊欄、首次使用卡片、改版通知，
  * 以及序列化的儲存寫入。
  */
 export function useSidebarOnboarding({
@@ -47,6 +48,7 @@ export function useSidebarOnboarding({
   sidebarStateReady,
   preferencesReady,
   isCollapsed,
+  openSidebar,
   appVersion,
   gameVersion,
   store,
@@ -55,13 +57,6 @@ export function useSidebarOnboarding({
   const onboarding = shallowRef<OnboardingState>(NO_ONBOARDING);
   let stopStoreSubscription: (() => void) | undefined;
   let disposed = false;
-
-  const showExpandHint = computed(
-    () =>
-      toValue(pageRole) === 'normal' && toValue(isCollapsed) && onboarding.value.expandHintPending,
-  );
-  // 僅初次安裝尚未展開過時保持展開提示；其餘時候（包含導覽中）皆維持真實貼邊 20px 微縮拉耳，滑鼠移入再滑出
-  const isCollapsedTabExpanded = computed(() => showExpandHint.value);
 
   const showWelcome = computed(
     () =>
@@ -117,18 +112,18 @@ export function useSidebarOnboarding({
       });
   };
 
-  // 只要一般頁面的側邊欄處於展開狀態（含初始即展開、手動展開、跨分頁同步或引導狀態晚到），即清除展開提示圓點
-  const stopExpandHintWatch = watchEffectOnce(() => {
+  // 新安裝後第一次進市集時打開側邊欄，讓使用者看到首次使用卡片；之後收合或展開都由使用者決定
+  const stopAutoOpenWatch = watchEffectOnce(() => {
     if (
-      toValue(pageRole) === 'normal' &&
-      toValue(sidebarStateReady) &&
-      !toValue(isCollapsed) &&
-      onboarding.value.expandHintPending
+      toValue(pageRole) !== 'normal' ||
+      !toValue(sidebarStateReady) ||
+      !onboarding.value.expandHintPending
     ) {
-      updateOnboarding(markExpandHintSeen);
-      return true;
+      return false;
     }
-    return false;
+    if (toValue(isCollapsed)) openSidebar();
+    updateOnboarding(markExpandHintSeen);
+    return true;
   });
 
   const dismissUpdateNotice = () => {
@@ -163,15 +158,13 @@ export function useSidebarOnboarding({
   if (getCurrentScope()) {
     onScopeDispose(() => {
       disposed = true;
-      stopExpandHintWatch();
+      stopAutoOpenWatch();
       stopStoreSubscription?.();
       stopStoreSubscription = undefined;
     });
   }
 
   return {
-    showExpandHint,
-    isCollapsedTabExpanded,
     showWelcome,
     welcomeMarketAnswered,
     answerWelcomeMarket: () => updateOnboarding(markMarketAnswered),

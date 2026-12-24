@@ -23,7 +23,7 @@
 | Microsoft Edge                   | [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb)                                                                          |
 | Manual install (no auto-update)  | Download `chromium.zip` from [Releases](https://github.com/yehshune/PoeXD-Extension/releases), unzip, enable Developer mode in `chrome://extensions/`, then "Load unpacked" |
 
-Store versions update automatically and are recommended. Firefox is not published yet. After installing, open the [official trade site](https://www.pathofexile.com/trade) (`pathofexile2.com`, Taiwan, China and Korea realms are also supported) and click the edge handle (or press `F2`) to expand the sidebar and start the setup guide. See [first run](https://yehshune.github.io/poexd/#first-run).
+Store versions update automatically and are recommended. Firefox is not published yet. After installing, open the [official trade site](https://www.pathofexile.com/trade) (`pathofexile2.com`, Taiwan, China and Korea realms are also supported) and click the edge handle (or press `F2`) to expand the sidebar, where a **Get started** card appears at the top. See [first run](https://yehshune.github.io/poexd/#first-run).
 
 ## Features
 

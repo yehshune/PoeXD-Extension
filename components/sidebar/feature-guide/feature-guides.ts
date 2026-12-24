@@ -6,6 +6,7 @@ import {
   Brackets,
   ChartColumn,
   Coins,
+  Columns2,
   Copy,
   Database,
   Filter,
@@ -15,6 +16,7 @@ import {
   ListFilter,
   ListOrdered,
   Pencil,
+  PanelTopClose,
   Pin,
   Radio,
   Search,
@@ -28,7 +30,7 @@ import type { SidebarModuleId, SidebarPaneTabId } from '@/utils/sidebar-modules'
 import type { PoeVersion } from '@/utils/trade-context';
 import type { PageGuideTargetId } from '../page-guide/page-guide-targets';
 
-type FeatureGuideGroup = 'filters' | 'results' | 'sidebar';
+type FeatureGuideGroup = 'filters' | 'results' | 'layout' | 'sidebar';
 
 /** 圖解裡的一個小元件；mark 對應下方步驟的編號 */
 export interface FeatureGuideFigurePart {
@@ -86,6 +88,7 @@ const moduleRow = (id: SidebarModuleId, key: FeatureSetting['keys'][number]): Fe
 export const FEATURE_GUIDE_GROUPS: readonly { id: FeatureGuideGroup; labelKey: I18nKey }[] = [
   { id: 'filters', labelKey: 'guide.group.filters' },
   { id: 'results', labelKey: 'guide.group.results' },
+  { id: 'layout', labelKey: 'guide.group.layout' },
   { id: 'sidebar', labelKey: 'guide.group.sidebar' },
 ];
 
@@ -321,6 +324,42 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     setting: resultRow('enable-item-normalizer', 'enableItemNormalizer'),
     pointTarget: 'result-normalizer',
     version: 'poe2',
+  },
+  {
+    id: 'two-column',
+    group: 'layout',
+    icon: Columns2,
+    labelKey: 'settings.twoColumnLayout.label',
+    summaryKey: 'guide.twoColumn.summary',
+    stepKeys: ['guide.twoColumn.step1', 'guide.twoColumn.step2', 'guide.twoColumn.step3'],
+    figure: [
+      [
+        { kind: 'field', textKey: 'guide.group.filters' },
+        { kind: 'muted', prefix: '↔', mark: 2 },
+        { kind: 'button', prefix: '‹', mark: 3 },
+        { kind: 'field', textKey: 'guide.group.results' },
+      ],
+    ],
+    setting: {
+      keys: ['enableTwoColumnLayout'],
+      section: 'pageLayout',
+      rowId: 'enable-two-column-layout',
+    },
+    hasMoreSettings: true,
+    feature: 'two-column',
+  },
+  {
+    id: 'auto-hide-header',
+    group: 'layout',
+    icon: PanelTopClose,
+    labelKey: 'settings.autoHideOfficialHeader.label',
+    summaryKey: 'guide.autoHideHeader.summary',
+    stepKeys: ['guide.autoHideHeader.step1', 'guide.autoHideHeader.step2'],
+    setting: {
+      keys: ['enableAutoHideOfficialHeader'],
+      section: 'pageLayout',
+      rowId: 'enable-auto-hide-official-header',
+    },
   },
   {
     id: 'bookmark',
