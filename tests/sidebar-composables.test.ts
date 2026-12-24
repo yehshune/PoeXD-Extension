@@ -222,7 +222,6 @@ describe('useAffixModalHost', () => {
 
   it('mounts affix pane on prewarm (one-shot), handles open/close events, Escape guard, and cleans up on dispose', async () => {
     const pageRole = shallowRef<'normal' | 'live-search-primary'>('normal');
-    const affixDemoMode = shallowRef(false);
     const isSharedDialogOpen = shallowRef(false);
     const modalActiveEvents: boolean[] = [];
     const removeModalActive = listenPoeEvent('poexd-modal-active-changed', (active) => {
@@ -232,7 +231,6 @@ describe('useAffixModalHost', () => {
     const { result, unmount } = withSetup(() =>
       useAffixModalHost({
         pageRole,
-        affixDemoMode,
         isSharedDialogOpen,
       }),
     );
@@ -263,16 +261,13 @@ describe('useAffixModalHost', () => {
     expect(result.isModalOpen.value).toBe(false);
     expect(modalActiveEvents).toEqual([true, false]);
 
-    // Demo mode blocks external close events
     result.openAffixModal(0);
-    affixDemoMode.value = true;
     dispatchPoeEvent('poexd-close-affix-modal');
-    expect(result.isModalOpen.value).toBe(true);
+    expect(result.isModalOpen.value).toBe(false);
 
     unmount();
     removeModalActive();
     // Listener removed after unmount
-    affixDemoMode.value = false;
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 5 });
     expect(result.targetGroupIndex.value).toBe(0);
   });

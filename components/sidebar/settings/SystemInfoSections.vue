@@ -1,4 +1,5 @@
 <script setup lang="ts">
+/** 系統設定底部的「狀態與關於」：功能狀態、匯率資料、版本與外部連結；沒有可調整的設定。 */
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -9,9 +10,8 @@ import {
   SUPPORT_PAGE_URL,
 } from '@/utils/support-links';
 import { Coins, ExternalLink, Heart, Info, MessageCircle, Newspaper, RefreshCw } from '@lucide/vue';
-import SettingsSection from './settings/SettingsSection.vue';
-import FeatureStatusSection from './tools/FeatureStatusSection.vue';
-import GuideSection from './tools/GuideSection.vue';
+import SettingsSection from './SettingsSection.vue';
+import FeatureStatusSection from './FeatureStatusSection.vue';
 import { pageFeatureHealth } from '@/utils/page-feature-health';
 import type { FeatureSetting } from '@/utils/page-feature-status';
 import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
@@ -35,7 +35,7 @@ import {
   formatRelativeTime,
   formatTimeWithOptionalDate,
   shouldApplyEconomyMetadata,
-} from './tools-pane-utils';
+} from './economy-status-format';
 
 const { active = true, featureStatusRequest = 0 } = defineProps<{
   active?: boolean;
@@ -294,8 +294,6 @@ onUnmounted(() => {
 
 <template>
   <div class="flex flex-col gap-[var(--pxd-section-gap)]">
-    <GuideSection />
-
     <FeatureStatusSection
       :rates="priceConversionSupported ? cacheStatusState : 'unsupported'"
       :active="active"

@@ -3,9 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   findPageGuideElement,
   getPageGuideTarget,
-  PAGE_GUIDE_TARGETS,
 } from '@/components/sidebar/page-guide/page-guide-targets';
-import { PAGE_GUIDE_TOURS } from '@/components/sidebar/page-guide/page-guide-tour';
 
 function setVisible(el: Element, visible: boolean) {
   const size = visible ? 10 : 0;
@@ -24,10 +22,7 @@ describe('findPageGuideElement', () => {
     `;
     setVisible(document.getElementById('hidden')!, false);
     setVisible(document.getElementById('input')!, true);
-    const found = findPageGuideElement(getPageGuideTarget('search-input'), {
-      page: document,
-      sidebar: null,
-    });
+    const found = findPageGuideElement(getPageGuideTarget('search-input'));
     expect(found?.id).toBe('input');
   });
 
@@ -41,7 +36,7 @@ describe('findPageGuideElement', () => {
     document.getElementById('panel')!.getBoundingClientRect = () =>
       ({ top: 90, bottom: 90, left: 0, right: 400, width: 400, height: 0 }) as DOMRect;
     const target = getPageGuideTarget('affix-selector');
-    expect(findPageGuideElement(target, { page: document, sidebar: null })).toBeNull();
+    expect(findPageGuideElement(target)).toBeNull();
   });
 
   it('finds elements currently below the fold inside a scrollable container wrapped by overflow:hidden (two-column mode)', () => {
@@ -64,7 +59,7 @@ describe('findPageGuideElement', () => {
       ({ top: 2200, bottom: 2228, left: 700, right: 728, width: 28, height: 28 }) as DOMRect;
 
     const target = getPageGuideTarget('affix-selector');
-    expect(findPageGuideElement(target, { page: document, sidebar: null })).toBe(btn);
+    expect(findPageGuideElement(target)).toBe(btn);
   });
 
   it('still skips elements inside a collapsed hidden group even when an outer ancestor is scrollable', () => {
@@ -86,23 +81,11 @@ describe('findPageGuideElement', () => {
       ({ top: 210, bottom: 238, left: 700, right: 728, width: 28, height: 28 }) as DOMRect;
 
     const target = getPageGuideTarget('affix-selector');
-    expect(findPageGuideElement(target, { page: document, sidebar: null })).toBeNull();
-  });
-
-  it('looks inside the sidebar root for sidebar targets', () => {
-    const host = document.createElement('div');
-    const shadow = host.attachShadow({ mode: 'open' });
-    shadow.innerHTML = '<nav class="sidebar-nav"></nav>';
-    setVisible(shadow.querySelector('nav')!, true);
-    const target = getPageGuideTarget('sidebar-nav');
-    expect(findPageGuideElement(target, { page: document, sidebar: shadow })).not.toBeNull();
-    expect(findPageGuideElement(target, { page: document, sidebar: null })).toBeNull();
+    expect(findPageGuideElement(target)).toBeNull();
   });
 
   it('returns null when nothing matches', () => {
-    expect(
-      findPageGuideElement(getPageGuideTarget('result-price'), { page: document, sidebar: null }),
-    ).toBeNull();
+    expect(findPageGuideElement(getPageGuideTarget('result-price'))).toBeNull();
   });
 
   it('ignores mock results when resolving real result targets', () => {
@@ -115,18 +98,8 @@ describe('findPageGuideElement', () => {
     `;
     setVisible(document.querySelector('.poexd-filter-mod-highlight')!, true);
     setVisible(document.querySelector('.poexd-result-mod-en')!, true);
-    expect(
-      findPageGuideElement(getPageGuideTarget('result-mod-highlight'), {
-        page: document,
-        sidebar: null,
-      }),
-    ).toBeNull();
-    expect(
-      findPageGuideElement(getPageGuideTarget('result-mod-en'), {
-        page: document,
-        sidebar: null,
-      }),
-    ).toBeNull();
+    expect(findPageGuideElement(getPageGuideTarget('result-mod-highlight'))).toBeNull();
+    expect(findPageGuideElement(getPageGuideTarget('result-mod-en'))).toBeNull();
   });
 
   it('prefers the demo tier trigger when multiple triggers exist', () => {
@@ -136,12 +109,7 @@ describe('findPageGuideElement', () => {
     `;
     setVisible(document.getElementById('existing')!, true);
     setVisible(document.getElementById('demo')!, true);
-    expect(
-      findPageGuideElement(getPageGuideTarget('tier-trigger'), {
-        page: document,
-        sidebar: null,
-      })?.id,
-    ).toBe('demo');
+    expect(findPageGuideElement(getPageGuideTarget('tier-trigger'))?.id).toBe('demo');
   });
 
   it('points result-mod at the revealed quick-filter action buttons rather than the mod text', () => {
@@ -165,12 +133,7 @@ describe('findPageGuideElement', () => {
       .querySelectorAll('[data-field], .poexd-result-mod-actions')
       .forEach((el) => setVisible(el, true));
 
-    expect(
-      findPageGuideElement(getPageGuideTarget('result-mod'), {
-        page: document,
-        sidebar: null,
-      })?.id,
-    ).toBe('revealed-actions');
+    expect(findPageGuideElement(getPageGuideTarget('result-mod'))?.id).toBe('revealed-actions');
   });
 
   it('points result-mod-ranges at .item-mod > .lc.l instead of quick-filter action buttons', () => {
@@ -191,12 +154,9 @@ describe('findPageGuideElement', () => {
       .querySelectorAll('[data-field], .lc.l, .poexd-result-mod-actions')
       .forEach((el) => setVisible(el, true));
 
-    expect(
-      findPageGuideElement(getPageGuideTarget('result-mod-ranges'), {
-        page: document,
-        sidebar: null,
-      })?.id,
-    ).toBe('tier-and-range');
+    expect(findPageGuideElement(getPageGuideTarget('result-mod-ranges'))?.id).toBe(
+      'tier-and-range',
+    );
   });
 
   it('points result-mod-hover-guide at a non-highlighted .item-mod row', () => {
@@ -212,56 +172,8 @@ describe('findPageGuideElement', () => {
     `;
     document.querySelectorAll('.item-mod').forEach((el) => setVisible(el, true));
 
-    expect(
-      findPageGuideElement(getPageGuideTarget('result-mod-hover-guide'), {
-        page: document,
-        sidebar: null,
-      })?.id,
-    ).toBe('plain-mod');
-  });
-
-  it('points mock-result-mods at the whole mods container rather than a single highlighted row', () => {
-    document.body.innerHTML = `
-      <div id="trade">
-        <div class="results" data-poexd-guide-mock>
-          <div class="row">
-            <div data-mock-mods id="mods-group">
-              <div class="item-mod poexd-filter-mod-highlight" data-mock-mod="highlight" id="mod-1"></div>
-              <div class="item-mod" data-mock-mod="hover" data-poexd-guide-reveal id="mod-2"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-    document.querySelectorAll('#mods-group, .item-mod').forEach((el) => setVisible(el, true));
-
-    expect(
-      findPageGuideElement(getPageGuideTarget('mock-result-mods'), {
-        page: document,
-        sidebar: null,
-      })?.id,
-    ).toBe('mods-group');
-  });
-});
-
-const ALL_STEPS = Object.values(PAGE_GUIDE_TOURS).flat();
-
-describe('page guide tour', () => {
-  it('only points at known targets', () => {
-    for (const step of ALL_STEPS) {
-      expect(PAGE_GUIDE_TARGETS).toHaveProperty(step.targetId!);
-    }
-  });
-
-  it('teaches result features on the mock row instead of waiting for real results', () => {
-    const resultSteps = ALL_STEPS.filter((step) => step.demoFocus);
-    expect(resultSteps.map((step) => step.demoFocus)).toEqual(['actions', 'mods', 'price']);
-    expect(resultSteps.every((step) => step.targetId?.startsWith('mock-result-'))).toBe(true);
-    expect(resultSteps.every((step) => step.setup === 'result-features')).toBe(true);
-    expect(
-      ALL_STEPS.some(
-        (step) => step.targetId && getPageGuideTarget(step.targetId).needs === 'results',
-      ),
-    ).toBe(false);
+    expect(findPageGuideElement(getPageGuideTarget('result-mod-hover-guide'))?.id).toBe(
+      'plain-mod',
+    );
   });
 });

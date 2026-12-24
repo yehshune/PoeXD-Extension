@@ -3,7 +3,6 @@ import {
   clampGuideRectToViewport,
   padGuideRect,
   placeGuideBubble,
-  unionGuideRects,
 } from '@/components/sidebar/page-guide/page-guide-geometry';
 
 const viewport = { width: 1000, height: 800 };
@@ -63,28 +62,6 @@ describe('placeGuideBubble', () => {
     expect(position.placement).toBe('left');
     expect(position.left + bubble.width).toBeLessThanOrEqual(tallMenu.left);
   });
-
-  it('honors preferSide when requested for side-by-side showcase layouts', () => {
-    const wideShortViewport = { width: 1280, height: 680 };
-    const target = { top: 180, left: 120, width: 620, height: 260 };
-    const position = placeGuideBubble(target, { width: 380, height: 340 }, wideShortViewport, 12, {
-      preferSide: true,
-    });
-    expect(position.placement).toBe('right');
-    expect(position.left).toBe(752);
-  });
-
-  it('picks the minimum-overlap side and avoids the inner highlighted ring when no side fits cleanly', () => {
-    const tightViewport = { width: 1000, height: 600 };
-    const spotlight = { top: 120, left: 160, width: 620, height: 320 };
-    const leftActionsRing = { top: 120, left: 160, width: 190, height: 320 };
-    const position = placeGuideBubble(spotlight, { width: 360, height: 340 }, tightViewport, 12, {
-      avoidRect: leftActionsRing,
-    });
-    // 右側雖略微重疊 spotlight 右緣，但完全避開左側高亮的按鈕區，且重疊面積遠小於底部置中
-    expect(position.placement).toBe('right');
-    expect(position.left).toBeGreaterThanOrEqual(leftActionsRing.left + leftActionsRing.width);
-  });
 });
 
 describe('clampGuideRectToViewport', () => {
@@ -96,23 +73,6 @@ describe('clampGuideRectToViewport', () => {
       left: 0,
       width: 73,
       height: 46,
-    });
-  });
-});
-
-describe('unionGuideRects', () => {
-  it('merges multiple rects into one bounding rect and returns null for empty input', () => {
-    expect(unionGuideRects([])).toBeNull();
-    expect(
-      unionGuideRects([
-        { top: 100, left: 200, width: 30, height: 28 },
-        { top: 132, left: 100, width: 220, height: 300 },
-      ]),
-    ).toEqual({
-      top: 100,
-      left: 100,
-      width: 220,
-      height: 332,
     });
   });
 });

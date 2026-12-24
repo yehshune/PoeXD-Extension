@@ -73,9 +73,9 @@ vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
   }),
 }));
 
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
   default: defineComponent({
-    name: 'ToolsPane',
+    name: 'FeatureGuidePane',
     setup() {
       paneMountCounts.tools++;
       onUnmounted(() => {
@@ -313,7 +313,7 @@ describe('Sidebar Navigation Controls Migration', () => {
       expect(settingsTab?.getAttribute('title')).toBe('系統設定');
     });
 
-    it('B3. pushes Tools & Info and Settings tabs to bottom utility area via mt-auto with Settings as bottom-most', async () => {
+    it('B3. pushes Feature Guide and Settings tabs to bottom utility area via mt-auto with Settings as bottom-most', async () => {
       await mountSidebar();
 
       const bookmarkTab = container.querySelector('[data-sidebar-tab="bookmark"]');
@@ -546,7 +546,7 @@ describe('Sidebar Navigation Controls Migration', () => {
       expect(container.querySelector<HTMLElement>('[data-test="tools-pane"]')).toBeNull();
     });
 
-    it('H2. switches to Tools & Info tab and updates aria-pressed and pane visibility', async () => {
+    it('H2. switches to Feature Guide tab and updates aria-pressed and pane visibility', async () => {
       await mountSidebar();
 
       const expandBtn = container.querySelector<HTMLElement>('[data-sidebar-action="expand"]');

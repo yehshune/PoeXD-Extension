@@ -36,7 +36,6 @@ import { useCompactPane } from './composables/useCompactPane';
 import { useOfficialCategorySync } from './composables/useOfficialCategorySync';
 import { useItemTypeSelector } from './composables/useItemTypeSelector';
 import { getTradeMapping } from './mapping-registry';
-import { usePageGuide, type FilterPaneDemoHandle } from './page-guide/usePageGuide';
 import {
   Dialog,
   DialogContent,
@@ -75,8 +74,6 @@ const emit = defineEmits<{
 
 const version = getPoeVersion();
 const tradeMapping = getTradeMapping(version);
-const pageGuide = usePageGuide();
-const affixDemoMode = computed(() => pageGuide.demoState.affixMode);
 
 const affinityProfile = getAffinityProfile(version);
 const getCategoryPriority = (key: string) => affinityProfile.categoryPriorities[key] ?? 999;
@@ -109,7 +106,6 @@ const { syncableOfficialCategory, syncOfficialCategory, syncOfficialCategoryForT
     typeRowConfigs: tradeMapping.typeRowConfigs,
     getTypeName,
     isOpen: () => isOpen,
-    affixDemoMode,
     lastPickedType: () => (isLoaded.value ? preferences.value.affixPickerType : ''),
     onTypeAutoSwitched: () => clearSearchQuery(),
   });
@@ -141,7 +137,6 @@ const {
   typeNames,
   tradeMapping,
   isOpen: () => isOpen,
-  affixDemoMode,
   getTypeName,
   getPopoverPanel: () => typePopoverPanelRef.value,
   getDialogPanel: () => typeDialogPanelRef.value,
@@ -308,7 +303,7 @@ watch(
   [() => isOpen, loading],
   ([open, isLoading], prev) => {
     const wasOpenAndLoaded = prev ? prev[0] && !prev[1] : false;
-    if (!open || isLoading || wasOpenAndLoaded || affixDemoMode.value) return;
+    if (!open || isLoading || wasOpenAndLoaded) return;
     const timerId = setTimeout(() => {
       searchInputRef.value?.focus();
       searchInputRef.value?.select();
@@ -317,47 +312,6 @@ watch(
   },
   { immediate: true },
 );
-
-defineExpose<FilterPaneDemoHandle>({
-  isLoading: () => loading.value,
-  getSnapshot: () => ({
-    selectedType: selectedType.value,
-    searchQuery: searchQuery.value,
-  }),
-  restoreSnapshot: (snapshot) => {
-    closeSelectDropdown();
-    selectedType.value = snapshot.selectedType;
-    searchQuery.value = snapshot.searchQuery;
-  },
-  selectTypeForDemo: (type) => {
-    closeSelectDropdown();
-    selectedType.value = type;
-  },
-  setSearchQueryForDemo: (query) => {
-    searchQuery.value = query;
-  },
-  findDemoLifeMod: () => {
-    const isPureLife = (m: ModGroup) =>
-      (m.officialId === 'explicit.stat_3299347043' ||
-        m.ids?.includes('explicit.stat_3299347043')) &&
-      !m.key.includes('|||||');
-    const found =
-      currentTypeGroups.value.find(
-        (m) => isPureLife(m) && (m.affinities?.includes('normal') ?? true),
-      ) ??
-      currentTypeGroups.value.find(isPureLife) ??
-      currentTypeGroups.value.find(
-        (m) =>
-          m.officialId === 'explicit.stat_3299347043' ||
-          m.ids?.includes('explicit.stat_3299347043'),
-      );
-    if (!found) return null;
-    return {
-      id: found.id,
-      label: found.displayTemplate || found.displayKey || found.key,
-    };
-  },
-});
 
 const mutexConflicts = computed(() => {
   const selectedInputs: SelectedMutexInput[] = [];
@@ -404,10 +358,6 @@ const resetAffixFilters = () => {
   clearItemLevelFilter();
   clearTagFilter();
   generationFilter.value = 'all';
-};
-
-const preventIfAffixDemo = (event: Event) => {
-  if (affixDemoMode.value) event.preventDefault();
 };
 
 const itemLevelMaxValue = computed(() => itemLevelRange.value.max);
@@ -514,15 +464,8 @@ provideFilterAffixListContext({
                       side="bottom"
                       :side-offset="6"
                       data-sidebar-dialog="affix-type"
-                      :inert="affixDemoMode || undefined"
-                      :class="[
-                        'flex max-h-[min(80vh,700px)] w-[min(920px,calc(100vw-48px))] flex-col gap-0 overflow-hidden p-0 shadow-xl',
-                        affixDemoMode ? 'pointer-events-none select-none' : '',
-                      ]"
+                      class="flex max-h-[min(80vh,700px)] w-[min(920px,calc(100vw-48px))] flex-col gap-0 overflow-hidden p-0 shadow-xl"
                       @close-auto-focus="(e) => e.preventDefault()"
-                      @pointer-down-outside="preventIfAffixDemo"
-                      @interact-outside="preventIfAffixDemo"
-                      @escape-key-down="preventIfAffixDemo"
                     >
                       <!-- 記住的選項：之後在這裡選類別時，一併改官方表單 -->
                       <div
@@ -755,29 +698,13 @@ provideFilterAffixListContext({
       </div>
 
       <!-- 外部觸發（例如市集 T 階下拉切換物品類別）時的置中 Dialog -->
-      <Dialog
-        :open="isTypeDialogOpen"
-        :modal="!affixDemoMode"
-        @update:open="
-          (open) => {
-            if (!affixDemoMode) setSelectDialogOpen(open);
-          }
-        "
-      >
+      <Dialog :open="isTypeDialogOpen" @update:open="setSelectDialogOpen">
         <DialogContent
           layer="nested"
           data-sidebar-dialog="affix-type"
-          :inert="affixDemoMode || undefined"
-          :overlay-class="affixDemoMode ? 'pointer-events-none' : undefined"
           close-class="top-[calc((var(--pxd-sidebar-affix-dialog-header-height)-var(--control-height-sm,28px))/2)] right-[var(--pxd-pane-padding)]"
-          :class="[
-            'flex h-auto max-h-[82vh] w-[calc(100vw-32px)] max-w-[920px] flex-col gap-0 overflow-hidden p-0',
-            affixDemoMode ? 'pointer-events-none select-none' : '',
-          ]"
+          class="flex h-auto max-h-[82vh] w-[calc(100vw-32px)] max-w-[920px] flex-col gap-0 overflow-hidden p-0"
           @close-auto-focus="(e) => e.preventDefault()"
-          @pointer-down-outside="preventIfAffixDemo"
-          @interact-outside="preventIfAffixDemo"
-          @escape-key-down="preventIfAffixDemo"
         >
           <DialogHeader
             class="flex h-[var(--pxd-sidebar-affix-dialog-header-height)] shrink-0 flex-row items-center justify-between gap-[var(--pxd-space-md)] space-y-0 border-b border-border bg-background py-0 pl-[var(--pxd-pane-padding)] pr-[calc(var(--control-height-sm,28px)+var(--pxd-pane-padding)+var(--pxd-space-sm))]"

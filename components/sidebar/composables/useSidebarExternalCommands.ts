@@ -7,8 +7,6 @@ export interface SidebarExternalCommandsOptions {
   toggleCollapse: () => void;
   /** 側邊欄已從本機還原收合狀態；還原前收到的切換先記下，還原後再執行 */
   isReady: Readonly<Ref<boolean>>;
-  /** 頁面導覽會自己控制側邊欄，進行中不理會快捷鍵與工具列切換 */
-  canToggle: () => boolean;
 }
 
 /**
@@ -16,21 +14,18 @@ export interface SidebarExternalCommandsOptions {
  * 展開／收合快捷鍵，以及瀏覽器工具列擴充圖示點擊。
  */
 export function useSidebarExternalCommands(options: SidebarExternalCommandsOptions): void {
-  const { isCollapsed, toggleCollapse, isReady, canToggle } = options;
+  const { isCollapsed, toggleCollapse, isReady } = options;
   /** 還原前按了幾次切換只看奇偶：按兩次等於沒按 */
   let pendingToggle = false;
-  const runToggle = () => {
-    if (canToggle()) toggleCollapse();
-  };
   const requestToggle = () => {
-    if (isReady.value) return runToggle();
+    if (isReady.value) return toggleCollapse();
     pendingToggle = !pendingToggle;
   };
   const stops: Array<() => void> = [
     watch(isReady, (ready) => {
       if (!ready || !pendingToggle) return;
       pendingToggle = false;
-      runToggle();
+      toggleCollapse();
     }),
     listenPoeEvent('poexd-toggle-sidebar', requestToggle),
   ];

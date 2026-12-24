@@ -57,7 +57,6 @@ export interface UseItemTypeSelectorOptions {
   typeNames: Readonly<Record<string, string>>;
   tradeMapping: TradeMapping;
   isOpen: MaybeRefOrGetter<boolean>;
-  affixDemoMode: MaybeRefOrGetter<boolean>;
   getTypeName: (type: string) => string;
   getPopoverPanel: () => ItemTypeSelectorPanelHandle | null;
   getDialogPanel: () => ItemTypeSelectorPanelHandle | null;
@@ -88,7 +87,6 @@ export function useItemTypeSelector({
   typeNames,
   tradeMapping,
   isOpen,
-  affixDemoMode,
   getTypeName,
   getPopoverPanel,
   getDialogPanel,
@@ -141,7 +139,6 @@ export function useItemTypeSelector({
   };
 
   const handleTypePopoverOpenChange = (open: boolean) => {
-    if (toValue(affixDemoMode)) return;
     setSelectDialogOpen(open);
   };
 
@@ -155,7 +152,6 @@ export function useItemTypeSelector({
     onOpenChange?.(open);
     if (open) {
       poexdSelectingTarget.value = getTierCategorySelectionTarget();
-      if (toValue(affixDemoMode)) return;
       const timerId = setTimeout(() => {
         const panel = useCenteredTypeDialog.value ? getDialogPanel() : getPopoverPanel();
         panel?.focusSearchInput();
@@ -323,8 +319,8 @@ export function useItemTypeSelector({
     } else {
       recordRecentType(type);
       selectedType.value = type;
-      if (!toValue(affixDemoMode)) onTypePicked?.(type);
-      if (toValue(syncOfficialOnTypeSelect) && !toValue(affixDemoMode)) onSyncSelectedType?.();
+      onTypePicked?.(type);
+      if (toValue(syncOfficialOnTypeSelect)) onSyncSelectedType?.();
     }
   };
 

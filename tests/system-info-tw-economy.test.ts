@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick, type App } from 'vue';
-import ToolsPane from '@/components/sidebar/ToolsPane.vue';
+import SystemInfoSections from '@/components/sidebar/settings/SystemInfoSections.vue';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { setActiveDisplayLocale } from '@/utils/i18n';
 
@@ -12,7 +12,7 @@ vi.mock('@/utils/extension-protocol', () => ({
   },
 }));
 
-describe('ToolsPane Taiwan realm currency exchange', () => {
+describe('SystemInfoSections Taiwan realm currency exchange', () => {
   let container: HTMLDivElement;
   let app: App | null = null;
   const originalLocation = window.location;
@@ -73,7 +73,7 @@ describe('ToolsPane Taiwan realm currency exchange', () => {
       return {};
     });
 
-    app = createApp(ToolsPane);
+    app = createApp(SystemInfoSections);
     app.mount(container);
     await nextTick();
     await nextTick();

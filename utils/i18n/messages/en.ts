@@ -133,6 +133,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   // Settings Pane - Sections
   'settings.group.officialPage': 'Official Trade Site',
+  'settings.group.systemInfo': 'Status and about',
   'settings.group.sidebar': 'PoeXD Sidebar',
   'settings.section.localization': 'Language & Translation',
   'settings.section.pageLayout': 'Page Layout & Display',
@@ -1305,7 +1306,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'sidebar.nav.statGroupTemplates': 'Stat Group Templates',
   'sidebar.nav.pobBuild': 'PoB Shopping List',
   'sidebar.nav.pinnedItems': 'Pinned Items',
-  'sidebar.nav.tools': 'Tools & Info',
+  'sidebar.nav.tools': 'Feature Guide',
   'sidebar.nav.settings': 'System Settings',
   'sidebar.nav.liveSearchConnections': 'Search Connections',
   'sidebar.nav.liveSearchSettings': 'Console Settings',
@@ -2061,36 +2062,99 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultLinks.poedb.title': 'View this item on PoEDB',
   'resultLinks.toast.poedbNameMissing':
     'English name for this item was not found, cannot open PoEDB',
-  'tools.tour.title': 'Feature guides',
-  'tools.tour.description': 'Pick a feature to see how it works on the page.',
-  'tools.tour.feature.sidebar': 'Sidebar',
-  'tools.tour.feature.affixes': 'Affixes and tiers',
-  'tools.tour.feature.filterShortcuts': 'Filter Shortcuts',
-  'tools.tour.feature.results': 'Search results',
+  'guide.group.filters': 'Filters',
+  'guide.group.results': 'Search results',
+  'guide.group.sidebar': 'Sidebar',
+  'guide.search.placeholder': 'Search features',
+  'guide.search.empty': 'Nothing found for "{query}". Try a feature name, such as "bookmarks"',
+  'guide.action.open': 'Open',
+  'guide.action.moreSettings': 'More settings',
+  'guide.figure.query': 'maximum Life',
+  'guide.affixSelector.summary':
+    'Pick mods from a full list instead of typing them into the official dropdown.',
+  'guide.affixSelector.step1': 'Click "Affixes" next to the official Add Stat Filter field.',
+  'guide.affixSelector.step2': 'Choose an item type, then type a keyword such as "maximum life".',
+  'guide.affixSelector.step3':
+    'Tick a mod or click a tier. It goes straight into the official filters.',
+  'guide.tierHelper.summary': 'Choose a tier to fill in its value range.',
+  'guide.tierHelper.step1':
+    'Click "T" next to a mod. If no tiers are listed, choose an item type first.',
+  'guide.tierHelper.step2':
+    'Click a tier to use its range, or click two tiers to cover everything between them.',
+  'guide.filterShortcuts.summary': 'Keep the filters you use most in a row of buttons.',
+  'guide.filterShortcuts.step1':
+    'Click a button to apply it, and again to clear it. Hover to pick another value.',
+  'guide.filterShortcuts.step2':
+    'Click the pencil at the end of the row to add, reorder or edit buttons.',
+  'guide.smartSearch.summary': 'Search dropdowns without exact spacing or a leading ~.',
+  'guide.smartSearch.step1':
+    'Type into the item name or mod dropdown, for example "fire res" or "life maximum".',
+  'guide.resultQuickFilter.summary':
+    'Narrow the results or compare sellers without searching again.',
+  'guide.resultQuickFilter.step1':
+    'After a search, click "Filter" beside the result count to narrow the loaded results by mod, keyword, or price.',
+  'guide.resultQuickFilter.step2':
+    'Turn on the seller filter to list sellers beside the results. Click one to see only their items.',
+  'guide.resultQuickFilter.step3':
+    'In the seller list, click "Find bulk sellers" to compare the total for buying several items from one person. This uses official searches.',
+  'guide.modQuickFilter.summary': 'Add a mod you want, or rule one out, straight from a result.',
+  'guide.modQuickFilter.step1':
+    'Hover over a mod in a result, then click "+" to add it or "−" to exclude it.',
+  'guide.modQuickFilter.step2': 'When the filters are ready, click the official Search button.',
+  'guide.similarSearch.summary': 'Use one item as a template to find others with similar values.',
+  'guide.similarSearch.step1':
+    'Hover over a rare equipment result and click the two-circle icon at the top left.',
+  'guide.similarSearch.step2': 'Adjust the conditions, then click "Start search".',
+  'guide.priceComparison.summary': 'Convert prices into one currency so they are easy to compare.',
+  'guide.priceComparison.step1': 'The converted price appears next to the listed price.',
+  'guide.priceComparison.step2':
+    'To always use one currency, open More settings and set "Conversion currency".',
+  'guide.modHighlight.summary': 'Mark the mods that match your filters.',
+  'guide.modHighlight.step1': 'Search with a mod filter. Matching mods in the results are marked.',
+  'guide.modHighlight.step2': 'Change the style and color in More settings.',
+  'guide.modRanges.summary': 'Show the tier and value range next to every mod.',
+  'guide.modRanges.step1': 'P means prefix and S means suffix. The number is the tier.',
+  'guide.modRanges.step2': 'The brackets show the value range of that tier.',
+  'guide.pobCopy.summary': 'Copy a result as English item text for Path of Building.',
+  'guide.pobCopy.step1': 'Hover over a result and click "PoB" at the bottom left.',
+  'guide.pobCopy.step2': 'Create a custom item in Path of Building and paste the text.',
+  'guide.externalLinks.summary': 'Look up a result on PoEDB.',
+  'guide.externalLinks.step1': 'Hover over a result and click "DB" at the bottom left.',
+  'guide.itemNormalizer.summary':
+    'Compare damage or defences as if each item had the runes you choose.',
+  'guide.itemNormalizer.step1':
+    'Search for weapons, armour or sceptres, then choose runes above the results.',
+  'guide.itemNormalizer.step2': 'Use the sort menu beside it to sort by the recalculated values.',
+  'guide.bookmark.summary': 'Save searches you use often, sorted by folder and league.',
+  'guide.bookmark.step1': 'In Quick Bookmarks, click "New Folder".',
+  'guide.bookmark.step2': 'After a search, expand the folder and click "＋ Add Current Page".',
+  'guide.history.summary': 'Your recent searches are kept so you can reopen them.',
+  'guide.history.step1': 'Search as usual. Each search is added to the history.',
+  'guide.history.step2': 'Click an entry to reopen it, or "Add to Bookmarks" to keep it.',
+  'guide.statGroupTemplate.summary': 'Save mods you use together and add them all at once.',
+  'guide.statGroupTemplate.step1':
+    'Click "Templates" next to the official Add Stat Group field and save the current mods.',
+  'guide.statGroupTemplate.step2':
+    'Next time, choose the set from the same menu to add it to your search.',
+  'guide.pobBuild.summary': 'Import a PoB build and turn its gear into a shopping list.',
+  'guide.pobBuild.step1': 'Click "Import build" and paste a PoB export code or share link.',
+  'guide.pobBuild.step2': 'Choose an item and click "Open Search".',
+  'guide.pobBuild.step3': 'Tick items off once you have bought them.',
+  'guide.pinnedItems.summary': 'Keep items you like and compare them later.',
+  'guide.pinnedItems.step1': 'Click the pin at the top left of a result.',
+  'guide.pinnedItems.step2': 'Open Pinned Items to compare them or travel to the seller.',
+  'guide.liveSearch.summary': 'Watch several searches at once and get notified about new items.',
+  'guide.liveSearch.step1': 'Set up your filters, then click "Send to Console".',
+  'guide.liveSearch.step2': 'Keep the console tab open. New items appear there.',
+  'guide.marketAnalytics.summary': 'Save your official sale history and track income.',
+  'guide.marketAnalytics.step1':
+    'Open the official trade history page. PoeXD saves your sales automatically.',
+  'guide.marketAnalytics.step2': 'Open Market Analytics to see income and sales per item.',
   'pageGuide.point.action': 'Show on page',
   'pageGuide.point.needsResults': 'Run a search first, then try again',
   'pageGuide.point.notFound': "This spot isn't on the current page",
-  'pageGuide.nav.skip': 'Skip',
-  'pageGuide.nav.close': 'Close tour (Esc)',
-  'pageGuide.nav.previous': 'Back',
-  'pageGuide.nav.next': 'Next',
-  'pageGuide.nav.done': 'Done',
-  'pageGuide.nav.counter': '{current} / {total}',
-  'pageGuide.nav.shortcutHint': 'Use ← / → arrow keys to switch steps, Esc to close',
-  'pageGuide.nav.aria': 'Guided tour',
   'common.reloadToApply': 'Takes effect after a page reload',
   'common.reload': 'Reload',
-  'pageGuide.setup.collapse.replay': 'Watch again',
-  'pageGuide.setup.demo.playing': 'Playing demo…',
-  'pageGuide.tour.resultActions.title': 'Results: item actions',
-  'pageGuide.tour.resultActions.body':
-    'Every result has these buttons on its left: at the top, pin the item to compare later in the side bar or find similar items; at the bottom, copy it to Path of Building or open it on PoEDB. Use the switches below to show or hide them.',
-  'pageGuide.tour.resultMods.title': 'Results: stats',
-  'pageGuide.tour.resultMods.body':
-    'Stats that match your filters are outlined, with their tier on the right. Hover a stat and click "+AND" or "-NOT" to add it to your filters. Use the switches below to turn these on or off.',
-  'pageGuide.tour.resultPrice.title': 'Results: price conversion',
-  'pageGuide.tour.resultPrice.body':
-    "Asking prices are converted with live exchange rates so you can compare at a glance (supported on International and Taiwan sites). Turn it off below if you don't need it.",
   'pageGuide.mock.itemName': 'Doom Knell',
   'pageGuide.mock.itemBase': 'Temple Maul',
   'pageGuide.mock.mod1': 'Adds 20 to 31 Cold Damage',
@@ -2108,32 +2172,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.mock.currency': 'Exalted Orb',
   'pageGuide.mock.direct': 'Travel to Hideout',
   'pageGuide.mock.ignore': 'Ignore Player',
-  'pageGuide.tour.sidebar.title': 'Side bar features',
-  'pageGuide.tour.sidebar.body':
-    'These icons switch feature panes. Each icon is labeled right next to its button.',
-  'pageGuide.tour.sidebar.item.bookmark': 'Save reusable searches',
-  'pageGuide.tour.sidebar.item.history': 'Revisit recent searches',
-  'pageGuide.tour.sidebar.item.statGroupTemplate': 'Apply saved stat combos in one click',
-  'pageGuide.tour.sidebar.item.pobBuild': 'Import PoB builds to compare and search',
-  'pageGuide.tour.sidebar.item.pinnedItems': 'Pin and compare items across pages',
-  'pageGuide.tour.sidebar.item.liveSearch': 'Monitor multiple searches in real time',
-  'pageGuide.tour.sidebar.item.marketAnalytics':
-    'Archive sales, track revenue and review each item’s sales',
-  'pageGuide.tour.sidebar.item.tools': 'Feature guides and info',
-  'pageGuide.tour.sidebar.item.settings': 'Appearance, language and toggles',
-  'pageGuide.tour.collapse.title': 'Collapse and drag',
-  'pageGuide.tour.collapse.body':
-    'A collapsed sidebar leaves a slim tab at the edge. Hover to slide it out, click to open, or drag it up and down.',
-  'pageGuide.tour.collapse.callout': 'Hover to slide out · Click to open · Drag up/down',
-  'pageGuide.tour.affixSelector.title': 'Pick stats',
-  'pageGuide.tour.affixSelector.body':
-    'Watch: click Affixes next to the add stat filter box to open the affix selector (Body Armour selected), search for Life, and add it to your filters.',
-  'pageGuide.tour.tier.title': 'Fill ranges from tiers',
-  'pageGuide.tour.tier.body':
-    'The T button next to a stat opens its tier list (shown and framed here). Click any tier to fill in the range. The sample stat and menu are removed when the tour ends.',
-  'pageGuide.tour.filterShortcuts.title': 'Filter Shortcuts',
-  'pageGuide.tour.filterShortcuts.body':
-    'Your go-to filters sit in one row of buttons. Hover a button to open its menu and pick a value; a button with a default value applies it in one click, and a second click removes it. Use Edit on the right to add, drag to reorder or change buttons in place.',
   'onboarding.welcome.title': 'Get started with PoeXD',
   'onboarding.welcome.market.question': 'Show this market in Chinese?',
   'onboarding.welcome.market.description':

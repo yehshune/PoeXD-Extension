@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, type App } from 'vue';
-import ToolsPane from '@/components/sidebar/ToolsPane.vue';
-import FeatureStatusSection from '@/components/sidebar/tools/FeatureStatusSection.vue';
+import SystemInfoSections from '@/components/sidebar/settings/SystemInfoSections.vue';
+import FeatureStatusSection from '@/components/sidebar/settings/FeatureStatusSection.vue';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { resetI18nStateForTests } from '@/utils/i18n';
@@ -124,7 +124,7 @@ describe('FeatureStatusSection', () => {
     }) as never);
     container = document.createElement('div');
     document.body.append(container);
-    app = createApp(ToolsPane);
+    app = createApp(SystemInfoSections);
     app.mount(container);
     await nextTick();
     await nextTick();

@@ -88,13 +88,18 @@ describe('Issue #70 modernization seams', () => {
       render: () => h(PageGuideHost, { portalTarget: portal, guide }),
     });
 
-    await guide.startTour();
+    const target = document.createElement('div');
+    target.className = 'search-bar';
+    target.getBoundingClientRect = () =>
+      ({ top: 0, left: 0, right: 10, bottom: 10, width: 10, height: 10 }) as DOMRect;
+    document.body.appendChild(target);
+    await guide.pointAt('search-input', '搜尋');
     await flushPromises();
     drainRaf();
     await nextTick();
     drainRaf();
 
-    // Settled on step 1: zero further rAF frames should be queued at rest
+    // Settled on the target: zero further rAF frames should be queued at rest
     const settledCalls = rafCalls;
     expect(rafQueue).toHaveLength(0);
 

@@ -1,0 +1,200 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp, h, nextTick, shallowRef, type App } from 'vue';
+import FeatureGuidePane from '@/components/sidebar/FeatureGuidePane.vue';
+import SettingsPane from '@/components/sidebar/SettingsPane.vue';
+import { FEATURE_GUIDES } from '@/components/sidebar/feature-guide/feature-guides';
+import { usePageGuide } from '@/components/sidebar/page-guide/usePageGuide';
+import { resetI18nStateForTests } from '@/utils/i18n';
+import { pageFeatureHealth } from '@/utils/page-feature-health';
+import { DEFAULT_PREFERENCES, type Preferences } from '@/utils/preferences';
+import type { SettingsFocusRequest } from '@/utils/release-highlights';
+
+const store = vi.hoisted(() => ({
+  current: {} as Record<string, unknown>,
+  listeners: new Set<(next: Record<string, unknown>) => void>(),
+  update: vi.fn(),
+}));
+vi.mock('@/utils/preferences', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getPreferences: async () => ({
+    ok: true,
+    value: {
+      read: () => store.current,
+      subscribe: (listener: (next: Record<string, unknown>) => void) => {
+        store.listeners.add(listener);
+        return () => store.listeners.delete(listener);
+      },
+      update: store.update,
+    },
+  }),
+}));
+
+let app: App | undefined;
+let container: HTMLElement;
+const events = {
+  onOpenSetting: vi.fn(),
+  onOpenDestination: vi.fn(),
+  onOpenFeatureStatus: vi.fn(),
+};
+const $ = (selector: string) => container.querySelector<HTMLElement>(selector);
+const itemIds = () =>
+  Array.from(container.querySelectorAll<HTMLElement>('[data-guide-item]')).map(
+    (el) => el.dataset.guideItem!,
+  );
+const inItem = (id: string, selector: string) => $(`[data-guide-item="${id}"] ${selector}`);
+
+const settle = async () => {
+  for (let i = 0; i < 4; i += 1) await nextTick();
+};
+
+async function mountPane(
+  path = '/trade2/search/poe2/Standard',
+  preferences: Partial<Preferences> = {},
+) {
+  window.history.replaceState(null, '', path);
+  store.current = { ...DEFAULT_PREFERENCES, ...preferences };
+  app = createApp({ render: () => h(FeatureGuidePane, events) });
+  app.mount(container);
+  await settle();
+}
+
+async function open(id: string) {
+  inItem(id, '[data-guide-toggle]')!.click();
+  await settle();
+}
+
+async function search(value: string) {
+  const input = $('[data-guide-search]') as HTMLInputElement;
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await settle();
+}
+
+beforeEach(() => {
+  resetI18nStateForTests('zh-TW');
+  container = document.createElement('div');
+  document.body.append(container);
+  store.update.mockImplementation(async (patch: Record<string, unknown>) => {
+    store.current = { ...store.current, ...patch };
+    for (const listener of store.listeners) listener(store.current);
+    return { ok: true, changed: true };
+  });
+});
+
+afterEach(() => {
+  app?.unmount();
+  app = undefined;
+  pageFeatureHealth.setMissing([]);
+  store.listeners.clear();
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
+
+describe('FeatureGuidePane', () => {
+  it('依分組列出功能，不含結果看板；PoE 1 不列僅 PoE 2 的項目', async () => {
+    await mountPane();
+    expect(
+      Array.from(container.querySelectorAll<HTMLElement>('[data-guide-group]')).map(
+        (el) => el.dataset.guideGroup,
+      ),
+    ).toEqual(['filters', 'results', 'sidebar']);
+    expect(itemIds()).toEqual(FEATURE_GUIDES.map(({ id }) => id));
+    expect(itemIds()).toContain('item-normalizer');
+    expect(itemIds()).not.toContain('result-board');
+    app!.unmount();
+
+    await mountPane('/trade/search/Standard');
+    expect(itemIds()).not.toContain('item-normalizer');
+  });
+
+  it('可用名稱或步驟內容搜尋，找不到時說明', async () => {
+    await mountPane();
+    await search('PoB');
+    expect(itemIds()).toContain('pob-copy');
+    expect(itemIds()).not.toContain('history');
+
+    await search('不存在的功能');
+    expect(itemIds()).toEqual([]);
+    expect($('[data-guide-empty]')?.textContent).toContain('不存在的功能');
+
+    $('[data-guide-search-clear]')!.click();
+    await settle();
+    expect(itemIds()).toHaveLength(FEATURE_GUIDES.length);
+  });
+
+  it('一次只展開一項，再按一次收起', async () => {
+    await mountPane();
+    await open('affix-selector');
+    expect(inItem('affix-selector', 'ol')?.children).toHaveLength(3);
+    await open('history');
+    expect(inItem('affix-selector', 'ol')).toBeNull();
+    expect(inItem('history', 'ol')).not.toBeNull();
+    await open('history');
+    expect(inItem('history', 'ol')).toBeNull();
+  });
+
+  it('開關直接寫入設定；智慧搜尋同時切換兩個輸入框', async () => {
+    await mountPane();
+    await open('smart-search');
+    inItem('smart-search', '[data-guide-switch]')!.click();
+    await settle();
+    expect(store.update).toHaveBeenCalledWith({
+      enableSearchTilde: false,
+      enableFilterTilde: false,
+    });
+    expect(inItem('smart-search', '[data-guide-status="off"]')).not.toBeNull();
+    // 關閉後頁面上沒有東西可指，只留更多設定
+    expect(inItem('smart-search', '[data-guide-action="point"]')).toBeNull();
+    expect(inItem('smart-search', '[data-guide-action="setting"]')).not.toBeNull();
+  });
+
+  it('可在頁面上指出、打開分頁或前往設定', async () => {
+    const pointAt = vi.spyOn(usePageGuide(), 'pointAt').mockResolvedValue();
+    await mountPane();
+    await open('tier-helper');
+    inItem('tier-helper', '[data-guide-action="point"]')!.click();
+    expect(pointAt).toHaveBeenCalledWith('tier-trigger', expect.any(String));
+    inItem('tier-helper', '[data-guide-action="setting"]')!.click();
+    expect(events.onOpenSetting).toHaveBeenCalledWith(
+      expect.objectContaining({ rowId: 'enable-tier-helper' }),
+    );
+
+    await open('history');
+    inItem('history', '[data-guide-action="open"]')!.click();
+    expect(events.onOpenDestination).toHaveBeenCalledWith({ kind: 'tab', tab: 'history' });
+  });
+
+  it('暫停的功能標示出來並連到功能狀態', async () => {
+    await mountPane();
+    pageFeatureHealth.setMissing([{ feature: 'result-price', detail: '.price' }]);
+    await settle();
+    expect(inItem('price-comparison', '[data-guide-status="paused"]')).not.toBeNull();
+
+    await open('price-comparison');
+    expect(inItem('price-comparison', '[data-guide-action="point"]')).toBeNull();
+    inItem('price-comparison', '[data-guide-action="status"]')!.click();
+    expect(events.onOpenFeatureStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it('還沒有搜尋結果時，說明何時才會出現', async () => {
+    await mountPane();
+    await open('pob-copy');
+    expect(inItem('pob-copy', '[data-guide-note]')?.textContent).toContain('搜尋後才會出現');
+  });
+
+  it('每一項的「更多設定」都對得上設定頁的列', async () => {
+    window.history.replaceState(null, '', '/trade2/search/poe2/Standard');
+    store.current = { ...DEFAULT_PREFERENCES };
+    const focusRequest = shallowRef<SettingsFocusRequest | null>(null);
+    app = createApp({ render: () => h(SettingsPane, { focusRequest: focusRequest.value }) });
+    app.mount(container);
+    await settle();
+    for (const [index, { id, setting }] of FEATURE_GUIDES.entries()) {
+      focusRequest.value = { section: setting.section, rowId: setting.rowId, seq: index + 1 };
+      await settle();
+      expect($(`[data-settings-row-id="${setting.rowId}"]`), id).not.toBeNull();
+    }
+  });
+});

@@ -32,7 +32,6 @@ test.describe('啟動', () => {
       const card = sidebar.locator('[data-onboarding-welcome]');
       await expect(card).toBeInViewport();
       await expect(card).toContainText('F2');
-      await expect(sidebar.locator('[data-page-guide-bubble]')).toHaveCount(0);
 
       // 重新整理後還在，按完成才結束
       await page.reload();

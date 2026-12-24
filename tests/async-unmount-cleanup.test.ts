@@ -115,15 +115,17 @@ describe('Async onMounted unmount guards (#60)', () => {
     vi.useRealTimers();
   });
 
-  it('ToolsPane leaves zero active intervals when unmounted while refreshEconomyMetadata is pending', async () => {
+  it('SystemInfoSections leaves zero active intervals when unmounted while refreshEconomyMetadata is pending', async () => {
     vi.useFakeTimers();
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
     const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
     const pendingEconomy = deferred<any>();
     mockState.sendMessageImpl = () => pendingEconomy.promise;
 
-    const ToolsPane = (await import('@/components/sidebar/ToolsPane.vue')).default;
-    activeApp = createApp(ToolsPane);
+    const SystemInfoSections = (
+      await import('@/components/sidebar/settings/SystemInfoSections.vue')
+    ).default;
+    activeApp = createApp(SystemInfoSections);
     activeApp.mount(container);
     await nextTick();
 

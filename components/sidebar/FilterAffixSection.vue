@@ -7,10 +7,7 @@ import type { RenderedCategoryGroup } from './composables/useProgressiveAffixRen
 import { useFilterAffixListContext } from './filter-affix-context';
 import { t } from '@/utils/i18n';
 import { partitionModsByMutexCluster, type ColumnRenderSegment } from '@/utils/mod-mutex';
-import { usePageGuide } from './page-guide/usePageGuide';
 
-const pageGuide = usePageGuide();
-const affixDemoHoveredModId = computed(() => pageGuide.demoState.affixHoveredModId);
 const affixList = useFilterAffixListContext();
 
 const props = defineProps<{
@@ -24,7 +21,6 @@ const modMemoDeps = (mod: ModGroup) => [
   props.category.affinity,
   affixList.expandedKeys.value.has(mod.id),
   affixList.isModSelected(mod.id, props.category.affinity),
-  affixDemoHoveredModId.value === mod.id,
   affixList.conflictsByModId.value.get(mod.id),
 ];
 
@@ -238,7 +234,6 @@ const layoutRows = computed<AffixRow[]>(() => {
                       :affinity="category.affinity"
                       :is-expanded="affixList.expandedKeys.value.has(mod.id)"
                       :is-selected="affixList.isModSelected(mod.id, category.affinity)"
-                      :demo-highlighted="affixDemoHoveredModId === mod.id"
                       :mutex-conflict-labels="affixList.conflictsByModId.value.get(mod.id)"
                     />
                   </div>
@@ -251,7 +246,6 @@ const layoutRows = computed<AffixRow[]>(() => {
                   :affinity="category.affinity"
                   :is-expanded="affixList.expandedKeys.value.has(segment.mod.id)"
                   :is-selected="affixList.isModSelected(segment.mod.id, category.affinity)"
-                  :demo-highlighted="affixDemoHoveredModId === segment.mod.id"
                   :mutex-conflict-labels="affixList.conflictsByModId.value.get(segment.mod.id)"
                 />
               </template>

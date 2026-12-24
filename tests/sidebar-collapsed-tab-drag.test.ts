@@ -17,8 +17,8 @@ vi.mock('@/components/sidebar/BookmarkPane.vue', () => ({
 vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
   default: defineComponent({ name: 'HistoryPane', setup: () => () => h('div') }),
 }));
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
-  default: defineComponent({ name: 'ToolsPane', setup: () => () => h('div') }),
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
+  default: defineComponent({ name: 'FeatureGuidePane', setup: () => () => h('div') }),
 }));
 vi.mock('@/components/sidebar/SettingsPane.vue', () => ({
   default: defineComponent({

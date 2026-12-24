@@ -131,9 +131,9 @@ vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
   }),
 }));
 
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
   default: defineComponent({
-    name: 'ToolsPane',
+    name: 'FeatureGuidePane',
     setup() {
       paneMountCounts.tools++;
       onUnmounted(() => {

@@ -14,10 +14,10 @@ async function openRedesigned(page: Page, replacements: readonly [string, string
   await page.goto(TRADE1_SEARCH_URL);
 }
 
-async function openTools(page: Page): Promise<Locator> {
+async function openSettings(page: Page): Promise<Locator> {
   const root = page.locator('poexd-sidebar-container');
   await root.getByRole('button', { name: 'Expand panel' }).click();
-  await root.getByRole('button', { name: 'Tools & Info', exact: true }).click();
+  await root.getByRole('button', { name: 'System Settings', exact: true }).click();
   return root;
 }
 
@@ -28,7 +28,7 @@ test.describe('官方改版', () => {
     await expect(page.locator('.results .row[data-id] .poexd-pin-btn')).toHaveCount(
       POE1_FETCH.result.length,
     );
-    const root = await openTools(page);
+    const root = await openSettings(page);
     await expect(root.locator('[data-feature="page-frame"][data-status="paused"]')).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
@@ -41,7 +41,7 @@ test.describe('官方改版', () => {
     ]);
     await expect(page.locator('.poexd-send-to-console-btn')).toBeVisible();
     await expect(page.locator('.results > .summary .poexd-board-quick-filters')).toBeVisible();
-    const root = await openTools(page);
+    const root = await openSettings(page);
     // 監看要隔 2 秒確認；等過這段時間仍不應出現提示
     await page.waitForTimeout(4000);
     await expect(root.locator('[data-test="page-feature-health-dot"]')).toHaveCount(0);
@@ -61,13 +61,12 @@ test.describe('官方改版', () => {
       ['<div class="row row-total">', '<div class="totals">'],
       [".querySelector('.row-total h3')", ".querySelector('.totals h3')"],
     ]);
-    const root = await openTools(page);
+    const root = await openSettings(page);
     await expect(root.locator('[data-test="page-feature-health-dot"]')).toBeAttached();
     const status = (feature: string) => root.locator(`[data-feature="${feature}"]`);
     await expect(status('result-ordering')).toHaveAttribute('data-status', 'paused');
     await expect(status('send-to-console')).toHaveAttribute('data-status', 'working');
-    // 設定頁只留一句提醒，按下回到功能狀態
-    await root.getByRole('button', { name: 'System Settings', exact: true }).click();
+    // 設定頁上方留一句提醒，按下捲到底部的功能狀態
     await root.locator('[data-test="open-feature-status"]').click();
     await expect(status('result-ordering')).toBeInViewport();
     expect(pageErrors).toEqual([]);
@@ -75,12 +74,10 @@ test.describe('官方改版', () => {
 
   test('功能狀態列出已關閉的功能，並可前往對應設定', async ({ page, pageErrors }) => {
     await page.goto(TRADE1_SEARCH_URL);
-    const root = await openTools(page);
-    await root.getByRole('button', { name: 'System Settings', exact: true }).click();
+    const root = await openSettings(page);
     const section = root.locator('[data-settings-section="resultDisplay"]');
     await section.locator('header').click();
     await section.locator('#enable-result-pob-copy').click();
-    await root.getByRole('button', { name: 'Tools & Info', exact: true }).click();
     await root.locator('[data-test="feature-status-toggle"]').click();
     await expect(root.locator('[data-feature="result-pob-copy"]')).toHaveAttribute(
       'data-status',

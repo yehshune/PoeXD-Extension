@@ -16,7 +16,7 @@ import {
 import { ISSUES_PAGE_URL } from '@/utils/support-links';
 import { getPoeVersion } from '@/utils/trade-context';
 import { usePageFeatureStatus } from '../composables/usePageFeatureStatus';
-import SettingsSection from '../settings/SettingsSection.vue';
+import SettingsSection from './SettingsSection.vue';
 
 const {
   rates,

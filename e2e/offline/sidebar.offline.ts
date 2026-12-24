@@ -18,7 +18,7 @@ test.describe('側邊欄', () => {
     const root = await openSidebar(page);
     const title = root.locator('.active-tab-title');
 
-    for (const name of ['Quick Bookmarks', 'Search History', 'Tools & Info', 'System Settings']) {
+    for (const name of ['Quick Bookmarks', 'Search History', 'Feature Guide', 'System Settings']) {
       await root.getByRole('button', { name, exact: true }).click();
       await expect(title).toHaveText(name);
     }

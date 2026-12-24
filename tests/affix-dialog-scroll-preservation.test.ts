@@ -38,8 +38,8 @@ vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
 vi.mock('@/components/sidebar/SettingsPane.vue', () => ({
   default: { name: 'SettingsPane', template: '<div data-test="settings-pane"></div>' },
 }));
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
-  default: { name: 'ToolsPane', template: '<div data-test="tools-pane"></div>' },
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
+  default: { name: 'FeatureGuidePane', template: '<div data-test="tools-pane"></div>' },
 }));
 
 (globalThis as any).chrome = {

@@ -362,18 +362,14 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           </PopoverContent>
         </Popover>
 
-        <!-- 底部功能區：工具與資訊置於系統設定上方 -->
+        <!-- 底部功能區：功能說明置於系統設定上方 -->
         <Button
           v-if="toolsTab"
           type="button"
           variant="ghost"
           size="icon-lg"
-          class="relative mt-auto"
-          :title="
-            pageFeatureIssues.length > 0
-              ? `${toolsTab.name} · ${t('pageHealth.title')}`
-              : toolsTab.name
-          "
+          class="mt-auto"
+          :title="toolsTab.name"
           :aria-label="toolsTab.name"
           :aria-pressed="activeTab === toolsTab.id"
           :data-sidebar-tab="toolsTab.id"
@@ -382,12 +378,6 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           @click="emit('select-tab', toolsTab.id)"
         >
           <component :is="toolsTab.icon" class="w-5 h-5" />
-          <span
-            v-if="pageFeatureIssues.length > 0"
-            class="pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive"
-            data-test="page-feature-health-dot"
-            aria-hidden="true"
-          ></span>
         </Button>
 
         <!-- 系統設定置底 -->
@@ -396,7 +386,12 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           type="button"
           variant="ghost"
           size="icon-lg"
-          :title="settingsTab.name"
+          class="relative"
+          :title="
+            pageFeatureIssues.length > 0
+              ? `${settingsTab.name} · ${t('pageHealth.title')}`
+              : settingsTab.name
+          "
           :aria-label="settingsTab.name"
           :aria-pressed="activeTab === settingsTab.id"
           :data-sidebar-tab="settingsTab.id"
@@ -405,6 +400,12 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           @click="emit('select-tab', settingsTab.id)"
         >
           <component :is="settingsTab.icon" class="w-5 h-5" />
+          <span
+            v-if="pageFeatureIssues.length > 0"
+            class="pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive"
+            data-test="page-feature-health-dot"
+            aria-hidden="true"
+          ></span>
         </Button>
       </template>
 

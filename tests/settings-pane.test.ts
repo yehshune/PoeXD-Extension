@@ -243,6 +243,11 @@ describe('SettingsHotkeyInput Unit & Recording Semantics', () => {
   });
 });
 
+/** 設定區塊；底部「狀態與關於」的唯讀區塊不算 */
+const SETTING_SECTIONS = '[data-settings-section]:not([data-settings-section^="tools-"])';
+const SECTION_TITLES =
+  '語言與市集漢化,官網版面與頁面,搜尋表單與快捷鍵,搜尋結果增強,側邊欄外觀,側邊欄模組'.split(',');
+
 describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
   let container: HTMLElement;
   let app: ReturnType<typeof createApp>;
@@ -410,18 +415,11 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const groupHeadings = Array.from(
       container.querySelectorAll<HTMLElement>('[data-settings-group-heading]'),
     ).map((el) => el.getAttribute('data-settings-group-heading'));
-    expect(groupHeadings).toEqual(['officialPage', 'sidebar']);
-    const triggers = container.querySelectorAll('[data-settings-section] > header h3');
+    expect(groupHeadings).toEqual(['officialPage', 'sidebar', 'systemInfo']);
+    const triggers = container.querySelectorAll(`${SETTING_SECTIONS} > header h3`);
     expect(triggers.length).toBe(6);
     const sectionTitles = Array.from(triggers).map((t) => t.textContent?.trim());
-    expect(sectionTitles).toEqual([
-      '語言與市集漢化',
-      '官網版面與頁面',
-      '搜尋表單與快捷鍵',
-      '搜尋結果增強',
-      '側邊欄外觀',
-      '側邊欄模組',
-    ]);
+    expect(sectionTitles).toEqual(SECTION_TITLES);
     expect(sectionTitles).not.toContain('桌面連接器');
     expect(container.textContent).not.toContain('桌面連接器');
 
@@ -478,15 +476,8 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(container.textContent).not.toContain('詞綴顯示語系');
 
     // Default zh-TW rendering
-    const sectionTriggers = container.querySelectorAll('[data-settings-section] > header h3');
-    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual([
-      '語言與市集漢化',
-      '官網版面與頁面',
-      '搜尋表單與快捷鍵',
-      '搜尋結果增強',
-      '側邊欄外觀',
-      '側邊欄模組',
-    ]);
+    const sectionTriggers = container.querySelectorAll(`${SETTING_SECTIONS} > header h3`);
+    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual(SECTION_TITLES);
 
     // Switch displayLocale to zh-CN via Language Select
     await changeSelectValue(container, 'displayLocale', 'zh-CN');
@@ -875,9 +866,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
   it('shows every settings section in priority order with quick-jump section pills and collapsible headers', async () => {
     const { container } = await mountSettingsPane();
-    const visibleSections = Array.from(
-      container.querySelectorAll<HTMLElement>('[data-settings-section]'),
-    )
+    const visibleSections = Array.from(container.querySelectorAll<HTMLElement>(SETTING_SECTIONS))
       .filter((el) => el.style.display !== 'none')
       .map((el) => el.getAttribute('data-settings-section'));
     expect(visibleSections).toEqual([
@@ -1239,7 +1228,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(input).not.toBeNull();
 
     const visibleSections = () =>
-      Array.from(container.querySelectorAll<HTMLElement>('[data-settings-section]'))
+      Array.from(container.querySelectorAll<HTMLElement>(SETTING_SECTIONS))
         .filter((el) => el.style.display !== 'none')
         .map((el) => el.getAttribute('data-settings-section'));
 

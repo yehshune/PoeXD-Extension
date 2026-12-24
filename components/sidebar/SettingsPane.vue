@@ -32,6 +32,7 @@ import ThemeCustomColorsSettings from './settings/ThemeCustomColorsSettings.vue'
 import MarketTranslationSettings from './settings/MarketTranslationSettings.vue';
 import SearchHotkeysSettings from './settings/SearchHotkeysSettings.vue';
 import PageWidthSettings from './settings/PageWidthSettings.vue';
+import SystemInfoSections from './settings/SystemInfoSections.vue';
 import { useMarketTranslationNotice } from './composables/useMarketTranslationNotice';
 import { useSettingsNavigation } from './settings/useSettingsNavigation';
 import {
@@ -76,9 +77,17 @@ import { getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
 import { extensionMessaging } from '@/utils/extension-protocol';
 
-const { focusRequest = null } = defineProps<{
+const {
+  focusRequest = null,
+  active = true,
+  featureStatusRequest = 0,
+} = defineProps<{
   /** 由 Sidebar 發出的區塊跳轉請求（例如改版提示的新功能按鈕） */
   focusRequest?: SettingsFocusRequest | null;
+  /** 使用者是否正在看設定頁；看不到時不重讀功能狀態 */
+  active?: boolean;
+  /** 遞增時捲到底部的功能狀態並展開 */
+  featureStatusRequest?: number;
 }>();
 
 const emit = defineEmits<{
@@ -699,6 +708,21 @@ const openPobSharePermissionPage = () => {
             @open-pob-share-permission="openPobSharePermissionPage"
           />
         </SettingsSection>
+
+        <!-- 群組三：狀態與關於。很少用到且沒有可調整的設定，所以放在最底、不列入分類列 -->
+        <div
+          v-show="!isSearching"
+          data-settings-group-heading="systemInfo"
+          class="mt-[var(--pxd-space-sm)] flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-medium text-muted-foreground"
+        >
+          <span class="shrink-0">{{ t('settings.group.systemInfo') }}</span>
+          <span class="h-px flex-1 bg-border/60" aria-hidden="true" />
+        </div>
+        <SystemInfoSections
+          :active="active"
+          :feature-status-request="featureStatusRequest"
+          @open-setting="openSection($event.section, $event.rowId)"
+        />
 
         <!-- 搜尋無結果 -->
         <div

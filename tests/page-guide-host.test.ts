@@ -2,20 +2,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref, type App } from 'vue';
 import PageGuideHost from '@/components/sidebar/page-guide/PageGuideHost.vue';
-import PageGuideSetupControls from '@/components/sidebar/page-guide/PageGuideSetupControls.vue';
 import SettingsRow from '@/components/sidebar/settings/SettingsRow.vue';
 import PageGuideOfficialResult from '@/components/sidebar/page-guide/PageGuideOfficialResult.vue';
 import {
   RESULT_FEATURE_KEYS,
+  readResultPreviewSettings,
   type ResultFeatureFlags,
-} from '@/components/sidebar/page-guide/page-guide-setup';
+} from '@/components/sidebar/page-guide/page-guide-result-preview';
 import {
   createPageGuideSession,
   usePageGuide,
   type PageGuideHost as PageGuideHostSeam,
   type PageGuideSession,
 } from '@/components/sidebar/page-guide/usePageGuide';
-import { PAGE_GUIDE_TOURS } from '@/components/sidebar/page-guide/page-guide-tour';
 import { removeLeftActionsByClass } from '@/entrypoints/content/logic/result-left-actions';
 import { removeAllResultEnhancementStyles } from '@/entrypoints/content/logic/result-enhancement-styles';
 import { createResultTranslator } from '@/utils/market-result-translator';
@@ -26,8 +25,6 @@ import {
   createPreferencesModule,
   type Preferences,
 } from '@/utils/preferences';
-
-const visibleStepCount = PAGE_GUIDE_TOURS.sidebar.length;
 
 let app: App | null = null;
 let container: HTMLElement;
@@ -81,193 +78,42 @@ describe('PageGuideHost', () => {
   it('shows nothing while idle', async () => {
     const guide = await createIsolatedSession();
     mountComponent(() => h(PageGuideHost, { portalTarget: null, guide }));
-    expect(document.querySelector('[data-page-guide-bubble]')).toBeNull();
+    expect(document.querySelector('[data-page-guide-ring], [data-page-guide-label]')).toBeNull();
   });
 
-  it('renders the tour bubble with counter and moves through steps', async () => {
+  it('frames the target with its label, and leaves Escape to an open menu first', async () => {
     const portal = document.createElement('div');
     document.body.appendChild(portal);
+    const target = document.createElement('div');
+    target.className = 'search-bar';
+    target.getBoundingClientRect = () =>
+      ({ top: 100, left: 200, width: 80, height: 30, right: 280, bottom: 130 }) as DOMRect;
+    document.body.appendChild(target);
     const guide = await createIsolatedSession();
     mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
 
-    await guide.startTour();
+    await guide.pointAt('search-input', '智慧搜尋');
     await flush();
-
-    const bubble = portal.querySelector('[data-page-guide-bubble]');
-    expect(bubble?.textContent).toContain('側邊欄功能');
-    const shortcuts = portal.querySelector('[data-page-guide-shortcuts]');
-    expect(shortcuts?.textContent).toContain('←');
-    expect(shortcuts?.textContent).toContain('→');
-    expect(portal.querySelector('[data-page-guide-counter]')?.textContent?.trim()).toBe(
-      `1 / ${visibleStepCount}`,
-    );
-    expect(portal.querySelector('[data-page-guide-progress]')).not.toBeNull();
-    expect(portal.querySelector('[data-page-guide-action="close"]')).not.toBeNull();
-    expect(portal.querySelector('[data-page-guide-action="previous"]')).toBeNull();
-
-    (portal.querySelector('[data-page-guide-action="next"]') as HTMLElement).click();
-    await flush();
-    expect(portal.querySelector('[data-page-guide-counter]')?.textContent?.trim()).toBe(
-      `2 / ${visibleStepCount}`,
-    );
-
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await flush();
-    expect(portal.querySelector('[data-page-guide-bubble]')).toBeNull();
-  });
-
-  it('shows static vertical drag rails and callout beside the collapsed edge tab without cursor animation', async () => {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
-    const portal = document.createElement('div');
-    document.body.appendChild(portal);
-
-    const expandBtn = document.createElement('button');
-    expandBtn.dataset.sidebarAction = 'expand';
-    expandBtn.dataset.edge = 'left';
-    expandBtn.getBoundingClientRect = () =>
-      ({
-        top: 140,
-        left: -44,
-        width: 64,
-        height: 34,
-        right: 20,
-        bottom: 174,
-        x: -44,
-        y: 140,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    document.body.appendChild(expandBtn);
-
-    const guide = await createIsolatedSession();
-    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
-
-    await guide.startTour('sidebar');
-    await flush();
-    while (guide.state.stepId !== 'collapse') {
-      await guide.nextStep();
-    }
-    await flush();
-    await new Promise((r) => setTimeout(r, 30));
-    await flush();
-
-    expect(portal.querySelector('[data-page-guide-cursor]')).toBeNull();
-    expect(portal.querySelector('[data-page-guide-ring]')).toBeNull();
-    expect(portal.querySelector('[data-page-guide-spotlight]')).toBeNull();
-    expect(container.querySelector('[data-page-guide-underlay-blocker]')).not.toBeNull();
-    expect(portal.querySelector('[data-page-guide-collapse-track="upper"]')).not.toBeNull();
-    expect(portal.querySelector('[data-page-guide-collapse-track="lower"]')).not.toBeNull();
-    const callout = portal.querySelector<HTMLElement>('[data-page-guide-collapse-callout]');
-    expect(callout).not.toBeNull();
-    expect(callout?.textContent).toContain('移入滑出 · 點擊展開 · 上下拖曳');
-    expect(callout?.style.left).toBe('92px');
-
-    expandBtn.remove();
-  });
-
-  it('renders a hole-free underlay blocker in place on the collapse step under single portal contract', async () => {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
-    const portal = document.createElement('div');
-    document.body.appendChild(portal);
-
-    const expandBtn = document.createElement('button');
-    expandBtn.dataset.sidebarAction = 'expand';
-    expandBtn.dataset.edge = 'left';
-    expandBtn.getBoundingClientRect = () =>
-      ({
-        top: 140,
-        left: -44,
-        width: 64,
-        height: 34,
-        right: 20,
-        bottom: 174,
-        x: -44,
-        y: 140,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    document.body.appendChild(expandBtn);
-
-    const guide = await createIsolatedSession();
-    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
-
-    await guide.startTour('sidebar');
-    await guide.nextStep();
-    // 收合步驟：就地掛整面無挖洞黑幕並顯示靜態軌道標註
-    await flush();
-    await new Promise((r) => setTimeout(r, 30));
-    await flush();
-    expect(container.querySelector('[data-page-guide-underlay-blocker]')).not.toBeNull();
-    expect(portal.querySelector('[data-page-guide-blocker]')).toBeNull();
-    expect(portal.querySelector('[data-page-guide-spotlight]')).toBeNull();
-    expect(portal.querySelector('[data-page-guide-collapse-callout]')).not.toBeNull();
-
-    // 導覽結束後卸除底層遮罩
-    await guide.stop();
-    await flush();
-    expect(container.querySelector('[data-page-guide-underlay-blocker]')).toBeNull();
-
-    expandBtn.remove();
-  });
-
-  it('does not stop the tour on Escape when a select dropdown is open', async () => {
-    const portal = document.createElement('div');
-    document.body.appendChild(portal);
-    const guide = await createIsolatedSession();
-    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
-
-    await guide.startTour();
-    await flush();
+    const ring = portal.querySelector<HTMLElement>('[data-page-guide-ring]')!;
+    expect(ring.style.top).toBe('94px');
+    expect(ring.style.width).toBe('92px');
+    expect(portal.querySelector('[data-page-guide-label]')?.textContent?.trim()).toBe('智慧搜尋');
 
     const openSelect = document.createElement('div');
     openSelect.setAttribute('data-slot', 'select-content');
     openSelect.setAttribute('data-state', 'open');
     portal.appendChild(openSelect);
-
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await flush();
-    expect(portal.querySelector('[data-page-guide-bubble]')).not.toBeNull();
+    const pressEscape = async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      await flush();
+    };
+    await pressEscape();
+    expect(guide.state.mode).toBe('point');
 
     openSelect.remove();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    await flush();
-    expect(portal.querySelector('[data-page-guide-bubble]')).toBeNull();
-  });
-
-  it('skips the tour from the first step', async () => {
-    const portal = document.createElement('div');
-    document.body.appendChild(portal);
-    const guide = await createIsolatedSession();
-    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
-
-    await guide.startTour();
-    await flush();
-    (portal.querySelector('[data-page-guide-action="skip"]') as HTMLElement).click();
-    await flush();
+    await pressEscape();
     expect(guide.state.mode).toBe('idle');
-  });
-
-  it('does not hijack ArrowLeft/ArrowRight when an input control is focused', async () => {
-    const portal = document.createElement('div');
-    document.body.appendChild(portal);
-    const guide = await createIsolatedSession();
-    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
-
-    await guide.startTour();
-    await flush();
-
-    const range = document.createElement('input');
-    range.type = 'range';
-    portal.appendChild(range);
-    range.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-    await flush();
-    expect(portal.querySelector('[data-page-guide-counter]')?.textContent?.trim()).toBe(
-      `1 / ${visibleStepCount}`,
-    );
-
-    range.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await flush();
-    expect(guide.state.mode).toBe('idle');
+    expect(portal.querySelector('[data-page-guide-ring], [data-page-guide-label]')).toBeNull();
   });
 
   it('opens and closes non-blocking official result preview via isolated PageGuideSession', async () => {
@@ -281,17 +127,16 @@ describe('PageGuideHost', () => {
     mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
     await flush();
 
-    guide.openResultPreview('mods');
+    guide.openResultPreview();
     await flush();
 
     expect(guide.state.mode).toBe('preview');
-    expect(portal.querySelector('[data-page-guide-blocker]')).toBeNull();
     const frame = document.querySelector<HTMLElement>('[data-page-guide-mock-frame]');
     expect(frame).not.toBeNull();
     expect(frame?.getAttribute('data-poexd-mod-highlight-style')).toBe('subtle');
     expect(frame?.getAttribute('data-poexd-mod-highlight-color')).toBe('emerald');
 
-    guide.closeResultPreview();
+    portal.querySelector<HTMLElement>('[data-page-guide-preview-close]')!.click();
     await flush();
 
     expect(guide.state.mode).toBe('idle');
@@ -329,12 +174,17 @@ describe('PageGuideOfficialResult', () => {
     keyof ResultFeatureFlags,
     boolean
   >;
+  const settingsWith = (features: ResultFeatureFlags, bilingual = false) => ({
+    ...readResultPreviewSettings(),
+    features,
+    bilingual,
+  });
 
   it('renders an official-style row inside #trade that enhancers ignore', async () => {
     const trade = document.createElement('div');
     trade.id = 'trade';
     document.body.appendChild(trade);
-    mountComponent(() => h(PageGuideOfficialResult, { features: allOn }));
+    mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(allOn) }));
     await flush();
 
     const mock = trade.querySelector<HTMLElement>('[data-poexd-guide-mock]');
@@ -351,7 +201,7 @@ describe('PageGuideOfficialResult', () => {
 
   it('follows the feature switches', async () => {
     const features = ref<Record<keyof ResultFeatureFlags, boolean>>({ ...allOn });
-    mountComponent(() => h(PageGuideOfficialResult, { features: features.value }));
+    mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(features.value) }));
     await flush();
 
     features.value = {
@@ -382,7 +232,7 @@ describe('PageGuideOfficialResult', () => {
 
   it('rebuilds the row when a feature comes back after a cleanup removed its nodes', async () => {
     const features = ref<Record<keyof ResultFeatureFlags, boolean>>({ ...allOn });
-    mountComponent(() => h(PageGuideOfficialResult, { features: features.value }));
+    mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(features.value) }));
     await flush();
 
     // 全部關掉後，結果強化的清理會掃整頁移除空的按鈕容器與快篩按鈕
@@ -406,7 +256,7 @@ describe('PageGuideOfficialResult', () => {
   });
 
   it('keeps mock nodes, styles, and text untouched when enhancers clean up or translator runs', async () => {
-    mountComponent(() => h(PageGuideOfficialResult, { features: allOn }));
+    mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(allOn) }));
     await flush();
 
     removeLeftActionsByClass('poexd-pob-copy-btn');
@@ -427,8 +277,8 @@ describe('PageGuideOfficialResult', () => {
     expect(mock.querySelector('.poexd-result-link-btn')?.textContent?.trim()).toBe('DB');
   });
 
-  it('renders English mod subtitles in the mock row when resultBilingual is enabled', async () => {
-    mountComponent(() => h(PageGuideOfficialResult, { features: allOn, resultBilingual: true }));
+  it('renders English mod subtitles in the mock row when bilingual is enabled', async () => {
+    mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(allOn, true) }));
     await flush();
 
     const mock = document.querySelector<HTMLElement>('[data-poexd-guide-mock]')!;
@@ -448,7 +298,7 @@ describe('PageGuideOfficialResult', () => {
     trade.appendChild(realResults);
     document.body.appendChild(trade);
 
-    mountComponent(() => h(PageGuideOfficialResult, { features: allOn }));
+    mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(allOn) }));
     await flush();
 
     const frame = trade.querySelector<HTMLElement>('[data-page-guide-mock-frame]')!;
@@ -497,7 +347,7 @@ describe('PageGuideOfficialResult', () => {
     layoutStyle.id = 'poexd-layout-style';
     document.head.appendChild(layoutStyle);
 
-    mountComponent(() => h(PageGuideOfficialResult, { features: allOn }));
+    mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(allOn) }));
     await flush();
 
     const frame = trade.querySelector<HTMLElement>('[data-page-guide-mock-frame]')!;
@@ -528,42 +378,20 @@ describe('PageGuideOfficialResult', () => {
     document.documentElement.style.removeProperty('--poexd-toast-inset-left');
     document.documentElement.style.removeProperty('--poexd-toast-inset-right');
   });
-});
 
-describe('PageGuideSetupControls via isolated PageGuideSession', () => {
-  it('lets the mods step customize highlight style and color and reflects them on the mock result frame', async () => {
-    const guide = await createIsolatedSession({
-      resultModHighlightStyle: 'glow',
-      resultModHighlightColor: 'indigo',
-    });
+  it('keeps clear of an unpinned sidebar that floats over the page', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1366 });
+    const sidebar = document.createElement('poexd-sidebar-container');
+    const wrapper = document.createElement('div');
+    wrapper.className = 'pxd-sidebar-floating';
+    wrapper.dataset.sidebarPosition = 'left';
+    wrapper.getBoundingClientRect = () => new DOMRect(0, 0, 423, 800);
+    sidebar.attachShadow({ mode: 'open' }).appendChild(wrapper);
+    document.body.appendChild(sidebar);
 
-    mountComponent(() =>
-      h('div', [
-        h(PageGuideSetupControls, {
-          kind: 'result-features',
-          focus: 'mods',
-          guide,
-        }),
-        h(PageGuideOfficialResult, {
-          features: guide.setup.resultFeatures,
-          highlightStyle: guide.setup.resultModHighlightStyle,
-          highlightColor: guide.setup.resultModHighlightColor,
-        }),
-      ]),
-    );
+    mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(allOn) }));
     await flush();
-
-    const frame = document.querySelector<HTMLElement>('[data-page-guide-mock-frame]');
-    expect(frame?.getAttribute('data-poexd-mod-highlight-style')).toBe('glow');
-    expect(frame?.getAttribute('data-poexd-mod-highlight-color')).toBe('indigo');
-
-    container.querySelector<HTMLButtonElement>('[data-setup-highlight-style="bar"]')?.click();
-    container.querySelector<HTMLButtonElement>('[data-setup-highlight-color="gold"]')?.click();
-    await flush();
-
-    expect(guide.setup.resultModHighlightStyle).toBe('bar');
-    expect(guide.setup.resultModHighlightColor).toBe('gold');
-    expect(frame?.getAttribute('data-poexd-mod-highlight-style')).toBe('bar');
-    expect(frame?.getAttribute('data-poexd-mod-highlight-color')).toBe('gold');
+    const frame = document.querySelector<HTMLElement>('[data-page-guide-mock-frame]')!;
+    expect(Number.parseFloat(frame.style.left)).toBeGreaterThanOrEqual(423);
   });
 });

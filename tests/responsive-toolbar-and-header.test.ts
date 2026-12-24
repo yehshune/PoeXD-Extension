@@ -85,7 +85,7 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
       expect(headerLeft.className).toContain('min-w-0');
       expect(headerLeft.className).toContain('overflow-hidden');
 
-      // 目前頁名是標頭唯一的標題；版本號只留在「工具與資訊」
+      // 目前頁名是標頭唯一的標題；版本號只留在系統設定底部
       const tabTitle = headerLeft.querySelector<HTMLElement>('.active-tab-title')!;
       expect(headerLeft.textContent?.trim()).toBe(tabTitle.textContent?.trim());
       expect(container.querySelector('.content-header')?.textContent).not.toContain('v2.3.4');

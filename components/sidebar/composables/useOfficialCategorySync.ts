@@ -28,7 +28,6 @@ export interface UseOfficialCategorySyncOptions {
   typeRowConfigs: readonly TypeRowConfig[];
   getTypeName: (type: string) => string;
   isOpen: MaybeRefOrGetter<boolean>;
-  affixDemoMode: MaybeRefOrGetter<boolean>;
   /** 上次親手選的類別；官方沒有指定類別時沿用，尚未得知或從未選過時為空字串 */
   lastPickedType?: MaybeRefOrGetter<string>;
   onTypeAutoSwitched?: () => void;
@@ -46,7 +45,6 @@ export function useOfficialCategorySync({
   typeRowConfigs,
   getTypeName,
   isOpen,
-  affixDemoMode,
   lastPickedType = '',
   onTypeAutoSwitched,
 }: UseOfficialCategorySyncOptions) {
@@ -103,7 +101,6 @@ export function useOfficialCategorySync({
   };
 
   const applyEquipmentType = (detectedType: string | null) => {
-    if (toValue(affixDemoMode)) return;
     const types = toValue(availableTypes);
     if (types.length === 0) {
       pendingDetectedType = detectedType;
@@ -171,8 +168,7 @@ export function useOfficialCategorySync({
   watch(
     () => {
       const type = toValue(lastPickedType);
-      const canRestore =
-        !selectedType.value && !toValue(affixDemoMode) && toValue(availableTypes).includes(type);
+      const canRestore = !selectedType.value && toValue(availableTypes).includes(type);
       return canRestore ? type : '';
     },
     (type) => {
@@ -184,7 +180,7 @@ export function useOfficialCategorySync({
   watch(
     () => toValue(isOpen),
     (open, wasOpen) => {
-      if (open && !wasOpen && !toValue(affixDemoMode)) {
+      if (open && !wasOpen) {
         dispatchPoeEvent('poexd-request-official-category');
       }
     },

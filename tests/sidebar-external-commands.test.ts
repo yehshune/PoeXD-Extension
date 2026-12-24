@@ -17,7 +17,7 @@ vi.mock('@/utils/extension-protocol', () => ({
   },
 }));
 
-function setup({ collapsed = true, guideIdle = true, ready = true } = {}) {
+function setup({ collapsed = true, ready = true } = {}) {
   const isCollapsed = shallowRef(collapsed);
   const isReady = shallowRef(ready);
   const toggleCollapse = vi.fn(() => {
@@ -29,7 +29,6 @@ function setup({ collapsed = true, guideIdle = true, ready = true } = {}) {
       isCollapsed,
       toggleCollapse,
       isReady,
-      canToggle: () => guideIdle,
     }),
   );
   return { isCollapsed, isReady, toggleCollapse, stop: () => scope.stop() };
@@ -42,14 +41,6 @@ describe('useSidebarExternalCommands', () => {
     expect(isCollapsed.value).toBe(false);
     dispatchPoeEvent('poexd-toggle-sidebar');
     expect(isCollapsed.value).toBe(true);
-    stop();
-  });
-
-  it('ignores the hotkey while the page guide controls the sidebar', () => {
-    const { toggleCollapse, stop } = setup({ guideIdle: false });
-    dispatchPoeEvent('poexd-toggle-sidebar');
-    toggleMessageListeners.forEach((cb) => cb());
-    expect(toggleCollapse).not.toHaveBeenCalled();
     stop();
   });
 

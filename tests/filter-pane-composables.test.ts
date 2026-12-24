@@ -147,7 +147,6 @@ describe('useOfficialCategorySync', () => {
     const selectedType = shallowRef('body-armour');
     const availableTypes = shallowRef<string[]>([]);
     const isOpen = shallowRef(false);
-    const affixDemoMode = shallowRef(false);
     const onTypeAutoSwitched = vi.fn();
     const mapping = getTradeMapping('poe1');
 
@@ -164,7 +163,6 @@ describe('useOfficialCategorySync', () => {
         typeRowConfigs: mapping.typeRowConfigs,
         getTypeName: (k) => mapping.typeNames[k] || k,
         isOpen,
-        affixDemoMode,
         onTypeAutoSwitched,
       }),
     );
@@ -203,7 +201,6 @@ describe('useItemTypeSelector', () => {
     const selectedType = shallowRef('body-armour');
     const availableTypes = shallowRef(['body-armour', 'helmet', 'boots']);
     const isOpen = shallowRef(true);
-    const affixDemoMode = shallowRef(false);
     const mapping = getTradeMapping('poe1');
     const openChanges: boolean[] = [];
     const syncedTypes: string[] = [];
@@ -222,7 +219,6 @@ describe('useItemTypeSelector', () => {
         typeNames: mapping.typeNames,
         tradeMapping: mapping,
         isOpen,
-        affixDemoMode,
         getTypeName: (k) => (mapping.typeNames[k] || k).replace(/\s*\([^)]*\)/g, '').trim(),
         getPopoverPanel: () => null,
         getDialogPanel: () => null,
@@ -239,14 +235,12 @@ describe('useItemTypeSelector', () => {
     expect(result.recentTypeOptions.value.map((o) => o.key)).toEqual(['helmet']);
     expect(onSyncSelectedType).not.toHaveBeenCalled();
 
-    // 勾選同步後，親手選擇類別會在類別更新後套用；導覽示範不動官方表單
+    // 勾選同步後，親手選擇類別會在類別更新後套用
     syncOnSelect.value = true;
-    affixDemoMode.value = true;
     await result.selectTypeOption('body-armour');
-    expect(onSyncSelectedType).not.toHaveBeenCalled();
-    affixDemoMode.value = false;
+    expect(onSyncSelectedType).toHaveReturnedWith('body-armour');
     await result.selectTypeOption('helmet');
-    expect(onSyncSelectedType).toHaveReturnedWith('helmet');
+    expect(onSyncSelectedType).toHaveLastReturnedWith('helmet');
     syncOnSelect.value = false;
 
     // External trigger opens centered dialog

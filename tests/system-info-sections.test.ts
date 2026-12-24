@@ -1,14 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, nextTick } from 'vue';
-import ToolsPane from '@/components/sidebar/ToolsPane.vue';
+import SystemInfoSections from '@/components/sidebar/settings/SystemInfoSections.vue';
 import {
-  formatRelativeTime,
   formatAbsoluteTime,
-  formatFutureRelativeTime,
   formatTimeWithOptionalDate,
-  shouldApplyEconomyMetadata,
-} from '@/components/sidebar/tools-pane-utils';
+} from '@/components/sidebar/settings/economy-status-format';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { DISCORD_INVITE_URL } from '@/utils/support-links';
 import { listenPoeEvent } from '@/utils/event-contracts';
@@ -48,7 +45,7 @@ vi.mock('@/utils/extension-protocol', () => {
   };
 });
 
-describe('ToolsPane & time formatters', () => {
+describe('SystemInfoSections', () => {
   let container: HTMLElement;
   let app: ReturnType<typeof createApp>;
 
@@ -69,41 +66,7 @@ describe('ToolsPane & time formatters', () => {
     }
   });
 
-  describe('time formatters', () => {
-    it('formatRelativeTime formats correctly across boundaries', () => {
-      const now = 1_000_000_000;
-      expect(formatRelativeTime(now - 30 * 1000, now)).toBe('剛剛');
-      expect(formatRelativeTime(now - 5 * 60 * 1000, now)).toBe('5 分鐘前');
-      expect(formatRelativeTime(now - 3 * 3600 * 1000, now)).toBe('3 小時前');
-      expect(formatRelativeTime(now - 2 * 86400 * 1000, now)).toBe('2 天前');
-    });
-
-    it('formatFutureRelativeTime formats future expiration across boundaries', () => {
-      const now = 1_000_000_000;
-      expect(formatFutureRelativeTime(now - 1000, now)).toBe('已到期，下一次使用時重新取得');
-      expect(formatFutureRelativeTime(now + 30 * 1000, now)).toBe('不到 1 分鐘後');
-      expect(formatFutureRelativeTime(now + 7 * 60 * 1000, now)).toBe('7 分鐘後');
-      expect(formatFutureRelativeTime(now + 2 * 3600 * 1000, now)).toBe('2 小時後');
-      expect(formatFutureRelativeTime(now + 3 * 86400 * 1000, now)).toBe('3 天後');
-    });
-
-    it('formatAbsoluteTime formats timestamp into YYYY/MM/DD HH:MM:SS', () => {
-      const d = new Date(2026, 8, 27, 10, 5, 3);
-      const str = formatAbsoluteTime(d.getTime());
-      expect(str).toBe('2026/09/27 10:05:03');
-    });
-
-    it('formatTimeWithOptionalDate formats time-only for same day and date+time for different day', () => {
-      const now = new Date(2026, 8, 27, 14, 30, 0).getTime();
-      const sameDayTime = new Date(2026, 8, 27, 10, 5, 0).getTime();
-      expect(formatTimeWithOptionalDate(sameDayTime, now)).toBe('10:05');
-
-      const differentDayTime = new Date(2026, 8, 26, 9, 15, 0).getTime();
-      expect(formatTimeWithOptionalDate(differentDayTime, now)).toBe('2026/09/26 09:15');
-    });
-  });
-
-  describe('ToolsPane rendering & behavior', () => {
+  describe('SystemInfoSections rendering & behavior', () => {
     it('renders only the price conversion section', async () => {
       (extensionMessaging.sendMessage as any).mockImplementation(async (type: string) => {
         if (type === 'economy:getRateMetadata') {
@@ -118,7 +81,7 @@ describe('ToolsPane & time formatters', () => {
         return {};
       });
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
 
@@ -129,7 +92,7 @@ describe('ToolsPane & time formatters', () => {
     it('links to the GitHub releases page and shared support page in a new tab', async () => {
       (extensionMessaging.sendMessage as any).mockImplementation(async () => ({}));
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
 
@@ -155,7 +118,7 @@ describe('ToolsPane & time formatters', () => {
     it('links to GitHub Issues and shows Discord only when an invite URL is configured', async () => {
       (extensionMessaging.sendMessage as any).mockImplementation(async () => ({}));
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
 
@@ -196,7 +159,7 @@ describe('ToolsPane & time formatters', () => {
         href: 'https://www.pathofexile.com/about',
       };
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
       await nextTick();
@@ -227,7 +190,7 @@ describe('ToolsPane & time formatters', () => {
         pathname: '/trade/search/Settlers',
         href: 'https://poe.game.qq.com/trade/search/Settlers',
       };
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
       await nextTick();
@@ -285,7 +248,7 @@ describe('ToolsPane & time formatters', () => {
       const toastListener = vi.fn();
       const stopToastListener = listenPoeEvent('poexd-toast', toastListener);
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
       await nextTick();
@@ -348,7 +311,7 @@ describe('ToolsPane & time formatters', () => {
         return {};
       });
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
       await nextTick();
@@ -359,7 +322,7 @@ describe('ToolsPane & time formatters', () => {
       expect(text).toContain('到期後，下一次需要價格資料時自動重新取得。');
     });
 
-    it('synchronizes mounted ToolsPane metadata upon receiving economy:change notification', async () => {
+    it('synchronizes mounted SystemInfoSections metadata upon receiving economy:change notification', async () => {
       delete (window as any).location;
       (window as any).location = {
         hostname: 'www.pathofexile.com',
@@ -382,7 +345,7 @@ describe('ToolsPane & time formatters', () => {
         return {};
       });
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
       await nextTick();
@@ -432,7 +395,7 @@ describe('ToolsPane & time formatters', () => {
         return {};
       });
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
       await nextTick();
@@ -491,7 +454,7 @@ describe('ToolsPane & time formatters', () => {
         return {};
       });
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
 
@@ -522,8 +485,8 @@ describe('ToolsPane & time formatters', () => {
         return {};
       });
 
-      // 1. mount ToolsPane
-      app = createApp(ToolsPane);
+      // 1. mount SystemInfoSections
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
 
@@ -598,7 +561,7 @@ describe('ToolsPane & time formatters', () => {
         return {};
       });
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
       await nextTick();
@@ -646,89 +609,7 @@ describe('ToolsPane & time formatters', () => {
       expect(container.textContent).toContain(expectedTimeStr);
     });
 
-    describe('shouldApplyEconomyMetadata reconciliation rules', () => {
-      it('allows any incoming metadata when current has no data', () => {
-        const emptyCurrent = {
-          updatedAt: null,
-          source: 'none' as const,
-          ttl: 3600000,
-          hasData: false,
-          isExpired: true,
-        };
-        const incomingWithData = {
-          updatedAt: 1000,
-          source: 'cache' as const,
-          ttl: 3600000,
-          hasData: true,
-          isExpired: false,
-        };
-        expect(shouldApplyEconomyMetadata(emptyCurrent, incomingWithData)).toBe(true);
-      });
-
-      it('rejects empty or no-data incoming metadata when current already has data', () => {
-        const currentWithData = {
-          updatedAt: 1000,
-          source: 'cache' as const,
-          ttl: 3600000,
-          hasData: true,
-          isExpired: false,
-        };
-        const emptyIncoming = {
-          updatedAt: null,
-          source: 'none' as const,
-          ttl: 3600000,
-          hasData: false,
-          isExpired: true,
-        };
-        expect(shouldApplyEconomyMetadata(currentWithData, emptyIncoming)).toBe(false);
-      });
-
-      it('rejects incoming metadata with older updatedAt timestamp', () => {
-        const current = {
-          updatedAt: 2000,
-          source: 'cache' as const,
-          ttl: 3600000,
-          hasData: true,
-          isExpired: false,
-        };
-        const olderIncoming = {
-          updatedAt: 1000,
-          source: 'network' as const,
-          ttl: 3600000,
-          hasData: true,
-          isExpired: false,
-        };
-        expect(shouldApplyEconomyMetadata(current, olderIncoming)).toBe(false);
-      });
-
-      it('accepts incoming metadata with equal or newer updatedAt timestamp', () => {
-        const current = {
-          updatedAt: 2000,
-          source: 'cache' as const,
-          ttl: 3600000,
-          hasData: true,
-          isExpired: false,
-        };
-        const equalIncoming = {
-          updatedAt: 2000,
-          source: 'network' as const,
-          ttl: 3600000,
-          hasData: true,
-          isExpired: false,
-        };
-        const newerIncoming = {
-          updatedAt: 3000,
-          source: 'network' as const,
-          ttl: 3600000,
-          hasData: true,
-          isExpired: false,
-        };
-        expect(shouldApplyEconomyMetadata(current, equalIncoming)).toBe(true);
-        expect(shouldApplyEconomyMetadata(current, newerIncoming)).toBe(true);
-      });
-    });
-
-    it('reactively updates ToolsPane labels and relative time strings across zh-TW, zh-CN, and en', async () => {
+    it('reactively updates SystemInfoSections labels and relative time strings across zh-TW, zh-CN, and en', async () => {
       delete (window as any).location;
       (window as any).location = {
         hostname: 'www.pathofexile.com',
@@ -750,7 +631,7 @@ describe('ToolsPane & time formatters', () => {
         return {};
       });
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
       await nextTick();
@@ -774,7 +655,7 @@ describe('ToolsPane & time formatters', () => {
     it('renders non-collapsible section headers without interactive button semantics', async () => {
       (extensionMessaging.sendMessage as any).mockImplementation(async () => ({}));
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
 
@@ -810,7 +691,7 @@ describe('ToolsPane & time formatters', () => {
         return {};
       });
 
-      app = createApp(ToolsPane);
+      app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
       await nextTick();

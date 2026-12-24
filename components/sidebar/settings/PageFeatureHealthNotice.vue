@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 有頁內功能暫停時的一句提醒；清單、備用入口與診斷資訊在「工具與資訊」的功能狀態 */
+/** 有頁內功能暫停時的一句提醒；清單、備用入口與診斷資訊在設定頁底部的功能狀態 */
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import { usePageFeatureIssues } from '../composables/usePageFeatureIssues';

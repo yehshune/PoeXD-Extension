@@ -96,14 +96,12 @@ const {
   affinity,
   isExpanded = false,
   isSelected = false,
-  demoHighlighted = false,
   mutexConflictLabels,
 } = defineProps<{
   mod: ModGroup;
   affinity: string;
   isExpanded?: boolean;
   isSelected?: boolean;
-  demoHighlighted?: boolean;
   /** 與目前已加入的哪些前後綴互斥（只做提示，不影響加入） */
   mutexConflictLabels?: readonly string[];
 }>();
@@ -388,13 +386,7 @@ const selectTitle = computed(() => {
     <div
       class="mod-row group/mod-row relative flex items-stretch justify-between p-0 box-border transition-colors duration-100"
       :data-mutex-conflict="hasMutexConflict ? 'true' : undefined"
-      :class="
-        demoHighlighted
-          ? 'bg-accent'
-          : isSelected
-            ? 'bg-muted hover:bg-accent'
-            : 'bg-transparent hover:bg-accent'
-      "
+      :class="isSelected ? 'bg-muted hover:bg-accent' : 'bg-transparent hover:bg-accent'"
     >
       <!-- 左側選取區 -->
       <div

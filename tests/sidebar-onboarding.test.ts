@@ -20,8 +20,8 @@ vi.mock('@/components/sidebar/BookmarkPane.vue', () => ({
 vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
   default: defineComponent({ name: 'HistoryPane', setup: () => () => h('div') }),
 }));
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
-  default: defineComponent({ name: 'ToolsPane', setup: () => () => h('div') }),
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
+  default: defineComponent({ name: 'FeatureGuidePane', setup: () => () => h('div') }),
 }));
 vi.mock('@/components/sidebar/SettingsPane.vue', () => ({
   default: defineComponent({
@@ -105,9 +105,6 @@ const storageListeners = new Set<(changes: Record<string, any>, area: string) =>
   },
 };
 
-/** 頁面示範後等畫面更新的時間（需涵蓋側欄收合動畫 230ms + 示範渲染 160ms） */
-const DEMO_STEP_WAIT_MS = 450;
-
 const settle = async () => {
   await nextTick();
   await new Promise((r) => setTimeout(r, 20));
@@ -152,34 +149,24 @@ describe('Sidebar first-install onboarding', () => {
   };
   const freshInstall = { tourPending: true, expandHintPending: true, lastSeenVersion: '1.5.0' };
   const query = (selector: string) => container.querySelector(selector) as HTMLElement | null;
-  /** 導覽說明框 teleport 到 portalTarget（document.body） */
-  const queryDoc = (selector: string) => document.querySelector(selector) as HTMLElement | null;
-  const bubbleTitle = () => queryDoc('[data-page-guide-bubble] h2')?.textContent?.trim();
-  const clickNext = async () => {
-    queryDoc('[data-page-guide-action="next"]')!.click();
-    await settle();
-  };
-
   it('shows nothing for existing users without onboarding state', async () => {
     await mountSidebar();
     expect(query('[data-onboarding-hint]')).toBeNull();
     query('[data-sidebar-action="expand"]')!.click();
     await settle();
-    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toBeUndefined();
   });
 
   const showsCard = () => query('[data-onboarding-welcome]') !== null;
   const freshExpanded = { [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false };
 
-  it('shows the hint dot while collapsed, then the welcome card without starting a tour', async () => {
+  it('shows the hint dot while collapsed, then the welcome card', async () => {
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall });
     expect(query('[data-onboarding-hint]')).not.toBeNull();
 
     query('[data-sidebar-action="expand"]')!.click();
     await settle();
     expect(showsCard()).toBe(true);
-    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
     // 只看過不算結束：重新整理後仍會出現
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toMatchObject({
       expandHintPending: false,
@@ -253,127 +240,34 @@ describe('Sidebar first-install onboarding', () => {
     expect(query('[data-welcome-hint]')?.textContent).toContain(expected);
   });
 
-  it('collapses into the real micro edge tab with static drag rails on the collapse step and re-expands on previous', async () => {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
-    await mountSidebar({ isCollapsed_poe2: false });
-    await usePageGuide().startTour('sidebar');
-    await settle();
+  it.each([
+    [false, 100, true],
+    [false, 600, false],
+    [true, 100, false],
+  ])(
+    'steps aside only when floating over the pointed spot (pinned %s, x %i)',
+    async (pinned, left, aside) => {
+      snapshot = { ...snapshot, sidebarPinned: pinned };
+      await mountSidebar({ isCollapsed_poe2: false });
+      // 未釘住時每次載入都從收合開始
+      const wrapper = query('.pxd-sidebar-wrapper')!;
+      if (wrapper.classList.contains('collapsed')) query('[data-sidebar-action="expand"]')!.click();
+      await settle();
+      wrapper.getBoundingClientRect = () => new DOMRect(0, 0, 420, 800);
+      const target = document.createElement('div');
+      target.className = 'search-bar';
+      target.getBoundingClientRect = () => new DOMRect(left, 50, 40, 40);
+      document.body.appendChild(target);
 
-    const expandBtn = query('[data-sidebar-action="expand"]')!;
-    expandBtn.getBoundingClientRect = () =>
-      ({ top: 140, bottom: 174, left: -50, right: 14, width: 64, height: 34 }) as DOMRect;
-
-    await clickNext();
-    await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-    await settle();
-
-    // 直接收合為真實 14px 微縮拉耳（不再強制 data-peek-expanded），且不播假游標動畫
-    expect(mockStorage.isCollapsed_poe2).toBe(true);
-    expect(expandBtn.getAttribute('data-peek-expanded')).toBeNull();
-    expect(queryDoc('[data-page-guide-cursor]')).toBeNull();
-    expect(queryDoc('[data-setup-action="replay-collapse-demo"]')).toBeNull();
-    // 允許移入與上下拖曳拉耳，同時以側欄下方的無挖洞黑幕 100% 擋住背後官方頁面
-    expect(queryDoc('[data-page-guide-blocker]')).toBeNull();
-    expect(query('[data-page-guide-underlay-blocker]')).not.toBeNull();
-    // 靜態上下拖曳軌道與就地標註卡片
-    expect(queryDoc('[data-page-guide-collapse-track="upper"]')).not.toBeNull();
-    expect(queryDoc('[data-page-guide-collapse-track="lower"]')).not.toBeNull();
-    expect(queryDoc('[data-page-guide-collapse-callout]')?.textContent).toContain(
-      '移入滑出 · 點擊展開 · 上下拖曳',
-    );
-
-    // 回到上一步（指向側欄）時自動展開並清除軌道標註
-    queryDoc('[data-page-guide-action="previous"]')!.click();
-    await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-    await settle();
-    expect(mockStorage.isCollapsed_poe2).toBe(false);
-    expect(queryDoc('[data-page-guide-collapse-callout]')).toBeNull();
-    expect(queryDoc('[data-page-guide-collapse-track="upper"]')).toBeNull();
-  });
-
-  it('toggles result features from the mock result steps', async () => {
-    snapshot = { ...snapshot, displayLocale: 'en' };
-    await mountSidebar({ isCollapsed_poe2: false });
-    await usePageGuide().startTour('results');
-    await settle();
-    await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
-    expect(queryDoc('[data-setup-kind="result-features"]')).not.toBeNull();
-    expect(queryDoc('[data-poexd-guide-mock]')).not.toBeNull();
-    // 進到官方頁面步驟時自動收合側邊欄，讓示意結果列有完整視窗空間
-    expect(mockStorage.isCollapsed_poe2).toBe(true);
-
-    queryDoc('[data-setup-feature="enableResultPobCopy"]')!.click();
-    await settle();
-    expect(updatePreferencesSpy).toHaveBeenCalledWith({ enableResultPobCopy: false });
-
-    // 中途略過導覽時，自動恢復回導覽前的展開狀態
-    queryDoc('[data-page-guide-action="skip"]')!.click();
-    await settle();
-    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
-    expect(mockStorage.isCollapsed_poe2).toBe(false);
-  });
-
-  it('shows per-icon callouts beside each sidebar nav button on the sidebar step', async () => {
-    await mountSidebar({ isCollapsed_poe2: false });
-    const nav = query('.sidebar-nav')!;
-    nav.getBoundingClientRect = () =>
-      ({ top: 0, bottom: 800, left: 320, right: 368, width: 48, height: 800 }) as DOMRect;
-    nav.querySelectorAll('button').forEach((btn, idx) => {
-      const top = 20 + idx * 48;
-      (btn as HTMLElement).getBoundingClientRect = () =>
-        ({ top, bottom: top + 36, left: 326, right: 362, width: 36, height: 36 }) as DOMRect;
-    });
-
-    await usePageGuide().startTour('sidebar');
-    await settle();
-    expect(bubbleTitle()).toBe('側邊欄功能');
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-    await settle();
-
-    const callouts = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-page-guide-callout]'),
-    );
-    expect(callouts.length).toBeGreaterThanOrEqual(6);
-    expect(callouts.map((el) => el.dataset.calloutId)).toContain('bookmark');
-    expect(callouts.map((el) => el.dataset.calloutId)).toContain('pob-build');
-    expect(callouts.map((el) => el.dataset.calloutId)).toContain('live-search');
-    expect(callouts[0]!.style.left).toBe('380px');
-
-    // 模擬不同字長的分頁標註：量測後應統一為相同寬度、標題欄寬與高度
-    callouts.forEach((el, idx) => {
-      const titleW = 50 + idx * 10;
-      const descW = 100 + idx * 12;
-      const cardW = titleW + descW + 32;
-      el.getBoundingClientRect = () =>
-        ({
-          top: 0,
-          bottom: 32,
-          left: 380,
-          right: 380 + cardW,
-          width: cardW,
-          height: 32,
-        }) as DOMRect;
-      const titleEl = el.querySelector<HTMLElement>('[data-callout-title]')!;
-      const descEl = el.querySelector<HTMLElement>('[data-callout-desc]')!;
-      titleEl.getBoundingClientRect = () =>
-        ({ top: 0, bottom: 18, left: 0, right: titleW, width: titleW, height: 18 }) as DOMRect;
-      descEl.getBoundingClientRect = () =>
-        ({ top: 0, bottom: 18, left: 0, right: descW, width: descW, height: 18 }) as DOMRect;
-    });
-    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-    await settle();
-
-    const widths = new Set(callouts.map((el) => el.style.width));
-    const cols = new Set(callouts.map((el) => el.style.gridTemplateColumns));
-    const heights = new Set(callouts.map((el) => el.style.minHeight));
-    expect(widths.size).toBe(1);
-    expect(cols.size).toBe(1);
-    expect(heights.size).toBe(1);
-    expect(callouts[0]!.style.width).not.toBe('');
-  });
+      await usePageGuide().pointAt('search-input', '智慧搜尋');
+      await settle();
+      expect(wrapper.classList.contains('invisible')).toBe(aside);
+      await usePageGuide().stop();
+      await settle();
+      expect(wrapper.classList.contains('invisible')).toBe(false);
+      expect(mockStorage.isCollapsed_poe2).toBe(false);
+    },
+  );
 
   it('shows the update notice across all tabs without collapsed hint dot and dismisses it once closed', async () => {
     const versionUpdate = {
@@ -388,7 +282,6 @@ describe('Sidebar first-install onboarding', () => {
 
     query('[data-sidebar-action="expand"]')!.click();
     await settle();
-    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
 
     const notice = query('[data-onboarding-update]');
     expect(notice).not.toBeNull();

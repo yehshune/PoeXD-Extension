@@ -86,7 +86,7 @@ vi.mock('@/components/sidebar/pob-build/PobBuildPane.vue', () => ({
 vi.mock('@/components/sidebar/pinned-items/PinnedItemPane.vue', () => ({
   default: createPaneStub('pinned-items'),
 }));
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({ default: createPaneStub('tools') }));
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({ default: createPaneStub('tools') }));
 vi.mock('@/components/sidebar/SettingsPane.vue', () => ({ default: createPaneStub('settings') }));
 vi.mock('@/components/sidebar/FilterPane.vue', () => ({
   default: defineComponent({ name: 'StubFilterPane', setup: () => () => h('div') }),

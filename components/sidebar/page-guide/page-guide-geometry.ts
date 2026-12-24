@@ -18,13 +18,6 @@ export interface GuideBubblePosition {
   placement: GuidePlacement;
 }
 
-export interface PlaceGuideBubbleOptions {
-  /** 優先擺在目標左右側（例如寬矮視窗與示意結果卡並排時） */
-  preferSide?: boolean;
-  /** 退回重疊擺放時優先避開的關鍵區域（例如聚光燈內實際高亮的按鈕或詞綴框） */
-  avoidRect?: GuideRect | null;
-}
-
 const VIEWPORT_MARGIN = 8;
 
 function clamp(value: number, min: number, max: number): number {
@@ -67,32 +60,15 @@ export function clampGuideRectToViewport(rect: GuideRect, viewport: GuideSize): 
   };
 }
 
-/** 合併多個元素的矩形外框（例如同時框住 T 按鈕與展開的選單）。 */
-export function unionGuideRects(rects: readonly GuideRect[]): GuideRect | null {
-  if (rects.length === 0) return null;
-  let top = Infinity;
-  let left = Infinity;
-  let right = -Infinity;
-  let bottom = -Infinity;
-  for (const r of rects) {
-    top = Math.min(top, r.top);
-    left = Math.min(left, r.left);
-    right = Math.max(right, r.left + r.width);
-    bottom = Math.max(bottom, r.top + r.height);
-  }
-  return { top, left, width: right - left, height: bottom - top };
-}
-
 /**
  * 說明框擺在目標下方，放不下就上方，再不行就左右（例如側欄的直立導覽列）；
- * 沒有目標時置中。四個方向都放不下時，選擇與目標（及指定避讓區）重疊面積最小的方位。結果一律夾在視窗內。
+ * 沒有目標時置中。四個方向都放不下時，選擇與目標重疊面積最小的方位。結果一律夾在視窗內。
  */
 export function placeGuideBubble(
   target: GuideRect | null,
   bubble: GuideSize,
   viewport: GuideSize,
   gap = 12,
-  options?: PlaceGuideBubbleOptions,
 ): GuideBubblePosition {
   const maxLeft = viewport.width - bubble.width - VIEWPORT_MARGIN;
   const maxTop = viewport.height - bubble.height - VIEWPORT_MARGIN;
@@ -123,9 +99,8 @@ export function placeGuideBubble(
   const fitsRight = right + bubble.width <= viewport.width - VIEWPORT_MARGIN;
   const fitsLeft = left >= VIEWPORT_MARGIN;
 
-  // 高目標（如展開的階級選單或直立導覽列）或指定並排模式時優先放左右，避免硬塞下方或重疊
-  const isTallTarget = target.height >= viewport.height * 0.4;
-  const preferSide = Boolean(options?.preferSide || isTallTarget);
+  // 高目標優先放左右，避免硬塞下方或重疊
+  const preferSide = target.height >= viewport.height * 0.4;
   if (preferSide) {
     if (fitsRight && fitsLeft) {
       const rightSpace = viewport.width - (target.left + target.width);
@@ -161,10 +136,8 @@ export function placeGuideBubble(
   const order: readonly Exclude<GuidePlacement, 'center'>[] = preferSide
     ? ['right', 'left', 'bottom', 'top']
     : ['bottom', 'right', 'left', 'top'];
-  const avoidRect = options?.avoidRect ?? null;
 
   let best = candidatesByPlacement[order[0]!];
-  let bestAvoidOverlap = Infinity;
   let bestTargetOverlap = Infinity;
   for (const placement of order) {
     const candidate = candidatesByPlacement[placement];
@@ -174,14 +147,9 @@ export function placeGuideBubble(
       width: bubble.width,
       height: bubble.height,
     };
-    const avoidOverlap = avoidRect ? rectOverlapArea(box, avoidRect) : 0;
     const targetOverlap = rectOverlapArea(box, target);
-    if (
-      avoidOverlap < bestAvoidOverlap ||
-      (avoidOverlap === bestAvoidOverlap && targetOverlap < bestTargetOverlap)
-    ) {
+    if (targetOverlap < bestTargetOverlap) {
       best = candidate;
-      bestAvoidOverlap = avoidOverlap;
       bestTargetOverlap = targetOverlap;
     }
   }

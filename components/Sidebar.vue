@@ -15,7 +15,7 @@ import BookmarkPane from './sidebar/BookmarkPane.vue';
 import FilterPane from './sidebar/FilterPane.vue';
 import HistoryPane from './sidebar/HistoryPane.vue';
 import StatGroupTemplatePane from './sidebar/stat-group-templates/StatGroupTemplatePane.vue';
-import ToolsPane from './sidebar/ToolsPane.vue';
+import FeatureGuidePane from './sidebar/FeatureGuidePane.vue';
 import PobBuildPane from './sidebar/pob-build/PobBuildPane.vue';
 import { defaultPobDataLoader, schedulePobIdlePrewarm } from './sidebar/pob-build/pob-data-loader';
 import PinnedItemPane from './sidebar/pinned-items/PinnedItemPane.vue';
@@ -27,11 +27,12 @@ import UpdateNotice from './sidebar/UpdateNotice.vue';
 import WelcomeCard from './sidebar/onboarding/WelcomeCard.vue';
 import SeasonalHeaderEffect from './sidebar/seasonal/SeasonalHeaderEffect.vue';
 import SidebarNavRail, { type LiveSearchPrimaryTab } from './sidebar/layout/SidebarNavRail.vue';
+import type { FeatureGuideDestination } from './sidebar/feature-guide/feature-guides';
 import { SIDEBAR_NAV_TABS } from './sidebar/sidebar-module-presentation';
 import SidebarGlobalDialog from './sidebar/layout/SidebarGlobalDialog.vue';
 import TierDropdownHost from './injected/TierDropdownHost.vue';
 import PageGuideHost from './sidebar/page-guide/PageGuideHost.vue';
-import { usePageGuide, type FilterPaneDemoHandle } from './sidebar/page-guide/usePageGuide';
+import { usePageGuide } from './sidebar/page-guide/usePageGuide';
 import { FONT_SIZE_SCALE_PREVIEW_KEY } from './sidebar/settings/font-size-preview';
 import StatGroupTemplateHost from './injected/StatGroupTemplateHost.vue';
 import MercenaryPickerHost from './injected/mercenary/MercenaryPickerHost.vue';
@@ -102,7 +103,6 @@ const appVersion = resolveExtensionVersion();
 const version = getPoeVersion();
 
 const sidebarWrapperEl = useTemplateRef<HTMLElement>('sidebarWrapperEl');
-const filterPaneRef = useTemplateRef<FilterPaneDemoHandle>('filterPaneRef');
 const affixHeaderSlotRef = useTemplateRef<HTMLElement>('affixHeaderSlotRef');
 
 const primaryActiveTab = shallowRef<LiveSearchPrimaryTab>('connections');
@@ -214,10 +214,16 @@ const stopSettingsReadyWatch = watchEffectOnce(() => {
 });
 
 const pageGuide = usePageGuide();
-const affixDemoMode = computed(() => pageGuide.demoState.affixMode);
 
-// 未釘住時是浮在頁面上的抽屜；頁面導覽進行中會一邊開著側邊欄一邊指頁面，不收起
+// 未釘住時是浮在頁面上的抽屜；指出頁面位置或顯示預覽時不收起
 const isFloating = computed(() => !sidebarPinned.value && !isCollapsed.value);
+/** 浮著的側邊欄蓋住正在指出的位置時先讓開，指完就回來；不改收合狀態 */
+const isSteppingAside = computed(() => {
+  const target = pageGuide.element.value?.getBoundingClientRect();
+  const own = sidebarWrapperEl.value?.getBoundingClientRect();
+  if (!isFloating.value || !target || !own) return false;
+  return target.left < own.right && target.right > own.left;
+});
 useSidebarOverlayDismiss({
   active: () => isFloating.value && pageGuide.state.mode === 'idle',
   host: () => {
@@ -260,10 +266,10 @@ const openSettingsSection = (section: SettingsSectionId, rowId?: string) => {
   };
 };
 
-// 設定頁的暫停提示：切到工具與資訊並捲到功能狀態
+// 功能說明與設定頁的暫停提示：切到系統設定並捲到底部的功能狀態
 const featureStatusRequest = shallowRef(0);
 const openFeatureStatus = () => {
-  setActiveTab('tools');
+  setActiveTab('settings');
   featureStatusRequest.value += 1;
 };
 
@@ -288,6 +294,12 @@ const handleOpenMarketAnalytics = async () => {
   } catch (err) {
     console.error('[PoeXD Sidebar] 開啟市集統計失敗:', err);
   }
+};
+
+const openGuideDestination = (destination: FeatureGuideDestination) => {
+  if (destination.kind === 'tab') setActiveTab(destination.tab);
+  else if (destination.page === 'live-search') void handleOpenLiveSearch();
+  else void handleOpenMarketAnalytics();
 };
 
 const handleOpenCustomSearch = () => {
@@ -331,7 +343,6 @@ const {
   handleTypeDialogOpenChange,
 } = useAffixModalHost({
   pageRole: () => pageRole,
-  affixDemoMode,
   isSharedDialogOpen,
 });
 
@@ -340,25 +351,11 @@ useSidebarExternalCommands({
   isCollapsed,
   toggleCollapse,
   isReady: sidebarStateReady,
-  canToggle: () => pageGuide.state.mode === 'idle',
 });
 
-// 頁面導覽工作階段：只注入薄殼層 host adapter，所有導覽狀態、示範與偏好同步均由 PageGuideSession 擁有
-const attachPageGuideHost = () => {
-  pageGuide.attachHost({
-    preferences: getPreferencesModule() ?? null,
-    isCollapsed: () => isCollapsed.value,
-    toggleCollapse,
-    openAffixModal: () => openAffixModal(0),
-    closeAffixModal: closeModal,
-    getFilterPaneHandle: () => filterPaneRef.value,
-    getSidebarRoot: () =>
-      (sidebarWrapperEl.value?.getRootNode() as ParentNode | null) ??
-      (portalTarget?.getRootNode() as ParentNode | null) ??
-      document,
-    getPoeVersion: () => version,
-  });
-};
+// 指出位置與示意結果預覽需要偏好設定
+const attachPageGuideHost = () =>
+  pageGuide.attachHost({ preferences: getPreferencesModule() ?? null });
 attachPageGuideHost();
 
 watch([activeTab, isCollapsed], ([tab, collapsed]) => {
@@ -423,7 +420,7 @@ onUnmounted(() => {
         aria-hidden="true"
       ></div>
 
-      <!-- 頁面導覽置於 .pxd-sidebar-wrapper 之前（同在 #poexd-app-root），讓底層黑幕自然排在側欄與拉耳之下，維持單一 Portal 契約 -->
+      <!-- 在頁面上指出位置的外框，與設定頁的示意結果預覽 -->
       <PageGuideHost v-if="pageRole === 'normal'" :portal-target="portalTarget" />
 
       <div
@@ -433,6 +430,7 @@ onUnmounted(() => {
           collapsed: isCollapsed,
           'pxd-sidebar-floating shadow-xl': isFloating,
           'settings-pending invisible': !areSettingsReady,
+          invisible: isSteppingAside,
           'pointer-events-none': showCollapsedTab,
         }"
         :data-collapse-animation="collapseAnimation ?? undefined"
@@ -642,11 +640,13 @@ onUnmounted(() => {
                   v-if="isTabMounted('settings')"
                   v-show="activeTab === 'settings'"
                   :focus-request="settingsFocusRequest"
+                  :active="!isCollapsed && activeTab === 'settings'"
+                  :feature-status-request="featureStatusRequest"
                   @ready="settingsPaneReady = true"
                   @open-feature-status="openFeatureStatus"
                 />
 
-                <!-- Outer-scroll pane: Tools 由外層 ScrollArea 擁有 scrolling -->
+                <!-- Outer-scroll pane: 功能說明由外層 ScrollArea 擁有 scrolling -->
                 <ScrollAreaRoot
                   v-show="activeTab === 'tools'"
                   data-sidebar-outer-scroll
@@ -655,12 +655,13 @@ onUnmounted(() => {
                   <ScrollAreaViewport
                     class="h-full w-full min-h-0 p-[var(--pxd-pane-padding)] pb-[var(--pxd-pane-scroll-end-space)]"
                   >
-                    <ToolsPane
+                    <FeatureGuidePane
                       v-if="isTabMounted('tools')"
                       v-show="activeTab === 'tools'"
-                      :active="activeTab === 'tools'"
-                      :feature-status-request="featureStatusRequest"
+                      :active="!isCollapsed && activeTab === 'tools'"
                       @open-setting="openSettingsSection($event.section, $event.rowId)"
+                      @open-destination="openGuideDestination"
+                      @open-feature-status="openFeatureStatus"
                     />
                   </ScrollAreaViewport>
                   <ScrollBar />
@@ -707,21 +708,12 @@ onUnmounted(() => {
           :open="isModalOpen"
           :modal="false"
           :unmount-on-hide="false"
-          @update:open="
-            (open) => {
-              if (!affixDemoMode) setAffixDialogOpen(open);
-            }
-          "
+          @update:open="setAffixDialogOpen"
         >
           <DialogContent
             placement="inset"
             data-sidebar-dialog="affix"
-            :data-guide-demo="affixDemoMode ? 'true' : undefined"
-            :inert="affixDemoMode || undefined"
-            :class="[
-              'left-[var(--poexd-affix-panel-left,0px)] inset-y-0 flex h-auto max-h-none w-[var(--poexd-affix-panel-width,100vw)] max-w-none flex-col gap-0 rounded-none p-0',
-              affixDemoMode ? 'pointer-events-none select-none' : '',
-            ]"
+            class="left-[var(--poexd-affix-panel-left,0px)] inset-y-0 flex h-auto max-h-none w-[var(--poexd-affix-panel-width,100vw)] max-w-none flex-col gap-0 rounded-none p-0"
             close-class="right-[var(--pxd-pane-padding)] top-[var(--pxd-space-sm)]"
             @pointer-down-outside="(e) => e.preventDefault()"
             @interact-outside="(e) => e.preventDefault()"
@@ -745,7 +737,6 @@ onUnmounted(() => {
               <!-- 詞綴選擇器很重（數百個詞綴列與詞綴字典）：第一次用到才掛載，之後關閉也保留狀態 -->
               <FilterPane
                 v-if="isAffixPaneMounted"
-                ref="filterPaneRef"
                 :target-group-index="targetGroupIndex"
                 :is-open="isModalOpen"
                 :header-portal-target="affixHeaderSlotRef"

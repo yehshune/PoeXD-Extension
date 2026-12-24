@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { compileStyle, parse } from 'vue/compiler-sfc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, reactive, type App } from 'vue';
+import { createApp, h, nextTick, type App } from 'vue';
 import { createBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace';
 import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
 import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';
@@ -127,13 +127,6 @@ describe('Issue #62: Scoped CSS :deep(), search collapse debounce, and TierDropd
     });
 
     it('renders without mutating slotTuningMap and prunes tuning/open state when slots disappear', async () => {
-      const demoState = reactive({
-        tierMenuSlotKey: null as string | null,
-        tierTriggerSlotKey: null as string | null,
-        affixMode: false,
-        affixHoveredModId: null as string | null,
-      });
-
       const onSelect = vi.fn();
       const slotDesc = {
         key: 'slot-1',
@@ -147,7 +140,7 @@ describe('Issue #62: Scoped CSS :deep(), search collapse debounce, and TierDropd
       syncTierSlots([slotDesc]);
 
       app = createApp({
-        render: () => h(TierDropdownHost, { demoState }),
+        render: () => h(TierDropdownHost),
       });
       app.mount(hostContainer);
       await nextTick();
@@ -156,7 +149,7 @@ describe('Issue #62: Scoped CSS :deep(), search collapse debounce, and TierDropd
       expect(trigger).not.toBeNull();
       expect(trigger?.getAttribute('data-tier-active')).toBeNull();
 
-      // Open menu via demoState, click a tier to populate slotTuningMap and mark slot active
+      // Open the menu and click a tier to populate slotTuningMap and mark slot active
       trigger!.click();
       await nextTick();
       await new Promise((r) => setTimeout(r, 40));
@@ -183,13 +176,6 @@ describe('Issue #62: Scoped CSS :deep(), search collapse debounce, and TierDropd
         '[data-tier-slot-key="slot-1"]',
       );
       expect(reopenedTrigger?.getAttribute('data-tier-active')).toBeNull();
-    });
-
-    it('never calls usePageGuide() inside computed() in TierDropdownHost or FilterPane', () => {
-      const tierSource = readFileSync('components/injected/TierDropdownHost.vue', 'utf8');
-      const filterSource = readFileSync('components/sidebar/FilterPane.vue', 'utf8');
-      expect(tierSource).not.toMatch(/computed\s*\([^)]*usePageGuide\s*\(/);
-      expect(filterSource).not.toMatch(/computed\s*\([^)]*usePageGuide\s*\(/);
     });
   });
 });
