@@ -30,14 +30,16 @@ export function isSearchStateRequest(
   }
 }
 
+export function clearSearchStateRateLimit(doc: Document): void {
+  delete doc.documentElement.dataset.poexdSearchStateRateLimited;
+}
+
 /** 記下最近一次讀取搜尋條件的結果；不是限流時清除紀錄 */
 export function recordSearchStateResponse(doc: Document, response: Response): void {
-  const { dataset } = doc.documentElement;
-  if (response.status === 429) {
-    dataset.poexdSearchStateRateLimited = response.headers.get('retry-after') ?? '';
-  } else {
-    delete dataset.poexdSearchStateRateLimited;
-  }
+  clearSearchStateRateLimit(doc);
+  if (response.status !== 429) return;
+  doc.documentElement.dataset.poexdSearchStateRateLimited =
+    response.headers.get('retry-after') ?? '';
 }
 
 export function readSearchStateRateLimit(doc: Document): SearchStateRateLimit | null {

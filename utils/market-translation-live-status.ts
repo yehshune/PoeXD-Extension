@@ -44,3 +44,13 @@ export function writeMarketTranslationLiveStatus(
 export function clearMarketTranslationLiveStatus(doc: Document): void {
   doc.documentElement.removeAttribute(MARKET_TRANSLATION_LIVE_ATTR);
 }
+
+/** 狀態改變時通知；兩個 world 都可能是寫入的一方。回傳取消訂閱 */
+export function watchMarketTranslationLiveStatus(doc: Document, onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(doc.documentElement, {
+    attributes: true,
+    attributeFilter: [MARKET_TRANSLATION_LIVE_ATTR],
+  });
+  return () => observer.disconnect();
+}

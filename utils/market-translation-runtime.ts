@@ -9,6 +9,7 @@ import { resolveStoredDisplayLocale } from './preferences-contract';
 import {
   clearMarketTranslationLiveStatus,
   readMarketTranslationLiveStatus,
+  watchMarketTranslationLiveStatus,
   writeMarketTranslationLiveStatus,
 } from './market-translation-live-status';
 import {
@@ -277,31 +278,54 @@ export async function startMarketTranslationRuntime(
     );
   };
 
+  /** 等 MAIN world 換好官方資料；失敗、逾時或停止執行期時為 false */
+  const waitForApplied = () =>
+    new Promise<boolean>((resolve) => {
+      const finish = (applied: boolean) => {
+        clearTimeout(timer);
+        stopWatching();
+        resolve(applied);
+      };
+      const check = () => {
+        const status = readMarketTranslationLiveStatus(deps.doc)?.status;
+        if (status !== 'applying') finish(status === 'applied');
+      };
+      const timer = setTimeout(() => finish(false), LIVE_ENABLE_TIMEOUT_MS);
+      const stopWatching = watchMarketTranslationLiveStatus(deps.doc, check);
+      addCleanup(() => finish(false));
+      check();
+    });
+
   /** 開頁時沒啟用：之後偏好改成需要漢化時載入字典並套用到目前頁面，失敗可再試 */
   const enableOnPreferenceChange = () => {
     let busy = false;
-    let activated = false;
+    let posted = false;
     const tryEnable = async () => {
       busy = true;
       writeMarketTranslationLiveStatus(deps.doc, { status: 'applying' });
       try {
-        const target = await readTranslationTarget(deps);
+        let target = await readTranslationTarget(deps);
+        let loaded: LoadedTranslation | null = null;
+        while (target && !loaded && !stopped) {
+          const candidate = await loadTranslation(deps, cache, target);
+          // 載入期間使用者可能又改了語言或關掉漢化，以最新的偏好為準
+          const current = await readTranslationTarget(deps);
+          if (current?.locale === target.locale && current.bilingual === target.bilingual) {
+            loaded = candidate;
+          }
+          target = current;
+        }
         if (stopped) return;
-        if (!target) {
+        if (!loaded) {
           clearMarketTranslationLiveStatus(deps.doc);
           return;
         }
-        const loaded = await loadTranslation(deps, cache, target);
-        if (stopped) return;
         latest = createPayloadMessage(loaded.payload);
+        posted = true;
         deps.post(latest);
-        activated = true;
-        activate(loaded);
-        const timer = setTimeout(() => {
-          if (readMarketTranslationLiveStatus(deps.doc)?.status !== 'applying') return;
-          writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });
-        }, LIVE_ENABLE_TIMEOUT_MS);
-        addCleanup(() => clearTimeout(timer));
+        // 官方介面沒有換成中文時，結果列與通知也維持英文
+        if (await waitForApplied()) activate(loaded);
+        else if (!stopped) writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });
       } catch (error) {
         console.warn('[PoeXD] 市集漢化套用到目前頁面失敗，需要重新整理:', error);
         if (!stopped) writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });
@@ -311,7 +335,7 @@ export async function startMarketTranslationRuntime(
     };
     addCleanup(
       deps.subscribeStorage((changes) => {
-        if (stopped || busy || activated) return;
+        if (stopped || busy || posted) return;
         if (changes.marketTranslation?.newValue === false) {
           clearMarketTranslationLiveStatus(deps.doc);
           return;
