@@ -320,6 +320,11 @@ describe('Sidebar first-install onboarding', () => {
     const notice = query('[data-onboarding-update]');
     expect(notice).not.toBeNull();
     expect(notice!.textContent).toContain('v2.0.0');
+    // 預設只有一行，點開才列出新功能與改版說明連結
+    expect(query('[data-onboarding-highlight]')).toBeNull();
+    expect(query('[data-onboarding-action="release-notes"]')).toBeNull();
+    query('[data-onboarding-action="toggle-update"]')!.click();
+    await settle();
     const releaseLink = query(
       '[data-onboarding-action="release-notes"]',
     ) as HTMLAnchorElement | null;
@@ -356,10 +361,15 @@ describe('Sidebar first-install onboarding', () => {
       isCollapsed_poe2: false,
     });
     await settle();
+    const toggle = () => query('[data-onboarding-action="toggle-update"]')!;
+    expect(toggle().textContent).toContain('3 項新功能');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    toggle().click();
+    await settle();
     expect(document.querySelectorAll('[data-onboarding-highlight]')).toHaveLength(3);
     expect(query('[data-onboarding-update]')!.textContent).toContain('勾選後直接加入搜尋條件');
 
-    // Jumps open the matching settings section and keep the notice visible
+    // Jumps open the matching settings section and collapse the notice back to one line
     query('[data-sidebar-tab="history"]')!.click();
     await settle();
     query('[data-onboarding-highlight="sidebar-pinning"]')!.click();
@@ -368,6 +378,10 @@ describe('Sidebar first-install onboarding', () => {
     expect(query('[data-test-settings-focus]')!.getAttribute('data-test-settings-focus')).toBe(
       'pageLayout:1',
     );
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(query('[data-onboarding-highlight]')).toBeNull();
+    toggle().click();
+    await settle();
     query('[data-onboarding-highlight="sidebar-pinning"]')!.click();
     await settle();
     // Clicking the same jump again issues a new request so the section re-highlights
@@ -388,6 +402,8 @@ describe('Sidebar first-install onboarding', () => {
       },
       isCollapsed_poe2: false,
     });
+    await settle();
+    query('[data-onboarding-action="toggle-update"]')!.click();
     await settle();
     query('[data-onboarding-highlight="affix-selector"]')!.click();
     await settle();
