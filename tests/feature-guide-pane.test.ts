@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, shallowRef, type App } from 'vue';
 import FeatureGuidePane from '@/components/sidebar/FeatureGuidePane.vue';
 import SettingsPane from '@/components/sidebar/SettingsPane.vue';
-import { FEATURE_GUIDES } from '@/components/sidebar/feature-guide/feature-guides';
+import {
+  FEATURE_GUIDES,
+  type FeatureGuideRequest,
+} from '@/components/sidebar/feature-guide/feature-guides';
 import { usePageGuide } from '@/components/sidebar/page-guide/usePageGuide';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import { pageFeatureHealth } from '@/utils/page-feature-health';
@@ -145,9 +148,8 @@ describe('FeatureGuidePane', () => {
       enableFilterTilde: false,
     });
     expect(inItem('smart-search', '[data-guide-status="off"]')).not.toBeNull();
-    // 關閉後頁面上沒有東西可指，只留更多設定
+    // 關閉後頁面上沒有東西可指
     expect(inItem('smart-search', '[data-guide-action="point"]')).toBeNull();
-    expect(inItem('smart-search', '[data-guide-action="setting"]')).not.toBeNull();
   });
 
   it('可在頁面上指出、打開分頁或前往設定', async () => {
@@ -156,9 +158,13 @@ describe('FeatureGuidePane', () => {
     await open('tier-helper');
     inItem('tier-helper', '[data-guide-action="point"]')!.click();
     expect(pointAt).toHaveBeenCalledWith('tier-trigger', expect.any(String));
-    inItem('tier-helper', '[data-guide-action="setting"]')!.click();
+    // 設定頁只有同一個開關時不顯示「更多設定」
+    expect(inItem('tier-helper', '[data-guide-action="setting"]')).toBeNull();
+
+    await open('price-comparison');
+    inItem('price-comparison', '[data-guide-action="setting"]')!.click();
     expect(events.onOpenSetting).toHaveBeenCalledWith(
-      expect.objectContaining({ rowId: 'enable-tier-helper' }),
+      expect.objectContaining({ rowId: 'enable-price-comparison' }),
     );
 
     await open('history');
@@ -184,7 +190,26 @@ describe('FeatureGuidePane', () => {
     expect(inItem('pob-copy', '[data-guide-note]')?.textContent).toContain('搜尋後才會出現');
   });
 
-  it('每一項的「更多設定」都對得上設定頁的列', async () => {
+  it('設定頁的「看用法」會清掉搜尋並展開指定項目', async () => {
+    const openRequest = shallowRef<FeatureGuideRequest | null>(null);
+    store.current = { ...DEFAULT_PREFERENCES };
+    app = createApp({ render: () => h(FeatureGuidePane, { openRequest: openRequest.value }) });
+    app.mount(container);
+    await settle();
+    await search('不存在的功能');
+    openRequest.value = { id: 'pob-copy', seq: 1 };
+    await settle();
+    expect(inItem('pob-copy', 'ol')).not.toBeNull();
+
+    // 使用者自己收起後，同一項可以再打開一次
+    await open('pob-copy');
+    expect(inItem('pob-copy', 'ol')).toBeNull();
+    openRequest.value = { id: 'pob-copy', seq: 2 };
+    await settle();
+    expect(inItem('pob-copy', 'ol')).not.toBeNull();
+  });
+
+  it('每一項都對得上設定頁的列', async () => {
     window.history.replaceState(null, '', '/trade2/search/poe2/Standard');
     store.current = { ...DEFAULT_PREFERENCES };
     const focusRequest = shallowRef<SettingsFocusRequest | null>(null);

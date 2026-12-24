@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, ref, type App } from 'vue';
+import { createApp, defineComponent, h, nextTick, provide, ref, type App } from 'vue';
+import { OPEN_FEATURE_GUIDE_KEY } from '@/components/sidebar/feature-guide/feature-guides';
 import PageGuideHost from '@/components/sidebar/page-guide/PageGuideHost.vue';
 import SettingsRow from '@/components/sidebar/settings/SettingsRow.vue';
 import PageGuideOfficialResult from '@/components/sidebar/page-guide/PageGuideOfficialResult.vue';
@@ -18,7 +19,7 @@ import {
 import { removeLeftActionsByClass } from '@/entrypoints/content/logic/result-left-actions';
 import { removeAllResultEnhancementStyles } from '@/entrypoints/content/logic/result-enhancement-styles';
 import { createResultTranslator } from '@/utils/market-result-translator';
-import { resetI18nStateForTests, setActiveDisplayLocalePreference } from '@/utils/i18n';
+import { t, resetI18nStateForTests, setActiveDisplayLocalePreference } from '@/utils/i18n';
 import {
   DEFAULT_PREFERENCES,
   createInMemoryPreferencesStorage,
@@ -161,6 +162,30 @@ describe('SettingsRow guide button', () => {
 
     button.click();
     expect(pointAt).toHaveBeenCalledWith('result-price', '價格換算');
+  });
+
+  it('reuses the feature guide summary and links to it instead of repeating the usage', async () => {
+    const openGuide = vi.fn();
+    mountComponent(() =>
+      h(
+        defineComponent((_, { slots }) => {
+          provide(OPEN_FEATURE_GUIDE_KEY, openGuide);
+          return () => slots.default?.();
+        }),
+        () =>
+          h(SettingsRow, {
+            label: '找相似按鈕',
+            details: '釘選物品不受影響。',
+            controlId: 'enable-result-similar-search',
+          }),
+      ),
+    );
+    expect(container.querySelector('[data-settings-details]')!.textContent!.trim()).toBe(
+      `${t('guide.similarSearch.summary')}\n釘選物品不受影響。`,
+    );
+    expect(container.querySelector('[data-settings-guide]')).toBeNull();
+    container.querySelector<HTMLElement>('[data-settings-how-to]')!.click();
+    expect(openGuide).toHaveBeenCalledWith('similar-search');
   });
 
   it('is absent without a guide target', () => {

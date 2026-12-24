@@ -27,6 +27,15 @@ export const PAGE_GUIDE_TARGETS = {
     selectors: ['.poexd-affix-table-btn', '.poexd-category-select-btn'],
     needs: 'filters',
   },
+  // 傭兵選擇器用同一個按鈕 class，只能靠 data-test 分辨
+  'stat-group-template': {
+    selectors: ['[data-test="stat-group-template-trigger"]'],
+    needs: 'filters',
+  },
+  'send-to-console': {
+    selectors: ['.poexd-send-to-console-btn'],
+    needs: 'filters',
+  },
   'tier-trigger': {
     selectors: ['[data-poexd-page-guide-demo="true"] .poexd-tier-trigger', '.poexd-tier-trigger'],
     needs: 'stat-filter',
@@ -38,6 +47,10 @@ export const PAGE_GUIDE_TARGETS = {
   },
   'result-quick-filter': {
     selectors: ['.poexd-board-quick-filters'],
+    needs: 'results',
+  },
+  'result-pin': {
+    selectors: [`${RESULT_ROW} .poexd-pin-btn`],
     needs: 'results',
   },
   'result-price': {
@@ -83,7 +96,7 @@ export const PAGE_GUIDE_TARGETS = {
     needs: 'results',
   },
   'result-normalizer': {
-    selectors: [`${RESULT_ROW} .poexd-left-badges`, `${RESULT_ROW} .left`],
+    selectors: ['.poexd-total-controls'],
     needs: 'results',
   },
   'result-mod-en': {

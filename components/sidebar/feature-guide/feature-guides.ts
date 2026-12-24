@@ -1,4 +1,4 @@
-import type { Component } from 'vue';
+import type { Component, InjectionKey } from 'vue';
 import {
   Anvil,
   Blend,
@@ -34,6 +34,7 @@ export type FeatureGuideGroup = 'filters' | 'results' | 'sidebar';
 export interface FeatureGuideFigurePart {
   readonly kind: 'text' | 'muted' | 'button' | 'field' | 'check' | 'highlight';
   readonly textKey?: I18nKey;
+  readonly params?: Readonly<Record<string, string | number>>;
   /** 不需翻譯的文字，接在 textKey 前面 */
   readonly prefix?: string;
   readonly icon?: Component;
@@ -53,8 +54,10 @@ export interface FeatureGuide {
   readonly summaryKey: I18nKey;
   readonly stepKeys: readonly I18nKey[];
   readonly figure?: readonly (readonly FeatureGuideFigurePart[])[];
-  /** 開關會一起切換 setting.keys；「更多設定」跳到同一列 */
+  /** 開關會一起切換 setting.keys */
   readonly setting: FeatureSetting;
+  /** 設定頁除了開關還有其他選項時，才顯示「更多設定」 */
+  readonly hasMoreSettings?: true;
   /** 對應的頁內功能，用來顯示暫停或尚未出現的原因 */
   readonly feature?: PageFeatureId;
   readonly pointTarget?: PageGuideTargetId;
@@ -187,7 +190,18 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       'guide.resultQuickFilter.step2',
       'guide.resultQuickFilter.step3',
     ],
-    figure: [[{ kind: 'button', textKey: 'resultBoard.officialFilter.secondary', mark: 1 }]],
+    figure: [
+      [
+        { kind: 'button', textKey: 'resultBoard.officialFilter.secondary', mark: 1 },
+        {
+          kind: 'button',
+          textKey: 'resultBoard.officialFilter.sellerCountActive',
+          params: { count: 2 },
+          mark: 2,
+        },
+      ],
+      [{ kind: 'button', textKey: 'resultBoard.bulkSellers.action', mark: 3 }],
+    ],
     setting: resultRow('enable-result-quick-filter', 'sidebarModuleResultBoard'),
     feature: 'result-quick-filter',
     pointTarget: 'result-quick-filter',
@@ -224,6 +238,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       ],
     ],
     setting: resultRow('enable-price-comparison', 'enablePriceComparison'),
+    hasMoreSettings: true,
     feature: 'result-price',
     pointTarget: 'result-price',
   },
@@ -239,6 +254,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       [{ kind: 'text', textKey: 'settings.resultModHighlight.previewNormal' }],
     ],
     setting: resultRow('enable-result-mod-highlight', 'enableResultModHighlight'),
+    hasMoreSettings: true,
     feature: 'result-mod-highlight',
     pointTarget: 'result-mod-highlight',
   },
@@ -289,6 +305,12 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     labelKey: 'settings.itemNormalizer.label',
     summaryKey: 'guide.itemNormalizer.summary',
     stepKeys: ['guide.itemNormalizer.step1', 'guide.itemNormalizer.step2'],
+    figure: [
+      [
+        { kind: 'button', textKey: 'normalizer.btn.runeLabel', params: { label: '…' }, mark: 1 },
+        { kind: 'button', textKey: 'normalizer.sortShort.default', mark: 2 },
+      ],
+    ],
     setting: resultRow('enable-item-normalizer', 'enableItemNormalizer'),
     pointTarget: 'result-normalizer',
     version: 'poe2',
@@ -327,6 +349,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     ],
     setting: moduleRow('stat-group-template', 'sidebarModuleStatGroupTemplates'),
     feature: 'stat-group-button',
+    pointTarget: 'stat-group-template',
     opens: { kind: 'tab', tab: 'stat-group-template' },
   },
   {
@@ -339,11 +362,13 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     figure: [
       [{ kind: 'button', textKey: 'pobBuild.addBuildBtn', mark: 1 }],
       [
-        { kind: 'check', textKey: 'pobBuild.slot.mainHand', mark: 3 },
+        { kind: 'text', textKey: 'pobBuild.slot.mainHand' },
         { kind: 'button', textKey: 'pobBuild.searchCurrentBtn', mark: 2 },
       ],
+      [{ kind: 'check', textKey: 'pobBuild.slot.mainHand', mark: 3 }],
     ],
     setting: moduleRow('pob-build', 'sidebarModulePobBuild'),
+    hasMoreSettings: true,
     opens: { kind: 'tab', tab: 'pob-build' },
   },
   {
@@ -361,6 +386,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     ],
     setting: moduleRow('pinned-items', 'sidebarModulePinnedItems'),
     feature: 'result-pin',
+    pointTarget: 'result-pin',
     opens: { kind: 'tab', tab: 'pinned-items' },
   },
   {
@@ -373,6 +399,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     figure: [[{ kind: 'button', textKey: 'injectedControls.sendToConsole', mark: 1 }]],
     setting: moduleRow('live-search', 'sidebarModuleLiveSearch'),
     feature: 'send-to-console',
+    pointTarget: 'send-to-console',
     opens: { kind: 'page', page: 'live-search' },
   },
   {
@@ -386,3 +413,22 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     opens: { kind: 'page', page: 'market-analytics' },
   },
 ];
+
+const GUIDES_BY_SETTING_ROW: ReadonlyMap<string, FeatureGuide> = new Map(
+  FEATURE_GUIDES.map((guide) => [guide.setting.rowId, guide]),
+);
+
+/** 設定列對應的功能說明；沒有就是只在設定頁說明的選項 */
+export function featureGuideForSetting(rowId: string): FeatureGuide | undefined {
+  return GUIDES_BY_SETTING_ROW.get(rowId);
+}
+
+/** 由側邊欄提供：切到功能說明並展開指定項目 */
+export const OPEN_FEATURE_GUIDE_KEY: InjectionKey<(id: string) => void> =
+  Symbol('pxd-open-feature-guide');
+
+export interface FeatureGuideRequest {
+  readonly id: string;
+  /** 遞增，讓同一項可以重複要求 */
+  readonly seq: number;
+}

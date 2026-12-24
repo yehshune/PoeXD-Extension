@@ -149,8 +149,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   // Filter Shortcut
   'settings.filterShortcuts.label': 'Filter Shortcut Bar',
-  'settings.filterShortcuts.tooltip':
-    'Show one-click filter buttons above the search bar; click Edit to customize it in place',
   'filterShortcuts.title': 'Filter Shortcuts',
   'filterShortcuts.unavailable': 'Unavailable on this page',
   'filterShortcuts.minPlaceholder': 'Min',
@@ -310,13 +308,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   // Settings Pane - Trade Features
   'settings.tierHelper.label': 'Tier Quick Button',
   'settings.tierHelper.infoAria': 'Tier Quick Button info',
-  'settings.tierHelper.tooltip':
-    'Show a quick button next to stat rows to fill value ranges for a specific Tier',
 
   'settings.affixSelector.label': 'Affix Selector',
   'settings.affixSelector.infoAria': 'Affix Selector info',
-  'settings.affixSelector.tooltip':
-    'Enhance affix selection and filtering on the official search form',
   'settings.numberInputWheelGuard.label': 'Mouse wheel does not change number fields',
   'settings.numberInputWheelGuard.infoAria': 'Mouse wheel number field info',
   'settings.numberInputWheelGuard.tooltip':
@@ -331,16 +325,14 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.priceComparison.label': 'Price Conversion',
   'settings.priceComparison.infoAria': 'Price Conversion info',
   'settings.priceComparison.tooltip':
-    'Show inline converted prices next to listings in search results and pinned items (poe.ninja on International, official Currency Exchange on Taiwan; price sorting and filtering remain available when off)',
+    'Pinned items show it too. Rates come from poe.ninja on International and the official Currency Exchange on Taiwan. Price sorting and filtering still work when this is off.',
   'settings.priceConversionCurrency.label': 'Conversion currency',
   'settings.priceConversionCurrency.tooltip':
-    'Auto picks the most readable currency for each price. A fixed currency shows every converted price and Result Board total in that currency; prices already listed in it get no converted price',
+    'Auto picks the most readable currency for each price. A fixed currency is used for every converted price and total in search results and pinned items; prices already listed in it get no converted price',
   'settings.priceConversionCurrency.auto': 'Auto',
 
   'settings.resultModHighlight.label': 'Highlight Matched Affixes',
   'settings.resultModHighlight.infoAria': 'Highlight Matched Affixes info',
-  'settings.resultModHighlight.tooltip':
-    'Highlight affixes on search results that match your active stat filters',
   'settings.resultModHighlight.appearance.toggle': 'Customize highlight style & color',
   'settings.resultModHighlight.previewNormal': '+42% to Fire Resistance',
   'settings.resultModHighlight.previewMatched': '+108 to maximum Life',
@@ -362,32 +354,23 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModHighlight.color.option.violet': 'Violet',
   'settings.resultModQuickFilter.label': 'Result Affix Quick Filter',
   'settings.resultModQuickFilter.infoAria': 'Result Affix Quick Filter info',
-  'settings.resultModQuickFilter.tooltip':
-    'Show +AND / -NOT buttons when hovering result affixes to quickly add the mod to filters without auto-searching',
-  'settings.resultModRanges.label': 'Always Show Affix Tiers & Ranges',
-  'settings.resultModRanges.infoAria': 'Always Show Affix Tiers & Ranges info',
-  'settings.resultModRanges.tooltip':
-    'Keep prefix/suffix tiers (P/S) and numerical roll ranges (e.g. [33—37]) visible next to every result affix without hovering each line',
+  'settings.resultModRanges.label': 'Affix Tiers & Ranges',
   'settings.resultModHoverGuide.label': 'Affix Row Hover Guide',
   'settings.resultModHoverGuide.infoAria': 'Affix Row Hover Guide info',
   'settings.resultModHoverGuide.tooltip':
     'Highlight the hovered result affix row with a subtle band and warm gold left bar so your eyes can easily track from the left text to right-side tiers, ranges, and quick-filter buttons',
   'settings.resultExternalLinks.label': 'PoEDB Link',
   'settings.resultExternalLinks.infoAria': 'PoEDB Link info',
-  'settings.resultExternalLinks.tooltip':
-    'Show a DB button in the bottom-left corner when hovering a search result to open the item page on PoEDB',
   'settings.resultQuickFilter.label': 'Result filters and seller panel',
-  'settings.resultQuickFilter.tooltip':
-    'Show the secondary filter and seller count buttons beside the official result count. Narrow the results by mods, keyword, price and status without searching again; while the seller filter is on, sellers with several items are listed on the right of the results',
   'settings.resultQuickFilter.keywords': 'result board secondary filter seller count bulk sellers',
   'settings.resultSimilarSearch.label': 'Find Similar Button',
   'settings.resultSimilarSearch.infoAria': 'Find Similar Button info',
   'settings.resultSimilarSearch.tooltip':
-    'Show a Similar button in the top-left corner when hovering a rare equipment result to open the Similar Item Search panel; the entry in Pinned Items is not affected',
+    'You can still find similar items from Pinned Items when this is off.',
   'settings.resultPobCopy.label': 'Copy PoB Item Text',
   'settings.resultPobCopy.infoAria': 'Copy PoB Item Text info',
   'settings.resultPobCopy.tooltip':
-    'Show a PoB button in the bottom-left corner when hovering a search result to copy English item text for Path of Building; Taiwan and China realm pages are converted to English automatically',
+    'Taiwan and China realm pages are converted to English automatically.',
 
   'settings.pureBackground.label': 'Hide Official Page Background',
   'settings.pureBackground.infoAria': 'Hide Official Page Background info',
@@ -470,8 +453,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   'settings.itemNormalizer.label': 'Rune Override Calculator',
   'settings.itemNormalizer.infoAria': 'Rune Override Calculator info',
-  'settings.itemNormalizer.tooltip':
-    'Provide custom rune socket override calculation, socket potential badges, and live sorting above search results',
 
   // Settings Pane - Bookmarks & History local popovers
   'settings.bookmarkBtnPosition.label': 'Add Bookmark Button Position',
@@ -496,24 +477,20 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.modules.enabledCount': '{count} of {total} on',
   'settings.modules.item.live-search.label': 'Live search console button',
   'settings.modules.item.market-analytics.label': 'Market Analytics',
-  'settings.modules.item.bookmark.description':
-    'Save searches as bookmarks, organized by folder and league.',
   'settings.modules.item.history.description':
-    'Lists recent searches to reopen or bookmark. Turning it off also stops adding searches to history; existing history is kept.',
+    'Turning it off also stops adding searches to history; existing history is kept.',
   'settings.modules.item.stat-group-template.description':
-    'Save stat groups you use often. Turning it off also hides the menu next to “Add Stat Group”.',
-  'settings.modules.item.pob-build.description':
-    'Import a PoB build and turn its gear into a shopping list.',
+    'Turning it off also hides the menu next to “Add Stat Group”.',
   'settings.modules.item.pinned-items.description':
-    'Pin items from search results to compare them. Turning it off also hides the pin buttons on results.',
+    'Turning it off also hides the pin buttons on results.',
   'settings.modules.item.live-search.description':
-    'The navigation button that opens the live search console. Turning it off also hides “Send to Console” buttons and menu items; consoles that are already open keep running.',
+    'Turning it off also hides “Send to Console” buttons and menu items; consoles that are already open keep running.',
   'settings.modules.item.market-analytics.description':
-    'Archives your sales from the trade history page and syncs them in the background. Turning it off stops capturing, syncing and the sync bar on the history page, and hides the navigation button; archived sales are kept. The Market Analytics page and the extension popup entry turn off once both PoE 1 and PoE 2 have it off.',
+    'Syncs in the background. Turning it off stops capturing, syncing and the sync bar on the history page, and hides the navigation button; archived sales are kept. The Market Analytics page and the extension popup entry turn off once both PoE 1 and PoE 2 have it off.',
   'settings.marketTranslation.keywords': 'translate translation Chinese',
   'settings.smartSearch.label': 'Smart search',
   'settings.smartSearch.tooltip':
-    'Search dropdowns such as item names and stats need no spaces or ~: an exact match shows only contiguous results, and only when nothing matches does it loosen to any word order and, for Chinese, any character order. A query starting with ~ keeps the official rules',
+    'Contiguous matches are shown alone. Only when there are none does it loosen to any word order and, for Chinese, any character order. A query starting with ~ keeps the official rules.',
   'settings.smartSearch.keywords': 'fuzzy search no spaces word order item name stat filter',
   'settings.section.backup': 'Backup & reset',
   'settings.backup.export.label': 'Back up settings',
@@ -2068,6 +2045,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'guide.search.placeholder': 'Search features',
   'guide.search.empty': 'Nothing found for "{query}". Try a feature name, such as "bookmarks"',
   'guide.action.open': 'Open',
+  'guide.action.howTo': 'How to use',
   'guide.action.moreSettings': 'More settings',
   'guide.figure.query': 'maximum Life',
   'guide.affixSelector.summary':

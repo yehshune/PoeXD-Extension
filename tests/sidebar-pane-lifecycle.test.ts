@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h, onMounted, onUnmounted } from 'vue';
+import { defineComponent, h, inject, onMounted, onUnmounted } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
+import { OPEN_FEATURE_GUIDE_KEY } from '@/components/sidebar/feature-guide/feature-guides';
 import { SIDEBAR_POSITION_OPTIONS } from '@/components/sidebar/settings/settings-ui-metadata';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
 import { DEFAULT_PREFERENCES, createInMemoryPreferencesStorage } from '@/utils/preferences';
@@ -58,8 +59,10 @@ const lifecycle = vi.hoisted(() => {
 function createPaneStub(name: PaneName) {
   return defineComponent({
     name: `Stub-${name}`,
+    props: { openRequest: { type: Object, default: null } },
     emits: ['ready'],
-    setup(_props, { emit }) {
+    setup(props, { emit }) {
+      const openFeatureGuide = inject(OPEN_FEATURE_GUIDE_KEY, undefined);
       onMounted(() => {
         lifecycle.counts[name].mounts += 1;
         if (name === 'settings') {
@@ -70,7 +73,16 @@ function createPaneStub(name: PaneName) {
       onUnmounted(() => {
         lifecycle.counts[name].unmounts += 1;
       });
-      return () => h('div', { 'data-pane-stub': name }, name);
+      return () =>
+        h(
+          'div',
+          {
+            'data-pane-stub': name,
+            'data-open-request': props.openRequest?.id,
+            onClick: () => name === 'settings' && openFeatureGuide?.('pob-copy'),
+          },
+          name,
+        );
     },
   });
 }
@@ -236,6 +248,19 @@ describe('Sidebar pane lifecycle (blackbox mounted behavior)', () => {
     expect(sidebarContainer.style.display).toBe('none');
     expect(container.querySelector('[data-pane-stub="bookmark"]')).not.toBeNull();
     expect(lifecycle.counts.bookmark).toEqual({ mounts: 1, unmounts: 0 });
+  });
+
+  it('opens the requested feature guide from settings even before that tab was ever mounted', async () => {
+    stubChromeStorage({ isCollapsed: false, activeTab: 'settings' });
+    const { container } = mountVue(Sidebar);
+    await flushPromises();
+    expect(lifecycle.counts.tools.mounts).toBe(0);
+
+    container.querySelector<HTMLElement>('[data-pane-stub="settings"]')!.click();
+    await flushPromises();
+    const guidePane = container.querySelector<HTMLElement>('[data-pane-stub="tools"]')!;
+    expect(guidePane.style.display).not.toBe('none');
+    expect(guidePane.dataset.openRequest).toBe('pob-copy');
   });
 
   it('mounts each lazy pane on first tab selection and preserves instances across tab switches', async () => {

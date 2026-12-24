@@ -595,7 +595,7 @@ const openPobSharePermissionPage = () => {
           <template v-for="row in resultToggleRows" :key="row.id">
             <SettingsRow
               :label="t(row.labelKey)"
-              :details="t(row.detailsKey)"
+              :details="row.detailsKey && t(row.detailsKey)"
               :keywords="row.keywordsKey ? [t(row.keywordsKey)] : []"
               :guide-target="row.guideTarget"
               :guide-disabled="!preferenceState[row.key]"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 功能說明分頁：每項功能的用途、圖解、步驟與開關。細部選項在系統設定。 */
-import { computed, onScopeDispose, shallowRef } from 'vue';
+import { computed, nextTick, onScopeDispose, shallowRef, useTemplateRef, watch } from 'vue';
 import { Search, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,10 +16,15 @@ import {
   FEATURE_GUIDES,
   type FeatureGuide,
   type FeatureGuideDestination,
+  type FeatureGuideRequest,
 } from './feature-guide/feature-guides';
 import { matchesSettingsQuery } from './settings/settings-search';
 
-const { active = true } = defineProps<{ active?: boolean }>();
+const { active = true, openRequest = null } = defineProps<{
+  active?: boolean;
+  /** 設定頁的「看用法」：展開並捲到這一項 */
+  openRequest?: FeatureGuideRequest | null;
+}>();
 
 const emit = defineEmits<{
   'open-setting': [setting: FeatureSetting];
@@ -72,6 +77,20 @@ const toggleExpanded = (id: string) => {
   expandedId.value = expandedId.value === id ? null : id;
 };
 
+const rootEl = useTemplateRef<HTMLElement>('root');
+watch(
+  () => openRequest?.seq,
+  async () => {
+    const id = openRequest?.id;
+    if (!id) return;
+    query.value = '';
+    expandedId.value = id;
+    await nextTick();
+    rootEl.value?.querySelector(`[data-guide-item="${id}"]`)?.scrollIntoView?.({ block: 'center' });
+  },
+  { immediate: true },
+);
+
 const sections = computed(() =>
   FEATURE_GUIDE_GROUPS.map(({ id, labelKey }) => ({
     id,
@@ -89,7 +108,7 @@ const sections = computed(() =>
 </script>
 
 <template>
-  <div class="flex flex-col gap-[var(--pxd-section-gap)]" data-pane="feature-guide">
+  <div ref="root" class="flex flex-col gap-[var(--pxd-section-gap)]" data-pane="feature-guide">
     <div class="relative flex items-center">
       <Search
         class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"

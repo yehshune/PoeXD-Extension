@@ -13,6 +13,7 @@ import {
   resolveVisiblePaneTabs,
   usesSidebarPaneScroll,
 } from '@/utils/sidebar-modules';
+import { featureGuideForSetting } from '@/components/sidebar/feature-guide/feature-guides';
 import {
   SIDEBAR_DESCRIPTOR_ICONS,
   SIDEBAR_MODULE_PRESENTATION,
@@ -156,7 +157,9 @@ describe('Sidebar Modules domain', () => {
     for (const module of SIDEBAR_MODULES) {
       expect(SIDEBAR_MODULE_PRESENTATION[module.id].icon).toBe(SIDEBAR_DESCRIPTOR_ICONS[module.id]);
       expect(getSidebarModuleLabel(module.id).length).toBeGreaterThan(0);
-      expect(getSidebarModuleDescription(module.id).length).toBeGreaterThan(0);
+      expect(getSidebarModuleDescription(module.id)).not.toBe('');
+      // 用途由功能說明帶入，每個模組都要對得上一項
+      expect(featureGuideForSetting(`sidebar-module-${module.id}`), module.id).toBeDefined();
     }
 
     expect(SIDEBAR_NAV_TABS.map((tab) => tab.id)).toEqual(SIDEBAR_PANE_TABS.map((tab) => tab.id));

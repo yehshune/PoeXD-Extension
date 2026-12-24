@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, shallowRef, useId } from 'vue';
-import { Crosshair, Info } from '@lucide/vue';
+import { computed, inject, shallowRef, useId } from 'vue';
+import { CircleHelp, Crosshair, Info } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import { useSettingsRow } from './settings-search';
 import { useSettingsRowHighlight } from './useSettingsNavigation';
+import { featureGuideForSetting, OPEN_FEATURE_GUIDE_KEY } from '../feature-guide/feature-guides';
 import type { PageGuideTargetId } from '../page-guide/page-guide-targets';
 import { usePageGuide } from '../page-guide/usePageGuide';
 
@@ -22,7 +23,7 @@ const {
   label: string;
   /** 一行簡短說明，永遠顯示 */
   description?: string;
-  /** 完整說明，點 ⓘ 才展開 */
+  /** 說明，點 ⓘ 才展開；功能說明裡有的功能會自動在前面加上用途 */
   details?: string;
   /** 控制項的 id；有值時標籤可點擊以操作控制項 */
   controlId?: string;
@@ -42,7 +43,21 @@ const uid = useId();
 const descriptionId = `pxd-setting-desc-${uid}`;
 const detailsId = `pxd-setting-details-${uid}`;
 const detailsOpen = shallowRef(false);
-const { visible } = useSettingsRow(() => [label, description, details, ...keywords]);
+const guide = computed(() => (controlId ? featureGuideForSetting(controlId) : undefined));
+const openFeatureGuide = inject(OPEN_FEATURE_GUIDE_KEY, undefined);
+/** 用途只在功能說明寫一份，這裡接上這個開關自己的影響或限制 */
+const detailsText = computed(() => {
+  const summary = guide.value ? t(guide.value.summaryKey) : undefined;
+  return [summary, details].filter(Boolean).join('\n');
+});
+const { visible } = useSettingsRow(() => [
+  label,
+  description,
+  detailsText.value,
+  // 步驟不顯示在這裡，但要能用步驟裡的字找到這個設定
+  ...(guide.value?.stepKeys ?? []).map((key) => t(key)),
+  ...keywords,
+]);
 const highlighted = useSettingsRowHighlight(() => controlId);
 const pointOnPage = () => {
   if (!guideTarget || guideDisabled) return;
@@ -92,7 +107,7 @@ const describedBy = computed(() => (description ? descriptionId : undefined));
               >{{ label }}</span
             >
             <button
-              v-if="details"
+              v-if="detailsText"
               type="button"
               data-settings-details-toggle
               :aria-expanded="detailsOpen"
@@ -124,16 +139,29 @@ const describedBy = computed(() => (description ? descriptionId : undefined));
       </div>
     </div>
     <p
-      v-if="details"
+      v-if="detailsText"
       v-show="detailsOpen"
       :id="detailsId"
       data-settings-details
-      class="m-0 rounded-sm bg-muted/60 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] leading-[1.5] text-muted-foreground"
+      class="m-0 whitespace-pre-line rounded-sm bg-muted/60 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] leading-[1.5] text-muted-foreground"
     >
-      {{ details }}
+      {{ detailsText }}
     </p>
+    <Button
+      v-if="guide && openFeatureGuide"
+      v-show="detailsOpen"
+      type="button"
+      variant="outline"
+      size="sm"
+      class="self-start"
+      data-settings-how-to
+      @click="openFeatureGuide(guide.id)"
+    >
+      <CircleHelp />
+      {{ t('guide.action.howTo') }}
+    </Button>
     <div
-      v-if="details && guideTarget"
+      v-if="detailsText && guideTarget"
       v-show="detailsOpen"
       class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]"
     >

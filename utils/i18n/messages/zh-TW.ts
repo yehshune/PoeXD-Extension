@@ -147,7 +147,6 @@ export const ZH_TW_MESSAGES = {
 
   // Filter Shortcut（快捷篩選）
   'settings.filterShortcuts.label': '快捷篩選列',
-  'settings.filterShortcuts.tooltip': '在搜尋列上方顯示一鍵快捷篩選按鈕，點右側「編輯」可就地自訂',
   'filterShortcuts.title': '快捷篩選',
   'filterShortcuts.unavailable': '目前頁面無法使用此項目',
   'filterShortcuts.minPlaceholder': '最小',
@@ -306,11 +305,9 @@ export const ZH_TW_MESSAGES = {
   // Settings Pane - Trade Features
   'settings.tierHelper.label': 'T 階快捷按鈕',
   'settings.tierHelper.infoAria': 'T 階快捷按鈕說明',
-  'settings.tierHelper.tooltip': '在詞綴旁提供快捷按鈕，可一鍵填入指定 T 階（Tier）數值範圍',
 
   'settings.affixSelector.label': '詞綴選擇器',
   'settings.affixSelector.infoAria': '詞綴選擇器說明',
-  'settings.affixSelector.tooltip': '強化官方詞綴下拉選單的選取與篩選操作體驗',
   'settings.numberInputWheelGuard.label': '滾輪不改變數值欄位',
   'settings.numberInputWheelGuard.infoAria': '滾輪不改變數值欄位說明',
   'settings.numberInputWheelGuard.tooltip':
@@ -324,15 +321,14 @@ export const ZH_TW_MESSAGES = {
   'settings.priceComparison.label': '價格換算',
   'settings.priceComparison.infoAria': '價格換算說明',
   'settings.priceComparison.tooltip':
-    '在搜尋結果與釘選清單標價旁顯示即時匯率換算（國際服來自 poe.ninja、台服來自官方通貨交易所；關閉時不影響價格排序與篩選）',
+    '釘選物品也會顯示換算價。國際服匯率來自 poe.ninja，台服來自官方通貨交易所。關閉後不影響價格排序與篩選。',
   'settings.priceConversionCurrency.label': '換算單位',
   'settings.priceConversionCurrency.tooltip':
-    '自動：依金額挑選最好讀的幣別。選擇固定幣別時，搜尋結果、釘選與看板的換算價和總價都改用該幣別顯示；標價已是該幣別時不另外顯示',
+    '自動：依金額挑選最好讀的幣別。選擇固定幣別時，搜尋結果與釘選物品的換算價和總價都改用該幣別顯示；標價已是該幣別時不另外顯示',
   'settings.priceConversionCurrency.auto': '自動',
 
   'settings.resultModHighlight.label': '結果詞綴高亮',
   'settings.resultModHighlight.infoAria': '結果詞綴高亮說明',
-  'settings.resultModHighlight.tooltip': '在搜尋結果中醒目標示符合篩選條件的關鍵詞綴',
   'settings.resultModHighlight.appearance.toggle': '自訂高亮樣式與顏色',
   'settings.resultModHighlight.previewNormal': '+42% 火焰抗性',
   'settings.resultModHighlight.previewMatched': '+108 最大生命',
@@ -354,32 +350,21 @@ export const ZH_TW_MESSAGES = {
   'settings.resultModHighlight.color.option.violet': '緋紫',
   'settings.resultModQuickFilter.label': '結果詞綴快篩',
   'settings.resultModQuickFilter.infoAria': '結果詞綴快篩說明',
-  'settings.resultModQuickFilter.tooltip':
-    '滑鼠懸浮於搜尋結果詞綴時，於右側顯示 +和 / -不 按鈕快速加入篩選（僅帶入詞綴、不自動搜尋）',
-  'settings.resultModRanges.label': '常駐顯示詞綴階級與數值範圍',
-  'settings.resultModRanges.infoAria': '常駐顯示詞綴階級與數值範圍說明',
-  'settings.resultModRanges.tooltip':
-    '在搜尋結果的每條詞綴旁直接顯示前後綴階級（P／S）與數值範圍（如 [33—37]），不需逐行懸停即可檢視浮動區間',
+  'settings.resultModRanges.label': '詞綴階級與數值範圍',
   'settings.resultModHoverGuide.label': '懸停詞綴橫向對齊高亮',
   'settings.resultModHoverGuide.infoAria': '懸停詞綴橫向對齊高亮說明',
   'settings.resultModHoverGuide.tooltip':
     '滑鼠移至搜尋結果的詞綴列時，顯示整列柔和橫帶與左側暖金細線，方便從左側詞綴橫向對齊右側階級、數值範圍與快篩按鈕',
   'settings.resultExternalLinks.label': 'PoEDB 連結',
   'settings.resultExternalLinks.infoAria': 'PoEDB 連結說明',
-  'settings.resultExternalLinks.tooltip':
-    '滑鼠懸浮於搜尋結果時，於左下角顯示 DB 按鈕，一鍵開啟該物品的 PoEDB 資料頁',
   'settings.resultQuickFilter.label': '結果篩選與賣家面板',
-  'settings.resultQuickFilter.tooltip':
-    '在官方結果數旁顯示「二次篩選」與「賣家數量」按鈕：不重新搜尋，就能依詞綴、關鍵字、價格與狀態縮小結果；開啟賣家篩選時，結果右側會列出持有多件的賣家',
   'settings.resultQuickFilter.keywords': '搜尋結果看板 二次篩選 賣家數量 找大量賣家',
   'settings.resultSimilarSearch.label': '找相似按鈕',
   'settings.resultSimilarSearch.infoAria': '找相似按鈕說明',
-  'settings.resultSimilarSearch.tooltip':
-    '滑鼠懸浮於稀有裝備的搜尋結果時，於左上角顯示「相似」按鈕，一鍵開啟找相似面板；側邊欄釘選物品的入口不受影響',
+  'settings.resultSimilarSearch.tooltip': '關閉後仍可從側邊欄的釘選物品找相似。',
   'settings.resultPobCopy.label': '複製 PoB 物品文字',
   'settings.resultPobCopy.infoAria': '複製 PoB 物品文字說明',
-  'settings.resultPobCopy.tooltip':
-    '滑鼠懸浮於搜尋結果時，於左下角顯示 PoB 按鈕，一鍵複製可貼到 Path of Building 的英文物品文字；台服與騰訊服頁面會自動轉成英文',
+  'settings.resultPobCopy.tooltip': '台服與騰訊服頁面會自動轉成英文。',
 
   'settings.pureBackground.label': '隱藏官方網頁背景',
   'settings.pureBackground.infoAria': '隱藏官方網頁背景說明',
@@ -455,7 +440,6 @@ export const ZH_TW_MESSAGES = {
 
   'settings.itemNormalizer.label': '符文試算',
   'settings.itemNormalizer.infoAria': '符文試算說明',
-  'settings.itemNormalizer.tooltip': '在搜尋結果頂端提供自訂符文石覆寫試算、打孔潛力標籤與即時排序',
 
   // Settings Pane - Bookmarks & History local popovers
   'settings.bookmarkBtnPosition.label': '加入書籤按鈕位置',
@@ -480,22 +464,18 @@ export const ZH_TW_MESSAGES = {
   'settings.modules.enabledCount': '已開啟 {count} / {total}',
   'settings.modules.item.live-search.label': '線上搜尋主控台入口',
   'settings.modules.item.market-analytics.label': '市集統計',
-  'settings.modules.item.bookmark.description': '把常用搜尋存成書籤，依資料夾與賽季整理。',
-  'settings.modules.item.history.description':
-    '列出最近的搜尋，可再次開啟或存成書籤。關閉後也會停止寫入搜尋歷史，已有的歷史會保留。',
+  'settings.modules.item.history.description': '關閉後也會停止寫入搜尋歷史，已有的歷史會保留。',
   'settings.modules.item.stat-group-template.description':
-    '儲存常用的詞綴群組；關閉後也會隱藏「新增詞綴群組」旁的選單。',
-  'settings.modules.item.pob-build.description': '匯入 PoB 配裝，把裝備整理成購物清單。',
-  'settings.modules.item.pinned-items.description':
-    '在搜尋結果上釘選物品以便比較；關閉後也會隱藏結果上的釘選按鈕。',
+    '關閉後也會隱藏「新增屬性組合」旁的選單。',
+  'settings.modules.item.pinned-items.description': '關閉後也會隱藏結果上的釘選按鈕。',
   'settings.modules.item.live-search.description':
-    '導覽列上開啟線上搜尋主控台的按鈕；關閉後也會隱藏頁面與選單上的「送入主控台」，已開啟的主控台不受影響。',
+    '關閉後也會隱藏頁面與選單上的「送入主控台」，已開啟的主控台不受影響。',
   'settings.modules.item.market-analytics.description':
-    '從交易紀錄頁封存售出紀錄並在背景同步。關閉後停止擷取、同步與交易紀錄頁的同步列，也會隱藏導覽列按鈕；已封存的紀錄會保留。PoE 1 與 PoE 2 都關閉時，市集統計頁與擴充功能彈窗的入口也會關閉。',
+    '會在背景同步。關閉後停止擷取、同步與交易紀錄頁的同步列，也會隱藏導覽列按鈕；已封存的紀錄會保留。PoE 1 與 PoE 2 都關閉時，市集統計頁與擴充功能彈窗的入口也會關閉。',
   'settings.marketTranslation.keywords': '翻譯 中文化',
   'settings.smartSearch.label': '智慧搜尋',
   'settings.smartSearch.tooltip':
-    '道具名稱與詞綴等搜尋下拉免空格、免 ~：打對時只顯示連續命中的結果，找不到才放寬到詞序不同與逐字比對（例如「火抗」、「生命最大」）；以 ~ 開頭仍照官方規則',
+    '有連續相符的結果時只顯示那些，找不到才放寬到詞序不同與逐字比對。以 ~ 開頭仍照官方規則。',
   'settings.smartSearch.keywords': '模糊搜尋 免空格 容錯 簡寫 道具名稱 詞綴篩選',
   'settings.section.backup': '備份與重設',
   'settings.backup.export.label': '備份設定',
@@ -1963,6 +1943,7 @@ export const ZH_TW_MESSAGES = {
   'guide.search.placeholder': '搜尋功能',
   'guide.search.empty': '找不到「{query}」，試試功能名稱，例如「書籤」',
   'guide.action.open': '打開',
+  'guide.action.howTo': '看用法',
   'guide.action.moreSettings': '更多設定',
   'guide.figure.query': '最大生命',
   'guide.affixSelector.summary': '從完整清單挑詞綴，不必在官方下拉裡逐字找。',
@@ -2013,7 +1994,7 @@ export const ZH_TW_MESSAGES = {
   'guide.history.step1': '照常搜尋，紀錄會自動出現在搜尋歷史。',
   'guide.history.step2': '點紀錄再次打開，或按「加入書籤」留下來。',
   'guide.statGroupTemplate.summary': '把常一起用的詞綴存成一組，下次一次加入。',
-  'guide.statGroupTemplate.step1': '在官方的「新增詞綴群組」旁按「常用」，把目前的詞綴存成一組。',
+  'guide.statGroupTemplate.step1': '在官方的「新增屬性組合」旁按「常用」，把目前的詞綴存成一組。',
   'guide.statGroupTemplate.step2': '下次從同一個選單點選，就會加入目前的搜尋。',
   'guide.pobBuild.summary': '匯入 PoB 配裝，把裝備整理成購物清單。',
   'guide.pobBuild.step1': '按「匯入 build」，貼上 PoB 匯出代碼或分享網址。',

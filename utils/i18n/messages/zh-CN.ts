@@ -149,8 +149,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
 
   // Filter Shortcut（快捷筛选）
   'settings.filterShortcuts.label': '快捷筛选栏',
-  'settings.filterShortcuts.tooltip':
-    '在搜索栏上方显示一键快捷筛选按钮，点击右侧“编辑”可就地自定义',
   'filterShortcuts.title': '快捷筛选',
   'filterShortcuts.unavailable': '当前页面无法使用此项目',
   'filterShortcuts.minPlaceholder': '最小',
@@ -309,11 +307,9 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   // Settings Pane - Trade Features
   'settings.tierHelper.label': 'T 阶快捷按钮',
   'settings.tierHelper.infoAria': 'T 阶快捷按钮说明',
-  'settings.tierHelper.tooltip': '在词缀旁提供快捷按钮，可一键填入指定 T 阶（Tier）数值范围',
 
   'settings.affixSelector.label': '词缀选择器',
   'settings.affixSelector.infoAria': '词缀选择器说明',
-  'settings.affixSelector.tooltip': '强化官方词缀下拉菜单的选取与筛选操作体验',
   'settings.numberInputWheelGuard.label': '滚轮不改变数值栏位',
   'settings.numberInputWheelGuard.infoAria': '滚轮不改变数值栏位说明',
   'settings.numberInputWheelGuard.tooltip':
@@ -327,15 +323,14 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.priceComparison.label': '价格换算',
   'settings.priceComparison.infoAria': '价格换算说明',
   'settings.priceComparison.tooltip':
-    '在搜索结果与置顶列表标价旁显示实时汇率换算（国际服来自 poe.ninja、台服来自官方通货交易所；关闭时不影响价格排序与筛选）',
+    '置顶物品也会显示换算价。国际服汇率来自 poe.ninja，台服来自官方通货交易所。关闭后不影响价格排序与筛选。',
   'settings.priceConversionCurrency.label': '换算单位',
   'settings.priceConversionCurrency.tooltip':
-    '自动：依金额挑选最易读的币种。选择固定币种时，搜索结果、置顶与看板的换算价和总价都改用该币种显示；标价已是该币种时不另外显示',
+    '自动：依金额挑选最易读的币种。选择固定币种时，搜索结果与置顶物品的换算价和总价都改用该币种显示；标价已是该币种时不另外显示',
   'settings.priceConversionCurrency.auto': '自动',
 
   'settings.resultModHighlight.label': '结果词缀高亮',
   'settings.resultModHighlight.infoAria': '结果词缀高亮说明',
-  'settings.resultModHighlight.tooltip': '在搜索结果中醒目标示符合筛选条件的关键词缀',
   'settings.resultModHighlight.appearance.toggle': '自定义高亮样式与颜色',
   'settings.resultModHighlight.previewNormal': '+42% 火焰抗性',
   'settings.resultModHighlight.previewMatched': '+108 最大生命',
@@ -357,32 +352,21 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModHighlight.color.option.violet': '绯紫',
   'settings.resultModQuickFilter.label': '结果词缀快筛',
   'settings.resultModQuickFilter.infoAria': '结果词缀快筛说明',
-  'settings.resultModQuickFilter.tooltip':
-    '鼠标悬停于搜索结果词缀时，在右侧显示 +与 / -非 按钮快速加入筛选（仅带入词缀、不自动搜索）',
-  'settings.resultModRanges.label': '常驻显示词缀阶级与数值范围',
-  'settings.resultModRanges.infoAria': '常驻显示词缀阶级与数值范围说明',
-  'settings.resultModRanges.tooltip':
-    '在搜索结果的每条词缀旁直接显示前后缀阶级（P／S）与数值范围（如 [33—37]），无需逐行悬停即可查看浮动区间',
+  'settings.resultModRanges.label': '词缀阶级与数值范围',
   'settings.resultModHoverGuide.label': '悬停词缀横向对齐高亮',
   'settings.resultModHoverGuide.infoAria': '悬停词缀横向对齐高亮说明',
   'settings.resultModHoverGuide.tooltip':
     '鼠标移到搜索结果的词缀行时，显示整行柔和横带与左侧暖金细线，方便从左侧词缀横向对齐右侧阶级、数值范围与快筛按钮',
   'settings.resultExternalLinks.label': 'PoEDB 链接',
   'settings.resultExternalLinks.infoAria': 'PoEDB 链接说明',
-  'settings.resultExternalLinks.tooltip':
-    '鼠标悬停于搜索结果时，在左下角显示 DB 按钮，一键打开该物品的 PoEDB 资料页',
   'settings.resultQuickFilter.label': '结果筛选与卖家面板',
-  'settings.resultQuickFilter.tooltip':
-    '在官方结果数旁显示「二次筛选」与「卖家数量」按钮：不重新搜索，就能按词缀、关键字、价格与状态缩小结果；开启卖家筛选时，结果右侧会列出持有多件的卖家',
   'settings.resultQuickFilter.keywords': '搜索结果看板 二次筛选 卖家数量 找大量卖家',
   'settings.resultSimilarSearch.label': '找相似按钮',
   'settings.resultSimilarSearch.infoAria': '找相似按钮说明',
-  'settings.resultSimilarSearch.tooltip':
-    '鼠标悬停于稀有装备的搜索结果时，在左上角显示「相似」按钮，一键打开找相似面板；侧边栏置顶物品的入口不受影响',
+  'settings.resultSimilarSearch.tooltip': '关闭后仍可从侧边栏的置顶物品找相似。',
   'settings.resultPobCopy.label': '复制 PoB 物品文字',
   'settings.resultPobCopy.infoAria': '复制 PoB 物品文字说明',
-  'settings.resultPobCopy.tooltip':
-    '鼠标悬停于搜索结果时，在左下角显示 PoB 按钮，一键复制可粘贴到 Path of Building 的英文物品文字；台服与腾讯服页面会自动转成英文',
+  'settings.resultPobCopy.tooltip': '台服与腾讯服页面会自动转成英文。',
 
   'settings.pureBackground.label': '隐藏官方网页背景',
   'settings.pureBackground.infoAria': '隐藏官方网页背景说明',
@@ -458,7 +442,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
 
   'settings.itemNormalizer.label': '符文试算',
   'settings.itemNormalizer.infoAria': '符文试算说明',
-  'settings.itemNormalizer.tooltip': '在搜索结果顶部提供自定义符文试算、打孔潜力标签与实时排序',
 
   // Settings Pane - Bookmarks & History local popovers
   'settings.bookmarkBtnPosition.label': '添加书签按钮位置',
@@ -483,22 +466,17 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.modules.enabledCount': '已开启 {count} / {total}',
   'settings.modules.item.live-search.label': '在线搜索控制台入口',
   'settings.modules.item.market-analytics.label': '市集统计',
-  'settings.modules.item.bookmark.description': '把常用搜索存成书签，按文件夹与赛季整理。',
-  'settings.modules.item.history.description':
-    '列出最近的搜索，可再次打开或存成书签。关闭后也会停止写入搜索历史，已有的历史会保留。',
-  'settings.modules.item.stat-group-template.description':
-    '保存常用的词缀组；关闭后也会隐藏“新增词缀组”旁的菜单。',
-  'settings.modules.item.pob-build.description': '导入 PoB 配装，把装备整理成购物清单。',
-  'settings.modules.item.pinned-items.description':
-    '在搜索结果上钉选物品以便比较；关闭后也会隐藏结果上的钉选按钮。',
+  'settings.modules.item.history.description': '关闭后也会停止写入搜索历史，已有的历史会保留。',
+  'settings.modules.item.stat-group-template.description': '关闭后也会隐藏“添加属性组合”旁的菜单。',
+  'settings.modules.item.pinned-items.description': '关闭后也会隐藏结果上的置顶按钮。',
   'settings.modules.item.live-search.description':
-    '导航栏上打开在线搜索控制台的按钮；关闭后也会隐藏页面与菜单上的“送入主控台”，已打开的控制台不受影响。',
+    '关闭后也会隐藏页面与菜单上的“送入主控台”，已打开的控制台不受影响。',
   'settings.modules.item.market-analytics.description':
-    '从交易记录页封存售出记录并在后台同步。关闭后停止抓取、同步与交易记录页的同步栏，也会隐藏导航栏按钮；已封存的记录会保留。PoE 1 与 PoE 2 都关闭时，市集统计页与扩展弹窗的入口也会关闭。',
+    '会在后台同步。关闭后停止抓取、同步与交易记录页的同步栏，也会隐藏导航栏按钮；已封存的记录会保留。PoE 1 与 PoE 2 都关闭时，市集统计页与扩展弹窗的入口也会关闭。',
   'settings.marketTranslation.keywords': '翻译 中文化',
   'settings.smartSearch.label': '智能搜索',
   'settings.smartSearch.tooltip':
-    '道具名称与词缀等搜索下拉免空格、免 ~：打对时只显示连续命中的结果，找不到才放宽到词序不同与逐字比对（例如「火抗」、「生命最大」）；以 ~ 开头仍按官方规则',
+    '有连续相符的结果时只显示那些，找不到才放宽到词序不同与逐字比对。以 ~ 开头仍按官方规则。',
   'settings.smartSearch.keywords': '模糊搜索 免空格 容错 简写 道具名称 词缀筛选',
   'settings.section.backup': '备份与重置',
   'settings.backup.export.label': '备份设置',
@@ -1967,6 +1945,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'guide.search.placeholder': '搜索功能',
   'guide.search.empty': '找不到「{query}」，试试功能名称，例如「书签」',
   'guide.action.open': '打开',
+  'guide.action.howTo': '看用法',
   'guide.action.moreSettings': '更多设置',
   'guide.figure.query': '最大生命',
   'guide.affixSelector.summary': '从完整列表挑词缀，不必在官方下拉里逐字找。',
@@ -2017,7 +1996,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'guide.history.step1': '照常搜索，记录会自动出现在搜索历史。',
   'guide.history.step2': '点记录再次打开，或按「加入书签」留下来。',
   'guide.statGroupTemplate.summary': '把常一起用的词缀存成一组，下次一次加入。',
-  'guide.statGroupTemplate.step1': '在官方的添加词缀组旁按「常用」，把当前的词缀存成一组。',
+  'guide.statGroupTemplate.step1': '在官方的「添加属性组合」旁按「常用」，把当前的词缀存成一组。',
   'guide.statGroupTemplate.step2': '下次从同一个菜单点选，就会加入当前的搜索。',
   'guide.pobBuild.summary': '导入 PoB 配装，把装备整理成购物清单。',
   'guide.pobBuild.step1': '按「导入 build」，粘贴 PoB 导出代码或分享网址。',

@@ -45,7 +45,7 @@ const KIND_CLASSES: Readonly<Record<FeatureGuideFigurePart['kind'], string>> = {
           <SquareCheck v-if="part.kind === 'check'" class="size-3.5 shrink-0 text-primary" />
           <component :is="part.icon" v-if="part.icon" class="size-3.5 shrink-0" />
           <template v-if="part.prefix || part.textKey"
-            >{{ part.prefix }}{{ part.textKey ? t(part.textKey) : '' }}</template
+            >{{ part.prefix }}{{ part.textKey ? t(part.textKey, part.params) : '' }}</template
           >
         </span>
       </span>

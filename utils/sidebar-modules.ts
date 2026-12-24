@@ -29,13 +29,15 @@ interface SidebarModuleTabDescriptorShape extends SidebarDescriptorBase {
   readonly kind: 'module-tab';
   readonly preferenceKey: BooleanPreferenceKey;
   readonly scrollMode: SidebarTabScrollMode;
-  readonly descriptionKey: I18nKey;
+  /** 關閉後的影響；用途寫在功能說明 */
+  readonly descriptionKey?: I18nKey;
 }
 
 interface SidebarModuleActionDescriptorShape extends SidebarDescriptorBase {
   readonly kind: 'action';
   readonly preferenceKey: BooleanPreferenceKey;
-  readonly descriptionKey: I18nKey;
+  /** 關閉後的影響；用途寫在功能說明 */
+  readonly descriptionKey?: I18nKey;
 }
 
 interface SidebarFixedTabDescriptorShape extends SidebarDescriptorBase {
@@ -62,7 +64,6 @@ export const SIDEBAR_DESCRIPTORS = Object.freeze([
     preferenceKey: 'sidebarModuleBookmarks',
     scrollMode: 'pane',
     labelKey: 'sidebar.nav.bookmarks',
-    descriptionKey: 'settings.modules.item.bookmark.description',
   },
   {
     id: 'history',
@@ -86,7 +87,6 @@ export const SIDEBAR_DESCRIPTORS = Object.freeze([
     preferenceKey: 'sidebarModulePobBuild',
     scrollMode: 'pane',
     labelKey: 'sidebar.nav.pobBuild',
-    descriptionKey: 'settings.modules.item.pob-build.description',
   },
   {
     id: 'pinned-items',

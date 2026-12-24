@@ -1414,20 +1414,18 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(quickFilterCheckbox).not.toBeNull();
     expect(currentModule?.read().enableResultModQuickFilter).toBe(true);
 
-    const quickFilterRow = quickFilterCheckbox.closest('[data-settings-row]')!;
-    quickFilterRow.querySelector<HTMLButtonElement>('[data-settings-details-toggle]')?.click();
-    await flushAsync();
-    const quickFilterGuideBtn =
-      quickFilterRow.querySelector<HTMLButtonElement>('[data-settings-guide]')!;
-    expect(quickFilterGuideBtn.disabled).toBe(false);
-    expect(quickFilterRow.querySelector('[data-settings-guide-hint]')).toBeNull();
-
     quickFilterCheckbox.click();
     await flushAsync();
-
     expect(currentModule?.read().enableResultModQuickFilter).toBe(false);
-    expect(quickFilterGuideBtn.disabled).toBe(true);
-    expect(quickFilterRow.querySelector('[data-settings-guide-hint]')).not.toBeNull();
+
+    // 功能說明裡沒有的設定，仍在設定頁提供「在頁面上指出」；關閉時停用
+    const hoverGuide = container.querySelector<HTMLElement>('#enable-result-mod-hover-guide')!;
+    const hoverGuideRow = hoverGuide.closest('[data-settings-row]')!;
+    const pointBtn = hoverGuideRow.querySelector<HTMLButtonElement>('[data-settings-guide]')!;
+    expect(pointBtn.disabled).toBe(!currentModule?.read().enableResultModHoverGuide);
+    hoverGuide.click();
+    await flushAsync();
+    expect(pointBtn.disabled).toBe(!currentModule?.read().enableResultModHoverGuide);
 
     // 市集漢化：預設關閉，勾選後寫入全域偏好
     const marketCheckbox = container.querySelector('#enable-market-translation') as HTMLElement;

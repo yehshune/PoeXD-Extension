@@ -160,6 +160,7 @@ const pointOnPage = () => {
           </Button>
         </template>
         <Button
+          v-if="guide.hasMoreSettings && (enabled || isPaused)"
           type="button"
           variant="ghost"
           size="sm"

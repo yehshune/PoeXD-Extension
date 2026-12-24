@@ -123,7 +123,6 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
     :details="t('settings.smartSearch.tooltip')"
     :keywords="['~', t('settings.smartSearch.keywords')]"
     control-id="enable-smart-search"
-    guide-target="search-input"
   >
     <Switch id="enable-smart-search" v-model="smartSearchEnabled" />
   </SettingsRow>
@@ -132,10 +131,8 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
     v-for="row in SEARCH_TOGGLE_ROWS"
     :key="row.id"
     :label="t(row.labelKey)"
-    :details="t(row.detailsKey)"
+    :details="row.detailsKey && t(row.detailsKey)"
     :keywords="row.keywordsKey ? [t(row.keywordsKey)] : []"
-    :guide-target="row.guideTarget"
-    :guide-disabled="!preferenceState[row.key]"
     :control-id="row.id"
   >
     <template #default="{ describedBy }">

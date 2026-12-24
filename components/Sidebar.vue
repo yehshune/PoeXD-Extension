@@ -27,7 +27,11 @@ import UpdateNotice from './sidebar/UpdateNotice.vue';
 import WelcomeCard from './sidebar/onboarding/WelcomeCard.vue';
 import SeasonalHeaderEffect from './sidebar/seasonal/SeasonalHeaderEffect.vue';
 import SidebarNavRail, { type LiveSearchPrimaryTab } from './sidebar/layout/SidebarNavRail.vue';
-import type { FeatureGuideDestination } from './sidebar/feature-guide/feature-guides';
+import {
+  OPEN_FEATURE_GUIDE_KEY,
+  type FeatureGuideDestination,
+  type FeatureGuideRequest,
+} from './sidebar/feature-guide/feature-guides';
 import { SIDEBAR_NAV_TABS } from './sidebar/sidebar-module-presentation';
 import SidebarGlobalDialog from './sidebar/layout/SidebarGlobalDialog.vue';
 import TierDropdownHost from './injected/TierDropdownHost.vue';
@@ -272,6 +276,13 @@ const openFeatureStatus = () => {
   setActiveTab('settings');
   featureStatusRequest.value += 1;
 };
+
+// 設定頁的「看用法」：切到功能說明並展開該項
+const featureGuideRequest = shallowRef<FeatureGuideRequest | null>(null);
+provide(OPEN_FEATURE_GUIDE_KEY, (id) => {
+  setActiveTab('tools');
+  featureGuideRequest.value = { id, seq: (featureGuideRequest.value?.seq ?? 0) + 1 };
+});
 
 const { isArrivalActive } = useLiveSearchArrivalFeedback({
   pageRole: () => pageRole,
@@ -659,6 +670,7 @@ onUnmounted(() => {
                       v-if="isTabMounted('tools')"
                       v-show="activeTab === 'tools'"
                       :active="!isCollapsed && activeTab === 'tools'"
+                      :open-request="featureGuideRequest"
                       @open-setting="openSettingsSection($event.section, $event.rowId)"
                       @open-destination="openGuideDestination"
                       @open-feature-status="openFeatureStatus"
