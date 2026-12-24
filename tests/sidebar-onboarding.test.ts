@@ -277,6 +277,16 @@ describe('Sidebar first-install onboarding', () => {
       expect(document.activeElement).toBe(pressed);
       expect(wrapper.classList.contains('invisible')).toBe(false);
       expect(mockStorage.isCollapsed_poe2).toBe(false);
+
+      // 指出位置時使用者已經在官方輸入框打字：不把焦點搶回來
+      const official = document.body.appendChild(document.createElement('input'));
+      await usePageGuide().pointAt('search-input', '智慧搜尋');
+      await settle();
+      official.focus();
+      await usePageGuide().stop();
+      await settle();
+      expect(document.activeElement).toBe(official);
+      official.remove();
     },
   );
 

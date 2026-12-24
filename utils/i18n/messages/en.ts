@@ -2329,7 +2329,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.loadLimited':
     'The official site is limiting item loads; wait a moment and click again',
   'resultBoard.bulkSellers.waiting': '{progress}, waiting for the official rate limit',
-  'resultBoard.bulkSellers.empty': 'No seller with several items found',
+  'resultBoard.bulkSellers.empty': 'No seller with several instant-buyout items found',
   'resultBoard.bulkSellers.open':
     '{seller}: {count} items. Click to see only this seller, no new search needed',
   'resultBoard.bulkSellers.openPart':

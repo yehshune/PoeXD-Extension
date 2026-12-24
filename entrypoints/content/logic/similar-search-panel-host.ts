@@ -181,7 +181,10 @@ export function mountSimilarSearchPanelHost(input: {
   /** 使用者手動拖曳後記錄的自由座標；為 null 時自動停靠於側邊欄外側上緣 */
   const dragPosition = shallowRef<FloatingPanelPosition | null>(null);
   const isDragging = shallowRef(false);
-  /** 開啟面板時浮動側邊欄的寬度；關閉面板或貼回側邊欄時歸零 */
+  /**
+   * 開啟面板時浮動側邊欄的寬度；關閉面板或貼回側邊欄時歸零。
+   * 側邊欄隨後收起時不動：在面板上按下滑鼠就會收起它，這時移動面板會點不到按鈕。
+   */
   const floatingSidebarWidth = shallowRef(0);
 
   const bumpLayout = () => {
@@ -409,7 +412,9 @@ export function mountSimilarSearchPanelHost(input: {
       return modTranslator.value?.translate(line);
     },
     dockBesideSidebar(sidebarWidth) {
-      floatingSidebarWidth.value = sidebarWidth;
+      // 釘住的側邊欄已經算在版面裡
+      const { left, right } = readSidebarViewportInsets();
+      floatingSidebarWidth.value = left > 0 || right > 0 ? 0 : sidebarWidth;
     },
     dispose() {
       disposed = true;

@@ -12,6 +12,7 @@ import {
   ensureResultEnhancementStyle,
   removeResultEnhancementStyle,
 } from './result-enhancement-styles';
+import { isRecord } from '@/utils/is-record';
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -152,8 +153,4 @@ function matchingFilterIds(fieldId: string): string[] {
   const dot = fieldId.indexOf('.');
   if (dot < 0 || !EXPLICIT_MATCHED_CATEGORIES.has(fieldId.slice(0, dot))) return [fieldId];
   return [fieldId, `explicit${fieldId.slice(dot)}`];
-}
-
-function isRecord(value: unknown): value is UnknownRecord {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }

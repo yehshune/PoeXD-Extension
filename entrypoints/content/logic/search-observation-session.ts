@@ -21,6 +21,7 @@ import { readSelectedItemName } from './official-search-name';
 import { createSearchRecordCaptureAdapter } from './search-record-capture';
 import { isValidPoeCdnImageUrl } from '@/utils/poe-cdn-url';
 import { t } from '@/utils/i18n';
+import { isRecord } from '@/utils/is-record';
 
 export interface SearchObservationSessionDependencies {
   version: PoeVersion;
@@ -356,10 +357,6 @@ function getFetchSearchId(fetchUrl: unknown) {
 function getObservationIdentity(url: string) {
   const identity = parseTradeSearchUrl(url);
   return identity ? `${identity.gameVersion}:${identity.league}:${identity.searchId}` : url;
-}
-
-function isRecord(value: unknown): value is Record<string, any> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function areCriteriaEquivalent(left: unknown, right: unknown): boolean {

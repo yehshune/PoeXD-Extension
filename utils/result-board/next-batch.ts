@@ -57,38 +57,59 @@ function readPriceFilter(query: QueryRecord): QueryRecord {
   return group.disabled === true ? {} : recordOf(recordOf(group.filters).price);
 }
 
-/** 接續的價格界線；`prices` 依清單順序。看不出最後的價位時為 undefined */
-export function resolvePriceBound(input: {
+interface PriceBoundInput {
   query: QueryRecord;
   direction: PriceDirection;
+  /** 依清單順序 */
   prices: readonly ListingPrice[];
   version: PoeVersion;
-  rates?: CurrencyRateSnapshot;
-}): PriceBound | undefined {
-  const { query, direction, prices, version, rates } = input;
-  const option = readPriceFilter(query).option;
-  const unit =
-    typeof option === 'string' && option && !EQUIVALENT_OPTIONS.has(option)
-      ? option
-      : BASE_CURRENCY[version];
-  const exactIndex = prices.findLastIndex((price) => price.currency === unit);
-  const exactWithin = (window: number): PriceBound | undefined =>
-    exactIndex >= 0 && prices.length - exactIndex <= window
-      ? { amount: prices[exactIndex].amount, exact: true }
-      : undefined;
-  const nearby = exactWithin(EXACT_ANCHOR_WINDOW);
+}
+
+function readPriceUnit({ query, version }: PriceBoundInput): string {
+  const { option } = readPriceFilter(query);
+  return typeof option === 'string' && option && !EQUIVALENT_OPTIONS.has(option)
+    ? option
+    : BASE_CURRENCY[version];
+}
+
+/** 最後 `window` 筆內以搜尋單位標的價，不必換算 */
+function findExactBound(input: PriceBoundInput, window: number): PriceBound | undefined {
+  const unit = readPriceUnit(input);
+  const price = input.prices.slice(-window).findLast(({ currency }) => currency === unit);
+  return price && { amount: price.amount, exact: true };
+}
+
+/** 接續的價格界線；看不出最後的價位時為 undefined */
+export function resolvePriceBound(
+  input: PriceBoundInput & { rates?: CurrencyRateSnapshot },
+): PriceBound | undefined {
+  const { direction, prices, rates } = input;
+  const nearby = findExactBound(input, EXACT_ANCHOR_WINDOW);
   if (nearby) return nearby;
 
   const last = convertPrice(prices.at(-1), rates);
-  const unitRate = convertPrice({ amount: 1, currency: unit }, rates);
+  const unitRate = convertPrice({ amount: 1, currency: readPriceUnit(input) }, rates);
   if (last === undefined || last <= 0 || !unitRate) {
-    return exactWithin(EXACT_FALLBACK_WINDOW);
+    return findExactBound(input, EXACT_FALLBACK_WINDOW);
   }
   const amount = last / unitRate;
   return {
     amount: round(direction === 'asc' ? amount * CONVERSION_MARGIN : amount / CONVERSION_MARGIN),
     exact: false,
   };
+}
+
+/** 同 `resolvePriceBound`，但真的要換算時才載入匯率 */
+export async function loadPriceBound({
+  loadRates,
+  ...input
+}: PriceBoundInput & {
+  loadRates?: () => Promise<CurrencyRateSnapshot | undefined>;
+}): Promise<PriceBound | undefined> {
+  return (
+    findExactBound(input, EXACT_ANCHOR_WINDOW) ??
+    resolvePriceBound({ ...input, rates: await loadRates?.() })
+  );
 }
 
 /** 換算的界線可能跳過頭：往已列出的價位放寬 */

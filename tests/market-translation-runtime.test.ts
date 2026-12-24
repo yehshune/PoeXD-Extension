@@ -338,6 +338,8 @@ describe('startMarketTranslationRuntime', () => {
       status: 'applying',
     });
     await vi.waitFor(() => expect(h.posted).toHaveLength(2));
+    // 頁面太忙而逾時，之後才換好也要啟用
+    writeMarketTranslationLiveStatus(h.doc, { status: 'failed' });
     expect(h.posted[1]).toMatchObject({
       type: 'payload',
       payload: { locale: 'zh-TW' },

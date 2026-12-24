@@ -348,6 +348,24 @@ describe('ResultBoardSellerFinder', () => {
     );
   });
 
+  it('drops a seller whose other items turn out to be whisper-only', async () => {
+    const { finder, port } = setup({
+      listed: [
+        ['1', 'A', 1],
+        ['2', 'A', 2],
+        ['3', 'B', 3],
+      ],
+      whisperOnly: ['2'],
+    });
+    const answer = port.fetch.getMockImplementation()!;
+    port.fetch.mockImplementationOnce(answer);
+    port.fetch.mockResolvedValueOnce({ ok: false, rateLimited: true, error: '429' } as never);
+    await run(finder);
+    expect(finder.getState().sellers).toMatchObject([{ account: 'A', count: 2, prices: [] }]);
+    await finder.more(INPUT);
+    expect(finder.getState().sellers).toEqual([]);
+  });
+
   it('leaves out items that can only be bought by whisper', async () => {
     const { finder } = setup({
       listed: [

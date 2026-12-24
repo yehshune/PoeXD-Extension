@@ -124,6 +124,15 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
   /** 內嵌賣家帶：賣家數量篩選生效且不在找相似合成批次中（ADR-0020）時顯示；橫條與賣家帶共用這個判斷 */
   const sellerStripVisible = computed(() => !similarBatchActive.value && sellerFilterActive.value);
 
+  // 賣家面板關掉後看不到結果，不論從哪裡關都不再花搜尋額度
+  watch(
+    sellerFilterActive,
+    (active) => {
+      if (!active) board.stopSellerFinder();
+    },
+    { flush: 'sync' },
+  );
+
   // 唯一的官方過濾同步路徑：離開同步時清除一次，同步中隨投影與載入狀態更新橫條，
   // 篩選全數清空時自動退回 none（關鍵字仍在防抖輸入中則先等待）。
   watch(
@@ -314,11 +323,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     closePanel,
     toggleSellerFilter,
     restoreAllResults,
-    closeSellerRanking: () => {
-      // 面板關掉後看不到結果，不再花搜尋額度
-      board.stopSellerFinder();
-      store.resetSellerFilter();
-    },
+    closeSellerRanking: () => store.resetSellerFilter(),
     loadMore: () => triggerBoardLoad(board, filters.value.loadPreset),
     stopLoading: () => board.stopLoading(),
     selectLoadPreset: input.selectPreset,

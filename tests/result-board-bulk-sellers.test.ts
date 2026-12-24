@@ -121,13 +121,16 @@ describe('bulk sellers in the workspace', () => {
     workspace.dispose();
   });
 
-  it('stops looking when the seller panel is closed', () => {
-    const { host, workspace } = openSeller(3);
-    host.setSellerFinder(finderState({ phase: 'counting' }));
-    workspace.official.closeSellerRanking();
-    expect(host.state.sellerFinderCalls).toEqual(['stop']);
-    workspace.dispose();
-  });
+  it.each(['closeSellerRanking', 'toggleSellerFilter', 'restoreAllResults'] as const)(
+    'stops looking when %s closes the seller panel',
+    (close) => {
+      const { host, workspace } = openSeller(3);
+      host.setSellerFinder(finderState({ phase: 'counting' }));
+      workspace.official[close]();
+      expect(host.state.sellerFinderCalls).toEqual(['stop']);
+      workspace.dispose();
+    },
+  );
 
   it('waits for the lookup to end before a seller can be shown', async () => {
     const { host, workspace, bulk } = openSeller(3);

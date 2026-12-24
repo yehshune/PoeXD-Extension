@@ -276,23 +276,29 @@ export async function startMarketTranslationRuntime(
     );
   };
 
-  /** 等 MAIN world 換好官方資料；失敗、逾時或停止執行期時為 false */
-  const waitForApplied = () =>
-    new Promise<boolean>((resolve) => {
-      const finish = (applied: boolean) => {
-        clearTimeout(timer);
-        stopWatching();
-        resolve(applied);
-      };
-      const check = () => {
-        const status = readMarketTranslationLiveStatus(deps.doc)?.status;
-        if (status !== 'applying') finish(status === 'applied');
-      };
-      const timer = setTimeout(() => finish(false), LIVE_ENABLE_TIMEOUT_MS);
-      const stopWatching = watchMarketTranslationLiveStatus(deps.doc, check);
-      addCleanup(() => finish(false));
-      check();
+  /**
+   * 等 MAIN world 換好官方資料才啟用：官方介面沒有換成中文時，結果列與通知也維持英文。
+   * 逾時先請使用者重新整理；頁面忙完後才換好的話照樣啟用。
+   */
+  const activateWhenApplied = (loaded: LoadedTranslation) => {
+    let stopWatching: (() => void) | undefined;
+    const check = () => {
+      if (stopped || readMarketTranslationLiveStatus(deps.doc)?.status !== 'applied') return;
+      stopWatching?.();
+      clearTimeout(timer);
+      activate(loaded);
+    };
+    const timer = setTimeout(() => {
+      if (readMarketTranslationLiveStatus(deps.doc)?.status !== 'applying') return;
+      writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });
+    }, LIVE_ENABLE_TIMEOUT_MS);
+    stopWatching = watchMarketTranslationLiveStatus(deps.doc, check);
+    addCleanup(() => {
+      clearTimeout(timer);
+      stopWatching?.();
     });
+    check();
+  };
 
   /** 開頁時沒啟用：之後偏好改成需要漢化時載入字典並套用到目前頁面，失敗可再試 */
   const enableOnPreferenceChange = () => {
@@ -321,9 +327,7 @@ export async function startMarketTranslationRuntime(
         latest = createPayloadMessage(loaded.payload);
         posted = true;
         deps.post(latest);
-        // 官方介面沒有換成中文時，結果列與通知也維持英文
-        if (await waitForApplied()) activate(loaded);
-        else if (!stopped) writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });
+        activateWhenApplied(loaded);
       } catch (error) {
         console.warn('[PoeXD] 市集漢化套用到目前頁面失敗，需要重新整理:', error);
         if (!stopped) writeMarketTranslationLiveStatus(deps.doc, { status: 'failed' });

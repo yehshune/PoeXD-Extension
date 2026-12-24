@@ -19,7 +19,7 @@ import {
   MAX_LISTED_RESULTS,
   readPriceDirection,
   resolveBoundPastListed,
-  resolvePriceBound,
+  loadPriceBound,
   type PriceBound,
 } from '@/utils/result-board/next-batch';
 import type { ResultListAppendRequest, ResultListSnapshot } from '@/utils/result-list-rpc';
@@ -198,12 +198,11 @@ export class ResultBoardContinuation {
     const listed = board.ledger.entries.flatMap(({ id, price }) =>
       price && !board.queuedIds?.has(id) ? [{ id, price }] : [],
     );
-    const bound = resolvePriceBound({
+    const bound = await loadPriceBound({
       query: list.query,
       direction,
       prices: listed.map(({ price }) => price),
-      version: input.version,
-      rates: await input.loadRates?.(),
+      ...input,
     });
     if (signal.aborted) return { kind: 'search-changed' };
     if (!bound) return { kind: 'no-price' };

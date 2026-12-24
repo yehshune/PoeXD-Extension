@@ -682,7 +682,7 @@ describe('next batch in the workspace', () => {
       expect(host.state.toasts.at(-1)).toEqual({
         message: 'resultBoard.nextBatch.waitLimited',
         tone: 'error',
-        params: { seconds: 60 },
+        params: { time: '1 分鐘' },
       }),
     );
 

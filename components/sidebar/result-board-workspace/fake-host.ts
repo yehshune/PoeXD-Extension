@@ -54,7 +54,7 @@ export interface FakeResultBoardWorkspaceHostState {
   /** 前往時是否先觸發「連結過期、重新整理中」回呼 */
   travelRefreshes: boolean;
   travelled: string[];
-  loads: Array<'next' | 'all' | { batches: number } | 'stop'>;
+  loads: Array<'all' | { batches: number } | 'stop'>;
   complete: boolean;
   continuationOutcome: ContinuationOutcome;
   continuations: number;

@@ -2193,7 +2193,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.only': '只有 {count} 件',
   'resultBoard.bulkSellers.loadLimited': '官方暂时限制载入物品，请稍等再点一次',
   'resultBoard.bulkSellers.waiting': '{progress}，等候官方限速',
-  'resultBoard.bulkSellers.empty': '没有找到持有多件的卖家',
+  'resultBoard.bulkSellers.empty': '没有找到可直接购买多件的卖家',
   'resultBoard.bulkSellers.open': '{seller}：共 {count} 件，点一下只看他的物品（不必再搜索）',
   'resultBoard.bulkSellers.openPart':
     '{seller}：共 {count} 件，点一下只看最便宜的 {listed} 件（不必再搜索）',

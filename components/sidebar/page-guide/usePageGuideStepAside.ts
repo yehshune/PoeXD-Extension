@@ -19,8 +19,7 @@ export function usePageGuideStepAside(options: {
 
   const readFocused = (): Element | null => {
     const root = toValue(options.sidebar)?.getRootNode();
-    const focused = root && 'activeElement' in root ? (root.activeElement as Element | null) : null;
-    return focused === document.body ? null : focused;
+    return root && 'activeElement' in root ? (root.activeElement as Element | null) : null;
   };
   let previous: Element | null = null;
   // flush: 'pre' 會在畫面隱藏側邊欄之前執行，這時還讀得到焦點
@@ -32,10 +31,10 @@ export function usePageGuideStepAside(options: {
     const target = previous;
     previous = null;
     await nextTick();
-    // 這段期間使用者已經去操作別的地方時不搶焦點
-    if (target instanceof HTMLElement && target.isConnected && !readFocused()) {
-      target.focus({ preventScroll: true });
-    }
+    // 這段期間使用者已經去操作官方頁面或別的按鈕時不搶焦點
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;
+    if (target instanceof HTMLElement && target.isConnected) target.focus({ preventScroll: true });
   });
 
   return isSteppingAside;

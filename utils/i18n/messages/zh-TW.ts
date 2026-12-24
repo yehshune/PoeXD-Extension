@@ -2191,7 +2191,7 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.bulkSellers.only': '只有 {count} 件',
   'resultBoard.bulkSellers.loadLimited': '官方暫時限制載入物品，請稍等再點一次',
   'resultBoard.bulkSellers.waiting': '{progress}，等候官方限速',
-  'resultBoard.bulkSellers.empty': '沒有找到持有多件的賣家',
+  'resultBoard.bulkSellers.empty': '沒有找到可直接購買多件的賣家',
   'resultBoard.bulkSellers.open': '{seller}：共 {count} 件，點一下只看他的物品（不必再搜尋）',
   'resultBoard.bulkSellers.openPart':
     '{seller}：共 {count} 件，點一下只看最便宜的 {listed} 件（不必再搜尋）',

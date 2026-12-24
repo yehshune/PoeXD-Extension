@@ -12,7 +12,7 @@ import type { ResultBoardSession } from '@/utils/result-board/board-session';
 import {
   buildNextBatchQuery,
   readPriceDirection,
-  resolvePriceBound,
+  loadPriceBound,
 } from '@/utils/result-board/next-batch';
 import {
   buildSellerQuery,
@@ -243,9 +243,10 @@ export class ResultBoardSellerFinder {
       this.assertRunning(signal);
       update({
         done: index + 1,
-        sellers: this.state.sellers.map((known) =>
-          known.account === seller.account ? { ...known, ...priced } : known,
-        ),
+        sellers: this.state.sellers.flatMap((known) => {
+          if (known.account !== seller.account) return [known];
+          return priced.count < MIN_BULK_COUNT ? [] : [{ ...known, ...priced }];
+        }),
       });
     }
   }
@@ -444,12 +445,12 @@ export class ResultBoardSellerFinder {
       return { samples, sellers, complete };
     }
 
-    const base = resolvePriceBound({
+    const base = await loadPriceBound({
       query: list.query,
       direction: 'asc',
       prices: cheapest.flatMap((entry) => (entry.price ? [entry.price] : [])),
       version: input.version,
-      rates: await input.loadRates?.(),
+      loadRates: input.loadRates,
     });
     const bound = base && nextSampleBound(list.query, base);
     const query = bound && buildNextBatchQuery(list.query, bound, 'asc');

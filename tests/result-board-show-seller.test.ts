@@ -66,7 +66,7 @@ describe('showing a bulk seller', () => {
   it('waits for a load that started while waiting for the fetch quota', async () => {
     const queueSeller = holdQuota();
     const shown = runtime.showBulkSeller('Whale#1');
-    const loading = runtime.loader.loadNext();
+    const loading = runtime.loader.loadBatches(1);
     releaseQuota(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(runtime.loader.getState().running).toBe(true);
