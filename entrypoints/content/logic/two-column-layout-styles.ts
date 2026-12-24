@@ -756,8 +756,19 @@ export function buildTwoColumnLayoutCss(): string {
 
     ${COLLAPSED_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS} {
       margin-top: 8px !important;
-      width: 22px !important;
-      height: 36px !important;
+      width: 24px !important;
+      height: auto !important;
+      padding-block: 8px !important;
+      flex-direction: column !important;
+      gap: 4px !important;
+    }
+
+    ${COLLAPSED_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS}::after {
+      content: attr(data-label) !important;
+      writing-mode: vertical-rl !important;
+      font-size: 13px !important;
+      line-height: 1 !important;
+      white-space: nowrap !important;
     }
   `;
 }

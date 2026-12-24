@@ -1,5 +1,8 @@
 import { COLLAPSED_TAB_TOP_BOUNDS, DEFAULT_PREFERENCES } from './preferences-contract';
 
+/** 收合標籤平時露出的寬度（px）；與 `assets/main.css` 的 `--pxd-collapsed-tab-peek` 保持同步 */
+export const COLLAPSED_TAB_PEEK_WIDTH = 20;
+
 /** 拖曳超過此距離（px）才算拖曳，否則視為點擊展開 */
 export const COLLAPSED_TAB_DRAG_THRESHOLD = 4;
 

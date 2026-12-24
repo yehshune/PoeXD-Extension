@@ -391,14 +391,12 @@ describe('Sidebar Navigation Controls Migration', () => {
       const placeholder = expandBtn?.querySelector('[data-sidebar-brand-placeholder]');
       expect(placeholder).not.toBeNull();
 
-      // 平時露出的貼邊耳只有 grip 箭頭；完整把手為 [placeholder][arrow]
-      const gripChevron = expandBtn?.querySelector('.pxd-collapsed-tab-grip svg');
-      expect(gripChevron).not.toBeNull();
+      // 平時露出的貼邊耳只有品牌圖示；沒有快捷鍵時完整把手為 [placeholder][arrow]
+      expect(expandBtn?.querySelector('.pxd-collapsed-tab-grip [role="img"]')).not.toBeNull();
       const svgs = [...(expandBtn?.querySelectorAll(':scope > svg') ?? [])];
       expect(svgs).toHaveLength(2);
       expect(svgs[0]).toBe(placeholder);
-      // Left position rotates chevrons 180
-      expect(gripChevron?.classList.contains('rotate-180')).toBe(true);
+      // Left position rotates the chevron 180
       expect(svgs[1]?.classList.contains('rotate-180')).toBe(true);
     });
 

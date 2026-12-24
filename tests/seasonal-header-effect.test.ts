@@ -110,6 +110,7 @@ describe('SeasonalHeaderEffect', () => {
   const flakeCount = () => container.querySelectorAll('[data-snowflake]').length;
 
   const hasSnowBank = () => container.querySelector('[data-snow-bank]') !== null;
+  const replayButton = () => container.querySelector<HTMLButtonElement>('[data-seasonal-replay]');
   const greeting = () => container.querySelector<HTMLElement>('[data-seasonal-greeting]');
 
   // 播放權是非同步讀寫擴充儲存，等它完成並重新渲染
@@ -246,12 +247,38 @@ describe('SeasonalHeaderEffect', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('點圖示可以再下一次雪，不佔用當天自動播放的場次', async () => {
+    visible.value = true;
+    await mount();
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(flakeCount()).toBe(0);
+    const claimed = { ...stored };
+
+    for (let round = 0; round < 2; round += 1) {
+      replayButton()!.click();
+      await settleUpdates();
+      expect(flakeCount()).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(flakeCount()).toBe(0);
+    }
+    expect(stored).toEqual(claimed);
+    expect(replayButton()!.title).toBe('再下一次雪');
+  });
+
+  it('沒有節日時圖示不能點', async () => {
+    vi.setSystemTime(AFTER);
+    visible.value = true;
+    await mount();
+    expect(replayButton()).toBeNull();
+  });
+
   it('系統要求減少動態效果時只顯示圖示積雪', async () => {
     reducedMotion = true;
     await mount();
     await setVisible(true);
     expect(effect()).not.toBeNull();
     expect(flakeCount()).toBe(0);
+    expect(replayButton()).toBeNull();
   });
 
   it('頁面開到過期後，切回分頁就移除', async () => {
@@ -319,6 +346,20 @@ describe('SeasonalHeaderEffect', () => {
       expect(greeting()).toBeNull();
 
       await mount();
+      expect(greeting()).toBeNull();
+    });
+
+    it('元旦點圖示重播時，祝賀也再出現一次', async () => {
+      vi.setSystemTime(NEW_YEAR);
+      visible.value = true;
+      await mount();
+      await vi.advanceTimersByTimeAsync(12_000);
+      expect(greeting()).toBeNull();
+
+      replayButton()!.click();
+      await settleUpdates();
+      expect(isGreetingShown()).toBe(true);
+      await vi.advanceTimersByTimeAsync(12_000);
       expect(greeting()).toBeNull();
     });
 

@@ -679,6 +679,7 @@ describe('createTwoColumnLayoutController', () => {
 
     collapseBtn.click();
     expect(collapseBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(collapseBtn.dataset.label).toBe('篩選');
     expect(collapseBtn.firstElementChild).not.toBe(iconBefore);
     recorder.takeRecords();
 

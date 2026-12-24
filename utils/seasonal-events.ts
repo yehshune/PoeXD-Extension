@@ -1,6 +1,6 @@
 import type { I18nKey } from './i18n';
 
-/** 標題列可用的節日特效；新增一種時，在 SeasonalHeaderEffect.vue 補上對應元件 */
+/** 標題列可用的節日特效；新增一種時，在 SeasonalHeaderEffect.vue 補上對應元件與重播提示 */
 export type SeasonalEffectId = 'snow';
 
 /** 特效播放時，在標題列右側跟著淡入淡出的一行祝賀 */

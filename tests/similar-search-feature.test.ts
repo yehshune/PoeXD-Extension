@@ -21,6 +21,7 @@ import {
 } from '@/entrypoints/content/logic/similar-search-panel-host';
 import type { SimilarSearchSession } from '@/entrypoints/content/logic/similar-search-session';
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session-state';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { RAW_BASE_STATS } from './helpers/local-craft-fixtures';
@@ -42,20 +43,20 @@ describe('找相似面板位置（方案 D：預設貼靠側邊欄外側上緣�
     });
   });
 
-  it('側邊欄收合時依停靠側貼齊視窗右上角或左上角，並尊重縮放後寬度', () => {
+  it('側邊欄收合時依停靠側貼齊視窗上緣並讓出收合標籤，尊重縮放後寬度', () => {
     expect(panelPosition(viewport, 440, { left: 0, right: 0 }, 'right')).toEqual({
       top: 12,
-      left: 1152,
+      left: 1132,
       maxHeight: 980,
     });
     expect(panelPosition(viewport, 528, { left: 0, right: 0 }, 'right')).toEqual({
       top: 12,
-      left: 1064,
+      left: 1044,
       maxHeight: 980,
     });
     expect(panelPosition(viewport, 440, { left: 0, right: 0 }, 'left')).toEqual({
       top: 12,
-      left: 8,
+      left: 28,
       maxHeight: 980,
     });
   });
@@ -448,6 +449,15 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       const bounds = shadow?.querySelectorAll<HTMLInputElement>('[data-stat-bound]');
       expect([...(bounds ?? [])].map((input) => input.dataset.bound)).toEqual(['min', 'max']);
       expect(shadow?.querySelector('[data-similar-tier]')?.textContent?.trim()).toBe('T1');
+
+      // 側邊欄收合時排在收合標籤下方，展開後回到側邊欄上方
+      const isBelowTab = () =>
+        document.querySelector(SIMILAR_PANEL_HOST_TAG)?.hasAttribute('data-below-collapsed-tab');
+      expect(isBelowTab()).toBe(true);
+      dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
+      expect(isBelowTab()).toBe(false);
+      dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
+      expect(isBelowTab()).toBe(true);
 
       // 拖曳標題列脫離停靠位置，點擊一鍵歸位鈕恢復停靠
       const panelEl = () => shadow?.querySelector('[data-similar-panel]');

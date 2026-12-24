@@ -96,6 +96,9 @@ const {
   liveSearchConsole?: LiveSearchConsoleHandles | null;
 }>();
 
+/** 收合標籤放得下的快捷鍵長度（如 F2、F12、Esc）；較長的組合只寫在滑鼠提示 */
+const MAX_TAB_HOTKEY_LENGTH = 3;
+
 const appVersion = resolveExtensionVersion();
 const version = getPoeVersion();
 
@@ -123,6 +126,7 @@ const {
   fontSizeScale,
   previewFontSizeScale,
   densityScale,
+  toggleHotkey,
   activeTab,
   preferencesReady,
   sidebarStateReady,
@@ -448,7 +452,7 @@ onUnmounted(() => {
           ...runtimeTokens,
         }"
       >
-        <!-- 收合狀態下的貼邊微縮拉耳（平時露 20px 圓角抽屜耳與方向箭頭，滑鼠移入／聚焦／拖曳時滑出完整圖示＋箭頭） -->
+        <!-- 收合狀態下的貼邊微縮拉耳（平時露 20px 圓角抽屜耳與 PoeXD 圖示，滑鼠移入／聚焦／拖曳時滑出完整圖示＋快捷鍵） -->
         <Button
           v-show="showCollapsedTab"
           type="button"
@@ -456,7 +460,7 @@ onUnmounted(() => {
           size="default"
           class="pxd-collapsed-tab relative w-[var(--pxd-sidebar-collapsed-width)] px-[var(--pxd-sidebar-collapsed-padding-x)] flex items-center justify-between touch-none select-none"
           :class="isCollapsedTabDragging ? 'cursor-grabbing' : 'cursor-grab'"
-          :title="t('sidebar.header.expandDraggable')"
+          :title="[t('sidebar.header.expandDraggable'), toggleHotkey].filter(Boolean).join(' · ')"
           :aria-label="t('sidebar.header.expand')"
           data-sidebar-action="expand"
           :data-edge="sidebarPosition"
@@ -470,17 +474,22 @@ onUnmounted(() => {
           @click="handleCollapsedTabClick"
         >
           <span class="pxd-collapsed-tab-grip" aria-hidden="true">
-            <ChevronLeft
-              class="size-3.5 text-primary"
-              :class="sidebarPosition === 'left' ? 'rotate-180' : ''"
-            />
+            <ToolboxIcon size="14px" class="text-primary" />
           </span>
           <ToolboxIcon
             data-sidebar-brand-placeholder
             :size="'var(--pxd-brand-icon-collapsed-size)'"
             class="pxd-collapsed-tab-icon text-primary"
           />
+          <kbd
+            v-if="toggleHotkey && toggleHotkey.length <= MAX_TAB_HOTKEY_LENGTH"
+            class="pxd-collapsed-tab-icon inline-flex h-[18px] min-w-[18px] items-center justify-center rounded border border-border bg-muted px-[3px] font-sans text-[length:var(--pxd-font-micro)] leading-none text-foreground"
+            aria-hidden="true"
+          >
+            {{ toggleHotkey }}
+          </kbd>
           <ChevronLeft
+            v-else
             class="pxd-collapsed-tab-icon"
             :class="sidebarPosition === 'left' ? 'rotate-180' : ''"
           />
@@ -512,6 +521,7 @@ onUnmounted(() => {
             :market-analytics-enabled="isModuleEnabled('market-analytics')"
             :pinned-items-enabled="isModuleEnabled('pinned-items')"
             :sidebar-position="sidebarPosition"
+            :toggle-hotkey="toggleHotkey"
             @collapse="toggleCollapse"
             @select-tab="setActiveTab"
             @tab-intent="handleNavTabIntent"

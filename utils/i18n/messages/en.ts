@@ -414,6 +414,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'twoColumnLayout.splitter.ariaLabel': 'Drag to resize filter column, double-click to reset',
   'twoColumnLayout.collapse.tooltip': 'Collapse filters column',
   'twoColumnLayout.expand.tooltip': 'Expand filters column',
+  'twoColumnLayout.expand.label': 'Filters',
   'twoColumnLayout.scrollTop.tooltip': 'Scroll back to top',
 
   'settings.marketTranslation.label': 'Chinese Trade Site',
@@ -1321,6 +1322,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'sidebar.header.resetWidth': 'Reset Width',
   'sidebar.header.resizeWidth': 'Drag to resize width',
   'sidebar.seasonal.newYearGreeting': 'Happy New Year',
+  'sidebar.seasonal.replaySnow': 'Let it snow again',
   'sidebar.trash.hint': 'Drag here to delete',
   'sidebar.trash.releaseHint': 'Release to delete',
   'sidebar.trash.tooltip': 'Drag bookmarks or folders here to delete',

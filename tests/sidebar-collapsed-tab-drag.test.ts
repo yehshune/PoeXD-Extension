@@ -146,6 +146,25 @@ describe('Sidebar collapsed tab drag', () => {
     expect(tab().querySelector('.pxd-collapsed-tab-grip')).not.toBeNull();
   });
 
+  it('shows the toggle shortcut on the tab, and only in the tooltip when the combo is long', async () => {
+    snapshot.hotkeyToggleSidebar = 'F2';
+    await mountSidebar();
+    expect(tab().querySelector('kbd')?.textContent?.trim()).toBe('F2');
+    expect(tab().title).toContain('F2');
+
+    app?.unmount();
+    snapshot = { ...snapshot, hotkeyToggleSidebar: 'Ctrl+Shift+K' };
+    await mountSidebar();
+    expect(tab().querySelector('kbd')).toBeNull();
+    expect(tab().title).toContain('Ctrl+Shift+K');
+
+    app?.unmount();
+    snapshot = { ...snapshot, hotkeyToggleSidebar: 'F2', enableHotkeys: false };
+    await mountSidebar();
+    expect(tab().querySelector('kbd')).toBeNull();
+    expect(tab().title).not.toContain('F2');
+  });
+
   it('moves the tab vertically, previews live and saves on release without expanding', async () => {
     await mountSidebar();
     stubRect(100);

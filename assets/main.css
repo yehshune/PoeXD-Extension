@@ -866,7 +866,7 @@
   background: color-mix(in srgb, var(--primary) 55%, transparent);
 }
 
-/* 收合側邊欄貼邊微縮拉耳：平時露 20px 抽屜耳＋方向箭頭（與 page-guide-layout.ts 的 COLLAPSED_TAB_PEEK_WIDTH 同步；圓角與陰影跟隨 Theme token），滑鼠移入／聚焦／拖曳時滑出完整 64px 圖示＋箭頭 */
+/* 收合側邊欄貼邊微縮拉耳：平時露 20px 抽屜耳＋PoeXD 圖示（與 utils/collapsed-tab-position.ts 的 COLLAPSED_TAB_PEEK_WIDTH 同步；圓角與陰影跟隨 Theme token），滑鼠移入／聚焦／拖曳時滑出完整 64px 圖示＋快捷鍵 */
 .pxd-collapsed-tab {
   --pxd-collapsed-tab-peek: 20px;
   pointer-events: auto;

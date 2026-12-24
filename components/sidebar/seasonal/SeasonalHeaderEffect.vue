@@ -7,6 +7,7 @@ import {
   isSeasonalEventNear,
   msUntilNextLocalDay,
   type SeasonalEffectId,
+  type SeasonalEvent,
 } from '@/utils/seasonal-events';
 import { claimDailySeasonalPlayback, toDailyPlaybackId } from '@/utils/seasonal-playback';
 import SeasonalGreeting from './SeasonalGreeting.vue';
@@ -19,10 +20,15 @@ const { visible, besidePin } = defineProps<{
   besidePin: boolean;
 }>();
 
-/** 特效元件以 `playing` 決定是否播放動畫；沒在播放時只顯示靜態裝飾 */
-const EFFECT_COMPONENTS: Record<SeasonalEffectId, Component> = {
-  snow: SnowHeaderEffect,
+/** 特效元件以 `playing` 決定是否播放動畫；沒在播放時只顯示靜態裝飾。`replayLabel` 是點圖示重播的提示 */
+const EFFECTS: Record<SeasonalEffectId, { component: Component; replayLabel: I18nKey }> = {
+  snow: { component: SnowHeaderEffect, replayLabel: 'sidebar.seasonal.replaySnow' },
 };
+
+const prefersReducedMotion = () =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+/** 減少動態效果時沒有動畫可重播，圖示維持不能點 */
+const canReplay = !prefersReducedMotion();
 
 const isPageVisible = () => document.visibilityState === 'visible';
 
@@ -50,11 +56,21 @@ async function requestPlayback() {
   const now = new Date();
   const playbackId = toDailyPlaybackId(event, now);
   if (playbackId === requestedPlaybackId) return;
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (prefersReducedMotion()) return;
   requestedPlaybackId = playbackId;
   const claimed = await claimDailySeasonalPlayback(event, now);
+  if (claimed && visible) play(event, now);
+}
+
+function play(event: SeasonalEvent, now: Date) {
   greeting.value = findSeasonalGreeting(event, now);
-  playing.value = claimed && visible;
+  playing.value = true;
+}
+
+/** 使用者點圖示重播：不受一天一場限制，也不佔用當天的場次；播放中再點不會打斷 */
+function replay() {
+  refreshActiveEvent();
+  if (activeEvent.value && !playing.value) play(activeEvent.value, new Date());
 }
 
 let midnightTimer: ReturnType<typeof setTimeout> | undefined;
@@ -92,12 +108,31 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <component
-    :is="EFFECT_COMPONENTS[activeEvent.effect]"
-    v-if="activeEvent"
-    :key="activeEvent.id"
-    :playing="playing"
-    @finished="playing = false"
-  />
+  <template v-if="activeEvent">
+    <component
+      :is="EFFECTS[activeEvent.effect].component"
+      :key="activeEvent.id"
+      :playing="playing"
+      @finished="playing = false"
+    />
+    <!-- 蓋在標題列圖示上的透明按鈕：只有節日期間圖示才能點 -->
+    <button
+      v-if="canReplay"
+      type="button"
+      class="seasonal-replay absolute top-1/2 z-1 -translate-y-1/2 cursor-pointer rounded-full border-0 bg-transparent p-0 outline-none transition-colors duration-150 hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
+      :title="t(EFFECTS[activeEvent.effect].replayLabel)"
+      :aria-label="t(EFFECTS[activeEvent.effect].replayLabel)"
+      data-seasonal-replay
+      @click="replay"
+    ></button>
+  </template>
   <SeasonalGreeting v-if="greeting" :show="playing" :text="t(greeting)" :beside-pin="besidePin" />
 </template>
+
+<style scoped>
+.seasonal-replay {
+  left: var(--pxd-pane-padding);
+  width: var(--pxd-brand-icon-expanded-size);
+  height: var(--pxd-brand-icon-expanded-size);
+}
+</style>

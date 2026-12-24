@@ -405,6 +405,7 @@ export const ZH_TW_MESSAGES = {
   'twoColumnLayout.splitter.ariaLabel': '拖曳調整篩選欄寬度，雙擊重設',
   'twoColumnLayout.collapse.tooltip': '收合篩選欄',
   'twoColumnLayout.expand.tooltip': '展開篩選欄',
+  'twoColumnLayout.expand.label': '篩選',
   'twoColumnLayout.scrollTop.tooltip': '回到結果頂端',
 
   'settings.marketTranslation.label': '市集漢化',
@@ -1261,6 +1262,7 @@ export const ZH_TW_MESSAGES = {
   'sidebar.header.resetWidth': '重設寬度',
   'sidebar.header.resizeWidth': '拖曳以調整寬度',
   'sidebar.seasonal.newYearGreeting': '新年快樂',
+  'sidebar.seasonal.replaySnow': '再下一次雪',
   'sidebar.trash.hint': '拖曳至此處刪除',
   'sidebar.trash.releaseHint': '放開以刪除',
   'sidebar.trash.tooltip': '拖曳書籤或資料夾至此刪除',

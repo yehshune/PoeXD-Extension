@@ -1,3 +1,4 @@
+import { COLLAPSED_TAB_PEEK_WIDTH } from '@/utils/collapsed-tab-position';
 import type { I18nKey } from '@/utils/i18n';
 import {
   SIDEBAR_DESCRIPTORS,
@@ -300,8 +301,6 @@ export function expandTargetRectForCallouts(
   };
 }
 
-/** 與 `assets/main.css` 的 `.pxd-collapsed-tab { --pxd-collapsed-tab-peek: 20px }` 保持同步 */
-const COLLAPSED_TAB_PEEK_WIDTH = 20;
 const COLLAPSED_TAB_SPOTLIGHT_EXTRA = 12;
 const COLLAPSED_TAB_RAIL_LENGTH = 48;
 const COLLAPSED_TAB_RAIL_GAP = 6;

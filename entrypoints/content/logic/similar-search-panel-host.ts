@@ -1,6 +1,6 @@
 /**
  * 找相似面板（ADR-0020）的 shadow host：
- * - 預設貼靠側邊欄外側上緣（收合時貼靠對應側視窗上緣邊角），不遮擋中央結果區。
+ * - 預設貼靠側邊欄外側上緣（收合時貼靠對應側視窗上緣邊角並讓出收合標籤），不遮擋中央結果區。
  * - 支援透過標題列自由拖曳並限制在視窗範圍內，拖離後可一鍵貼回側邊欄旁。
  * - 樣式跟提示框（toast-host.ts）同一套做法；配色固定用預設主題，不隨使用者主題變色。
  */
@@ -9,6 +9,7 @@ import { ConfigProvider } from 'reka-ui';
 import SimilarSearchPanel from '@/components/similar-search/SimilarSearchPanel.vue';
 import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
 import { LAYOUT_TOKENS, syncUiRuntimeTokens } from '@/lib/tokens';
+import { COLLAPSED_TAB_PEEK_WIDTH } from '@/utils/collapsed-tab-position';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { getActiveDisplayLocaleRef } from '@/utils/i18n';
@@ -48,6 +49,8 @@ const MIN_VISIBLE_HEADER_HEIGHT = 48;
 /** 超過此像素移動才視為開始拖曳，避免點擊／雙擊標題列時誤觸脫離停靠 */
 const DRAG_THRESHOLD_PX = 3;
 
+const BELOW_TAB_ATTR = 'data-below-collapsed-tab';
+
 const HOST_CSS = `
   :host {
     display: block !important;
@@ -59,6 +62,10 @@ const HOST_CSS = `
     overflow: visible !important;
     /* 高於側邊欄（2147483645）、低於全域 Toast（2147483647），不依賴 DOM 掛載順序 */
     z-index: 2147483646 !important;
+  }
+  /* 側邊欄收合時改排在收合標籤下方：標籤滑出或面板拖到邊緣時，都不會蓋住展開側邊欄的入口 */
+  :host([${BELOW_TAB_ATTR}]) {
+    z-index: 2147483644 !important;
   }
 `;
 
@@ -80,7 +87,7 @@ function clampHorizontal(left: number, viewportWidth: number, panelWidth: number
 /**
  * 計算預設停靠位置：
  * - 側邊欄展開時貼齊側邊欄外側上緣（靠左放右側、靠右放左側）。
- * - 側邊欄收合時貼齊對應側的視窗上緣邊角（依 `sidebarPosition`）。
+ * - 側邊欄收合時貼齊對應側的視窗上緣邊角（依 `sidebarPosition`），並讓出收合標籤的寬度。
  * - 最大高度為該位置到視窗底緣的可用空間，內容在面板內捲動，不會超出視窗。
  */
 export function panelPosition(
@@ -95,7 +102,8 @@ export function panelPosition(
   } else if (sidebarInsets.right > 0) {
     preferredLeft = viewport.width - sidebarInsets.right - GAP - panelWidth;
   } else {
-    preferredLeft = sidebarPosition === 'left' ? MARGIN : viewport.width - panelWidth - MARGIN;
+    const edge = COLLAPSED_TAB_PEEK_WIDTH + GAP;
+    preferredLeft = sidebarPosition === 'left' ? edge : viewport.width - panelWidth - edge;
   }
   const left = clampHorizontal(preferredLeft, viewport.width, panelWidth);
   const top = Math.min(DOCK_TOP_MARGIN, Math.max(0, viewport.height - MARGIN));
@@ -187,15 +195,18 @@ export function mountSimilarSearchPanelHost(input: {
   };
   window.addEventListener('resize', onResize);
   const stopWidthPreview = listenPoeEvent('poexd-sidebar-width-preview', scheduleLayoutSync);
-  const stopCollapsedChanged = listenPoeEvent(
-    'poexd-sidebar-collapsed-changed',
-    scheduleLayoutSync,
-  );
+  const stopCollapsedChanged = listenPoeEvent('poexd-sidebar-collapsed-changed', (collapsed) => {
+    sidebarCollapsed = collapsed;
+    syncStacking();
+    scheduleLayoutSync();
+  });
   const stopResizingChanged = listenPoeEvent('poexd-sidebar-resizing-changed', scheduleLayoutSync);
 
   let appearance: SimilarPanelAppearance = {};
   let mounted: MountedPanel | null = null;
   let disposed = false;
+  let sidebarCollapsed = true;
+  const syncStacking = () => mounted?.host.toggleAttribute(BELOW_TAB_ATTR, sidebarCollapsed);
   let translatorToken = 0;
   let loadedLocale: string | undefined;
   let activeDragCleanup: (() => void) | null = null;
@@ -376,6 +387,7 @@ export function mountSimilarSearchPanelHost(input: {
       return;
     }
     mounted = panel;
+    syncStacking();
     applyAppearance();
   });
 

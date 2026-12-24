@@ -258,18 +258,13 @@ export function createTwoColumnLayoutController(
       ? t('twoColumnLayout.expand.tooltip')
       : t('twoColumnLayout.collapse.tooltip');
     setLabelIfChanged(collapseBtnEl, label);
+    // 收合後由樣式以直式文字顯示，和側邊欄的收合標籤區分
+    setAttrIfChanged(collapseBtnEl, 'data-label', t('twoColumnLayout.expand.label'));
     setAttrIfChanged(collapseBtnEl, 'aria-expanded', String(!filtersCollapsed));
     if (renderedCollapseState === filtersCollapsed) return;
     renderedCollapseState = filtersCollapsed;
-    collapseBtnEl.replaceChildren(
-      createSvgIcon(
-        {
-          attrs: CHEVRON_SVG_ATTRS,
-          paths: filtersCollapsed ? CHEVRON_RIGHT_PATHS : CHEVRON_LEFT_PATHS,
-        },
-        doc,
-      ),
-    );
+    const paths = filtersCollapsed ? CHEVRON_RIGHT_PATHS : CHEVRON_LEFT_PATHS;
+    collapseBtnEl.replaceChildren(createSvgIcon({ attrs: CHEVRON_SVG_ATTRS, paths }, doc));
   };
 
   const updateControlsLocale = () => {

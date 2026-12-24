@@ -42,7 +42,7 @@ useResizeObserver(() => [label.value, label.value?.parentElement, title.value], 
     <span
       v-if="show"
       ref="label"
-      class="seasonal-greeting pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-[var(--pxd-space-lg)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+      class="seasonal-greeting pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap pl-[var(--pxd-space-lg)] text-[length:var(--pxd-font-heading)] font-medium text-primary"
       :class="{ 'seasonal-greeting--beside-pin': besidePin, invisible: !fits }"
       data-seasonal-greeting
       aria-hidden="true"

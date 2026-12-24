@@ -63,6 +63,8 @@ export function useSidebarPreferencesSync({
   const fontSizeScale = shallowRef(1.0);
   const previewFontSizeScale = shallowRef<number | null>(null);
   const densityScale = shallowRef(1.0);
+  /** 展開／收合快捷鍵；停用或清除時為空字串 */
+  const toggleHotkey = shallowRef('');
   const activeTab = shallowRef('bookmark');
   const preferencesReady = shallowRef(false);
   const sidebarStateReady = shallowRef(false);
@@ -169,6 +171,8 @@ export function useSidebarPreferencesSync({
         previewFontSizeScale.value = null;
       }
       densityScale.value = snapshot.densityScale;
+      toggleHotkey.value =
+        snapshot.enableHotkeys === false ? '' : (snapshot.hotkeyToggleSidebar ?? '');
       const nextModulePrefs = Object.fromEntries(
         SIDEBAR_MODULE_PREFERENCE_KEYS.map((key) => [key, snapshot[key] !== false]),
       ) as Record<SidebarModulePreferenceKey, boolean>;
@@ -236,6 +240,7 @@ export function useSidebarPreferencesSync({
     fontSizeScale: readonly(fontSizeScale),
     previewFontSizeScale: readonly(previewFontSizeScale),
     densityScale: readonly(densityScale),
+    toggleHotkey: readonly(toggleHotkey),
     activeTab: readonly(activeTab),
     preferencesReady: readonly(preferencesReady),
     sidebarStateReady: readonly(sidebarStateReady),

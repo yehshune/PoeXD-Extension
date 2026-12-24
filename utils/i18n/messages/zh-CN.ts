@@ -408,6 +408,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'twoColumnLayout.splitter.ariaLabel': '拖拽调整筛选栏宽度，双击重置',
   'twoColumnLayout.collapse.tooltip': '收起筛选栏',
   'twoColumnLayout.expand.tooltip': '展开筛选栏',
+  'twoColumnLayout.expand.label': '筛选',
   'twoColumnLayout.scrollTop.tooltip': '回到结果顶端',
 
   'settings.marketTranslation.label': '市集汉化',
@@ -1264,6 +1265,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'sidebar.header.resetWidth': '重置宽度',
   'sidebar.header.resizeWidth': '拖拽以调整宽度',
   'sidebar.seasonal.newYearGreeting': '新年快乐',
+  'sidebar.seasonal.replaySnow': '再下一次雪',
   'sidebar.trash.hint': '拖拽至此处删除',
   'sidebar.trash.releaseHint': '松开以删除',
   'sidebar.trash.tooltip': '拖拽书签或资料夹至此删除',

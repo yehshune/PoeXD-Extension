@@ -40,9 +40,12 @@ const props = withDefaults(
     marketAnalyticsEnabled: boolean;
     pinnedItemsEnabled: boolean;
     sidebarPosition?: 'left' | 'right';
+    /** 展開／收合快捷鍵，寫在關閉按鈕的提示；空字串表示沒有 */
+    toggleHotkey?: string;
   }>(),
   {
     sidebarPosition: 'left',
+    toggleHotkey: '',
   },
 );
 
@@ -204,7 +207,7 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
         type="button"
         variant="ghost"
         size="icon-lg"
-        :title="t('sidebar.header.close')"
+        :title="[t('sidebar.header.close'), toggleHotkey].filter(Boolean).join(' · ')"
         :aria-label="t('sidebar.header.close')"
         data-sidebar-action="collapse"
         @click="emit('collapse')"
