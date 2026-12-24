@@ -28,7 +28,7 @@ test.describe('搜尋結果看板', () => {
     }
     const repeatItemCount = repeatSellers.reduce((sum, [, count]) => sum + count, 0);
 
-    // 1. 直接在官方結果數列點「賣家 ≥ 2」左側主開關，不需先開彈窗即可過濾官方列表並顯示內嵌賣家列
+    // 1. 直接在官方結果數列點「賣家 ≥ 2」左側主開關，不需先開彈窗即可過濾官方列表並顯示賣家面板
     await page
       .locator('.results > .row.row-total [data-board-official-seller-count-toggle]')
       .click();
@@ -37,7 +37,7 @@ test.describe('搜尋結果看板', () => {
     ).toHaveCount(repeatItemCount);
     await expect(page.locator('.poexd-board-sync-banner')).toHaveCount(0);
 
-    // 內嵌賣家列位於結果列上方不遮擋；多於 1 位時點選晶片鎖定，僅 1 位時自動展開其分頁 Regex 與前往分頁鈕
+    // 賣家面板在結果右側；多於 1 位時點選鎖定，僅 1 位時自動展開其倉庫的複製與前往鈕
     const sellerStrip = page.locator('poexd-result-board-seller-strip');
     await expect(sellerStrip.locator('[data-board-official-seller-strip]')).toBeVisible();
     const [repeatName, repeatCount] = repeatSellers[0];
@@ -54,7 +54,7 @@ test.describe('搜尋結果看板', () => {
     await sellerStrip.locator('[data-board-strip-pick-toggle]').first().click();
     await expect(sellerStrip.locator('[data-board-strip-items]').first()).toBeVisible();
 
-    // 右側箭頭可展開門檻調整彈窗（最低門檻 2，不再重複放載入列），關閉後點排行列的關閉鈕恢復官方結果
+    // 右側箭頭可展開門檻調整彈窗（最低門檻 2，不再重複放載入列），關閉後點賣家面板的關閉鈕恢復官方結果
     await page.locator('.results > .row.row-total [data-board-official-seller-count-menu]').click();
     const quickFilterOverlay = page.locator('poexd-result-board-quick-filter');
     await expect(

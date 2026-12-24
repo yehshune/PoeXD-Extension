@@ -71,6 +71,7 @@ type ExpectedInternal =
   | 'poexd-open-mercenary-picker'
   | 'poexd-request-result-images'
   | 'poexd-result-images'
+  | 'poexd-seller-panel-changed'
   | 'poexd-sidebar-collapsed-changed'
   | 'poexd-sidebar-collapsed-top-preview'
   | 'poexd-sidebar-resizing-changed'

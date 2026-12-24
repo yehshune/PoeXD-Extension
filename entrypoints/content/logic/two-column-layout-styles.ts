@@ -20,7 +20,6 @@ import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import { buildAutoHideHeaderCss } from './two-column-header-styles';
 import { buildTwoColumnFrameCss } from './two-column-frame-styles';
 import { buildTwoColumnResultHeaderCss } from './two-column-result-header-styles';
-import { STRIP_MAX_WIDTH_VAR } from './result-board-overlay-mount';
 import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
 import { TRADE_ROOT_SELECTOR as TRADE_ROOT } from '@/utils/trade-page-dom';
 import {
@@ -539,19 +538,14 @@ export function buildTwoColumnLayoutCss(): string {
       margin: 0 auto 12px !important;
     }
 
-    /* 狀態列與賣家數量排行列：依單／雙欄寬度與結果列對齊 */
+    /* 狀態列：依單／雙欄寬度與結果列對齊 */
     ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .${RESULT_STATUS_BAR_CLASS} {
-      max-width: var(${STRIP_MAX_WIDTH_VAR}) !important;
+      max-width: 1520px !important;
       margin-inline: auto !important;
       box-sizing: border-box !important;
     }
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > poexd-result-board-seller-strip,
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .${RESULT_STATUS_BAR_CLASS} {
-      ${STRIP_MAX_WIDTH_VAR}: 1520px;
-    }
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.compact:not(.two) > poexd-result-board-seller-strip,
     ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.compact:not(.two) > .${RESULT_STATUS_BAR_CLASS} {
-      ${STRIP_MAX_WIDTH_VAR}: 920px;
+      max-width: 920px !important;
     }
 
     /* 結果列離屏虛擬化：80～100 筆結果（上萬 DOM 節點）時跳過畫面外卡片的排版與繪製，避免拖慢側邊欄與結果區捲動 */
@@ -633,9 +627,8 @@ export function buildTwoColumnLayoutCss(): string {
     ${STACKED_CARDS_SCOPE} ${TRADE_ROOT} .results.two .resultset > .row {
       border-left: none !important;
     }
-    ${STACKED_CARDS_SCOPE} ${TRADE_ROOT} .results.two > poexd-result-board-seller-strip,
     ${STACKED_CARDS_SCOPE} ${TRADE_ROOT} .results.two > .${RESULT_STATUS_BAR_CLASS} {
-      ${STRIP_MAX_WIDTH_VAR}: 760px;
+      max-width: 760px !important;
     }
 
     /* 右下角「回到結果頂端」按鈕（市集原生暗黑方角＋暖金風格，不跟隨 PoeXD 主題） */

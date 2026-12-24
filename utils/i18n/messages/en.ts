@@ -2308,8 +2308,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.sellerRank.stop': 'Stop {progress}',
   'resultBoard.sellerRank.loaded': '{progress} loaded',
   'resultBoard.sellerRank.loadHint': 'Ranking covers loaded items only. Click to load: {preset}',
-  'resultBoard.sellerRank.more': '{count} more',
-  'resultBoard.sellerRank.less': 'Show fewer',
   'resultBoard.sellerRank.pickedCount': '{picked}/{count} items',
   'resultBoard.officialFilter.expandSellers': 'Show sellers',
   'resultBoard.officialFilter.collapseSellers': 'Hide sellers',
@@ -2343,7 +2341,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.has': '{count} in total',
   'resultBoard.bulkSellers.atLeast': 'at least {count}',
   'resultBoard.bulkSellers.only': 'only {count}',
-  'resultBoard.sellerRank.switchTab': 'Switch stash tab',
   'resultBoard.bulkSellers.loadLimited':
     'The official site is limiting item loads. Wait about 10 seconds and click again',
   'resultBoard.bulkSellers.waiting': '{progress}, waiting for the official rate limit',
@@ -2479,10 +2476,14 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.seller.soldCount': '{count} sold',
   'resultBoard.seller.unitPrice': 'Each',
   'resultBoard.stash.tab': 'Stash "{name}"',
+  'resultBoard.stash.listedOf': '{listed} of {total} listed',
+  'resultBoard.stash.listedOfHint':
+    'The rest may still be loading, already sold, or past the limit of what one official search lists',
+  'resultBoard.stash.quoted': '“{name}”',
   'resultBoard.stash.unknown': 'Unspecified stash',
   'resultBoard.stash.coords': 'Slot ({x}, {y})',
   'resultBoard.stash.toggleAll': 'Toggle all items in this stash tab',
-  'resultBoard.stash.travelTab': 'Go to tab',
+  'resultBoard.stash.travelShort': 'Go',
   'resultBoard.stash.travelTabTitle': 'Travel to hideout and jump straight to this stash tab',
   'resultBoard.regex.title': 'Stash search regex',
   'resultBoard.regex.hint':

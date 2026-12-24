@@ -690,13 +690,13 @@ describe('result-board-quick-filter-host', () => {
     const stripHost = document.querySelector<HTMLElement>(RESULT_BOARD_SELLER_STRIP_HOST_TAG)!;
     expect(stripHost.hidden).toBe(true);
 
-    // 一鍵開啟賣家 ≥ 2：內嵌賣家列緊貼在結果標題後（.resultset 上方），列出兩位符合賣家
+    // 一鍵開啟賣家 ≥ 2：賣家面板接在結果標題後，讓出結果右側的位置，列出兩位符合賣家
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();
 
     expect(stripHost.hidden).toBe(false);
     expect(document.querySelector('.row.row-total')!.nextElementSibling).toBe(stripHost);
-    expect(stripHost.parentElement!.hasAttribute('data-poexd-seller-ranking')).toBe(true);
+    expect(stripHost.parentElement!.hasAttribute('data-poexd-seller-panel')).toBe(true);
     expect(hiddenRowIds()).toEqual(['c1']);
 
     const stripShadow = getSellerStripShadow();
@@ -784,6 +784,6 @@ describe('result-board-quick-filter-host', () => {
     expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
     expect(stripHost.hidden).toBe(true);
     expect(stripHost.closest('.results')).toBeNull();
-    expect(document.querySelector('[data-poexd-seller-ranking]')).toBeNull();
+    expect(document.querySelector('[data-poexd-seller-panel]')).toBeNull();
   });
 });

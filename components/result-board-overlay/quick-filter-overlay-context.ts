@@ -19,6 +19,7 @@ import type {
   SellerSummary,
 } from '@/utils/result-board/board-projection';
 import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
+import type { SellerPanelMode } from '@/utils/seller-panel-layout';
 import type { PoeVersion } from '@/utils/trade-context';
 
 export interface BoardModFilterView {
@@ -114,6 +115,8 @@ export interface QuickFilterPopoverContext {
 /** 官方頁內嵌賣家與倉庫搜尋 Regex 工作帶專屬的精簡注入契約 */
 export interface SellerStripContext {
   readonly sellerStripView: Readonly<Ref<OfficialSellerStripView | null>>;
+  /** 面板與結果並排，或因為太窄而蓋在結果上 */
+  readonly panelMode: Readonly<Ref<SellerPanelMode>>;
   readonly sellerStripLoad: Readonly<Ref<OfficialSellerStripLoad | null>>;
   readonly setOfficialSellerThreshold: (value: number) => void;
   readonly selectSellerAccount: (account: string | null) => void;

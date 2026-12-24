@@ -37,7 +37,12 @@ import {
   type PopoverAnchorRect,
   type ResultBoardQuickFilterAppearance,
 } from './result-board-overlay-mount';
+import {
+  mountSellerPanelLayout,
+  type SellerPanelLayoutHandle,
+} from './result-board-seller-panel-layout';
 import { restoreOfficialResults } from './result-sort-banner';
+import { SELLER_PANEL_WIDTH, type SellerPanelMode } from '@/utils/seller-panel-layout';
 import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime';
 
 export {
@@ -81,11 +86,13 @@ export function mountResultBoardQuickFilterHost(
   let appearance: ResultBoardQuickFilterAppearance = {};
   let openListenersCleanup: (() => void) | null = null;
   let stopStickyTracking: (() => void) | null = null;
+  let panelLayout: SellerPanelLayoutHandle | null = null;
 
   const anchorRect = shallowRef<PopoverAnchorRect | null>(null);
   const portal = shallowRef<HTMLElement | null>(null);
   const stripPortal = shallowRef<HTMLElement | null>(null);
   const scale = shallowRef(1);
+  const panelMode = shallowRef<SellerPanelMode>('side');
   const viewport = shallowRef({
     width: win.innerWidth || 1280,
     height: win.innerHeight || 800,
@@ -167,13 +174,30 @@ export function mountResultBoardQuickFilterHost(
     scale.value = appearance.fontSizeScale ?? 1;
     applyOverlayAppearance(mounted?.host, appearance, scale.value);
     applyOverlayAppearance(mountedStrip?.host, appearance, scale.value);
+    panelLayout?.sync();
+  };
+
+  /** 先還原官方結果區，host 才能移走 */
+  const releaseSellerPanel = () => {
+    stopStickyTracking?.();
+    stopStickyTracking = null;
+    panelLayout?.dispose();
+    panelLayout = null;
   };
 
   const syncInlineStripAnchor = (visible: boolean) => {
-    stopStickyTracking?.();
-    stopStickyTracking = null;
+    releaseSellerPanel();
     syncInlineStripHostAnchor(doc, mountedStrip?.host, visible);
-    if (visible && mountedStrip) stopStickyTracking = trackStripStickyTop(doc, mountedStrip.host);
+    if (!visible || !mountedStrip) return;
+    stopStickyTracking = trackStripStickyTop(doc, mountedStrip.host);
+    panelLayout = mountSellerPanelLayout({
+      doc,
+      host: mountedStrip.host,
+      panelWidth: () => scaleGeometryPx(SELLER_PANEL_WIDTH, scale.value),
+      onMode: (mode) => {
+        panelMode.value = mode;
+      },
+    });
   };
 
   const placement = scope.run(() => {
@@ -241,6 +265,7 @@ export function mountResultBoardQuickFilterHost(
 
   const sellerStripContext: SellerStripContext = {
     sellerStripView: official.sellerStripView,
+    panelMode: shallowReadonly(panelMode),
     sellerStripLoad: official.sellerStripLoad,
     setOfficialSellerThreshold: (value: number) => store.setOfficialSellerThreshold(value),
     selectSellerAccount: workspace.sellers.select,
@@ -334,12 +359,10 @@ export function mountResultBoardQuickFilterHost(
       disposed = true;
       close();
       scope.stop();
-      stopStickyTracking?.();
-      stopStickyTracking = null;
+      releaseSellerPanel();
       stopClicks();
       mounted?.remove();
       mounted = null;
-      // 先移出官方結果區並清掉「接在排行上方」的標記，狀態列才不會留著貼合樣式
       syncInlineStripHostAnchor(doc, mountedStrip?.host, false);
       mountedStrip?.remove();
       mountedStrip = null;

@@ -340,9 +340,9 @@ describe('Result Board UX enhancements', () => {
       expect(writeText).toHaveBeenCalledTimes(1);
       expect(writeText.mock.calls[0][0]).toContain('Victory Nock');
       expect(writeText.mock.calls[0][0]).toContain('Gale Horn');
-      expect(stripShadow.querySelector('[data-board-strip-copy-regex]')?.textContent).toContain(
-        '已複製',
-      );
+      expect(
+        stripShadow.querySelector('[data-board-strip-copy-regex]')?.getAttribute('aria-label'),
+      ).toBe('已複製');
       expect(toasts.some((toast) => toast.message.includes('已前往藏身處並複製'))).toBe(true);
 
       // Now test sold failure on Beta: must NOT auto-copy
@@ -500,7 +500,7 @@ describe('Result Board UX enhancements', () => {
     expect(alpha().tagName).toBe('DIV');
   });
 
-  it('ranks sellers by count, then by fewer stash tabs, and folds the ones that do not fit', async () => {
+  it('ranks sellers by count, then by fewer stash tabs, and lists every one of them', async () => {
     setupOfficialDom(['a1', 'a2', 'b1', 'b2', 'c1', 'c2', 'c3']);
     const tab = (name: string) => ({ name, x: 0, y: 0 });
     deliverResults(cache, [
@@ -512,44 +512,21 @@ describe('Result Board UX enhancements', () => {
       { id: 'c2', account: 'Most', name: 'C2', amount: 50, currency: 'chaos', stash: tab('1') },
       { id: 'c3', account: 'Most', name: 'C3', amount: 50, currency: 'chaos', stash: tab('1') },
     ]);
-    // The last seller wraps to a second line
-    const offsetTop = vi
-      .spyOn(HTMLElement.prototype, 'offsetTop', 'get')
-      .mockImplementation(function (this: HTMLElement) {
-        return this.dataset.boardStripSeller === 'TwoTabs' ? 28 : 0;
-      });
-    try {
-      host = mountResultBoardQuickFilterHost({ runtime, doc: document });
-      await flush();
-      runtime.filters.setOfficialSellerThreshold(2);
-      await flush();
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    await flush();
+    runtime.filters.setOfficialSellerThreshold(2);
+    await flush();
 
-      const strip = getSellerStripShadow();
-      const chips = () => Array.from(strip.querySelectorAll('[data-board-strip-seller]'));
-      expect(chips().map((chip) => chip.getAttribute('data-board-strip-seller'))).toEqual([
-        'Most',
-        'OneTab',
-        'TwoTabs',
-      ]);
-      expect(chips()[1].textContent).not.toContain('個倉庫');
-      expect(chips()[2].textContent).toContain('2 個倉庫');
-      expect(chips().map((chip) => chip.classList.contains('invisible'))).toEqual([
-        false,
-        false,
-        true,
-      ]);
-
-      const more = strip.querySelector<HTMLButtonElement>('[data-board-strip-more]')!;
-      expect(more.textContent).toContain('其他 1 位');
-      more.click();
-      await flush();
-      expect(chips()[2].classList.contains('invisible')).toBe(false);
-    } finally {
-      offsetTop.mockRestore();
-    }
+    const strip = getSellerStripShadow();
+    const chips = () => Array.from(strip.querySelectorAll('[data-board-strip-seller]'));
+    expect(chips().map((chip) => chip.getAttribute('data-board-strip-seller'))).toEqual([
+      'Most',
+      'OneTab',
+      'TwoTabs',
+    ]);
   });
 
-  it('shows one stash tab at a time and floats the item list above the results', async () => {
+  it('lists every stash tab and opens its items in place', async () => {
     setupOfficialDom(['a1', 'a2']);
     const tab = (name: string) => ({ name, x: 0, y: 0 });
     deliverResults(cache, [
@@ -566,24 +543,13 @@ describe('Result Board UX enhancements', () => {
       Array.from(strip.querySelectorAll('[data-board-strip-stash-group]')).map((group) =>
         group.getAttribute('data-board-stash-name'),
       );
-    expect(shown()).toEqual(['One']);
-    const menu = strip.querySelector<HTMLButtonElement>('[data-board-strip-stash-menu]')!;
-    expect(menu.textContent?.replace(/\s/g, '')).toBe('1/2');
-    menu.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-    menu.click();
-    await flush();
-    const option = getSellerStripShadow().querySelector<HTMLElement>(
-      '[data-board-strip-stash-option="Two"]',
-    )!;
-    option.click();
-    await flush();
-    expect(shown()).toEqual(['Two']);
+    expect(shown()).toEqual(['One', 'Two']);
 
-    strip.querySelector<HTMLButtonElement>('[data-board-strip-pick-toggle]')!.click();
+    strip.querySelectorAll<HTMLButtonElement>('[data-board-strip-pick-toggle]')[1].click();
     await flush();
-    const float = strip.querySelector('[data-board-strip-float]')!;
-    expect(float.classList.contains('absolute')).toBe(true);
-    expect(float.querySelector('[data-board-strip-items]')).not.toBeNull();
+    const groups = strip.querySelectorAll('[data-board-strip-stash-group]');
+    expect(groups[0].querySelector('[data-board-strip-items]')).toBeNull();
+    expect(groups[1].querySelector('[data-board-strip-item-id="a2"]')).not.toBeNull();
   });
 
   it('persists loadPreset to chrome.storage.local from the ranking row, and closing a synced ranking keeps the sidebar filter', async () => {

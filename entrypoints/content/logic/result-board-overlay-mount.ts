@@ -6,7 +6,7 @@ import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
 import type { SidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
-import { RESULT_STATUS_BAR_CLASS, SELLER_RANKING_VISIBLE_ATTR } from './result-status-bar';
+import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
 import { appendShadowHostStyle } from './shadow-host-style';
 
 export const RESULT_BOARD_QUICK_FILTER_HOST_TAG = 'poexd-result-board-quick-filter';
@@ -41,7 +41,6 @@ const MARGIN_PX = 8;
 const MIN_POPOVER_HEIGHT_PX = 180;
 
 const STRIP_TOP_VAR = '--poexd-seller-strip-top';
-export const STRIP_MAX_WIDTH_VAR = '--poexd-seller-strip-max-width';
 
 export const FLOATING_HOST_CSS = `
   :host {
@@ -61,15 +60,16 @@ export const FLOATING_HOST_CSS = `
 export const INLINE_STRIP_HOST_CSS = `
   :host {
     display: block !important;
-    /* 捲動結果時固定在頂端；雙欄模式的結果標題列本身也固定，由 trackStripStickyTop 讓開它的高度。
+    /* 不佔高度，面板以絕對定位放在結果右側；捲動結果時固定在頂端。
+       雙欄模式的結果標題列本身也固定，由 trackStripStickyTop 讓開它的高度。
        官方詞綴選單的層級是 5，這裡必須更低 */
     position: sticky !important;
     top: var(${STRIP_TOP_VAR}, 0px) !important;
     z-index: 4 !important;
     width: 100% !important;
-    /* 外部樣式蓋不過 shadow root 內的 !important，版面寬度改由變數傳入 */
-    max-width: var(${STRIP_MAX_WIDTH_VAR}, none) !important;
-    margin: 0 auto !important;
+    height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
     box-sizing: border-box !important;
   }
   :host([hidden]) {
@@ -127,7 +127,7 @@ export function applyOverlayAppearance(
   });
 }
 
-/** 確保內嵌賣家帶依正常文件流緊接於共用狀態列（或 `.row.row-total`）之後、`.resultset` 上方 */
+/** 把賣家面板接在共用狀態列（或 `.row.row-total`）之後，讓它從第一筆結果的高度開始 */
 export function syncInlineStripHostAnchor(
   doc: Document,
   hostEl: HTMLElement | undefined,
@@ -135,7 +135,6 @@ export function syncInlineStripHostAnchor(
 ): void {
   if (!hostEl) return;
   hostEl.hidden = !visible;
-  hostEl.parentElement?.removeAttribute(SELLER_RANKING_VISIBLE_ATTR);
   if (!visible) {
     // 收起後移出官方結果區，官方清空結果時才不會留下擴充的元素
     if (hostEl.parentElement !== doc.body) doc.body.append(hostEl);
@@ -147,7 +146,6 @@ export function syncInlineStripHostAnchor(
   const anchor = banner ?? rowTotal;
   if (anchor?.parentNode) {
     if (hostEl.previousElementSibling !== anchor) anchor.after(hostEl);
-    hostEl.parentElement?.setAttribute(SELLER_RANKING_VISIBLE_ATTR, '');
     return;
   }
   if (resultset?.parentNode && hostEl.nextElementSibling !== resultset) {

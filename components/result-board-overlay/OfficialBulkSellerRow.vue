@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * 「找大量賣家」的結果，與已載入的賣家排行共用同一行：能湊滿要買件數的賣家在前，再依總價由低到高。
- * 點賣家會在目前的官方清單載入並只看他的物品，不必再搜尋。
+ * 「找大量賣家」的結果，取代面板裡的賣家排行：能湊滿要買件數的賣家在前，再依總價由低到高。
+ * 點賣家會在目前的官方清單載入並只看他的物品，不必再搜尋；他的倉庫在名單裡原地展開。
  */
-import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
-import { ArrowLeft, ChevronDown, ChevronUp, Loader2, RotateCcw, X } from '@lucide/vue';
+import { computed, nextTick, shallowRef, watch } from 'vue';
+import { ArrowLeft, Loader2, RotateCcw, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import BoardTotalAmount from '@/components/sidebar/result-board/BoardTotalAmount.vue';
@@ -14,7 +14,13 @@ import { t, type I18nKey } from '@/utils/i18n';
 import { sumPrices } from '@/utils/result-board/board-projection';
 import { MAX_BUY_QUANTITY, MIN_BUY_QUANTITY } from '@/utils/result-board/seller-finder';
 import { useSellerStripContext } from './quick-filter-overlay-context';
-import { useSellerRail } from './seller-rail';
+import OfficialSellerDetail from './OfficialSellerDetail.vue';
+import SearchQuotaLabel from './SearchQuotaLabel.vue';
+import {
+  SELLER_LIST_CLASS,
+  SELLER_ROW_CLASS,
+  SELLER_ROW_INTERACTIVE_CLASS,
+} from './seller-list-classes';
 
 const emit = defineEmits<{ back: [] }>();
 
@@ -92,18 +98,11 @@ const chips = computed(() => {
   });
 });
 
-const railRef = useTemplateRef<HTMLElement>('rail');
-const rail = useSellerRail({
-  rail: railRef,
-  chips: () => chips.value,
-  selected: () => chips.value.find((chip) => chip.selected)?.account ?? null,
-  datasetKey: 'boardBulkSeller',
+/** 已載入到清單裡的選中賣家；還在載入時沒有倉庫可列 */
+const selectedSummary = computed(() => {
+  const view = sellerStripView.value;
+  return view?.sellers.find(({ account }) => account === view.selectedSellerAccount);
 });
-
-function showSeller(account: string): void {
-  rail.collapse();
-  void strip.showBulkSeller(account);
-}
 
 const quantityDraft = shallowRef<string | number>(bulkSellers.value.quantity);
 watch(
@@ -126,92 +125,119 @@ async function commitQuantity(event: Event): Promise<void> {
 </script>
 
 <template>
-  <div
-    v-if="sellerStripView"
-    class="flex min-w-0 flex-1 items-start gap-[var(--pxd-space-sm)]"
-    data-board-bulk-sellers
-  >
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      class="shrink-0"
-      :title="t('resultBoard.bulkSellers.backHint')"
-      :aria-label="t('resultBoard.bulkSellers.backHint')"
-      data-board-bulk-back
-      @click="emit('back')"
+  <div v-if="sellerStripView" class="flex min-h-0 flex-1 flex-col" data-board-bulk-sellers>
+    <div
+      class="flex flex-col gap-[var(--pxd-space-xs)] border-0 border-b border-solid border-border/70 p-[var(--pxd-space-sm)]"
     >
-      <ArrowLeft />
-    </Button>
-    <label
-      class="flex h-[var(--control-height-sm)] shrink-0 items-center gap-[var(--pxd-space-xs)] text-muted-foreground"
-      :title="
-        t('resultBoard.bulkSellers.buyHint', { min: MIN_BUY_QUANTITY, max: MAX_BUY_QUANTITY })
-      "
-    >
-      {{ t('resultBoard.bulkSellers.buy') }}
-      <Input
-        v-model="quantityDraft"
-        type="number"
+      <div class="flex items-center gap-[var(--pxd-space-xs)]">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          class="shrink-0"
+          :title="t('resultBoard.bulkSellers.backHint')"
+          :aria-label="t('resultBoard.bulkSellers.backHint')"
+          data-board-bulk-back
+          @click="emit('back')"
+        >
+          <ArrowLeft />
+        </Button>
+        <label
+          class="flex flex-1 items-center gap-[var(--pxd-space-xs)]"
+          :title="
+            t('resultBoard.bulkSellers.buyHint', { min: MIN_BUY_QUANTITY, max: MAX_BUY_QUANTITY })
+          "
+        >
+          {{ t('resultBoard.bulkSellers.buy') }}
+          <Input
+            v-model="quantityDraft"
+            type="number"
+            size="sm"
+            class="w-[6ch] px-0 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            :min="MIN_BUY_QUANTITY"
+            :max="MAX_BUY_QUANTITY"
+            :disabled="bulkSellers.showDisabled"
+            data-board-bulk-quantity
+            @change="commitQuantity($event)"
+          />
+          {{ t('resultBoard.bulkSellers.items') }}
+        </label>
+        <Button
+          v-if="!bulkSellers.running"
+          variant="ghost"
+          size="icon-sm"
+          class="shrink-0"
+          :disabled="bulkSellers.showDisabled"
+          :title="t('resultBoard.bulkSellers.again')"
+          :aria-label="t('resultBoard.bulkSellers.again')"
+          data-board-bulk-again
+          @click="strip.findBulkSellers()"
+        >
+          <RotateCcw />
+        </Button>
+      </div>
+      <Button
+        v-if="bulkSellers.running"
+        variant="secondary"
         size="sm"
-        class="w-[5ch] px-0 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        :min="MIN_BUY_QUANTITY"
-        :max="MAX_BUY_QUANTITY"
-        :disabled="bulkSellers.showDisabled"
-        data-board-bulk-quantity
-        @change="commitQuantity($event)"
-      />
-      {{ t('resultBoard.bulkSellers.items') }}
-    </label>
-    <Button
-      v-if="bulkSellers.running"
-      variant="secondary"
-      size="sm"
-      class="shrink-0 tabular-nums"
-      :title="t('resultBoard.load.stop')"
-      data-board-bulk-stop
-      @click="strip.stopBulkSellers()"
-    >
-      <Loader2 class="animate-spin" />
-      {{ status }}
-      <X />
-    </Button>
-    <span
-      v-else
-      class="flex min-h-[var(--control-height-sm)] shrink-0 items-center tabular-nums text-muted-foreground"
-      :class="status ? '' : 'sr-only'"
-      role="status"
-      data-board-bulk-status
-    >
-      {{ status }}
-    </span>
-    <div class="relative h-[var(--control-height-sm)] min-w-0 flex-1">
-      <div
-        ref="rail"
-        class="absolute inset-x-0 top-0 flex flex-wrap gap-x-[var(--pxd-space-xs)]"
-        :class="rail.railClass.value"
+        class="h-auto min-h-[var(--control-height-sm)] whitespace-normal tabular-nums"
+        :title="t('resultBoard.load.stop')"
+        data-board-bulk-stop
+        @click="strip.stopBulkSellers()"
       >
+        <Loader2 class="animate-spin" />
+        {{ status }}
+        <X />
+      </Button>
+      <p
+        v-else
+        class="m-0 text-muted-foreground"
+        :class="status ? '' : 'sr-only'"
+        role="status"
+        data-board-bulk-status
+      >
+        {{ status }}
+      </p>
+      <div class="flex items-center gap-[var(--pxd-space-xs)] empty:hidden">
+        <Button
+          v-if="!bulkSellers.running && bulkSellers.nextCount > 0"
+          variant="outline"
+          size="sm"
+          class="flex-1"
+          :disabled="bulkSellers.showDisabled"
+          :title="t('resultBoard.bulkSellers.moreHint', { count: bulkSellers.nextCount })"
+          data-board-bulk-more
+          @click="strip.findMoreBulkSellers()"
+        >
+          {{ t('resultBoard.bulkSellers.more') }}
+        </Button>
+        <SearchQuotaLabel />
+      </div>
+    </div>
+
+    <ul :class="SELLER_LIST_CLASS">
+      <li v-for="seller in chips" :key="seller.account">
         <button
-          v-for="seller in chips"
-          :key="seller.account"
           type="button"
-          class="m-0 box-border flex h-[var(--control-height-sm)] max-w-full shrink-0 cursor-pointer items-center gap-[var(--pxd-space-xs)] border-0 border-b-2 border-solid bg-transparent px-[var(--pxd-space-sm)] text-[length:inherit] text-muted-foreground tabular-nums transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:opacity-60"
           :class="[
+            SELLER_ROW_CLASS,
+            SELLER_ROW_INTERACTIVE_CLASS,
             seller.selected ? 'border-primary' : 'border-transparent',
-            rail.chipClass(seller.account),
           ]"
           :title="seller.hint"
           :aria-pressed="seller.selected"
           :disabled="bulkSellers.showDisabled"
           :data-board-bulk-seller="seller.account"
-          @click="showSeller(seller.account)"
+          @click="strip.showBulkSeller(seller.account)"
         >
           <Loader2
             v-if="seller.loading"
             class="size-[var(--control-icon-sm)] shrink-0 animate-spin"
           />
+          <span class="min-w-0 flex-1 truncate">{{ seller.name }}</span>
+          <span class="shrink-0">{{ seller.stock }}</span>
           <span
             v-if="seller.total"
-            class="inline-flex shrink-0 items-center text-[length:var(--pxd-font-body)] font-semibold"
+            class="inline-flex max-w-[45%] shrink-0 items-center text-[length:var(--pxd-font-body)] font-semibold"
             :class="seller.enough ? 'text-foreground' : ''"
             data-board-bulk-total
           >
@@ -223,52 +249,13 @@ async function commitQuantity(event: Event): Promise<void> {
               :conversion-currency="sellerStripView.conversionCurrency"
             />
           </span>
-          <span class="max-w-[12ch] truncate">{{ seller.name }}</span>
-          <span class="shrink-0">{{ seller.stock }}</span>
         </button>
-      </div>
-    </div>
-    <div v-if="!bulkSellers.running" class="flex shrink-0 items-center">
-      <Button
-        v-if="rail.hasMore.value"
-        variant="ghost"
-        size="sm"
-        class="tabular-nums"
-        :aria-expanded="rail.expanded.value"
-        data-board-bulk-expand
-        @click="rail.expanded.value = !rail.expanded.value"
-      >
-        {{
-          rail.expanded.value
-            ? t('resultBoard.sellerRank.less')
-            : t('resultBoard.sellerRank.more', { count: rail.overflowed.value.size })
-        }}
-        <ChevronUp v-if="rail.expanded.value" />
-        <ChevronDown v-else />
-      </Button>
-      <Button
-        v-if="bulkSellers.nextCount > 0"
-        variant="ghost"
-        size="sm"
-        class="tabular-nums"
-        :disabled="bulkSellers.showDisabled"
-        :title="t('resultBoard.bulkSellers.moreHint', { count: bulkSellers.nextCount })"
-        data-board-bulk-more
-        @click="strip.findMoreBulkSellers()"
-      >
-        {{ t('resultBoard.bulkSellers.more') }}
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        :disabled="bulkSellers.showDisabled"
-        :title="t('resultBoard.bulkSellers.again')"
-        :aria-label="t('resultBoard.bulkSellers.again')"
-        data-board-bulk-again
-        @click="strip.findBulkSellers()"
-      >
-        <RotateCcw />
-      </Button>
-    </div>
+        <OfficialSellerDetail
+          v-if="seller.selected && !seller.loading && selectedSummary"
+          :seller="selectedSummary"
+          :view="sellerStripView"
+        />
+      </li>
+    </ul>
   </div>
 </template>

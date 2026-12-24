@@ -224,6 +224,8 @@ export interface PoeContentInternalEventMap {
   'poexd-open-mercenary-picker': { groupIndex: number; condition?: boolean };
   'poexd-request-result-images': void;
   'poexd-result-images': { url: string; images: string[] };
+  /** 賣家面板開啟、關閉或改變寬度；雙欄版面據此決定要不要暫時收合條件欄 */
+  'poexd-seller-panel-changed': void;
   'poexd-sidebar-collapsed-changed': boolean;
   /** 拖曳收合標籤時即時預覽的 top（px），放開後才寫入 collapsedTabTop 偏好 */
   'poexd-sidebar-collapsed-top-preview': number;
@@ -255,6 +257,7 @@ export const POE_CONTENT_INTERNAL_EVENT_TYPES = [
   'poexd-open-mercenary-picker',
   'poexd-request-result-images',
   'poexd-result-images',
+  'poexd-seller-panel-changed',
   'poexd-sidebar-collapsed-changed',
   'poexd-sidebar-collapsed-top-preview',
   'poexd-sidebar-resizing-changed',
