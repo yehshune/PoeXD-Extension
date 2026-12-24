@@ -5,6 +5,10 @@ import {
   installSmartSearchDropdownTakeover,
 } from '@/entrypoints/main-world/smart-search-dropdown-takeover';
 import {
+  clearMarketTranslationLiveStatus,
+  writeMarketTranslationLiveStatus,
+} from '@/utils/market-translation-live-status';
+import {
   SMART_SEARCH_ENABLED_ATTRIBUTE,
   SMART_SEARCH_TAKEOVER_ATTRIBUTE,
 } from '@/utils/smart-search-dom';
@@ -374,6 +378,27 @@ describe('Smart Search dropdown takeover with the pinyin table (Match Tier 4)', 
 
     dynamicGroups[0].entries[0] = { text: '+#% 火焰抗性替換' };
     expect(run('火抗')).toEqual(['+#% 火焰抗性替換', '+#% 火焰抗性', '+#% 火焰抗性額外']);
+  });
+
+  it('finds the new text after market translation rewrites the options in place', () => {
+    const customLabel = (option: FakeOption) => option.text;
+    const options: FakeOption[] = [{ text: '# to Life' }, { text: '# to Mana' }];
+    const page = mountFakeTradePage();
+    page.proxy.options = options;
+    delete page.proxy.groupValues;
+    page.input.focus();
+    const filterFn = page.ctx.filterOptions as typeof officialFilterOptions;
+    const run = (q: string) => filterFn.call(page.proxy, options, q, 'text', customLabel).length;
+    expect(run('life')).toBe(1);
+
+    options[0].text = '# 生命';
+    writeMarketTranslationLiveStatus(document, {
+      status: 'applied',
+      locale: 'zh-TW',
+      bilingual: true,
+    });
+    expect(run('生命')).toBe(1);
+    clearMarketTranslationLiveStatus(document);
   });
 
   it('caches ungrouped dropdowns across concat() copies and isolates returned arrays from taggable mutations', () => {

@@ -366,6 +366,41 @@ describe('FilterShortcutRow component wiring', () => {
     expect(warning()).toBeNull();
   });
 
+  it('puts the applied range back when typing passes through a reversed range', async () => {
+    const [ilvl, ...others] = sampleEntries;
+    const applied = { min: 50, max: 100 };
+    const props = reactive({
+      entries: [{ ...ilvl, activeNumeric: applied as FilterShortcutNumericValue }, ...others],
+      hasAnyOn: true,
+      openPopoverKey: 'misc_filters.ilvl' as string | null,
+      onSetNumeric: vi.fn((_key: string, value: FilterShortcutNumericValue | null) => {
+        props.entries = [{ ...ilvl, activeNumeric: value }, ...others];
+      }),
+    });
+    const root = mountRow(props);
+    const type = async (bound: 'min' | 'max', texts: string[]) => {
+      const input = root.querySelector<HTMLInputElement>(
+        `[data-testid="shortcut-manual-${bound}"]`,
+      )!;
+      input.focus();
+      for (const text of texts) {
+        input.value = text;
+        input.dispatchEvent(new Event('input'));
+        await nextTick();
+      }
+      input.blur();
+    };
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    await type('min', ['1', '15', '150']);
+    expect(props.entries[0].activeNumeric).toEqual(applied);
+    await type('max', ['', '4', '45']);
+    expect(props.entries[0].activeNumeric).toEqual(applied);
+    await type('max', ['2', '20', '200']);
+    expect(props.entries[0].activeNumeric).toEqual({ min: 150, max: 200 });
+  });
+
   it('waits before switching menus when the pointer crosses a button on another line', async () => {
     const onOpenPopover = vi.fn();
     const onClosePopover = vi.fn();

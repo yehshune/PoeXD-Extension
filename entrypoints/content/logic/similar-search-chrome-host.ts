@@ -26,7 +26,6 @@ import { isPriceConversionSupported } from '@/utils/trade-realms';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { ensureItemShardLoaded } from '@/utils/trade-stat-dictionary';
 import { createPoeEventCriteriaOverlayChannel } from './criteria-overlay-manager';
-import { LiveSearchFetchRateGate } from './live-search-fetch-rate-gate';
 import { createOfficialRowLocator } from './result-board-dom';
 import { fetchCurrencyRates } from './result-enhancement-host-port';
 import type {
@@ -38,6 +37,7 @@ import type {
 } from './similar-search-host';
 import { RESULT_SIMILAR_LOCATE_CLASS } from './similar-search-styles';
 import { createSimilarTradeTransport } from './similar-search-transport';
+import { tradeFetchGate, tradeSearchGate } from './trade-search-quota';
 
 const RPC_TIMEOUT_MS = 5000;
 
@@ -265,14 +265,12 @@ function createPage(
   };
 }
 
-/** 建立正式環境的 host；`dispose` 釋放限速閘門與結果列定位 */
+/** 建立正式環境的 host；`dispose` 釋放結果列定位 */
 export function createChromeSimilarHost(input: ChromeSimilarHostInput): {
   host: SimilarSearchHost;
   dispose(): void;
 } {
   const { version } = input;
-  const searchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
-  const fetchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const rowLocator = createOfficialRowLocator(document, RESULT_SIMILAR_LOCATE_CLASS);
   return {
     host: {
@@ -284,17 +282,13 @@ export function createChromeSimilarHost(input: ChromeSimilarHostInput): {
             origin: window.location.origin,
             version,
             league,
-            searchGate,
-            fetchGate,
+            searchGate: tradeSearchGate,
+            fetchGate: tradeFetchGate,
           }),
       },
       assets: createAssets(input),
       page: createPage(input, (id) => rowLocator.locate(id)),
     },
-    dispose: () => {
-      rowLocator.clear();
-      searchGate.dispose();
-      fetchGate.dispose();
-    },
+    dispose: () => rowLocator.clear(),
   };
 }

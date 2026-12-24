@@ -277,6 +277,44 @@ describe('startMarketTranslationPage：開頁後才啟用', () => {
     app.unmount();
   });
 
+  it('官方目錄較晚下載完時，已快取的新字串也會換成中文', async () => {
+    window.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ translations: { '': { 'New Button': { msgstr: ['新按鈕'] } } } }),
+        ),
+    ) as typeof fetch;
+    const host = document.createElement('div');
+    host.id = 'trade';
+    document.body.appendChild(host);
+    const app = createApp({
+      setup() {
+        const label = computed(() => 'New Button');
+        return () => h('button', label.value);
+      },
+    });
+    app.provide('static_', createStaticState());
+    app.mount(host);
+
+    const stop = startMarketTranslationPage(window, { timeoutMs: 50 });
+    const context = {
+      createTranslate: () => (text: string) => text,
+      addTranslationSource: async () => {},
+    };
+    (window as any).localeContext = context;
+    await (context.addTranslationSource as (source: object) => Promise<void>)({
+      zh_TW: '/dist/zh_TW.abc123.json',
+    });
+    post({ source: MARKET_MESSAGE_SOURCE, type: 'disabled' });
+    post({ source: MARKET_MESSAGE_SOURCE, type: 'payload', payload });
+    expect(host.querySelector('button')?.textContent).toBe('New Button');
+    expect(readMarketTranslationLiveStatus(document)?.status).toBe('applied');
+
+    await vi.waitFor(() => expect(host.querySelector('button')?.textContent).toBe('新按鈕'));
+    stop();
+    app.unmount();
+  });
+
   it('啟用後官方再抓 data API 也拿到中文', async () => {
     window.fetch = vi.fn(
       async () => new Response(JSON.stringify({ result: createStaticState().knownStats })),

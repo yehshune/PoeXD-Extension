@@ -186,6 +186,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     injectApiInterceptor: vi.fn(async () => {
       order.push('inject:interceptor');
     }),
+    observeOfficialSearchQuota: () => () => {},
     startPoeEventBuffer: vi.fn(() => {
       order.push('start:earlyBuffer');
       return earlyBufferRelease;

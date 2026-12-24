@@ -2130,6 +2130,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'guide.marketAnalytics.step2': 'Open Market Analytics to see income and sales per item.',
   'pageGuide.point.action': 'Show on page',
   'pageGuide.point.needsResults': 'Run a search first, then try again',
+  'pageGuide.point.notInResults': 'None of the current results have this; try another search',
   'pageGuide.point.notFound': "This spot isn't on the current page",
   'common.reloadToApply': 'Takes effect after a page reload',
   'common.reload': 'Reload',
@@ -2346,7 +2347,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.bulkSellers.atLeast': 'at least {count}',
   'resultBoard.bulkSellers.only': 'only {count}',
   'resultBoard.bulkSellers.loadLimited':
-    'The official site is limiting item loads. Wait about 10 seconds and click again',
+    'The official site is limiting item loads; wait a moment and click again',
   'resultBoard.bulkSellers.waiting': '{progress}, waiting for the official rate limit',
   'resultBoard.bulkSellers.empty': 'No seller with several items found',
   'resultBoard.bulkSellers.open':
@@ -2376,13 +2377,18 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.nextBatch.hint':
     'Search again from the last price and add the following results to this list (up to {max})',
   'resultBoard.nextBatch.added': 'Added {count} results',
-  'resultBoard.nextBatch.skippedTies':
-    'Too many items share one price, so some were skipped; added {count} results from the next price',
+  'resultBoard.nextBatch.maySkip':
+    'Some items in between may be missing (too many at one price, or a conversion difference); {count} added',
   'resultBoard.nextBatch.exhausted': 'No more results',
   'resultBoard.nextBatch.blocked':
     'The remaining items are priced too close to the listed ones to continue; try a narrower search',
   'resultBoard.nextBatch.noPrice': 'The last price is unclear, so this search cannot be continued',
   'resultBoard.nextBatch.failed': 'Could not get the next batch; try again later',
+  'resultBoard.nextBatch.waitLimited':
+    'The official site is limiting searches; try again in about {seconds} seconds',
+  'resultBoard.load.stop.noButton': 'The official Load more button is not available',
+  'resultBoard.load.stop.failed': 'The official site failed to load more; stopped',
+  'resultBoard.load.stop.timeout': 'The official site did not respond; stopped',
   'resultBoard.load.stop.rateLimited': 'Stopped by the official rate limit; try again later',
   'resultBoard.load.stop.searchChanged': 'The search changed; loading stopped',
   'resultBoard.filter.instantOnly': 'Instant buyout only',

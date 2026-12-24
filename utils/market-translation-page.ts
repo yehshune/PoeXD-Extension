@@ -501,8 +501,17 @@ export function startMarketTranslationPage(
     ensureResultsAppLocalized(merged);
     forceRerenderVueApps(win.document);
   };
+  /** 開頁後才啟用時，官方已快取的文字不會自己重算 */
+  let isEnabledLive = false;
+  const refreshCachedText = () => {
+    refreshCachedSelects(win.document);
+    localizeCachedUiText(win.document, localeBridge.getMergedUi());
+  };
   const localeBridge = installLocaleContextBridge(win, {
-    onCatalogUpdated: () => applyMergedUiToPage(true),
+    onCatalogUpdated: () => {
+      applyMergedUiToPage(true);
+      if (isEnabledLive) refreshCachedText();
+    },
   });
   const mergeMissingUiStrings = (derived: Record<string, string>, applyNow = true) => {
     const current = localeBridge.getMergedUi();
@@ -549,9 +558,10 @@ export function startMarketTranslationPage(
         [payload.data?.stats?.labels ?? {}, ...derived].forEach((strings) =>
           mergeMissingUiStrings(strings, false),
         );
-        refreshCachedSelects(win.document);
         applyMergedUiToPage(true);
-        localizeCachedUiText(win.document, localeBridge.getMergedUi());
+        refreshCachedText();
+        // 官方目錄（/dist/zh_*.json）這時多半還沒抓回來，到了再補一次
+        isEnabledLive = true;
       }
     } catch {
       // 官網改版導致結構不符：回報失敗，由側欄請使用者重新整理

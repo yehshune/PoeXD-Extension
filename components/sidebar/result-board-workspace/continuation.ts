@@ -24,10 +24,12 @@ export function createBoardContinuation(input: {
   version: PoeVersion;
   session: Readonly<Ref<BoardState>>;
   filters: Readonly<Ref<BoardFilterState>>;
+  /** 找大量賣家查詢中，或正在載入某位賣家：共用官方額度與同一份清單，先不接續 */
+  blocked: Readonly<Ref<boolean>>;
   similarBatchActive: Readonly<Ref<boolean>>;
   projection: BoardProjection;
 }) {
-  const { host, version, session, filters, similarBatchActive, projection } = input;
+  const { host, version, session, filters, blocked, similarBatchActive, projection } = input;
   const { board, feedback } = host;
   const state = shallowRef(board.getContinuationState());
   onScopeDispose(
@@ -37,11 +39,17 @@ export function createBoardContinuation(input: {
   );
 
   async function run(): Promise<void> {
-    if (state.value.running || !state.value.available) return;
+    if (state.value.running || !state.value.available || blocked.value) return;
     await projection.ensureRates();
     const rates = projection.rates.value;
     const outcome = await board.continueResults({ version, ...(rates ? { rates } : {}) });
     if (!outcome) return;
+    if (outcome.kind === 'rate-limited' && outcome.retryAfterSeconds !== undefined) {
+      feedback.toast('resultBoard.nextBatch.waitLimited', 'error', {
+        seconds: outcome.retryAfterSeconds,
+      });
+      return;
+    }
     if (outcome.kind !== 'added') {
       feedback.toast(
         FAILURE_MESSAGES[outcome.kind],
@@ -50,7 +58,7 @@ export function createBoardContinuation(input: {
       return;
     }
     feedback.toast(
-      outcome.skippedTies ? 'resultBoard.nextBatch.skippedTies' : 'resultBoard.nextBatch.added',
+      outcome.maySkip ? 'resultBoard.nextBatch.maySkip' : 'resultBoard.nextBatch.added',
       'success',
       { count: outcome.count },
     );
@@ -60,14 +68,14 @@ export function createBoardContinuation(input: {
   }
 
   watch(
-    [state, similarBatchActive, () => session.value.ledger.entries.length],
-    ([{ available, running }, similarActive]) => {
+    [state, similarBatchActive, blocked, () => session.value.ledger.entries.length],
+    ([{ available, running }, similarActive, isBlocked]) => {
       board.syncNextBatchButton(
         available && !similarActive
           ? {
               label: t(running ? 'resultBoard.nextBatch.running' : 'resultBoard.nextBatch.action'),
               title: t('resultBoard.nextBatch.hint', { max: MAX_LISTED_RESULTS }),
-              running,
+              disabled: running || isBlocked,
               onClick: () => void run(),
             }
           : null,

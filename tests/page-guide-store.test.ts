@@ -74,6 +74,16 @@ describe('pointAt', () => {
     expect(host.notify).toHaveBeenCalledWith(expect.stringContaining('搜尋'));
   });
 
+  it('does not ask for another search when results are there but lack the button', async () => {
+    const host = createFakeHost();
+    const guide = createPageGuideSession(host);
+    addElement('<div class="results"><div class="row" data-id="a"></div></div>');
+
+    await guide.pointAt('result-similar-search', '找相似');
+
+    expect(host.notify).toHaveBeenCalledWith(expect.stringContaining('目前的搜尋結果裡沒有'));
+  });
+
   it('adds a demo stat filter for the tier button and restores it afterwards', async () => {
     const host = createFakeHost();
     const guide = createPageGuideSession(host);
@@ -108,11 +118,14 @@ describe('pointAt', () => {
     expect(host.requestDemo).not.toHaveBeenCalled();
   });
 
-  it('expands a collapsed two-column filter pane only while pointing', async () => {
+  it.each([
+    ['affix-selector', '<button class="poexd-affix-table-btn"></button>'],
+    ['search-input', '<div class="search-bar"></div>'],
+  ] as const)('expands a collapsed two-column pane only while pointing at %s', async (id, html) => {
     const root = document.documentElement;
     root.setAttribute('data-poexd-two-column', 'active');
     root.setAttribute('data-poexd-two-column-collapsed', 'true');
-    const target = addElement('<button class="poexd-affix-table-btn"></button>');
+    const target = addElement(html);
     resize(target, 0);
     const stop = listenPoeEvent('poexd-reveal-two-column-filters', (revealed) => {
       if (revealed) root.removeAttribute('data-poexd-two-column-collapsed');
@@ -122,7 +135,7 @@ describe('pointAt', () => {
 
     try {
       const guide = createPageGuideSession(createFakeHost());
-      await guide.pointAt('affix-selector', '詞綴選擇器');
+      await guide.pointAt(id, '指出位置');
       expect(guide.element.value).toBe(target);
       expect(root.hasAttribute('data-poexd-two-column-collapsed')).toBe(false);
 

@@ -74,6 +74,8 @@ export interface FakeResultBoardWorkspaceHost extends ResultBoardWorkspaceHost {
   setTravelStates(states: TravelStateMap): void;
   setContinuation(state: ContinuationState): void;
   setSellerFinder(state: SellerFinderState): void;
+  /** 官方「載入更多」按鈕在不在；按了之後官方不回應（逾時） */
+  setClickLoadMore(available: boolean): void;
 }
 
 /**
@@ -105,7 +107,7 @@ export function createFakeResultBoardWorkspaceHost(
     travelled: [],
     loads: [],
     complete: false,
-    continuationOutcome: { kind: 'added', count: 100, skippedTies: false },
+    continuationOutcome: { kind: 'added', count: 100, maySkip: false },
     continuations: 0,
     nextBatchButtons: [],
     sellerFinderCalls: [],
@@ -117,8 +119,9 @@ export function createFakeResultBoardWorkspaceHost(
   const cache = new TradeResultCache();
   const session = new ResultBoardSession((searchId) => cache.entriesForSearch(searchId));
   const filters = new ResultBoardFilterStore();
+  let hasLoadMore = false;
   const loader = new ResultBoardLoader({
-    clickLoadMore: () => false,
+    clickLoadMore: () => hasLoadMore,
     waitForBatch: async () => ({ kind: 'timeout' }),
     pause: async () => {},
     isComplete: () => state.complete,
@@ -288,6 +291,9 @@ export function createFakeResultBoardWorkspaceHost(
     setSellerFinder(next) {
       sellerFinder = next;
       sellerFinderListeners.forEach((listener) => listener(next));
+    },
+    setClickLoadMore(available) {
+      hasLoadMore = available;
     },
     setTravelStates(next) {
       travelStates = next;

@@ -1,6 +1,7 @@
 import { computed, effectScope, reactive, readonly, shallowRef } from 'vue';
 import type { PageGuideDemoAction } from '@/utils/cross-world-rpc';
 import { t } from '@/utils/i18n';
+import { hasSearchResults } from '@/utils/page-guide-reveal';
 import { createPageGuideHostBridge, type PageGuideHost } from './page-guide-host-bridge';
 import { readResultPreviewSettings } from './page-guide-result-preview';
 import {
@@ -64,9 +65,9 @@ export function createPageGuideSession(initialHost?: PageGuideHost) {
 
     const locate = async (targetId: PageGuideTargetId, token: number): Promise<Element | null> => {
       const target = getPageGuideTarget(targetId);
-      bridge.revealResults(target.needs === 'results');
+      bridge.revealResults(target.needs === 'results' ? target.selectors : null);
       const demoAction = target.needs ? DEMO_ACTION_BY_NEED[target.needs] : undefined;
-      if (demoAction) bridge.ensureTwoColumnFiltersVisible();
+      if (target.needs && target.needs !== 'results') bridge.ensureTwoColumnFiltersVisible();
       const found = findPageGuideElement(target);
       if (found || !demoAction) return found;
       await requestDemo(demoAction, token);
@@ -81,7 +82,7 @@ export function createPageGuideSession(initialHost?: PageGuideHost) {
       stateWritable.mode = 'idle';
       stateWritable.label = '';
       elementWritable.value = null;
-      bridge.revealResults(false);
+      bridge.revealResults(null);
       await restoreDemo();
     };
 
@@ -96,7 +97,13 @@ export function createPageGuideSession(initialHost?: PageGuideHost) {
         await stop();
         const needsResults = getPageGuideTarget(targetId).needs === 'results';
         bridge.notify(
-          t(needsResults ? 'pageGuide.point.needsResults' : 'pageGuide.point.notFound'),
+          t(
+            !needsResults
+              ? 'pageGuide.point.notFound'
+              : hasSearchResults()
+                ? 'pageGuide.point.notInResults'
+                : 'pageGuide.point.needsResults',
+          ),
         );
         return;
       }

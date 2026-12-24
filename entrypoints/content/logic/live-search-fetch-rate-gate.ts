@@ -50,6 +50,7 @@ export interface ILiveSearchFetchRateGate {
     init?: RequestInit,
     options?: LiveSearchFetchRequestOptions,
   ): Promise<Response | null>;
+  getWaitMs?(): number;
   waitForAdmission?(options?: LiveSearchFetchRequestOptions): Promise<boolean>;
   getStateSnapshot(): Readonly<TradeRateLimitStateSnapshot>;
   read?(): Readonly<TradeRateLimitStateSnapshot>;
@@ -431,7 +432,7 @@ export class LiveSearchFetchRateGate implements ILiveSearchFetchRateGate {
       if (this.disposed) {
         return null;
       }
-      this.ingestResponseHeaders(response.status, response.headers);
+      this.observe(response.status, response.headers);
 
       if (this.disposed || options?.shouldAbort?.()) {
         return null;
@@ -457,7 +458,8 @@ export class LiveSearchFetchRateGate implements ILiveSearchFetchRateGate {
     this.activeWaitCancels.clear();
   }
 
-  private ingestResponseHeaders(status: number, headers: HeaderSource): void {
+  /** 記下一筆官方回應的限速狀態；不是由這個閘門送出的請求（例如官方頁面自己的搜尋）也可以餵進來 */
+  public observe(status: number, headers: HeaderSource): void {
     if (this.disposed) return;
     const now = this.timer.now();
     const parsed = parseTradeRateLimitHeaders(headers, now);
@@ -497,13 +499,17 @@ export class LiveSearchFetchRateGate implements ILiveSearchFetchRateGate {
     }
   }
 
+  /** 下一筆請求還要等多久；現在就能送出時為 0 */
+  public getWaitMs(): number {
+    return Math.max(0, this.nextAllowedAtMs - this.timer.now());
+  }
+
   public waitForAdmission(options?: LiveSearchFetchRequestOptions): Promise<boolean> {
     if (this.disposed || options?.shouldAbort?.()) {
       return Promise.resolve(false);
     }
 
-    const now = this.timer.now();
-    const waitMs = Math.max(0, this.nextAllowedAtMs - now);
+    const waitMs = this.getWaitMs();
     if (waitMs <= 0) {
       return Promise.resolve(true);
     }

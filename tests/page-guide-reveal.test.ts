@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   PAGE_GUIDE_REVEAL_ATTR,
   clearResultReveal,
-  revealFirstResult,
+  revealResultWith,
 } from '@/utils/page-guide-reveal';
 
 afterEach(() => {
@@ -24,15 +24,30 @@ function renderResults() {
 describe('page guide result reveal', () => {
   it('reveals the first row and prefers its highlighted stat line', () => {
     renderResults();
-    expect(revealFirstResult()).toBe(true);
+    expect(revealResultWith([])).toBe(true);
     const revealed = Array.from(document.querySelectorAll(`[${PAGE_GUIDE_REVEAL_ATTR}]`));
     expect(revealed.map((el) => el.getAttribute('data-id') ?? el.id)).toEqual(['a', 'a2']);
   });
 
+  it('picks a visible row that has the button to point at', () => {
+    document.body.innerHTML = `
+      <div class="results">
+        <div class="row" data-id="hidden" style="display: none"><button class="find"></button></div>
+        <div class="row" data-id="plain"></div>
+        <div class="row" data-id="target"><button class="find"></button></div>
+      </div>`;
+    const revealed = () =>
+      document.querySelector(`.row[${PAGE_GUIDE_REVEAL_ATTR}]`)?.getAttribute('data-id');
+    revealResultWith(['.missing', '.find']);
+    expect(revealed()).toBe('target');
+    revealResultWith(['.missing']);
+    expect(revealed()).toBe('plain');
+  });
+
   it('returns false without results and clears every revealed element', () => {
-    expect(revealFirstResult()).toBe(false);
+    expect(revealResultWith([])).toBe(false);
     renderResults();
-    revealFirstResult();
+    revealResultWith([]);
     clearResultReveal();
     expect(document.querySelector(`[${PAGE_GUIDE_REVEAL_ATTR}]`)).toBeNull();
   });

@@ -10,7 +10,7 @@ import { TradeResultCache } from '@/utils/trade-result-cache';
 describe('showing a bulk seller', () => {
   let cache: TradeResultCache;
   let runtime: ResultBoardRuntime;
-  let releaseQuota: () => void;
+  let releaseQuota: (available: boolean) => void;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -59,7 +59,7 @@ describe('showing a bulk seller', () => {
     const queueSeller = holdQuota();
     const shown = runtime.showBulkSeller('Whale#1');
     const loading = runtime.loader.loadNext();
-    releaseQuota();
+    releaseQuota(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(runtime.loader.getState().running).toBe(true);
     expect(queueSeller).not.toHaveBeenCalled();
@@ -68,5 +68,29 @@ describe('showing a bulk seller', () => {
     await loading;
     await expect(shown).resolves.toBe('shown');
     expect(queueSeller).toHaveBeenCalledWith('Whale#1');
+  });
+
+  it('does not touch the official list while the fetch limit lasts much longer', async () => {
+    const queueSeller = holdQuota();
+    const shown = runtime.showBulkSeller('Whale#1');
+    releaseQuota(false);
+    await expect(shown).resolves.toBe('rate-limited');
+    expect(queueSeller).not.toHaveBeenCalled();
+  });
+
+  it('does one thing at a time: the list does not load during a seller lookup, and vice versa', async () => {
+    const { sellerFinder } = runtime as unknown as { sellerFinder: ResultBoardSellerFinder };
+    const input = { version: 'poe1', quantity: 2 } as const;
+    const run = vi.spyOn(sellerFinder, 'run').mockResolvedValue();
+    const state = vi.spyOn(sellerFinder, 'getState');
+    state.mockReturnValue({ ...sellerFinder.getState(), phase: 'counting' });
+    runtime.loadAll();
+    expect(runtime.loader.getState().running).toBe(false);
+
+    state.mockRestore();
+    runtime.loadAll();
+    expect(runtime.loader.getState().running).toBe(true);
+    await runtime.findBulkSellers(input);
+    expect(run).not.toHaveBeenCalled();
   });
 });

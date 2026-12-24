@@ -3,8 +3,11 @@
  * 供官方結果頁的二次篩選與賣家面板使用。只訂閱一次 runtime 的狀態流，只跑一份投影；
  * 沒有面板或篩選需要時投影、匯率與字典完全短路。
  */
-import { effectScope, shallowReadonly, shallowRef, watch } from 'vue';
+import { computed, effectScope, shallowReadonly, shallowRef, watch } from 'vue';
+import { isSellerFinderRunning } from '@/entrypoints/content/logic/result-board-seller-finder';
 import type { QuickFilterKind } from '@/entrypoints/content/logic/result-board-runtime';
+import type { I18nKey } from '@/utils/i18n';
+import type { LoadStopReason } from '@/utils/result-board/board-loader';
 import { boardSearchKey } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
 import { createBoardActions } from './actions';
@@ -14,6 +17,13 @@ import type { ResultBoardWorkspaceHost } from './host';
 import { createOfficialCoordinator } from './official';
 import { createBoardPrefs } from './prefs';
 import { createBoardProjection } from './projection';
+
+const LOAD_STOP_MESSAGES: Readonly<Partial<Record<LoadStopReason, I18nKey>>> = {
+  'rate-limited': 'resultBoard.load.stop.rateLimited',
+  failed: 'resultBoard.load.stop.failed',
+  timeout: 'resultBoard.load.stop.timeout',
+  'no-button': 'resultBoard.load.stop.noButton',
+};
 
 export interface ResultBoardWorkspaceOptions {
   version: PoeVersion;
@@ -33,6 +43,7 @@ export function createResultBoardWorkspace(
   const session = shallowRef(board.session.getState());
   const filters = shallowRef(store.getState());
   const loader = shallowRef(board.loader.getState());
+  const sellerFinder = shallowRef(board.getSellerFinderState());
   const travelStates = shallowRef(board.getTravelStates());
   const similarBatchActive = shallowRef(similar.isBatchActive());
 
@@ -46,6 +57,9 @@ export function createResultBoardWorkspace(
     board.loader.subscribe((next) => {
       loader.value = next;
     }),
+    board.subscribeSellerFinder((next) => {
+      sellerFinder.value = next;
+    }),
     board.subscribeTravelStates((next) => {
       travelStates.value = next;
     }),
@@ -56,6 +70,8 @@ export function createResultBoardWorkspace(
 
   const built = scope.run(() => {
     const openPanel = shallowRef<QuickFilterKind | null>(null);
+    /** 「找大量賣家」正在載入物品的賣家 */
+    const loadingSeller = shallowRef<string>();
 
     const projection = createBoardProjection({
       host,
@@ -73,6 +89,9 @@ export function createResultBoardWorkspace(
       version,
       session,
       filters,
+      blocked: computed(
+        () => isSellerFinderRunning(sellerFinder.value) || loadingSeller.value !== undefined,
+      ),
       similarBatchActive,
       projection,
     });
@@ -82,6 +101,9 @@ export function createResultBoardWorkspace(
       version,
       filters,
       loader,
+      sellerFinder,
+      loadingAccount: loadingSeller,
+      continuationRunning: computed(() => continuation.state.value.running),
       similarBatchActive,
       projection,
       prefs,
@@ -100,6 +122,19 @@ export function createResultBoardWorkspace(
       projection,
       selectPreset: prefs.selectPreset,
     });
+
+    // 載入中途停下時說明原因；使用者自己停下、換搜尋或載完都不必說
+    watch(
+      () => loader.value.lastStop,
+      (reason) => {
+        const message = reason && LOAD_STOP_MESSAGES[reason];
+        // 載入某位賣家時由找大量賣家說明
+        if (message && loadingSeller.value === undefined) {
+          host.feedback.toast(message, 'error');
+        }
+      },
+      { flush: 'sync' },
+    );
 
     const actions = createBoardActions({ host, version, session, filters });
 

@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  describeSearchQuota,
-  TradeSearchQuota,
-} from '@/entrypoints/content/logic/trade-search-quota';
+import { LiveSearchFetchRateGate } from '@/entrypoints/content/logic/live-search-fetch-rate-gate';
+import { describeSearchQuota } from '@/entrypoints/content/logic/trade-search-quota';
 import {
   observeRateLimit,
   parseRateLimitObservation,
@@ -19,15 +17,17 @@ const HEADERS: Record<string, string> = {
 const read = (headers: Record<string, string>) => (name: string) =>
   headers[name.toLowerCase()] ?? null;
 
+const createGate = () => new LiveSearchFetchRateGate({ timer: { now: () => 0 } });
+
 function observed(headers = HEADERS) {
-  const quota = new TradeSearchQuota(() => 0);
-  quota.record(headers);
-  return quota.read()!;
+  const gate = createGate();
+  gate.observe(200, headers);
+  return gate.getStateSnapshot();
 }
 
 describe('trade search quota', () => {
   it('counts the tightest lasting limit, not the one that recovers in seconds', () => {
-    const view = describeSearchQuota(observed(), 1000);
+    const view = describeSearchQuota(observed(), 1000)!;
     expect(view.remaining).toBe(3);
     expect(view.windows.map(({ span, used }) => [span, used])).toEqual([
       [5, 3],
@@ -38,23 +38,30 @@ describe('trade search quota', () => {
   });
 
   it('treats a limit as recovered once its whole period has passed', () => {
-    expect(describeSearchQuota(observed(), 301_000).remaining).toBe(15);
+    expect(describeSearchQuota(observed(), 301_000)?.remaining).toBe(15);
   });
 
   it('counts down while the official site blocks searches', () => {
     const blocked = observed({ ...HEADERS, 'x-rate-limit-ip-state': '9:10:60,9:60:0,9:300:0' });
-    expect(describeSearchQuota(blocked, 20_000).restrictedSeconds).toBe(40);
-    expect(describeSearchQuota(blocked, 61_000).restrictedSeconds).toBe(0);
+    expect(describeSearchQuota(blocked, 20_000)?.restrictedSeconds).toBe(40);
+    expect(describeSearchQuota(blocked, 61_000)?.restrictedSeconds).toBe(0);
   });
 
   it('keeps the last known state when a response has no limits', () => {
-    const quota = new TradeSearchQuota(() => 0);
+    const gate = createGate();
     const listener = vi.fn();
-    quota.subscribe(listener);
-    quota.record(HEADERS);
-    quota.record({});
+    expect(describeSearchQuota(gate.getStateSnapshot(), 0)).toBeUndefined();
+    gate.subscribe(listener);
+    gate.observe(200, HEADERS);
+    gate.observe(200, {});
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(quota.read()?.windows).toHaveLength(4);
+    expect(describeSearchQuota(gate.getStateSnapshot(), 0)?.windows).toHaveLength(4);
+  });
+
+  it('holds back a request while a limit seen by the official page is active', () => {
+    const gate = createGate();
+    gate.observe(429, { ...HEADERS, 'x-rate-limit-ip-state': '9:10:60,9:60:0,9:300:0' });
+    expect(gate.getWaitMs()).toBe(60_000);
   });
 
   it('passes only the limit headers between worlds and rejects malformed ones', () => {

@@ -71,7 +71,14 @@ export interface CandidateEvaluator {
 
 export type TransportOutcome<T> =
   | { ok: true; data: T }
-  | { ok: false; rateLimited: boolean; error: string; status?: number };
+  | {
+      ok: false;
+      rateLimited: boolean;
+      error: string;
+      status?: number;
+      /** 被限速時，大約幾秒後可以再試 */
+      retryAfterSeconds?: number;
+    };
 
 export interface SimilarSearchResponse {
   id: string;

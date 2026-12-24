@@ -70,6 +70,9 @@ const maxText = shallowRef(
   entry.activeNumeric?.max !== undefined ? String(entry.activeNumeric.max) : '',
 );
 const isTyping = shallowRef(false);
+/** 開始輸入時官方欄位的值：打到一半變成最小大於最大時，要還原成這個 */
+let appliedBeforeTyping: FilterShortcutNumericValue | null = null;
+let hasWrittenTyping = false;
 
 defineExpose({ focusFirstControl, isTyping: () => isTyping.value });
 
@@ -108,7 +111,7 @@ watch(
 
 const canReset = computed(() => entry.status === 'on' || entry.hasRememberedValue);
 
-/** 最低值大於最高值時不寫入官方欄位，避免搜尋出零筆，並在輸入框下方提示 */
+/** 最低值大於最高值時不套用，避免搜尋出零筆，並在輸入框下方提示 */
 const isRangeReversed = computed(() => {
   const min = readOptionalDecimal(minText.value);
   const max = readOptionalDecimal(maxText.value);
@@ -118,7 +121,14 @@ const isRangeReversed = computed(() => {
 const emitNumericText = () => {
   const min = parseOptionalDecimal(minText.value);
   const max = parseOptionalDecimal(maxText.value);
-  if (!min.ok || !max.ok || isRangeReversed.value) return;
+  if (!min.ok || !max.ok) return;
+  if (isRangeReversed.value) {
+    // 每打一個字就會寫入；例如 50–100 的最小值改打 150，此時官方欄位已經是 15–100
+    if (hasWrittenTyping) emit('setNumeric', appliedBeforeTyping);
+    hasWrittenTyping = false;
+    return;
+  }
+  hasWrittenTyping = isTyping.value;
   emit('setNumeric', {
     ...(min.value !== undefined ? { min: min.value } : {}),
     ...(max.value !== undefined ? { max: max.value } : {}),
@@ -135,6 +145,8 @@ const handleBoundInput = (bound: 'min' | 'max', value: string | number) => {
 
 const handleInputFocus = (target: 'min' | 'max') => {
   isTyping.value = true;
+  appliedBeforeTyping = entry.activeNumeric;
+  hasWrittenTyping = false;
   if (pickTarget.value !== 'exact') pickTarget.value = target;
 };
 

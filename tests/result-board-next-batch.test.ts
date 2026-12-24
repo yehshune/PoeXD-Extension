@@ -104,6 +104,157 @@ describe('next batch planning', () => {
   });
 });
 
+/** 模擬官方搜尋：依官方自己的匯率排序，每次只列前 50 筆 */
+describe('next batch against an official price order', () => {
+  const PAGE = 50;
+
+  async function continueFrom(options: {
+    amounts: number[];
+    listedCount: number;
+    officialRate: number;
+    direction?: 'asc' | 'desc';
+    /** 使用者設定的價格範圍 */
+    price?: { min?: number; max?: number };
+    /** 原本搜尋回報的符合數 */
+    total?: number;
+  }) {
+    const { amounts, listedCount, officialRate, direction = 'asc', price } = options;
+    const sign = direction === 'asc' ? 1 : -1;
+    const market = amounts
+      .toSorted((a, b) => sign * (a - b))
+      .map((amount, index) => ({ id: `m-${index}`, amount }));
+    const listed = market.slice(0, listedCount);
+    const session = new ResultBoardSession(
+      () =>
+        listed.map(({ id, amount }) => ({
+          id,
+          sourceSearchId: 'S',
+          receivedAt: 1,
+          item: { typeLine: 'Ring', frameType: 2 },
+          listing: {
+            price: { type: '~b/o', amount, currency: 'divine' },
+            account: { name: 'A' },
+          },
+        })) as unknown as TradeResultEntry[],
+      () => 0,
+    );
+    const port = {
+      read: async () => ({
+        localId: 'search_1',
+        searchId: 'S',
+        league: 'L',
+        query: price ? { filters: { trade_filters: { filters: { price } } } } : {},
+        sort: { price: direction },
+        resultIds: listed.map(({ id }) => id),
+      }),
+      append: vi.fn(async ({ resultIds }: { resultIds: string[] }) => resultIds.length),
+      search: vi.fn(async (_version: string, _league: string, { query }: any) => {
+        const { min = 0, max = Infinity } = query.filters.trade_filters.filters.price;
+        const found = market.filter(({ amount }) => {
+          const value = amount * officialRate;
+          return value >= min && value <= max;
+        });
+        return {
+          ok: true as const,
+          data: {
+            id: 'N',
+            result: found.slice(0, PAGE).map(({ id }) => id),
+            total: found.length,
+            inexact: false,
+          },
+        };
+      }),
+    };
+    const continuation = new ResultBoardContinuation(session, () => true, port as never);
+    session.setSummary({
+      searchId: 'S',
+      total: options.total ?? market.length,
+      resultCount: listedCount,
+      inexact: false,
+    });
+    session.observeFetch('S');
+    await continuation.refresh();
+    const outcome = await continuation.run({
+      version: 'poe1',
+      rates: { primary: 'chaos', rates: { chaos: 1, divine: 200 } } as never,
+    });
+    const appended = port.append.mock.calls[0]?.[0].resultIds ?? [];
+    return {
+      outcome,
+      appended,
+      /** 沒被略過時，接上的就是清單後面緊接著的那幾筆 */
+      expected: market.slice(listedCount, listedCount + appended.length).map(({ id }) => id),
+      searches: port.search.mock.calls.length,
+    };
+  }
+
+  /** 10～20 divine 每個整數價各 20 件 */
+  const stacked = Array.from({ length: 11 }, (_, index) =>
+    Array.from({ length: 20 }, () => 10 + index),
+  ).flat();
+
+  it.each([
+    { officialRate: 200, direction: 'asc' },
+    { officialRate: 160, direction: 'asc' },
+    { officialRate: 260, direction: 'asc' },
+    { officialRate: 200, direction: 'desc' },
+    { officialRate: 160, direction: 'desc' },
+  ] as const)(
+    'skips nothing when every price is converted ($officialRate, $direction)',
+    async ({ officialRate, direction }) => {
+      const { outcome, appended, expected, searches } = await continueFrom({
+        amounts: stacked,
+        listedCount: 110,
+        officialRate,
+        direction,
+      });
+      expect(outcome).toMatchObject({ kind: 'added', maySkip: false });
+      expect(appended).toEqual(expected);
+      expect(searches).toBeLessThanOrEqual(4);
+    },
+  );
+
+  const stacks = (each: number, amounts: number[]) =>
+    amounts.flatMap((amount) => Array.from({ length: each }, () => amount));
+
+  it.each([
+    {
+      name: 'closely spaced prices',
+      amounts: stacks(60, [1, 1.1, 1.2, 1.3, 1.5]),
+      price: undefined,
+    },
+    { name: 'a price limit', amounts: stacks(60, [1, 1.1, 1.2, 1.3, 1.5]), price: { min: 200 } },
+  ])('never jumps past the next price with $name', async ({ amounts, price }) => {
+    const { outcome, appended, expected } = await continueFrom({
+      amounts,
+      listedCount: 100,
+      officialRate: 200,
+      price,
+    });
+    expect(outcome).toMatchObject({ kind: 'added' });
+    // 同一個價位塞滿整批時，最多略過那個價位剩下的，下一個價位一定要接上
+    const next = amounts.indexOf(1.2);
+    expect(appended[0] === expected[0] || appended[0] === `m-${next}`).toBe(true);
+  });
+
+  it('says there is nothing left when the rest was sold meanwhile', async () => {
+    const amounts = stacks(20, [10, 11, 12, 13, 14]);
+    const { outcome } = await continueFrom({
+      amounts,
+      listedCount: 100,
+      officialRate: 200,
+      total: 150,
+    });
+    expect(outcome).toEqual({ kind: 'exhausted' });
+  });
+
+  it('says that items may be missing when one price really fills a whole batch', async () => {
+    const amounts = [...Array(20).fill(9), ...Array(90).fill(10), ...Array(40).fill(11)];
+    const { outcome } = await continueFrom({ amounts, listedCount: 100, officialRate: 180 });
+    expect(outcome).toMatchObject({ kind: 'added', maySkip: true });
+  });
+});
+
 describe('ResultBoardContinuation', () => {
   function setup(
     options: {
@@ -170,7 +321,7 @@ describe('ResultBoardContinuation', () => {
     await expect(continuation.run({ version: 'poe2' })).resolves.toEqual({
       kind: 'added',
       count: 90,
-      skippedTies: false,
+      maySkip: false,
     });
     expect(port.search.mock.calls[0]).toEqual([
       'poe2',
@@ -179,6 +330,7 @@ describe('ResultBoardContinuation', () => {
         query: { filters: { trade_filters: { filters: { price: { min: 5 } } } } },
         sort: { price: 'asc' },
       },
+      expect.any(AbortSignal),
     ]);
     expect(port.append.mock.calls[0][0].resultIds).toEqual(ids(100, 90));
     expect(listedResultCount(session.getState())).toBe(190);
@@ -227,7 +379,7 @@ describe('ResultBoardContinuation', () => {
     await continuation.refresh();
     await expect(continuation.run({ version: 'poe2' })).resolves.toMatchObject({
       kind: 'added',
-      skippedTies: true,
+      maySkip: true,
     });
     expect(port.search).toHaveBeenCalledTimes(2);
   });
@@ -241,7 +393,7 @@ describe('ResultBoardContinuation', () => {
     await expect(continuation.run({ version: 'poe2', rates })).resolves.toEqual({
       kind: 'added',
       count: 60,
-      skippedTies: false,
+      maySkip: false,
     });
     const mins = (port.search.mock.calls as unknown as [string, string, { query: any }][]).map(
       ([, , body]) => body.query.filters.trade_filters.filters.price.min,
@@ -269,7 +421,7 @@ describe('ResultBoardContinuation', () => {
     await expect(continuation.run({ version: 'poe2' })).resolves.toEqual({
       kind: 'added',
       count: 50,
-      skippedTies: true,
+      maySkip: true,
     });
     expect(port.search).toHaveBeenCalledTimes(2);
     expect(listedResultCount(session.getState())).toBe(100);
@@ -344,6 +496,24 @@ describe('ResultBoardContinuation', () => {
       kind: 'search-changed',
     });
     expect(port.append).not.toHaveBeenCalled();
+  });
+
+  it('gives up at once when another search starts while it waits for the quota', async () => {
+    const { port, continuation } = setup();
+    port.search.mockImplementationOnce(
+      ((_v: string, _l: string, _b: object, signal: AbortSignal) =>
+        new Promise((resolve) => {
+          signal.addEventListener('abort', () =>
+            resolve({ ok: false, rateLimited: false, error: 'cancelled' }),
+          );
+        })) as never,
+    );
+    await continuation.refresh();
+    const running = continuation.run({ version: 'poe2' });
+    await vi.waitFor(() => expect(port.search).toHaveBeenCalled());
+    continuation.cancel();
+    await expect(running).resolves.toEqual({ kind: 'search-changed' });
+    expect(continuation.getState().running).toBe(false);
   });
 
   it('is unavailable for other sorts and at the listing limit', async () => {
@@ -442,14 +612,14 @@ describe('NextBatchButtonController', () => {
     document.body.innerHTML = '<div class="results"><div class="resultset"></div></div>';
     const onClick = vi.fn();
     const controller = new NextBatchButtonController(document);
-    controller.update({ label: 'Next', title: 'Hint', running: false, onClick });
+    controller.update({ label: 'Next', title: 'Hint', disabled: false, onClick });
     const button = document.querySelector<HTMLButtonElement>(
       '.resultset + .poexd-next-batch button',
     );
     expect(button?.textContent).toBe('Next');
     button?.click();
     expect(onClick).toHaveBeenCalledTimes(1);
-    controller.update({ label: 'Wait', title: 'Hint', running: true, onClick });
+    controller.update({ label: 'Wait', title: 'Hint', disabled: true, onClick });
     expect(button?.disabled).toBe(true);
     controller.update(null);
     expect(document.querySelector('.poexd-next-batch')).toBeNull();
@@ -462,7 +632,7 @@ describe('next batch in the workspace', () => {
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
     host.setContinuation({ available: true, running: false });
     await vi.waitFor(() =>
-      expect(host.state.nextBatchButtons.at(-1)).toMatchObject({ running: false }),
+      expect(host.state.nextBatchButtons.at(-1)).toMatchObject({ disabled: false }),
     );
 
     host.state.nextBatchButtons.at(-1)?.onClick();
@@ -473,6 +643,16 @@ describe('next batch in the workspace', () => {
       tone: 'success',
       params: { count: 100 },
     });
+
+    host.state.continuationOutcome = { kind: 'rate-limited', retryAfterSeconds: 60 };
+    host.state.nextBatchButtons.at(-1)?.onClick();
+    await vi.waitFor(() =>
+      expect(host.state.toasts.at(-1)).toEqual({
+        message: 'resultBoard.nextBatch.waitLimited',
+        tone: 'error',
+        params: { seconds: 60 },
+      }),
+    );
 
     host.setSimilarBatchActive(true);
     await vi.waitFor(() => expect(host.state.nextBatchButtons.at(-1)).toBeNull());

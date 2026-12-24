@@ -7,10 +7,10 @@ import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
  */
 
 /**
- * results：要先有搜尋結果；filters：篩選面板收起時先暫時展開；
+ * results：要先有搜尋結果；search-panel：雙欄收合左欄時先暫時展開；filters：篩選面板收起時先暫時展開；
  * stat-filter：展開面板並加入一條示範詞綴
  */
-export type PageGuideNeed = 'results' | 'filters' | 'stat-filter';
+export type PageGuideNeed = 'results' | 'search-panel' | 'filters' | 'stat-filter';
 
 export interface PageGuideTarget {
   selectors: readonly string[];
@@ -22,6 +22,7 @@ const RESULT_ROW = `${TRADE_RESULTS_SELECTOR} .row[data-id]`;
 export const PAGE_GUIDE_TARGETS = {
   'search-input': {
     selectors: ['.search-left .multiselect', '.search-left input', '.search-bar'],
+    needs: 'search-panel',
   },
   'affix-selector': {
     selectors: ['.poexd-affix-table-btn', '.poexd-category-select-btn'],

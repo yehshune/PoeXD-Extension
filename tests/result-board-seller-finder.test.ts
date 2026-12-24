@@ -163,6 +163,7 @@ function setup(options: {
       sort: { price: 'asc' },
       resultIds: options.listed.map(([id]) => id),
     })),
+    getFetchWaitMs: vi.fn(() => 0),
     queue: vi.fn(async ({ resultIds }: { resultIds: string[] }) => ({
       added: 0,
       queued: resultIds.length,
@@ -226,6 +227,41 @@ describe('ResultBoardSellerFinder', () => {
       ['C', 201],
     ]);
     expect(port.search).toHaveBeenCalledTimes(1 + COUNT_BATCH);
+  });
+
+  it('does not count items already sold', async () => {
+    const { finder, session, port } = setup({
+      listed: [
+        ['1', 'A', 1],
+        ['2', 'A', 2],
+        ['3', 'A', 3],
+        ['4', 'B', 4],
+        ['5', 'B', 5],
+      ],
+      total: 5,
+    });
+    session.markSold('1');
+    session.markSold('2');
+    await finder.run({ ...INPUT, quantity: 2 });
+    expect(finder.getState().sellers.map(({ account, count }) => [account, count])).toEqual([
+      ['B', 2],
+    ]);
+    expect(port.search).not.toHaveBeenCalled();
+  });
+
+  it('waits for the fetch limit the official site asks for, unless it lasts long', async () => {
+    vi.useFakeTimers();
+    try {
+      const { finder, port } = setup({ listed: [] });
+      port.getFetchWaitMs.mockReturnValue(5000);
+      const waiting = finder.waitForFetchQuota();
+      await vi.advanceTimersByTimeAsync(5000);
+      await expect(waiting).resolves.toBe(true);
+      port.getFetchWaitMs.mockReturnValue(60_000);
+      await expect(finder.waitForFetchQuota()).resolves.toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   const repeatedListing = (sellers: number): Listing[] =>

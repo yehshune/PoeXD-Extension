@@ -9,6 +9,12 @@ import {
   resolveSellerPanelLayout,
   type SellerPanelMode,
 } from '@/utils/seller-panel-layout';
+import {
+  readSidebarViewportInsets,
+  SIDEBAR_INSET_LEFT_ATTR,
+  SIDEBAR_INSET_RIGHT_ATTR,
+  SIDEBAR_LAYOUT_STYLE_ID,
+} from '@/utils/sidebar-viewport-insets';
 import { queryPageFrame, TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 import { TWO_COLUMN_ATTR, TWO_COLUMN_CARDS_ATTR } from '@/utils/two-column-dom-contract';
 
@@ -86,6 +92,7 @@ export function mountSellerPanelLayout(input: {
   const results = host.closest<HTMLElement>('.results');
   if (!results) return { sync() {}, dispose() {} };
 
+  let disposed = false;
   const style = doc.createElement('style');
   style.id = STYLE_ID;
   style.textContent = PANEL_PAGE_CSS;
@@ -101,8 +108,12 @@ export function mountSellerPanelLayout(input: {
     const isTwoColumn = root.getAttribute(TWO_COLUMN_ATTR) === 'active';
     const contentWidth = results.clientWidth;
     const frame = isTwoColumn ? null : queryPageFrame(doc);
+    // 頁面留白夠大時側邊欄不推開頁面，直接疊在右側的留白上
+    const visibleRight =
+      (root.clientWidth || win.innerWidth) - readSidebarViewportInsets(doc).right;
     const rightBound = frame
-      ? frame.getBoundingClientRect().right - results.getBoundingClientRect().left
+      ? Math.min(frame.getBoundingClientRect().right, visibleRight) -
+        results.getBoundingClientRect().left
       : contentWidth;
     const layout = resolveSellerPanelLayout({
       ...resolveCards(root, results),
@@ -133,10 +144,16 @@ export function mountSellerPanelLayout(input: {
   layoutObserver.observe(results, { attributeFilter: ['class'] });
   layoutObserver.observe(root, { attributeFilter: [TWO_COLUMN_ATTR, TWO_COLUMN_CARDS_ATTR] });
   win.addEventListener('resize', sync);
+  // 側邊欄沒有推開頁面時，展開、調寬或換邊都不會改變頁框尺寸
+  const sidebarLayout = doc.getElementById(SIDEBAR_LAYOUT_STYLE_ID);
+  if (sidebarLayout) {
+    layoutObserver.observe(sidebarLayout, {
+      attributeFilter: [SIDEBAR_INSET_LEFT_ATTR, SIDEBAR_INSET_RIGHT_ATTR],
+    });
+  }
 
   sync();
 
-  let disposed = false;
   return {
     sync,
     dispose() {
