@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue';
-import { usePageGuide } from '@/components/sidebar/page-guide/usePageGuide';
-import type { PageGuideDemoState } from '@/utils/page-guide-demo-state';
 import { t } from '@/utils/i18n';
 import {
   DropdownMenu,
@@ -17,14 +15,6 @@ import {
 } from '@/utils/tier-slot-registry';
 import TierTuningBar from './TierTuningBar.vue';
 import TierScrollItems from './TierScrollItems.vue';
-
-const props = defineProps<{
-  /** 測試可注入唯讀的 PageGuideDemoState；正式環境（獨立 Vue App）預設讀取 usePageGuide().demoState */
-  demoState?: PageGuideDemoState;
-}>();
-
-const pageGuide = usePageGuide();
-const demoState = computed(() => props.demoState ?? pageGuide.demoState);
 
 interface SlotTuningState {
   min: string;
@@ -62,32 +52,12 @@ watch(
       }
     }
     for (const key of Object.keys(openStateMap)) {
-      if (!activeKeySet.has(key) && demoState.value.tierMenuSlotKey !== key) {
+      if (!activeKeySet.has(key)) {
         delete openStateMap[key];
       }
     }
   },
 );
-
-// 初始導覽的階級示範：展開指定清單，示範結束時收起
-watch(
-  () => demoState.value.tierMenuSlotKey,
-  (key, previousKey) => {
-    if (previousKey) openStateMap[previousKey] = false;
-    if (key) openStateMap[key] = true;
-  },
-  { immediate: true },
-);
-
-function isDemoTrigger(slotKey: string): boolean {
-  return (
-    demoState.value.tierTriggerSlotKey === slotKey || demoState.value.tierMenuSlotKey === slotKey
-  );
-}
-
-function isDemoMenu(slotKey: string): boolean {
-  return demoState.value.tierMenuSlotKey === slotKey;
-}
 
 function findMatchingTierIds(slot: TierSlotDescriptor, minVal: string, maxVal: string): string[] {
   const min = minVal.trim();
@@ -133,7 +103,6 @@ function syncTuningFromHost(slot: TierSlotDescriptor) {
 }
 
 function handleOpenChange(slot: TierSlotDescriptor, open: boolean) {
-  if (isDemoMenu(slot.key) || isDemoTrigger(slot.key)) return;
   if (open) {
     syncTuningFromHost(slot);
   }
@@ -400,10 +369,6 @@ function toggleTierSelection(slot: TierSlotDescriptor, item: TierDropdownItemSpe
     slot.onSelect(item, 'both');
   }
 }
-
-function preventIfDemoMenu(slotKey: string, event: Event) {
-  if (isDemoMenu(slotKey)) event.preventDefault();
-}
 </script>
 
 <template>
@@ -422,9 +387,6 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
             :data-tier-active="isSlotActive(view.slot) ? 'true' : undefined"
             :title="t('tierDropdown.triggerTitle')"
             :aria-label="t('tierDropdown.triggerTitle')"
-            :tabindex="isDemoTrigger(view.slot.key) ? -1 : undefined"
-            :inert="isDemoTrigger(view.slot.key) || undefined"
-            :style="isDemoTrigger(view.slot.key) ? { pointerEvents: 'none' } : undefined"
           >
             T
           </button>
@@ -437,16 +399,8 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
         :side-offset="4"
         :collision-padding="8"
         :hide-when-detached="true"
-        :inert="isDemoMenu(view.slot.key) || undefined"
-        :class="[
-          'overflow-hidden flex flex-col gap-[var(--pxd-space-xs)] max-h-[min(var(--pxd-tier-menu-max-height,420px),var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))]',
-          isDemoMenu(view.slot.key) ? 'pointer-events-none select-none' : '',
-        ]"
+        class="overflow-hidden flex flex-col gap-[var(--pxd-space-xs)] max-h-[min(var(--pxd-tier-menu-max-height,420px),var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))]"
         :style="{ '--pxd-tier-menu-max-height': '420px' }"
-        @interact-outside="preventIfDemoMenu(view.slot.key, $event)"
-        @pointer-down-outside="preventIfDemoMenu(view.slot.key, $event)"
-        @focus-outside="preventIfDemoMenu(view.slot.key, $event)"
-        @escape-key-down="preventIfDemoMenu(view.slot.key, $event)"
       >
         <!-- 1. 頂部固定控制區：類別切換橫跨上方；單欄時含微調列 -->
         <div class="flex flex-col shrink-0 gap-[var(--pxd-space-xs)]">
@@ -470,14 +424,21 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
             </DropdownMenuItem>
 
             <!-- 分類選擇導引 (無特定類別時) -->
-            <DropdownMenuItem
-              v-else-if="item.type === 'trigger_modal'"
-              size="sm"
-              class="shrink-0 justify-center text-primary font-medium cursor-pointer hover:bg-accent/50 focus:bg-transparent focus-visible:bg-accent/50 focus:text-primary"
-              @select="view.slot.onSelect(item)"
-            >
-              {{ item.label }}
-            </DropdownMenuItem>
+            <template v-else-if="item.type === 'trigger_modal'">
+              <p
+                data-slot="tier-category-hint"
+                class="m-0 px-[var(--pxd-space-xs)] pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+              >
+                {{ t('tierDropdown.selectCategoryHint') }}
+              </p>
+              <DropdownMenuItem
+                size="sm"
+                class="shrink-0 justify-center text-primary font-medium cursor-pointer hover:bg-accent/50 focus:bg-transparent focus-visible:bg-accent/50 focus:text-primary"
+                @select="view.slot.onSelect(item)"
+              >
+                {{ item.label }}
+              </DropdownMenuItem>
+            </template>
           </template>
 
           <TierTuningBar

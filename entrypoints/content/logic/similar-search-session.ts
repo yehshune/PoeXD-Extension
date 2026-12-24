@@ -35,12 +35,12 @@ import {
   type SimilarSearchDraft,
   type SimilarSortMode,
 } from '@/utils/similar-item-search';
+import { isRecord } from '@/utils/is-record';
 import { SIMILAR_SEARCH_MISSING } from '@/utils/similar-search-rpc';
 import type { SimilarSearchHost, SimilarSessionPreferences } from './similar-search-host';
 import {
   batchOfKey,
   INITIAL_STATE,
-  isRecord,
   nameOf,
   prefersCompareOff,
   weaponModePreferenceOf,
@@ -137,7 +137,7 @@ export class SimilarSearchSession {
     return this.openItem(cached?.item, anchor, cached?.league);
   }
 
-  /** 從釘選物品或結果看板開啟：直接用物品 JSON 當 Source Item */
+  /** 從釘選物品開啟：直接用物品 JSON 當 Source Item */
   async openItem(raw: unknown, anchor: SimilarPanelAnchor, league?: string): Promise<boolean> {
     if (!isRecord(raw)) return false;
     await this.reset();
@@ -187,7 +187,7 @@ export class SimilarSearchSession {
       anchor,
       draft,
       draftModified: false,
-      sourceName: nameOf(item),
+      sourceName: nameOf(item, this.host.version),
     });
     const draftToken = ++this.draftToken;
     if (this.host.assets.loadTierLadders) {

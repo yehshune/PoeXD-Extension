@@ -27,6 +27,7 @@ import { getPoeVersion } from '@/utils/trade-context';
 import { resolveTunedTradeSearchUrl } from '@/utils/trade-query-tuning';
 import HistoryRow from './HistoryRow.vue';
 import SearchEntrySettingsPopover from './SearchEntrySettingsPopover.vue';
+import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
 import { useDebouncedRef } from './composables/useDebouncedSearch';
 import { useHistoryBookmarkSync } from './composables/useHistoryBookmarkSync';
 import { useHistoryCriteriaHints } from './composables/useHistoryCriteriaHints';
@@ -36,6 +37,7 @@ import {
   buildGroupedHistoryViews,
   findDisambiguationEntryIds,
   groupHistoryEntriesByTime,
+  resolveHistoryTitle,
 } from './history-presentation';
 import SidebarEmptyState from './layout/SidebarEmptyState.vue';
 import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
@@ -127,6 +129,10 @@ const {
   isReady: () => criteriaWatchersReady,
 });
 
+/** 列上看到的名稱：沒有名稱的紀錄用搜尋條件代替 */
+const getHistoryTitle = (entry: HistoryEntry) =>
+  resolveHistoryTitle(getHistoryName(entry), criteriaHintByUrl[entry.url], version);
+
 const trimmedSearchQuery = computed(() => debouncedSearchQuery.value.trim());
 
 const filteredHistory = computed(() => {
@@ -139,15 +145,11 @@ const filteredHistory = computed(() => {
   });
 });
 
-const groupedHistory = computed(() => groupHistoryEntriesByTime(filteredHistory.value));
-
 const invalidHistoryEntries = computed(() =>
   history.value.filter((h) => getUrlMeta(h.url).isLegacy),
 );
 
 const unbookmarkedHistoryEntries = computed(() => history.value.filter((h) => !isBookmarked(h)));
-
-const hasBookmarkedHistory = computed(() => filteredHistory.value.some((h) => isBookmarked(h)));
 
 const disambiguationEntryIds = computed(() =>
   findDisambiguationEntryIds(filteredHistory.value, getHistoryName, version),
@@ -155,8 +157,12 @@ const disambiguationEntryIds = computed(() =>
 
 const groupedHistoryViews = computed(() => {
   void relativeTimeTick.value;
+  // 分組與列上的時間用同一個時間點計算，頁面開著跨過午夜時才不會對不起來
+  const nowMs = Date.now();
   return buildGroupedHistoryViews({
-    groups: groupedHistory.value,
+    version,
+    groups: groupHistoryEntriesByTime(filteredHistory.value, nowMs),
+    nowMs,
     getUrlMeta,
     matchedById: matchedBookmarkByHistoryId.value,
     disambiguationIds: disambiguationEntryIds.value,
@@ -181,7 +187,7 @@ const {
 });
 
 const previewSourceName = computed(() =>
-  previewHistory.value ? getHistoryName(previewHistory.value) : '',
+  previewHistory.value ? getHistoryTitle(previewHistory.value) : '',
 );
 
 const canOpenPreviewSearch = computed(() =>
@@ -289,7 +295,9 @@ onMounted(async () => {
       disambiguationEntryIds.value,
     );
     criteriaWatchersReady = true;
-    await Promise.allSettled([prefPromise, initialHints]);
+    const settled = Promise.allSettled([prefPromise, initialHints]);
+    // 官方首屏還沒載完時提示要等很久，先列出紀錄，算好再補上
+    await (initialPageLoadSignal.isLoaded() ? settled : Promise.allSettled([prefPromise]));
   } finally {
     criteriaWatchersReady = true;
     if (!isUnmounted) isInitialLoading.value = false;
@@ -566,26 +574,6 @@ const clearAllHistory = async () => {
       </div>
 
       <Separator class="mb-[var(--pxd-space-md)]" />
-
-      <div
-        v-if="pendingUndoEntry"
-        data-history-undo-bar
-        role="status"
-        class="flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-border bg-card px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] mb-[var(--pxd-space-md)]"
-      >
-        <span class="min-w-0 flex-1 truncate text-[length:var(--pxd-font-caption)] text-foreground">
-          {{ t('history.toast.deleted', { name: getHistoryName(pendingUndoEntry) }) }}
-        </span>
-        <Button
-          variant="outline"
-          size="sm"
-          class="shrink-0"
-          data-history-undo-btn
-          @click="undoDeleteHistory"
-        >
-          {{ t('history.action.undo') }}
-        </Button>
-      </div>
     </template>
 
     <template #scroll>
@@ -598,7 +586,7 @@ const clearAllHistory = async () => {
       </div>
       <div
         v-else-if="groupedHistoryViews.length > 0"
-        class="flex flex-col gap-[var(--pxd-space-md)]"
+        class="flex flex-col gap-[var(--pxd-space-xl)]"
       >
         <section
           v-for="group in groupedHistoryViews"
@@ -612,28 +600,29 @@ const clearAllHistory = async () => {
           >
             {{ t(`history.group.${group.key}`) }}
           </div>
-          <HistoryRow
-            v-for="row in group.rows"
-            :key="row.entry.id"
-            :row="row"
-            :is-preview-active="previewHistory?.id === row.entry.id"
-            :is-menu-open="openRowMenuId === row.entry.id"
-            :history-click-action="historyClickAction"
-            :has-bookmarked-history="hasBookmarkedHistory"
-            :flattened-bookmark-folders="flattenedBookmarkFolders"
-            @primary-click="handleHistoryPrimaryClick"
-            @open="openHistory"
-            @open-new-tab="openHistoryNewTab"
-            @toggle-preview="toggleHistoryPreview"
-            @update:menu-open="setRowMenuOpen(row.entry.id, $event)"
-            @save-to-bookmark="saveHistoryToBookmark"
-            @copy-link="copyHistoryLink"
-            @delete="deleteHistory"
-          />
+          <div data-history-list class="overflow-hidden rounded-md border border-border bg-card">
+            <HistoryRow
+              v-for="row in group.rows"
+              :key="row.entry.id"
+              :row="row"
+              :is-preview-active="previewHistory?.id === row.entry.id"
+              :is-menu-open="openRowMenuId === row.entry.id"
+              :history-click-action="historyClickAction"
+              :flattened-bookmark-folders="flattenedBookmarkFolders"
+              @primary-click="handleHistoryPrimaryClick"
+              @open="openHistory"
+              @open-new-tab="openHistoryNewTab"
+              @toggle-preview="toggleHistoryPreview"
+              @update:menu-open="setRowMenuOpen(row.entry.id, $event)"
+              @save-to-bookmark="saveHistoryToBookmark"
+              @copy-link="copyHistoryLink"
+              @delete="deleteHistory"
+            />
+          </div>
         </section>
         <div
           data-history-capacity
-          class="pt-[var(--pxd-space-xs)] text-center text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
+          class="text-center text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
         >
           {{ t('history.capacityCount', { count: history.length, limit: MAX_HISTORY_ENTRIES }) }}
         </div>
@@ -663,6 +652,33 @@ const clearAllHistory = async () => {
       >
         <template #icon><History /></template>
       </SidebarEmptyState>
+    </template>
+
+    <!-- 浮在面板底部，刪除時不推動列表，連續刪除才不會點錯列 -->
+    <template #overlay>
+      <div
+        v-if="pendingUndoEntry"
+        data-history-undo-bar
+        role="status"
+        class="flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-border bg-card px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] shadow-md"
+      >
+        <span class="min-w-0 flex-1 truncate text-[length:var(--pxd-font-caption)] text-foreground">
+          {{
+            t('history.toast.deleted', {
+              name: getHistoryTitle(pendingUndoEntry),
+            })
+          }}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          class="shrink-0"
+          data-history-undo-btn
+          @click="undoDeleteHistory"
+        >
+          {{ t('history.action.undo') }}
+        </Button>
+      </div>
     </template>
   </SidebarPane>
 </template>

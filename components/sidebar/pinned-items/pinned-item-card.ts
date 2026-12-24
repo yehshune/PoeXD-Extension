@@ -13,6 +13,7 @@ import {
   resolveTradeItemTypeLine,
   unwrapItemMarkup,
 } from '@/utils/trade-item-mods';
+import { isRecord } from '@/utils/is-record';
 
 /** 官方市集頁載入的樣式檔（檔名帶 hash，不能寫死，執行時從頁面取得） */
 export function collectOfficialStylesheetHrefs(doc: Document = document): string[] {
@@ -30,9 +31,6 @@ export function collectOfficialStylesheetHrefs(doc: Document = document): string
 }
 
 type Json = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 

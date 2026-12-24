@@ -9,6 +9,8 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Search,
+  Square,
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,11 +21,16 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import TradeSearchPreviewTooltip from '../search-preview/TradeSearchPreviewTooltip.vue';
+import ConnectionLamp from './ConnectionLamp.vue';
+import {
+  describeConnection,
+  getConnectionLamp,
+  getConnectionStatusText,
+} from './connection-status';
 import { useLiveSearchConnectionsContext } from './live-search-connections-context';
 import { getPreviewEntityKey, isItemActiveOrError } from './useLiveSearchGroups';
 import { t } from '@/utils/i18n';
 import { parseTradeSearchUrl } from '@/utils/trade-search-identity';
-import type { LiveSearchSubscriptionStatus } from '@/utils/live-search-contract';
 import {
   PREVIOUS_CONNECTIONS_GROUP_ID,
   SESSION_CONNECTIONS_GROUP_ID,
@@ -76,10 +83,6 @@ function getIncompatibleLabel(compatibility?: LiveSearchSourceCompatibility): st
   }
 }
 
-function isItemActive(status?: LiveSearchSubscriptionStatus): boolean {
-  return status === 'connecting' || status === 'active' || status === 'reconnecting';
-}
-
 function isItemConnectingOrPending(item: LiveSearchSourceItem): boolean {
   return Boolean(item.pending) || item.status === 'connecting' || item.status === 'reconnecting';
 }
@@ -107,38 +110,19 @@ function hasItemSecondaryActions(item: LiveSearchSourceItem): boolean {
   );
 }
 
-function getItemStatusText(item: LiveSearchSourceItem): string {
-  const status = item.status;
-  if (!status || status === 'idle' || status === 'closed') {
-    if (item.pending) {
-      return t('liveSearch.primary.pendingStart');
-    }
-    return t('liveSearch.primary.statusIdle');
-  }
-  if (status === 'connecting') {
-    return t('liveSearch.primary.statusConnecting');
-  }
-  if (status === 'active') {
-    return t('liveSearch.primary.statusActive');
-  }
-  if (status === 'reconnecting') {
-    if (typeof item.reconnectInSeconds === 'number' && item.reconnectInSeconds > 0) {
-      return t('liveSearch.primary.reconnectingIn', { seconds: item.reconnectInSeconds });
-    }
-    return t('liveSearch.primary.reconnecting');
-  }
-  if (status === 'error') {
-    return t('liveSearch.primary.statusError');
-  }
-  return status;
-}
-
 function getItemConnectingTitle(item: LiveSearchSourceItem): string {
   if (item.pending && (!item.status || item.status === 'idle' || item.status === 'closed')) {
     return t('liveSearch.tempDialog.starting');
   }
-  return getItemStatusText(item);
+  return getConnectionStatusText(item);
 }
+
+/** 已送出連線或正在重連時可直接取消；還在排隊啟用的項目尚未建立連線，無從取消 */
+const isCancelable = computed(
+  () =>
+    !props.item.pending &&
+    (props.item.status === 'connecting' || props.item.status === 'reconnecting'),
+);
 
 const folderBadge = computed(() => {
   const item = props.item;
@@ -159,32 +143,21 @@ const folderBadge = computed(() => {
   return folder;
 });
 
+const lamp = computed(() => getConnectionLamp(props.item));
+const isFreshHit = computed(() => connections.isFreshHit(props.item.canonicalKey));
+const statusLine = computed(() =>
+  describeConnection(props.item, connections.hitLabel(props.item.canonicalKey)),
+);
+
 const rowClasses = computed<Array<string | Record<string, boolean>>>(() => {
   const item = props.item;
-  const isActive = item.status === 'active';
-  const isPendingOrConnecting =
-    item.status === 'connecting' || item.status === 'reconnecting' || Boolean(item.pending);
-  const isError = item.status === 'error';
-
-  let surfaceClass: string;
-  if (isResultFilterTarget.value) {
-    surfaceClass = 'ring-1 ring-primary/60 bg-primary/10';
-  } else if (isActive) {
-    surfaceClass = 'bg-muted/30';
-  } else if (isPendingOrConnecting) {
-    surfaceClass = 'bg-muted/20';
-  } else if (isError) {
-    surfaceClass = 'bg-destructive/5';
-  } else {
-    surfaceClass = 'bg-background/60 hover:bg-muted/40';
-  }
-
   return [
-    surfaceClass,
+    isResultFilterTarget.value
+      ? 'bg-primary/10 ring-1 ring-inset ring-primary/60'
+      : isFreshHit.value
+        ? 'bg-[var(--pxd-o-selected,var(--accent))]'
+        : 'hover:bg-muted/40',
     {
-      'border-l-2 border-l-emerald-500 border border-border/40': isActive,
-      'border-l-2 border-l-amber-500 border border-border/40': !isActive && isPendingOrConnecting,
-      'border-l-2 border-l-destructive border border-destructive/30': isError,
       'opacity-60': !isItemCompatible(item) && !isItemActiveOrError(item.status),
       'cursor-grab active:cursor-grabbing': Boolean(item.removable),
     },
@@ -199,7 +172,7 @@ const rowClasses = computed<Array<string | Record<string, boolean>>>(() => {
     :data-source-compatibility="item.compatibility"
     data-test="connection-item"
     :draggable="item.removable ? 'true' : undefined"
-    class="flex flex-col gap-[var(--pxd-space-xs)] py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-sm)] rounded-sm transition-colors"
+    class="flex flex-col gap-[var(--pxd-space-xs)] border-0 border-t border-solid border-border/60 py-[var(--pxd-space-md)] pl-[var(--pxd-pane-padding)] pr-[var(--pxd-space-md)] transition-colors duration-500"
     :class="rowClasses"
     @dragstart="connections.startConnectionDrag(item, group.id, $event)"
     @dragend="connections.endConnectionDrag()"
@@ -216,56 +189,66 @@ const rowClasses = computed<Array<string | Record<string, boolean>>>(() => {
       >
         <div
           data-test="connection-item-identity"
-          class="flex items-center gap-[var(--pxd-space-sm)] min-w-0 flex-1 outline-none"
+          class="flex items-center gap-[var(--pxd-space-lg)] min-w-0 flex-1 outline-none"
           :class="isResultFilterable ? 'cursor-pointer' : 'cursor-default'"
           :data-result-filter-active="isResultFilterTarget ? 'true' : undefined"
           @click="connections.toggleResultFilter(item, group)"
         >
+          <ConnectionLamp :state="lamp" :fresh="isFreshHit" />
           <img
             v-if="item.coverImageUrl"
             :key="item.coverImageUrl"
             :src="item.coverImageUrl"
             data-test="connection-item-thumbnail"
-            class="size-[var(--control-height-sm)] shrink-0 object-contain"
+            class="size-[var(--control-height-lg)] shrink-0 object-contain"
             alt=""
             draggable="false"
             @error="handleCoverImageError"
           />
+          <!-- 沒有物品圖也保留同寬欄位，各列名稱才會對齊 -->
           <span
-            v-else-if="item.kind === 'bookmark'"
+            v-else
             data-test="connection-item-placeholder"
-            class="flex size-[var(--control-height-sm)] shrink-0 items-center justify-center text-[length:var(--pxd-font-secondary)] leading-none text-muted-foreground select-none"
-            >•</span
+            class="flex size-[var(--control-height-lg)] shrink-0 items-center justify-center text-muted-foreground/60"
+            aria-hidden="true"
           >
-          <span
-            data-test="connection-item-name"
-            :data-folder="folderBadge || undefined"
-            class="text-[length:var(--pxd-font-secondary)] truncate min-w-0 flex-1"
-            :class="
-              isItemActive(item.status)
-                ? 'font-semibold text-foreground'
-                : 'font-medium text-foreground'
-            "
-          >
-            {{ item.name }}
+            <Search class="size-[var(--control-icon-default,16px)]" />
+          </span>
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span
+              data-test="connection-item-name"
+              :data-folder="folderBadge || undefined"
+              class="truncate text-[length:var(--pxd-font-secondary)] text-foreground"
+            >
+              {{ item.name }}
+            </span>
+            <span
+              data-test="connection-item-status"
+              class="truncate text-[length:var(--pxd-font-caption)] tabular-nums"
+              :class="
+                lamp === 'error'
+                  ? 'text-destructive'
+                  : isFreshHit
+                    ? 'text-primary'
+                    : 'text-muted-foreground'
+              "
+            >
+              {{ statusLine }}
+            </span>
           </span>
           <span
             v-if="isResultFilterable && resultCount > 0"
             data-test="connection-item-hit-count"
             :title="t('liveSearch.resultFilter.hitCountTitle', { count: resultCount })"
-            class="shrink-0 px-1.5 py-0.5 rounded-full text-[length:var(--pxd-font-caption)] font-mono tabular-nums leading-none"
-            :class="
-              isResultFilterTarget
-                ? 'bg-primary text-primary-foreground font-semibold'
-                : 'bg-muted text-muted-foreground'
-            "
+            class="shrink-0 text-right text-[length:var(--pxd-font-secondary)] tabular-nums"
+            :class="isResultFilterTarget || isFreshHit ? 'text-primary' : 'text-foreground'"
           >
             {{ resultCount }}
           </span>
         </div>
       </TradeSearchPreviewTooltip>
 
-      <div class="flex items-center gap-[var(--pxd-space-xs)] shrink-0">
+      <div class="flex items-center shrink-0">
         <!-- 單組靜音標記：僅在已靜音時顯示，點擊直接解除靜音 -->
         <Button
           v-if="item.muted && canToggleItemMute(item)"
@@ -301,20 +284,32 @@ const rowClasses = computed<Array<string | Record<string, boolean>>>(() => {
 
         <template v-else>
           <!-- 單一狀態與操作合一按鈕：依連線狀態切換圖示、色彩與可點擊性 -->
-          <!-- 1. 排隊 / 連線中 / 重連中：轉換為旋轉圖示且不可按 -->
+          <!-- 1. 排隊 / 連線中 / 重連中：旋轉圖示；可取消時，滑過或鍵盤聚焦改為停止圖示 -->
           <Button
             v-if="isItemConnectingOrPending(item)"
             type="button"
             variant="ghost"
             size="icon-sm"
             :data-test="item.pending ? `btn-enable-${item.id}` : `btn-connecting-${item.id}`"
-            :data-status="getItemStatusText(item)"
-            :title="getItemConnectingTitle(item)"
-            :aria-label="getItemConnectingTitle(item)"
-            class="shrink-0 text-status-warning disabled:opacity-100"
-            disabled
+            :data-status="getConnectionStatusText(item)"
+            :title="
+              isCancelable
+                ? t('liveSearch.primary.cancelTooltip', { status: getItemConnectingTitle(item) })
+                : getItemConnectingTitle(item)
+            "
+            :aria-label="
+              isCancelable ? t('liveSearch.primary.stopConnection') : getItemConnectingTitle(item)
+            "
+            class="group/cancel shrink-0 text-status-warning disabled:opacity-100"
+            :disabled="!isCancelable || isBatchRunning"
+            @click="connections.stopSource(item)"
           >
-            <Loader2 class="animate-spin text-status-warning" />
+            <Loader2
+              class="animate-spin group-enabled/cancel:group-hover/cancel:hidden group-enabled/cancel:group-focus-visible/cancel:hidden"
+            />
+            <Square
+              class="hidden group-enabled/cancel:group-hover/cancel:block group-enabled/cancel:group-focus-visible/cancel:block"
+            />
           </Button>
 
           <!-- 2. 監聽中 (active)：點擊暫停 -->
@@ -327,14 +322,14 @@ const rowClasses = computed<Array<string | Record<string, boolean>>>(() => {
             data-status="監聽中"
             :title="t('liveSearch.primary.pauseTooltip')"
             :aria-label="t('liveSearch.primary.pause')"
-            class="shrink-0 text-status-success hover:text-foreground hover:bg-muted/60"
+            class="shrink-0 text-muted-foreground hover:text-foreground"
             :disabled="isBatchRunning"
             @click="connections.stopSource(item)"
           >
             <Pause />
           </Button>
 
-          <!-- 3. 異常已停止 (error)：左側紅條 + 警示色重啟按鈕 -->
+          <!-- 3. 異常已停止 (error)：紅燈 + 警示色重啟按鈕 -->
           <Button
             v-else-if="item.status === 'error'"
             type="button"
@@ -357,22 +352,17 @@ const rowClasses = computed<Array<string | Record<string, boolean>>>(() => {
             <RotateCcw />
           </Button>
 
-          <!-- 4. 未啟用 / 已暫停 (idle / closed)：點擊啟用（上次連線為次要操作改用 ghost） -->
+          <!-- 4. 未啟用 / 已暫停 (idle / closed)：點擊啟用 -->
           <Button
             v-else
             type="button"
-            :variant="group.id === PREVIOUS_CONNECTIONS_GROUP_ID ? 'ghost' : 'secondary'"
+            variant="ghost"
             size="icon-sm"
             :data-test="`btn-enable-${item.id}`"
             data-status="未啟用"
             :title="t('liveSearch.primary.enable')"
             :aria-label="t('liveSearch.primary.enable')"
-            class="shrink-0"
-            :class="
-              group.id === PREVIOUS_CONNECTIONS_GROUP_ID
-                ? 'text-muted-foreground hover:text-foreground'
-                : ''
-            "
+            class="shrink-0 text-muted-foreground hover:text-foreground"
             :disabled="isBatchRunning"
             @click="connections.enableSource(item.id)"
           >

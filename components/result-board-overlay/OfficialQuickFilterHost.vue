@@ -51,6 +51,7 @@ const wrapperStyle = computed(() => {
         :matched-count="secondaryView.matchedCount"
         :total-count="secondaryView.totalCount"
         :active-secondary-count="secondaryView.activeSecondaryCount"
+        :hidden-seller-count="secondaryView.hiddenSellerCount"
         :max-height="placement.maxHeight"
         @update:keyword="overlay.setKeyword"
         @update:price-min="overlay.setPriceMin"
@@ -66,6 +67,7 @@ const wrapperStyle = computed(() => {
         @remove-mod="overlay.removeMod"
         @clear-mods="overlay.clearMods"
         @reset-secondary="overlay.resetSecondary"
+        @show-all-sellers="overlay.showAllSellers"
         @close="overlay.close"
       />
       <OfficialSellerCountPopover

@@ -81,8 +81,6 @@
   --pxd-ui-scale: 1;
   --pxd-ui-density: 1;
   --pxd-sidebar-width: 380px;
-  --pxd-filter-nav-width: 85px;
-  --pxd-filter-anchor-min-height: 34px;
   --pxd-settings-hotkey-width: 130px;
   --pxd-mod-tier-level-width: 38px;
   --pxd-sidebar-collapsed-width: 64px;
@@ -185,10 +183,8 @@
   --pxd-z-dialog-system: 120;
   --pxd-z-floating: 200; /* 浮動選單，永遠在對話框之上 */
   --pxd-z-tooltip: 202; /* 提示框（如插槽寶石資訊），永遠在浮動選單與 Popover 之上 */
-  --pxd-z-guide-ring: 205; /* 導覽高亮外框（高於浮動選單與對話框，使其保持明亮） */
-  --pxd-z-guide-blocker: 210; /* 導覽互動阻擋層（擋住示範面板與浮動選單點擊） */
-  --pxd-z-guide-overlay: 220; /* 導覽說明框、圖示標註與模擬游標 */
-  --pxd-z-guide-floating: 230; /* 導覽氣泡內的下拉選單，需高於導覽說明框與阻擋層 */
+  --pxd-z-guide-ring: 205; /* 指出位置的外框（高於浮動選單與對話框，使其保持明亮） */
+  --pxd-z-guide-overlay: 220; /* 指出位置的標籤與示意結果預覽列 */
   --pxd-z-toast: 2147483647;
 
   /* 詞綴來源網域語意色彩（對齊官方市集 .mutate-type-* 色系，供 PoB 與書籤／歷史搜尋預覽共用） */
@@ -727,23 +723,10 @@
 }
 
 /* ==========================================================================
-   Responsive Sidebar & Pane Toolbar Container Queries
+   Responsive Pane Toolbar Container Queries
    ========================================================================== */
 
-/* 1. Sidebar Header (PoeXD Brand & Tab Title) */
-@container (max-width: 320px) {
-  .pxd-header-version {
-    display: none !important;
-  }
-}
-
-@container (max-width: 250px) {
-  .pxd-header-title {
-    display: none !important;
-  }
-}
-
-/* 2. Top Controls Toolbar (Bookmark, PobBuild, Affix Group)
+/* Top Controls Toolbar (Bookmark, PobBuild, Affix Group)
    以 em（相對於容器繼承的 --pxd-font-secondary，100% 基準 13px → 23em ≈ 299px）
    讓門檻隨 UI Scale 等比縮放（110% → 330px、120% → 358px） */
 @container (max-width: 23em) {
@@ -781,6 +764,18 @@
     var(--muted)
   );
   border-color: color-mix(in oklab, var(--pxd-mod-tag-color, var(--foreground)) 35%, var(--border));
+}
+
+/* 詞綴列上的標籤只是輔助資訊：平時為無框灰字，篩選中才上色 */
+.pxd-mod-tag-chip.is-plain:not([data-active='true'], [data-excluded='true']) {
+  color: var(--muted-foreground);
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.pxd-mod-tag-chip.is-plain:not([data-active='true'], [data-excluded='true']):hover {
+  color: var(--pxd-mod-tag-color, var(--foreground));
+  border-color: var(--border);
 }
 
 .pxd-mod-tag-chip[data-active='true'] {
@@ -869,7 +864,7 @@
   background: color-mix(in srgb, var(--primary) 55%, transparent);
 }
 
-/* 收合側邊欄貼邊微縮拉耳：平時露 20px 抽屜耳＋方向箭頭（與 page-guide-layout.ts 的 COLLAPSED_TAB_PEEK_WIDTH 同步；圓角與陰影跟隨 Theme token），滑鼠移入／聚焦／拖曳時滑出完整 64px 圖示＋箭頭 */
+/* 收合側邊欄貼邊微縮拉耳：平時露 20px 抽屜耳＋PoeXD 圖示（與 utils/collapsed-tab-position.ts 的 COLLAPSED_TAB_PEEK_WIDTH 同步；圓角與陰影跟隨 Theme token），滑鼠移入／聚焦／拖曳時滑出完整 64px 圖示＋快捷鍵 */
 .pxd-collapsed-tab {
   --pxd-collapsed-tab-peek: 20px;
   pointer-events: auto;
@@ -928,8 +923,7 @@
 
 .pxd-collapsed-tab:hover,
 .pxd-collapsed-tab:focus-visible,
-.pxd-collapsed-tab[data-dragging='true'],
-.pxd-collapsed-tab[data-peek-expanded='true'] {
+.pxd-collapsed-tab[data-dragging='true'] {
   transform: translateX(0);
   opacity: 1;
   border-color: color-mix(in oklab, var(--primary) 75%, var(--border) 25%);
@@ -938,15 +932,13 @@
 
 .pxd-collapsed-tab:hover .pxd-collapsed-tab-icon,
 .pxd-collapsed-tab:focus-visible .pxd-collapsed-tab-icon,
-.pxd-collapsed-tab[data-dragging='true'] .pxd-collapsed-tab-icon,
-.pxd-collapsed-tab[data-peek-expanded='true'] .pxd-collapsed-tab-icon {
+.pxd-collapsed-tab[data-dragging='true'] .pxd-collapsed-tab-icon {
   opacity: 1;
 }
 
 .pxd-collapsed-tab:hover .pxd-collapsed-tab-grip,
 .pxd-collapsed-tab:focus-visible .pxd-collapsed-tab-grip,
-.pxd-collapsed-tab[data-dragging='true'] .pxd-collapsed-tab-grip,
-.pxd-collapsed-tab[data-peek-expanded='true'] .pxd-collapsed-tab-grip {
+.pxd-collapsed-tab[data-dragging='true'] .pxd-collapsed-tab-grip {
   opacity: 0;
 }
 

@@ -11,6 +11,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { isWeightedGroupType, type CriteriaOverlayStatGroup } from '@/utils/criteria-overlay';
 import { t } from '@/utils/i18n';
+import type { StatTierLookup } from '@/utils/similar-item-search';
+import { statTierLadder } from '@/utils/stat-tier-lookup';
 import type { PoeVersion } from '@/utils/trade-context';
 import {
   isGroupValueEditable,
@@ -44,6 +46,7 @@ const {
   canOverlay,
   overlayBusy,
   isSingleStatGroupOnly,
+  tierLookup,
 } = defineProps<{
   group: CriteriaOverlayStatGroup;
   groupIndex: number;
@@ -53,6 +56,8 @@ const {
   canOverlay: boolean;
   overlayBusy: boolean;
   isSingleStatGroupOnly: boolean;
+  /** 這筆搜尋的裝備類別的階級查表；推不出類別時省略 */
+  tierLookup?: StatTierLookup;
 }>();
 
 const emit = defineEmits<{
@@ -83,6 +88,13 @@ function statBounds(filter: CriteriaOverlayStatGroup['filters'][number]): Previe
   const toBound = (value: unknown) =>
     typeof value === 'number' || typeof value === 'string' ? value : undefined;
   return { min: toBound(filter.value?.min), max: toBound(filter.value?.max) };
+}
+
+/** 可以改數值的條件才給階級選單；加權群組多一個權重欄，不再放階級 */
+function statLadder(filter: CriteriaOverlayStatGroup['filters'][number]) {
+  if (!canTune || isWeightedGroupType(group.type) || !isNumericStatFilter(filter)) return undefined;
+  const value = Number(filter.value?.min ?? filter.value?.max);
+  return statTierLadder(tierLookup, filter.id, Number.isFinite(value) ? value : undefined, false);
 }
 
 function statWeight(
@@ -233,6 +245,7 @@ function blurInputTarget(event: Event): void {
       :weight="statWeight(item.filter)"
       :bounds="canTune ? statBounds(item.filter) : null"
       :bounds-disabled="Boolean(item.filter.disabled || group.disabled)"
+      :ladder="statLadder(item.filter)"
       :range-text="statFilterRangeText(item.filter.value, group.type)"
       :dimmed="Boolean(item.filter.disabled)"
       @toggle="(checked) => emit('setFilterDisabled', idx, !checked)"

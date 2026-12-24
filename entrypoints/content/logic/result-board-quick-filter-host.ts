@@ -2,7 +2,7 @@
  * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）與內嵌賣家帶的薄宿主：
  * 只負責面板錨點與定位、開啟時的頁面監聽、雙獨立 Shadow DOM 掛載（`result-board-overlay-mount.ts`）。
  * 篩選、投影、官方過濾同步與賣家動作都來自本頁共用的 Result Board Workspace，
- * 因此即使側邊欄從未開啟也能即時以 CSS 過濾官方結果列，並與側邊欄共用同一份狀態。
+ * 不需要開啟側邊欄。
  */
 import { computed, createApp, effectScope, shallowReadonly, shallowRef, watch } from 'vue';
 import OfficialQuickFilterHost from '@/components/result-board-overlay/OfficialQuickFilterHost.vue';
@@ -32,10 +32,17 @@ import {
   mountShadowOverlay,
   readAnchorRectFromElement,
   syncInlineStripHostAnchor,
+  trackStripStickyTop,
   type MountedOverlay,
   type PopoverAnchorRect,
   type ResultBoardQuickFilterAppearance,
 } from './result-board-overlay-mount';
+import {
+  mountSellerPanelLayout,
+  type SellerPanelLayoutHandle,
+} from './result-board-seller-panel-layout';
+import { restoreOfficialResults } from './result-sort-banner';
+import { SELLER_PANEL_WIDTH, type SellerPanelMode } from '@/utils/seller-panel-layout';
 import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime';
 
 export {
@@ -68,8 +75,7 @@ export function mountResultBoardQuickFilterHost(
   const doc = input.doc ?? document;
   const win = doc.defaultView ?? window;
   const workspace = input.workspace ?? getResultBoardWorkspace(runtime);
-  const { official } = workspace;
-  const { store } = workspace.filters;
+  const { official, actions, filterStore: store } = workspace;
 
   const scope = effectScope();
 
@@ -78,10 +84,14 @@ export function mountResultBoardQuickFilterHost(
   let mountedStrip: MountedOverlay | null = null;
   let appearance: ResultBoardQuickFilterAppearance = {};
   let openListenersCleanup: (() => void) | null = null;
+  let stopStickyTracking: (() => void) | null = null;
+  let panelLayout: SellerPanelLayoutHandle | null = null;
 
   const anchorRect = shallowRef<PopoverAnchorRect | null>(null);
   const portal = shallowRef<HTMLElement | null>(null);
+  const stripPortal = shallowRef<HTMLElement | null>(null);
   const scale = shallowRef(1);
+  const panelMode = shallowRef<SellerPanelMode>('side');
   const viewport = shallowRef({
     width: win.innerWidth || 1280,
     height: win.innerHeight || 800,
@@ -163,10 +173,30 @@ export function mountResultBoardQuickFilterHost(
     scale.value = appearance.fontSizeScale ?? 1;
     applyOverlayAppearance(mounted?.host, appearance, scale.value);
     applyOverlayAppearance(mountedStrip?.host, appearance, scale.value);
+    panelLayout?.sync();
+  };
+
+  /** 先還原官方結果區，host 才能移走 */
+  const releaseSellerPanel = () => {
+    stopStickyTracking?.();
+    stopStickyTracking = null;
+    panelLayout?.dispose();
+    panelLayout = null;
   };
 
   const syncInlineStripAnchor = (visible: boolean) => {
+    releaseSellerPanel();
     syncInlineStripHostAnchor(doc, mountedStrip?.host, visible);
+    if (!visible || !mountedStrip) return;
+    stopStickyTracking = trackStripStickyTop(doc, mountedStrip.host);
+    panelLayout = mountSellerPanelLayout({
+      doc,
+      host: mountedStrip.host,
+      panelWidth: () => scaleGeometryPx(SELLER_PANEL_WIDTH, scale.value),
+      onMode: (mode) => {
+        panelMode.value = mode;
+      },
+    });
   };
 
   const placement = scope.run(() => {
@@ -213,36 +243,52 @@ export function mountResultBoardQuickFilterHost(
     placement,
     secondaryView: official.secondaryView,
     sellerView: official.sellerView,
-    setKeyword: (value: string) => store.setKeyword(value, 'official'),
-    setPriceMin: (value: string) => store.setPriceMinText(value, 'official', currencyCode()),
-    setPriceMax: (value: string) => store.setPriceMaxText(value, 'official', currencyCode()),
+    setKeyword: (value: string) => store.setKeyword(value),
+    setPriceMin: (value: string) => store.setPriceMinText(value, currencyCode()),
+    setPriceMax: (value: string) => store.setPriceMaxText(value, currencyCode()),
     setPriceCurrency: (currency: string) => store.setPriceCurrency(currency),
-    clearPrice: () => store.clearPriceRange('official'),
-    setInstantOnly: (value: boolean) => store.setInstantOnly(value, 'official'),
-    setHideSold: (value: boolean) => store.setHideSold(value, 'official'),
+    clearPrice: () => store.clearPriceRange(),
+    setInstantOnly: (value: boolean) => store.setInstantOnly(value),
+    setHideSold: (value: boolean) => store.setHideSold(value),
     setModPickerQuery: (value: string) => store.setModPickerQuery(value),
     setModQuickFilter: (value: BoardModQuickFilter) => store.setModQuickFilter(value),
-    selectMod: (key: string, maxTier?: BoardModTierCap) =>
-      store.setModCondition(key, maxTier, 'official'),
-    toggleMod: (key: string) => store.toggleModOption(key, 'official'),
-    removeMod: (key: string) => store.removeModCondition(key, 'official'),
-    clearMods: () => store.clearModConditions('official'),
+    selectMod: (key: string, maxTier?: BoardModTierCap) => store.setModCondition(key, maxTier),
+    toggleMod: (key: string) => store.toggleModOption(key),
+    removeMod: (key: string) => store.removeModCondition(key),
+    clearMods: () => store.clearModConditions(),
     resetSecondary: () => store.resetSecondaryFilters(),
-    setOfficialSellerThreshold: (value: number) => store.setOfficialSellerThreshold(value),
+    showAllSellers: actions.showAllSellers,
+    setOfficialSellerThreshold: (value: number) => store.setSellerThreshold(value),
     close,
   };
 
   const sellerStripContext: SellerStripContext = {
     sellerStripView: official.sellerStripView,
-    setOfficialSellerThreshold: (value: number) => store.setOfficialSellerThreshold(value),
-    selectSellerAccount: workspace.sellers.select,
-    togglePickedEntry: workspace.selection.togglePicked,
+    panelMode: shallowReadonly(panelMode),
+    sellerStripLoad: official.sellerStripLoad,
+    setOfficialSellerThreshold: (value: number) => store.setSellerThreshold(value),
+    selectSellerAccount: (account: string | null) => store.selectSellerAccount(account),
+    togglePickedEntry: actions.togglePicked,
     togglePickedGroup: (ids: readonly string[]) => store.togglePickedIds(ids),
-    locate: workspace.actions.locate,
-    travelEntries: workspace.actions.travelEntries,
-    stashCopy: workspace.selection.stashCopy,
-    hideSeller: workspace.sellers.hide,
-    showAllSellers: workspace.sellers.showAll,
+    locate: actions.locate,
+    travelEntries: actions.travelEntries,
+    stashCopy: actions.stashCopy,
+    hideSeller: actions.hideSeller,
+    showAllSellers: actions.showAllSellers,
+    portal: shallowReadonly(stripPortal),
+    loadMore: official.loadMore,
+    stopLoading: official.stopLoading,
+    continueResults: official.continueResults,
+    bulkSellers: official.bulkSellers.view,
+    findBulkSellers: official.bulkSellers.run,
+    findMoreBulkSellers: official.bulkSellers.more,
+    showBulkSeller: official.bulkSellers.show,
+    stopBulkSellers: official.bulkSellers.stop,
+    setBuyQuantity: official.bulkSellers.setQuantity,
+    selectLoadPreset: official.selectLoadPreset,
+    clearSecondary: () => store.resetSecondaryFilters(),
+    closeRanking: official.closeSellerRanking,
+    restoreOfficial: () => restoreOfficialResults(doc, official.restoreAllResults),
   };
 
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {
@@ -284,6 +330,9 @@ export function mountResultBoardQuickFilterHost(
     (container, shadow, host) => {
       initializeOverlayContainer(container, shadow, INLINE_STRIP_HOST_CSS);
       host.hidden = official.sellerStripView.value === null;
+      const portalTarget = doc.createElement('div');
+      shadow.appendChild(portalTarget);
+      stripPortal.value = portalTarget;
       const app = createApp(OfficialSellerStrip);
       app.provide(SELLER_STRIP_KEY, sellerStripContext);
       app.mount(container);
@@ -309,9 +358,11 @@ export function mountResultBoardQuickFilterHost(
       disposed = true;
       close();
       scope.stop();
+      releaseSellerPanel();
       stopClicks();
       mounted?.remove();
       mounted = null;
+      syncInlineStripHostAnchor(doc, mountedStrip?.host, false);
       mountedStrip?.remove();
       mountedStrip = null;
     },

@@ -7,6 +7,8 @@ import {
   watch,
   type MaybeRefOrGetter,
 } from 'vue';
+import { getActiveDisplayLocaleRef } from '@/utils/i18n';
+import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
 import type { HistoryEntry } from '@/utils/search-records';
 import type { PoeVersion } from '@/utils/trade-context';
 import { deriveHistoryCriteriaHintsBatch } from '../history-presentation';
@@ -27,6 +29,16 @@ export function useHistoryCriteriaHints(options: UseHistoryCriteriaHintsOptions)
   const inFlightHintOwner = new Map<string, number>();
   let batchToken = 0;
   let disposed = false;
+  const locale = getActiveDisplayLocaleRef();
+  // 提示是翻譯好的文字：換語言後全部重算，進行中的那批也作廢
+  watch(
+    locale,
+    () => {
+      inFlightHintOwner.clear();
+      for (const url of Object.keys(criteriaHintByUrl)) delete criteriaHintByUrl[url];
+    },
+    { flush: 'sync' },
+  );
 
   if (getCurrentScope()) {
     onScopeDispose(() => {
@@ -50,6 +62,7 @@ export function useHistoryCriteriaHints(options: UseHistoryCriteriaHintsOptions)
     if (disposed) return;
     const pending: Array<{ url: string; displayName: string }> = [];
     const token = ++batchToken;
+    const startedLocale = locale.value;
     for (const entry of entries) {
       if (
         !ids.has(entry.id) ||
@@ -67,11 +80,13 @@ export function useHistoryCriteriaHints(options: UseHistoryCriteriaHintsOptions)
     const release = () => releaseOwnership(urls, token);
     onRegisterRelease?.(release);
 
+    const isStale = () => disposed || locale.value !== startedLocale || Boolean(isCancelled?.());
     try {
+      // 解析提示要解壓每筆網址並載入數 MB 的字典；紀錄頁一開就會算，等官方首屏載完再做
+      await initialPageLoadSignal.wait();
+      if (isStale()) return;
       const updates = await deriveHistoryCriteriaHintsBatch(pending, options.version);
-      if (!disposed && !isCancelled?.()) {
-        Object.assign(criteriaHintByUrl, updates);
-      }
+      if (!isStale()) Object.assign(criteriaHintByUrl, updates);
     } finally {
       release();
     }
@@ -82,7 +97,7 @@ export function useHistoryCriteriaHints(options: UseHistoryCriteriaHintsOptions)
     disambiguationIdsSource: MaybeRefOrGetter<ReadonlySet<string>>,
   ) =>
     watch(
-      [() => toValue(entriesSource), () => toValue(disambiguationIdsSource)],
+      [() => toValue(entriesSource), () => toValue(disambiguationIdsSource), locale],
       ([entries, ids]) => {
         if (!options.isReady()) return;
         let cancelled = false;

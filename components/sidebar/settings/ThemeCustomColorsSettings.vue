@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue';
+import { computed, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { ChevronDown } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import SettingsRow from './SettingsRow.vue';
+import ThemePresetCard from './ThemePresetCard.vue';
 import { THEME_LABELS } from './settings-ui-metadata';
-import { useSettingsGroupVisibility } from './settings-search';
+import { useSettingsGroupVisibility, useSettingsSearchQuery } from './settings-search';
 import { THEME_CUSTOM_COLOR_ROWS, useThemeCustomEditor } from './useThemeCustomEditor';
 import { findThemeHost } from '@/lib/theme/page-theme-bridge';
+import { resolveThemeEffectiveValues } from '@/lib/theme/theme-contract';
 import { THEME_IDS, type Preferences, type ThemeId } from '@/utils/preferences-contract';
 import { t } from '@/utils/i18n';
 
@@ -46,7 +48,6 @@ const {
   getThemeHexDisplayValue,
   handleThemeHexTextInput,
   handleThemeHexTextBlur,
-  getThemeSwatchColors,
   copyActiveThemeJson,
   importCustomThemeJson,
 } = useThemeCustomEditor({
@@ -61,58 +62,113 @@ const themePresetItems = computed(() =>
   THEME_IDS.map((id) => ({
     id,
     label: THEME_LABELS[id],
-    swatch: getThemeSwatchColors(id),
+    values: resolveThemeEffectiveValues(id, themeCustomOverrides),
   })),
 );
 
-const { matches: themeCustomMatchesSearch, visible: themeCustomGroupVisible } =
-  useSettingsGroupVisibility(() => [
-    t('settings.theme.label'),
-    t('settings.theme.custom.toggle'),
-    ...THEME_CUSTOM_COLOR_ROWS.map((row) => t(row.labelKey)),
-  ]);
+const THEME_PICKER_TOGGLE_ID = 'theme-picker-toggle';
+const themePickerPanelId = `pxd-theme-picker-${useId()}`;
+const themePickerExpanded = shallowRef(false);
+const searchCollapsed = shallowRef(false);
+const { query, isSearching } = useSettingsSearchQuery();
+
+watch(query, () => {
+  searchCollapsed.value = false;
+});
+
+const themeNames = computed(() => THEME_IDS.map((id) => THEME_LABELS[id]));
+
+const { matches: themePickerMatchesSearch } = useSettingsGroupVisibility(() => [
+  t('settings.theme.label'),
+  ...themeNames.value,
+]);
+
+const { matches: themeCustomMatchesSearch } = useSettingsGroupVisibility(() => [
+  t('settings.theme.label'),
+  t('settings.theme.custom.toggle'),
+  ...THEME_CUSTOM_COLOR_ROWS.map((row) => t(row.labelKey)),
+]);
+
+const isThemePickerExpanded = computed(() =>
+  isSearching.value
+    ? themePickerMatchesSearch.value && !searchCollapsed.value
+    : themePickerExpanded.value,
+);
+
+/** 自訂配色收在主題列裡；只搜到配色項目（例如「主色」）時單獨顯示，不連帶展開主題卡片 */
+const isThemeCustomGroupVisible = computed(() =>
+  isSearching.value
+    ? themeCustomMatchesSearch.value && !searchCollapsed.value
+    : themePickerExpanded.value,
+);
 
 const isThemeCustomExpanded = computed(
   () => themeCustomExpanded.value || themeCustomMatchesSearch.value,
 );
+
+const toggleThemePicker = () => {
+  if (isSearching.value) searchCollapsed.value = !searchCollapsed.value;
+  else themePickerExpanded.value = !themePickerExpanded.value;
+};
 </script>
 
 <template>
-  <SettingsRow :label="t('settings.theme.label')" layout="stack">
-    <div class="flex flex-wrap gap-[var(--pxd-space-xs)]" data-test="theme-preset-group">
-      <Button
-        v-for="preset in themePresetItems"
-        :key="preset.id"
-        type="button"
-        :variant="theme === preset.id ? 'default' : 'outline'"
-        size="sm"
-        :aria-pressed="theme === preset.id"
-        :data-custom-preset="preset.id"
-        class="gap-[var(--control-gap-sm)] px-[var(--input-padding-x-sm)]"
-        @click="selectThemePreset(preset.id)"
-      >
+  <SettingsRow
+    :label="t('settings.theme.label')"
+    :keywords="themeNames"
+    :control-id="THEME_PICKER_TOGGLE_ID"
+  >
+    <button
+      :id="THEME_PICKER_TOGGLE_ID"
+      type="button"
+      data-test="theme-picker-toggle"
+      :aria-expanded="isThemePickerExpanded"
+      :aria-controls="themePickerPanelId"
+      :aria-label="`${t('settings.theme.label')} ${THEME_LABELS[theme]}`"
+      class="flex min-h-[var(--control-height-sm)] cursor-pointer select-none items-center gap-[var(--pxd-space-xs)] border-0 bg-transparent p-0 text-[length:var(--pxd-font-secondary)] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      @click="toggleThemePicker"
+    >
+      <span class="flex shrink-0 border border-border" aria-hidden="true">
         <span
-          v-if="preset.swatch"
-          class="inline-flex items-center -space-x-1 shrink-0"
-          aria-hidden="true"
-        >
-          <span
-            class="size-2.5 rounded-full border border-border/80"
-            :style="{ backgroundColor: preset.swatch.background }"
-          />
-          <span
-            class="size-2.5 rounded-full border border-border/80"
-            :style="{ backgroundColor: preset.swatch.primary }"
-          />
-        </span>
-        <span>{{ preset.label }}</span>
-      </Button>
-    </div>
+          v-for="key in ['background', 'primary'] as const"
+          :key="key"
+          class="h-3 w-2"
+          :style="{ backgroundColor: previewColors[key] ?? activeThemeValues[key] }"
+        />
+      </span>
+      <span>{{ THEME_LABELS[theme] }}</span>
+      <ChevronDown
+        :class="[
+          'size-[var(--control-icon-sm,14px)] shrink-0 transition-transform duration-200',
+          isThemePickerExpanded ? '' : '-rotate-90',
+        ]"
+        aria-hidden="true"
+      />
+    </button>
   </SettingsRow>
 
   <div
+    v-show="isThemePickerExpanded"
+    :id="themePickerPanelId"
+    class="grid grid-cols-3 gap-[var(--pxd-space-sm)]"
+    role="group"
+    :aria-label="t('settings.theme.label')"
+    data-test="theme-preset-group"
+  >
+    <ThemePresetCard
+      v-for="preset in themePresetItems"
+      :key="preset.id"
+      :theme-id="preset.id"
+      :label="preset.label"
+      :values="preset.values"
+      :selected="theme === preset.id"
+      @select="selectThemePreset(preset.id)"
+    />
+  </div>
+
+  <div
     ref="groupRootRef"
-    v-show="themeCustomGroupVisible"
+    v-show="isThemeCustomGroupVisible"
     data-settings-group="theme-custom-colors"
     :data-expanded="isThemeCustomExpanded ? 'true' : 'false'"
     class="flex flex-col gap-[var(--pxd-space-sm)]"

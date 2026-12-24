@@ -9,6 +9,7 @@ import { sanitizePinnedCardDom, type PinnedCardDom } from './pinned-card-dom';
 import { isValidPoeCdnImageUrl } from './poe-cdn-url';
 import type { PoeVersion } from './trade-context';
 import { findTradeRealm, type TradeRealmId } from './trade-realms';
+import { isRecord } from './is-record';
 
 export const PINNED_ITEM_LIMIT = 50;
 
@@ -133,9 +134,6 @@ export interface PinnedItemSource {
   /** 結果列上的官方卡片快照（未驗證；建立快照時驗證） */
   card?: unknown;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const boundedText = (value: unknown, max = MAX_TEXT_LENGTH): string | undefined =>
   typeof value === 'string' && value.length > 0 && value.length <= max ? value : undefined;

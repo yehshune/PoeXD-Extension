@@ -3,6 +3,7 @@
  * 從官方查詢 body 抽出，避免 UI 重算一次查詢邏輯；比對結果只描述「這一批放寬、拿掉、新增了什麼」。
  */
 import type { DraftStat, PropertyId, SimilarSearchDraft } from './types';
+import { isRecord } from '../is-record';
 
 export interface SimilarFilterBound {
   min?: number;
@@ -28,9 +29,6 @@ export interface SimilarBatchFilters {
 }
 
 const CRAFT_SLOT_ID = /^pseudo\.pseudo_number_of_(?:empty|crafted)_(prefix|suffix)_mods$/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function boundFrom(value: unknown): SimilarFilterBound {
   if (!isRecord(value)) return {};

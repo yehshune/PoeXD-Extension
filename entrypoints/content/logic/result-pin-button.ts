@@ -32,11 +32,11 @@ export { RESULT_PIN_BUTTON_CLASS, RESULT_PINNED_ROW_CLASS };
 const PIN_ICON: SvgIconSpec = {
   attrs: {
     viewBox: '0 0 24 24',
-    width: '12',
-    height: '12',
+    width: '18',
+    height: '18',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '2',
+    'stroke-width': '1.75',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true',

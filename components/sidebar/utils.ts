@@ -26,6 +26,46 @@ export const getTierFilterBounds = (key: string, tier: ModTier) => {
     : { atLeast: { mins, maxs: undefined }, capField: 'maxs' as const, cap: maxs };
 };
 
+/**
+ * 詞綴名的顯示用寫法：數值已另外列出時，省略句首的數值佔位（`+# 最大生命` → `最大生命`）。
+ * 只影響畫面，不改市集用字；拿掉後不成句的（`#%的護甲值…`、`#% of …`）與多數值的行保持原樣。
+ */
+export const omitLeadingValuePlaceholder = (text: string): string =>
+  text
+    .split(/(\n|\\n|\|{5})/)
+    .map((line) =>
+      (line.match(/#/g)?.length ?? 0) === 1
+        ? line.replace(/^\s*(?![+-]?#%?\s*(?:的|of\b))[+-]?#%?\s*(?:[點点]\s*|to\s+)?(?=\S)/, '')
+        : line,
+    )
+    .join('');
+
+/**
+ * 把一個階級的數值整理成逐行文字（行數與 `|||||` 拆開的詞綴名一致），供詞綴列直接比較。
+ * 沒有數值的行回傳空字串；同一行有兩個數值（如「附加 # 至 #」）以 ` / ` 分隔。
+ */
+export const formatTierValueLines = (
+  key: string,
+  tier: Pick<ModTier, 'values' | 'tradeNegated'>,
+): string[] => {
+  const values = tier.values ?? [];
+  let valueIndex = 0;
+  return key.split('|||||').map((line) =>
+    Array.from(line.matchAll(/#(%?)/g))
+      .flatMap(([, percent]) => {
+        const range = values[valueIndex++];
+        if (!range || range.length === 0) return [];
+        const [min, max = min] = range;
+        const bounds = tier.tradeNegated ? negateBounds(min, max) : { min, max };
+        const separator = bounds.min.startsWith('-') || bounds.max.startsWith('-') ? ' ~ ' : '–';
+        const text =
+          bounds.min === bounds.max ? bounds.min : `${bounds.min}${separator}${bounds.max}`;
+        return [`${text}${percent}`];
+      })
+      .join(' / '),
+  );
+};
+
 const getUnsignedTierMinMaxList = (
   key: string,
   values: string[][],
@@ -130,16 +170,6 @@ export const isPartialCompoundIds = (ids?: readonly string[]): boolean => {
     if (hasMatched && hasMissing) return true;
   }
   return false;
-};
-
-/** 計算單一待套用項目中被略過的無 ID 子行數（整條無 ID 算 1，部分無 ID 算空位數） */
-export const countMissingOfficialIdParts = (source: OfficialIdSource): number => {
-  if (source.officialId) return 0;
-  if (source.ids && source.ids.length > 0) {
-    const missing = source.ids.filter((id) => !id).length;
-    return missing === source.ids.length ? 1 : missing;
-  }
-  return source.id && isTradeStatId(source.id) ? 0 : 1;
 };
 
 /** 解析物品等級篩選輸入值；空白或負數回傳 null（表示不限） */

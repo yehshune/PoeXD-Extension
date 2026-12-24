@@ -95,10 +95,14 @@ describe('parseOfficialGettextCatalog', () => {
 describe('resolveOfficialCatalogUrl', () => {
   it('以頁面 /dist/js/*.js 的 CDN origin 解析相對路徑並阻擋非 poecdn 外站', () => {
     const fakeWin = {
-      location: { href: 'https://www.pathofexile.com/trade2/search/poe2/Standard' },
+      location: {
+        href: 'https://www.pathofexile.com/trade2/search/poe2/Standard',
+      },
       document: {
         querySelectorAll: () => [
-          { getAttribute: () => 'https://web.poecdn.com/dist/js/trade.CPfPQyimLSbK.js' },
+          {
+            getAttribute: () => 'https://web.poecdn.com/dist/js/trade.CPfPQyimLSbK.js',
+          },
         ],
       },
     } as unknown as Window;
@@ -182,7 +186,10 @@ describe('installLocaleContextBridge', () => {
         }),
     );
     const onCatalogUpdated = vi.fn();
-    const bridge = installLocaleContextBridge(window, { fetchFn, onCatalogUpdated });
+    const bridge = installLocaleContextBridge(window, {
+      fetchFn,
+      onCatalogUpdated,
+    });
     const { ctx } = createFakeLocaleContext();
 
     (window as any).localeContext = ctx;
@@ -244,6 +251,23 @@ describe('installLocaleContextBridge', () => {
     bridge.dispose();
   });
 
+  it('disable 後可以 enable 重新啟用，並補抓先前註冊的官方來源', () => {
+    const fetchFn = vi.fn(async () => new Response('{}'));
+    const bridge = installLocaleContextBridge(window, { fetchFn });
+    const { ctx } = createFakeLocaleContext();
+    (window as any).localeContext = ctx;
+    const t = ctx.createTranslate();
+    ctx.addTranslationSource({ zh_TW: '/dist/zh_TW.abc123.json' });
+    bridge.disable();
+
+    bridge.enable();
+    bridge.setUi({ min: '最小' }, 'zh-TW');
+
+    expect(t('min')).toBe('最小');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    bridge.dispose();
+  });
+
   it('也支援橋接安裝前就已存在的 window.localeContext，以及 zh-CN 語系鍵', async () => {
     const fetchFn = vi.fn(
       async () =>
@@ -281,7 +305,13 @@ describe('installLocaleContextBridge', () => {
         {
           id: 'rune',
           label: 'Augment',
-          entries: [{ id: 'rune.stat_1', text: 'Adds # to # Chaos damage', type: 'augment' }],
+          entries: [
+            {
+              id: 'rune.stat_1',
+              text: 'Adds # to # Chaos damage',
+              type: 'augment',
+            },
+          ],
         },
         {
           id: 'desecrated',

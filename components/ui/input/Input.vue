@@ -13,6 +13,7 @@ const props = defineProps<{
   placeholder?: string;
   disabled?: boolean;
   size?: InputVariants['size'];
+  focusStyle?: InputVariants['focusStyle'];
 }>();
 
 const emits = defineEmits<{
@@ -40,6 +41,6 @@ defineExpose({
     :type="type ?? 'text'"
     :placeholder="placeholder"
     :disabled="disabled"
-    :class="cn(inputVariants({ size }), props.class)"
+    :class="cn(inputVariants({ size, focusStyle }), props.class)"
   />
 </template>

@@ -2,23 +2,30 @@
  * 初次安裝引導（Onboarding）狀態。
  *
  * 只有 Background 在 `runtime.onInstalled` 收到 `reason === 'install'` 時才會建立狀態，
- * 因此從舊版更新上來的使用者沒有這筆資料，不會自動跳出初始導覽。
+ * 因此從舊版更新上來的使用者沒有這筆資料，不會看到首次使用卡片。
  * 狀態跨 PoE1 / PoE2 共用，存在 `chrome.storage.local` 的單一 key。
  */
 import { resolveDisplayLocale } from './locale-resolution';
 import { isMarketTranslationHost, MARKET_TRANSLATION_LOCALES } from './market-translation';
 import type { DisplayLocalePreference } from './preferences-contract';
 import type { PoeVersion } from './trade-context';
+import { isRecord } from './is-record';
 
 export const ONBOARDING_STORAGE_KEY = 'poexdOnboarding';
 
+export const MAX_TWO_COLUMN_HINT_SEARCHES = 3;
+
 export interface OnboardingState {
-  /** 尚未開始過初始導覽（第一次展開側邊欄時自動開始，開始即視為完成） */
+  /** 首次使用卡片尚未結束（按「完成」或關閉才結束，重新整理後仍會出現） */
   readonly tourPending: boolean;
-  /** 尚未展開過側邊欄（收合把手顯示提示圓點） */
+  /** 已在首次使用卡片回答要不要用中文顯示市集 */
+  readonly marketAnswered?: boolean;
+  /** 雙欄提示已出現過幾次搜尋；到 `MAX_TWO_COLUMN_HINT_SEARCHES` 次仍沒回答就不再提示 */
+  readonly twoColumnHintSearches?: number;
+  /** 已回答過雙欄提示，或原本就調整過雙欄 */
+  readonly twoColumnHintDone?: boolean;
+  /** 新安裝後第一次進市集要自動打開側邊欄；打開過就清除 */
   readonly expandHintPending: boolean;
-  /** 尚未選擇側邊欄要常駐（釘住）還是需要時打開；只有全新安裝會有 */
-  readonly pinChoicePending?: boolean;
   /** 尚未關閉側邊欄的改版更新提示 */
   readonly updatePending?: boolean;
   /** 最後一次看過的擴充版本，供日後的新功能提示比對 */
@@ -45,15 +52,23 @@ export const NO_ONBOARDING: OnboardingState = Object.freeze({
   expandHintPending: false,
 });
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** 舊版以 `welcomePending`（歡迎卡片）記錄同一件事，讀取時視為 `tourPending` */
 function readTourPending(raw: Record<string, unknown>): boolean | undefined {
   if (typeof raw.tourPending === 'boolean') return raw.tourPending;
   if (typeof raw.welcomePending === 'boolean') return raw.welcomePending;
   return undefined;
+}
+
+/** 首次使用的進度欄位；更新擴充時原樣保留 */
+function pickSetupProgress(
+  raw: Readonly<Record<string, unknown>> | OnboardingState,
+): Pick<OnboardingState, 'marketAnswered' | 'twoColumnHintSearches' | 'twoColumnHintDone'> {
+  const searches = raw.twoColumnHintSearches;
+  return {
+    ...(raw.marketAnswered === true ? { marketAnswered: true } : {}),
+    ...(typeof searches === 'number' && searches > 0 ? { twoColumnHintSearches: searches } : {}),
+    ...(raw.twoColumnHintDone === true ? { twoColumnHintDone: true } : {}),
+  };
 }
 
 export function parseOnboardingState(raw: unknown): OnboardingState {
@@ -65,7 +80,7 @@ export function parseOnboardingState(raw: unknown): OnboardingState {
   return Object.freeze({
     tourPending,
     expandHintPending: raw.expandHintPending,
-    ...(raw.pinChoicePending === true ? { pinChoicePending: true } : {}),
+    ...pickSetupProgress(raw),
     ...(raw.updatePending === true ? { updatePending: true } : {}),
     ...(typeof raw.lastSeenVersion === 'string' && raw.lastSeenVersion
       ? { lastSeenVersion: raw.lastSeenVersion }
@@ -91,7 +106,6 @@ export function createInstallOnboardingState(
   return Object.freeze({
     tourPending: true,
     expandHintPending: true,
-    pinChoicePending: true,
     ...(version ? { lastSeenVersion: version } : {}),
   });
 }
@@ -101,40 +115,75 @@ export interface UpdateOnboardingInput {
   version: string | undefined;
   previousVersion?: string;
   current?: OnboardingState;
+  /** 使用者自己開關過雙欄，不必再介紹 */
+  twoColumnChosen?: boolean;
 }
 
 /**
  * 依 `runtime.onInstalled` 的 `reason === 'update'` 決定要寫入的改版提示狀態；
  * 同版本重載（dev reload）或未提供版本號時回傳 null（不寫入）。
- * 若使用者尚未看過初始導覽，則僅更新版本號、不疊加改版提示。
+ * 若首次使用卡片尚未結束，則僅更新版本號、不疊加改版提示。
  */
 export function createUpdateOnboardingState(input: UpdateOnboardingInput): OnboardingState | null {
-  const { reason, version, previousVersion, current = NO_ONBOARDING } = input;
+  const { reason, version, previousVersion, current = NO_ONBOARDING, twoColumnChosen } = input;
   if (reason !== 'update' || !version) return null;
   if (previousVersion === version || current.lastSeenVersion === version) return null;
+  const setupProgress = {
+    ...pickSetupProgress(current),
+    ...(twoColumnChosen ? { twoColumnHintDone: true } : {}),
+  };
   if (current.tourPending) {
     return Object.freeze({
       tourPending: true,
-      expandHintPending: current.expandHintPending,
-      ...(current.pinChoicePending ? { pinChoicePending: true } : {}),
+      expandHintPending: false,
+      ...setupProgress,
       lastSeenVersion: version,
     });
   }
-  // 上一則提示還沒關閉：沿用它的起始版本；舊版狀態沒有起始版本時留空，由顯示端列出所有系列
-  const highlightsSinceVersion = current.updatePending
+  // 上一則提示還沒關閉：沿用它的起始版本；舊版狀態沒有起始版本時留空，由顯示端列出所有系列。
+  // 已在其中一個遊戲關閉過就視為看過，從升級前的版本重新算，避免共用項目再次出現
+  const isPreviousUnseen = current.updatePending && !current.updateDismissedOn;
+  const highlightsSinceVersion = isPreviousUnseen
     ? current.highlightsSinceVersion
     : (previousVersion ?? current.lastSeenVersion);
   return Object.freeze({
     tourPending: false,
     expandHintPending: false,
+    ...setupProgress,
     updatePending: true,
     lastSeenVersion: version,
     ...(highlightsSinceVersion ? { highlightsSinceVersion } : {}),
   });
 }
 
-export function markTourStarted(state: OnboardingState): OnboardingState {
-  return Object.freeze({ ...state, tourPending: false });
+/** 結束首次使用卡片 */
+export function finishWelcome(state: OnboardingState): OnboardingState {
+  const { marketAnswered: _, ...rest } = state;
+  return Object.freeze({ ...rest, tourPending: false });
+}
+
+export function markMarketAnswered(state: OnboardingState): OnboardingState {
+  return Object.freeze({ ...state, marketAnswered: true });
+}
+
+/** 新安裝與更新上來的使用者都會提示；還沒有狀態（資料未寫入）時先不提示 */
+export function shouldOfferTwoColumn(state: OnboardingState): boolean {
+  return (
+    state !== NO_ONBOARDING &&
+    !state.twoColumnHintDone &&
+    (state.twoColumnHintSearches ?? 0) < MAX_TWO_COLUMN_HINT_SEARCHES
+  );
+}
+
+export function countTwoColumnHintSearch(state: OnboardingState): OnboardingState {
+  return Object.freeze({
+    ...state,
+    twoColumnHintSearches: (state.twoColumnHintSearches ?? 0) + 1,
+  });
+}
+
+export function markTwoColumnHintDone(state: OnboardingState): OnboardingState {
+  return Object.freeze({ ...state, twoColumnHintDone: true });
 }
 
 /**
@@ -160,11 +209,6 @@ export function markExpandHintSeen(state: OnboardingState): OnboardingState {
   return Object.freeze({ ...state, expandHintPending: false });
 }
 
-export function markPinChoiceMade(state: OnboardingState): OnboardingState {
-  const { pinChoicePending: _, ...rest } = state;
-  return Object.freeze(rest);
-}
-
 export interface MarketTranslationOfferInput {
   hostname: string;
   pathname?: string;
@@ -172,7 +216,7 @@ export interface MarketTranslationOfferInput {
   browserLocale?: string;
 }
 
-/** 國際服英文市集且介面語言為繁中或簡中時，初始導覽才提供「用中文顯示這個市集」 */
+/** 國際服英文市集且介面語言為繁中或簡中時，首次使用卡片才問「要用中文顯示這個市集嗎」 */
 export function shouldOfferMarketTranslation(input: MarketTranslationOfferInput): boolean {
   if (!isMarketTranslationHost(input.hostname, input.pathname)) return false;
   const resolved = resolveDisplayLocale(input.displayLocale, {
@@ -210,7 +254,9 @@ export function createOnboardingStore(area: OnboardingStorageArea): OnboardingSt
       if (
         next.tourPending === current.tourPending &&
         next.expandHintPending === current.expandHintPending &&
-        Boolean(next.pinChoicePending) === Boolean(current.pinChoicePending) &&
+        Boolean(next.marketAnswered) === Boolean(current.marketAnswered) &&
+        next.twoColumnHintSearches === current.twoColumnHintSearches &&
+        Boolean(next.twoColumnHintDone) === Boolean(current.twoColumnHintDone) &&
         Boolean(next.updatePending) === Boolean(current.updatePending) &&
         next.lastSeenVersion === current.lastSeenVersion &&
         next.highlightsSinceVersion === current.highlightsSinceVersion &&

@@ -1,3 +1,4 @@
+import { SEARCH_CONTROLS_SELECTOR } from '@/utils/official-page-anchors';
 import { resolveSingleEnqueueToast } from '@/components/sidebar/live-search-presentation';
 import { dispatchPoeEvent, type PoeEventMap } from '@/utils/event-contracts';
 import { enqueueLiveSearchConnections } from '@/utils/extension-protocol';
@@ -125,7 +126,7 @@ export function injectSendToConsoleButton(
     return;
   }
 
-  const controlsList = document.querySelectorAll<HTMLElement>('.search-panel .controls');
+  const controlsList = document.querySelectorAll<HTMLElement>(SEARCH_CONTROLS_SELECTOR);
   controlsList.forEach((controlsEl) => {
     if (controlsEl.querySelector('.poexd-send-to-console-btn')) return;
 

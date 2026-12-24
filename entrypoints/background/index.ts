@@ -25,7 +25,7 @@ import type { SaleLedgerCoordinator } from '@/utils/market-analytics/sale-ledger
 import { registerPobShareBackgroundHandlers } from '@/utils/pob-share-fetch';
 import { createPinnedItemStore } from '@/utils/pinned-items';
 import { LiveSearchCoordinator } from '@/utils/live-search-coordinator';
-import { TRADE_PAGE_MATCH_PATTERNS } from '@/utils/trade-realms';
+import { TRADE_PAGE_MATCH_PATTERNS } from '@/utils/trade-route-boundary';
 import { registerMarketTranslationBackgroundHandlers } from '@/utils/market-translation-live';
 import { createMarketLiveCache } from '@/utils/market-live-cache';
 import { registerDataUpdateBackgroundHandlers } from '@/utils/data-update-background';
@@ -36,7 +36,11 @@ import {
   ONBOARDING_STORAGE_KEY,
   parseOnboardingState,
 } from '@/utils/onboarding';
+import type { Preferences } from '@/utils/preferences-contract';
 import { legacyThemeDefaultOnUpdate, THEME_STORAGE_KEY } from '@/utils/legacy-theme-default';
+
+/** 使用者開關過雙欄才會有這個值 */
+const TWO_COLUMN_STORAGE_KEY = 'enableTwoColumnLayout' satisfies keyof Preferences;
 
 let searchRecordModule: SearchRecordRuntime | undefined;
 let searchRecordReady: Promise<SearchRecordOutcome> | undefined;
@@ -76,7 +80,7 @@ export default defineBackground(() => {
         })
         .catch((error: unknown) => console.error('[Theme] 無法保留舊版預設主題:', error));
       void browser.storage.local
-        .get([ONBOARDING_STORAGE_KEY])
+        .get([ONBOARDING_STORAGE_KEY, TWO_COLUMN_STORAGE_KEY])
         .then((stored) => {
           const current = parseOnboardingState(stored[ONBOARDING_STORAGE_KEY]);
           const updated = createUpdateOnboardingState({
@@ -84,6 +88,7 @@ export default defineBackground(() => {
             version,
             previousVersion,
             current,
+            twoColumnChosen: TWO_COLUMN_STORAGE_KEY in stored,
           });
           if (!updated) return;
           return browser.storage.local.set({ [ONBOARDING_STORAGE_KEY]: { ...updated } });

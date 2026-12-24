@@ -131,9 +131,9 @@ vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
   }),
 }));
 
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
   default: defineComponent({
-    name: 'ToolsPane',
+    name: 'FeatureGuidePane',
     setup() {
       paneMountCounts.tools++;
       onUnmounted(() => {
@@ -447,7 +447,7 @@ describe('Sidebar Scrollbar Foundation & Overlay Contract', () => {
       // Outer ScrollAreaRoot is only rendered for the Tools tab (SettingsPane owns its own SidebarPane)
       expect(sidebarSource).toContain('data-sidebar-outer-scroll');
       expect(sidebarSource).toMatch(
-        /<ScrollAreaRoot[\s\S]*?v-show="activeTab === 'tools'"[\s\S]*?data-sidebar-outer-scroll/,
+        /<ScrollAreaRoot[\s\S]*?v-show="visibleTab === 'tools'"[\s\S]*?data-sidebar-outer-scroll/,
       );
 
       // Outer viewport retains breathing room token

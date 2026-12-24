@@ -28,7 +28,8 @@ export interface UseOfficialCategorySyncOptions {
   typeRowConfigs: readonly TypeRowConfig[];
   getTypeName: (type: string) => string;
   isOpen: MaybeRefOrGetter<boolean>;
-  affixDemoMode: MaybeRefOrGetter<boolean>;
+  /** 上次親手選的類別；官方沒有指定類別時沿用，尚未得知或從未選過時為空字串 */
+  lastPickedType?: MaybeRefOrGetter<string>;
   onTypeAutoSwitched?: () => void;
 }
 
@@ -44,7 +45,7 @@ export function useOfficialCategorySync({
   typeRowConfigs,
   getTypeName,
   isOpen,
-  affixDemoMode,
+  lastPickedType = '',
   onTypeAutoSwitched,
 }: UseOfficialCategorySyncOptions) {
   const officialCategory = shallowRef<string | null>(null);
@@ -100,7 +101,6 @@ export function useOfficialCategorySync({
   };
 
   const applyEquipmentType = (detectedType: string | null) => {
-    if (toValue(affixDemoMode)) return;
     const types = toValue(availableTypes);
     if (types.length === 0) {
       pendingDetectedType = detectedType;
@@ -143,10 +143,9 @@ export function useOfficialCategorySync({
           lastDetectedType = detectedType;
         }
       }
-    } else if (lastDetectedType !== null) {
-      selectedType.value = 'body-armour';
+    } else {
+      // 官方改回「任何」時停在目前的類別；清掉記錄，之後再選同一類仍會切換
       lastDetectedType = null;
-      onTypeAutoSwitched?.();
     }
   };
 
@@ -165,10 +164,23 @@ export function useOfficialCategorySync({
     },
   );
 
+  // 尚未決定類別時才沿用；官方類別先到就不會進來
+  watch(
+    () => {
+      const type = toValue(lastPickedType);
+      const canRestore = !selectedType.value && toValue(availableTypes).includes(type);
+      return canRestore ? type : '';
+    },
+    (type) => {
+      if (type) selectedType.value = type;
+    },
+    { immediate: true },
+  );
+
   watch(
     () => toValue(isOpen),
     (open, wasOpen) => {
-      if (open && !wasOpen && !toValue(affixDemoMode)) {
+      if (open && !wasOpen) {
         dispatchPoeEvent('poexd-request-official-category');
       }
     },

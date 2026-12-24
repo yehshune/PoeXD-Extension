@@ -22,7 +22,7 @@ const INSTANT_BUYOUT = 'securable';
 const WEAPON_PREFIX = 'weapon.';
 const ARMOUR_PREFIX = 'armour.';
 
-const isRare = (item: Record<string, unknown>): boolean =>
+export const isRare = (item: Record<string, unknown>): boolean =>
   item.rarity === 'Rare' || (item.rarity === undefined && item.frameType === RARE_FRAME_TYPE);
 
 /** 稀有、已鑑定、類別是武器／防具／飾品／珠寶的物品才能找相似 */

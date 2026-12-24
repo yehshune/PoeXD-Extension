@@ -99,15 +99,7 @@ describe('Filter Shortcut Values model', () => {
       expect(formatShortcutBadge({ kind: 'numeric', value: { min: 1200 } })).toBe('1.2k+');
     });
 
-    it('formats boolean and option badges with truncation for long option labels', () => {
-      expect(
-        formatShortcutBadge({
-          kind: 'boolean',
-          value: 'true',
-          yesLabel: '是',
-          noLabel: '否',
-        }),
-      ).toBe('是');
+    it('formats option badges with truncation for long option labels', () => {
       expect(
         formatShortcutBadge({
           kind: 'option',

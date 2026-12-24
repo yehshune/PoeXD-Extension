@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import { toBoardEntry, type BoardEntry } from '@/utils/result-board/board-entry';
 import {
-  availableSortModes,
   projectBoardView,
   projectSellerStashGroups,
   sumPrices,
@@ -23,7 +22,6 @@ function project(list: readonly BoardEntry[], overrides: Partial<BoardViewProjec
     entries: list,
     marks: {},
     hiddenAccounts: new Set(),
-    sortMode: 'official',
     instantOnly: false,
     hideSold: false,
     keyword: '',
@@ -37,7 +35,7 @@ function project(list: readonly BoardEntry[], overrides: Partial<BoardViewProjec
   });
 }
 
-describe('board-projection: price totals and summaries', () => {
+describe('board-projection: price totals', () => {
   const prices = [
     { amount: 2, currency: 'divine' },
     { amount: 150, currency: 'chaos' },
@@ -84,100 +82,9 @@ describe('board-projection: price totals and summaries', () => {
       unpriced: 0,
     });
   });
-
-  it('summarizes lowest and median converted prices and omits summary without rates or convertible items', () => {
-    const odd = project(
-      entries([
-        { id: 'a', amount: 1, currency: 'divine' },
-        { id: 'b', amount: 10 },
-        { id: 'c', amount: 30 },
-        { id: 'd', amount: 1, currency: 'mirror' },
-      ]),
-    );
-    expect(odd.priceSummary).toEqual({ currency: 'chaos', min: 10, median: 30, count: 3 });
-
-    const even = project(
-      entries([
-        { id: 'a', amount: 10 },
-        { id: 'b', amount: 20 },
-      ]),
-    );
-    expect(even.priceSummary?.median).toBe(15);
-
-    expect(project(entries([{ id: 'a' }]), { rates: undefined }).priceSummary).toBeUndefined();
-    expect(
-      project(entries([{ id: 'a', amount: 1, currency: 'mirror' }])).priceSummary,
-    ).toBeUndefined();
-  });
 });
 
-describe('board-projection: item sorting and filtering', () => {
-  it('offers price sorting only when conversion rates are available', () => {
-    expect(availableSortModes(true)).toEqual([
-      'official',
-      'price-asc',
-      'price-desc',
-      'indexed-desc',
-      'seller-count-desc',
-    ]);
-    expect(availableSortModes(false)).toEqual(['official', 'indexed-desc', 'seller-count-desc']);
-  });
-
-  it('sorts by price, newest listing, official order, and seller count', () => {
-    const list = entries([
-      { id: 'a', amount: 1, currency: 'divine', indexed: '2026-11-17T00:00:00Z' },
-      { id: 'b', amount: 1, currency: 'mirror', indexed: '2026-11-19T00:00:00Z' },
-      { id: 'c', amount: 50, currency: 'chaos', indexed: '2026-11-18T00:00:00Z' },
-      { id: 'd', amount: 0, indexed: 'bad' },
-    ]);
-
-    expect(ids(project(list, { sortMode: 'price-asc' }).filteredEntries)).toEqual([
-      'c',
-      'a',
-      'b',
-      'd',
-    ]);
-    expect(ids(project(list, { sortMode: 'price-desc' }).filteredEntries)).toEqual([
-      'a',
-      'c',
-      'b',
-      'd',
-    ]);
-    expect(ids(project(list, { sortMode: 'price-asc', rates: undefined }).filteredEntries)).toEqual(
-      ['a', 'b', 'c', 'd'],
-    );
-    expect(ids(project(list, { sortMode: 'indexed-desc' }).filteredEntries)).toEqual([
-      'b',
-      'c',
-      'a',
-      'd',
-    ]);
-
-    const reversed = [...list].reverse();
-    expect(ids(project(reversed, { sortMode: 'official' }).filteredEntries)).toEqual([
-      'a',
-      'b',
-      'c',
-      'd',
-    ]);
-    expect(ids(reversed)).toEqual(['d', 'c', 'b', 'a']);
-
-    const grouped = entries([
-      { id: 'a', account: 'One#1' },
-      { id: 'b', account: 'Two#2' },
-      { id: 'c', account: 'Three#3' },
-      { id: 'd', account: 'Two#2' },
-      { id: 'e', account: 'Three#3' },
-    ]);
-    expect(ids(project(grouped, { sortMode: 'seller-count-desc' }).filteredEntries)).toEqual([
-      'b',
-      'd',
-      'c',
-      'e',
-      'a',
-    ]);
-  });
-
+describe('board-projection: item filtering', () => {
   it('filters items by instant buyout, keyword, hidden accounts, and converted price bounds', () => {
     const list = entries([
       {
@@ -291,9 +198,9 @@ describe('board-projection: item sorting and filtering', () => {
     const min2 = project(list, { itemMinSellerCount: 2 });
     expect(ids(min2.filteredEntries)).toEqual(['a1', 'a2', 'a3']);
     expect(min2.hasActiveFilters).toBe(true);
-    expect(min2.filteredSellerInstantCounts.get('SellerA#1')).toBe(3);
-    expect(min2.filteredSellerInstantCounts.get('SellerB#2')).toBe(1);
-    expect(min2.filteredSellerInstantCounts.get('SellerC#3')).toBeUndefined();
+    expect(min2.sellerInstantCounts.get('SellerA#1')).toBe(3);
+    expect(min2.sellerInstantCounts.get('SellerB#2')).toBe(1);
+    expect(min2.sellerInstantCounts.get('SellerC#3') ?? 0).toBe(0);
 
     // 結合價格上限後，SellerA 只剩 2 件符合條件（仍符合 >= 2，但不符合 >= 3）
     const priceAndMin2 = project(list, { priceMax: 50, itemMinSellerCount: 2 });
@@ -301,6 +208,17 @@ describe('board-projection: item sorting and filtering', () => {
 
     const priceAndMin3 = project(list, { priceMax: 50, itemMinSellerCount: 3 });
     expect(ids(priceAndMin3.filteredEntries)).toEqual([]);
+  });
+
+  it('respects hideSold when counting instant-buyout listings per seller', () => {
+    const list = entries([
+      { id: 'a1', account: 'A#1' },
+      { id: 'a2', account: 'A#1' },
+      { id: 'a3', account: 'A#1', instantBuyout: false },
+    ]);
+    const marks = { a2: 'sold' as const };
+    expect(project(list, { marks }).sellerInstantCounts.get('A#1')).toBe(2);
+    expect(project(list, { marks, hideSold: true }).sellerInstantCounts.get('A#1')).toBe(1);
   });
 
   it('aggregates qualifying itemSellers and narrows filteredEntries when selectedSellerAccount is locked', () => {
@@ -328,7 +246,7 @@ describe('board-projection: item sorting and filtering', () => {
 });
 
 describe('board-projection: seller aggregation, sorting, filtering and item-vs-seller parity', () => {
-  it('groups characters per account, calculates totals/ranges/presence, and sorts sellers', () => {
+  it('groups characters per account, calculates totals, and sorts sellers', () => {
     const list = entries([
       {
         id: 'a',
@@ -361,43 +279,25 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       },
     ]);
 
-    const { sellers } = project(list);
+    const { itemSellers: sellers } = project(list, { itemMinSellerCount: 1 });
     expect(sellers.map((s) => s.account)).toEqual(['A#1', 'B#2']);
     expect(sellers[0]).toMatchObject({
       account: 'A#1',
       character: 'New',
-      presence: 'afk',
       instantBuyoutCount: 2,
       total: { kind: 'converted', currency: 'chaos', amount: 250, unconverted: 0 },
-      priceRange: {
-        min: { amount: 50, currency: 'chaos' },
-        max: { amount: 999, currency: 'chaos' },
-      },
     });
   });
 
-  it('handles price range without rates (single vs mixed currency) and ranks incomplete totals after complete ones', () => {
-    const singleCurrency = project(
-      entries([
-        { id: 'a', amount: 3, currency: 'divine' },
-        { id: 'b', amount: 1, currency: 'divine' },
-      ]),
-      { rates: undefined },
-    );
-    expect(singleCurrency.sellers[0].priceRange).toEqual({
-      min: { amount: 1, currency: 'divine' },
-      max: { amount: 3, currency: 'divine' },
-    });
-
+  it('adds up each currency without rates and ranks incomplete totals after complete ones', () => {
     const mixedCurrency = project(
       entries([
         { id: 'a', amount: 3, currency: 'divine' },
         { id: 'b', amount: 1, currency: 'chaos' },
       ]),
-      { rates: undefined },
+      { rates: undefined, itemMinSellerCount: 1 },
     );
-    expect(mixedCurrency.sellers[0].priceRange).toBeUndefined();
-    expect(mixedCurrency.sellers[0].total).toEqual({
+    expect(mixedCurrency.itemSellers[0].total).toEqual({
       kind: 'per-currency',
       totals: [
         { currency: 'divine', amount: 3 },
@@ -413,8 +313,12 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
         { id: 'c', account: 'Complete#2', amount: 90 },
         { id: 'd', account: 'Complete#2', amount: 90 },
       ]),
+      { itemMinSellerCount: 1 },
     );
-    expect(partialVsComplete.sellers.map((s) => s.account)).toEqual(['Complete#2', 'Partial#1']);
+    expect(partialVsComplete.itemSellers.map((s) => s.account)).toEqual([
+      'Complete#2',
+      'Partial#1',
+    ]);
   });
 
   it('filters sellers by minInstantBuyout and hiddenAccounts, and sinks all-sold sellers while keeping threshold stability', () => {
@@ -431,19 +335,17 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       itemMinSellerCount: 2,
       hiddenAccounts: new Set(['Hidden#3']),
     });
-    expect(res.sellers.map((s) => s.account)).toEqual(['Partial#2', 'SoldOut#1']);
-    expect(res.sellers[0]).toMatchObject({
+    expect(res.itemSellers.map((s) => s.account)).toEqual(['Partial#2', 'SoldOut#1']);
+    expect(res.itemSellers[0]).toMatchObject({
       instantBuyoutCount: 1,
       totalInstantBuyoutCount: 2,
-      soldCount: 1,
       allSold: false,
       stashTabCount: 1,
       total: { kind: 'converted', currency: 'chaos', amount: 20, unconverted: 0 },
     });
-    expect(res.sellers[1]).toMatchObject({
+    expect(res.itemSellers[1]).toMatchObject({
       instantBuyoutCount: 0,
       totalInstantBuyoutCount: 2,
-      soldCount: 2,
       allSold: true,
     });
   });
@@ -491,9 +393,9 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       hideSold: false,
       itemMinSellerCount: 2,
     });
-    expect(defaultStable.sellers.map((s) => s.account)).toEqual(['Vendor#1']);
-    expect(defaultStable.sellers[0].totalInstantBuyoutCount).toBe(2);
-    expect(defaultStable.sellers[0].instantBuyoutCount).toBe(1);
+    expect(defaultStable.itemSellers.map((s) => s.account)).toEqual(['Vendor#1']);
+    expect(defaultStable.itemSellers[0].totalInstantBuyoutCount).toBe(2);
+    expect(defaultStable.itemSellers[0].instantBuyoutCount).toBe(1);
     expect(Array.from(defaultStable.matchedIds)).toEqual(['s1', 's2']);
 
     // 明確開啟 hideSold = true：官方頁與側邊欄一致排除已售出，Vendor#1 只剩 1 件不符 >= 2
@@ -503,7 +405,7 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       itemMinSellerCount: 2,
     });
     expect(ids(withHideSold.filteredEntries)).toEqual([]);
-    expect(withHideSold.sellers).toEqual([]);
+    expect(withHideSold.itemSellers).toEqual([]);
     expect(Array.from(withHideSold.matchedIds)).toEqual([]);
 
     // 關鍵字與詞綴條件下亦完全一致
@@ -518,7 +420,7 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       itemMinSellerCount: 2,
     });
     expect(ids(withMods.filteredEntries)).toEqual(['s1', 's2']);
-    expect(withMods.sellers.map((s) => s.account)).toEqual(['Vendor#1']);
+    expect(withMods.itemSellers.map((s) => s.account)).toEqual(['Vendor#1']);
     expect(Array.from(withMods.matchedIds)).toEqual(['s1', 's2']);
   });
 
@@ -529,10 +431,11 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       { id: 'c', account: 'S#1', amount: 10, currency: 'chaos', stash: { name: 'MixTab' } },
       { id: 'd', account: 'S#1', amount: 20, currency: 'chaos', stash: { name: 'MixTab' } },
     ]);
-    const { sellers, soldIds } = project(list, {
+    const { itemSellers: sellers } = project(list, {
       marks: { a: 'sold', c: 'sold' },
+      itemMinSellerCount: 1,
     });
-    const groups = projectSellerStashGroups(sellers[0], rates, soldIds);
+    const groups = projectSellerStashGroups(sellers[0], rates, new Set(['a', 'c']));
     expect(
       groups.map((g) => ({
         stashName: g.stashName,

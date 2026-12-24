@@ -1,7 +1,8 @@
 /**
- * 官方頁「看板篩選中」頂部橫條（`.poexd-board-sync-banner`）控制器：
+ * 官方頁「看板篩選中」提示（`.poexd-board-sync-banner`）控制器，與「擴充排序中」共用結果標題下方的狀態列：
+ * - 賣家數量排行列顯示時不出現：載入、清除與恢復改由該列提供。
  * - 顯示命中筆數與已取得筆數，載入更多時以克制的數字強調＋`+Δ` 增量徽記＋底緣 2px `scaleX` 進度線回饋變化。
- * - 提供與側邊欄看板一致的分割載入按鈕（左鍵依預設載入、右鍵 `▾` 切換 `+10 / +20 / +30 / +50 / 全部`）與「恢復官方結果」。
+ * - 提供分割載入按鈕（左鍵依預設載入、右鍵 `▾` 切換 `+10 / +20 / +30 / +50 / 全部`）與「恢復官方結果」。
  */
 import { t } from '@/utils/i18n';
 import {
@@ -21,6 +22,16 @@ import {
   type SvgIconSpec,
 } from '@/utils/safe-dom';
 
+import { restoreOfficialResults } from './result-sort-banner';
+import {
+  attachStatusSegment,
+  detachStatusSegment,
+  RESULT_STATUS_BAR_CLASS,
+  RESULT_STATUS_BAR_STYLES,
+  RESULT_STATUS_COMBINED_ATTR,
+  STATUS_CLEAR_ICON,
+} from './result-status-bar';
+
 export const SYNC_BANNER_CLASS = 'poexd-board-sync-banner';
 const SYNC_SUMMARY_CLASS = 'poexd-board-sync-summary';
 const SYNC_DELTA_CLASS = 'poexd-board-sync-delta';
@@ -32,8 +43,9 @@ const SYNC_LOAD_BTN_ATTR = 'data-board-sync-load';
 const SYNC_LOAD_MENU_BTN_ATTR = 'data-board-sync-load-menu';
 const SYNC_LOAD_OPTION_ATTR = 'data-board-sync-load-option';
 const SYNC_RESET_BTN_ATTR = 'data-board-sync-reset';
+/** 只有二次篩選時標在橫條上：「清除二次篩選」已等於恢復，沒有與排序並列就不再顯示恢復鈕 */
+const SYNC_SECONDARY_ONLY_ATTR = 'data-board-sync-secondary-only';
 const SYNC_CLEAR_SECONDARY_ATTR = 'data-board-sync-clear-secondary';
-const SYNC_CLEAR_SELLER_ATTR = 'data-board-sync-clear-seller';
 const SYNC_CLEAR_BTN_CLASS = 'poexd-board-sync-clear-btn';
 const SYNC_DELTA_ATTR = 'data-board-sync-delta';
 const SYNC_PROGRESS_ATTR = 'data-board-sync-progress';
@@ -69,39 +81,9 @@ const CHECK_ICON: SvgIconSpec = {
   paths: ['M20 6 9 17l-5-5'],
 };
 
-const CLOSE_ICON: SvgIconSpec = {
-  attrs: {
-    viewBox: '0 0 24 24',
-    width: '11',
-    height: '11',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2.2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: ['M18 6 6 18', 'm6 6 12 12'],
-};
-
 // 顏色一律用 oklch()（主題契約不允許原始 hex 色碼）
 export const SYNC_BANNER_STYLES = `
-  .${SYNC_BANNER_CLASS} {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin: 6px 0;
-    padding: 8px 12px;
-    border: 1px solid oklch(0.52 0.04 76);
-    background: oklch(0.245 0.006 250 / 0.96);
-    color: oklch(0.92 0.03 82);
-    font-family: Verdana, Arial, Helvetica, sans-serif;
-    font-size: 13px;
-    line-height: 1.4;
-    font-variant-numeric: tabular-nums;
-  }
+  ${RESULT_STATUS_BAR_STYLES}
   .${SYNC_BANNER_CLASS} .${SYNC_SUMMARY_CLASS} {
     display: inline-flex;
     align-items: center;
@@ -178,8 +160,15 @@ export const SYNC_BANNER_STYLES = `
   .${SYNC_BANNER_CLASS} button[hidden] {
     display: none;
   }
+  .${RESULT_STATUS_BAR_CLASS}:not([${RESULT_STATUS_COMBINED_ATTR}]) > .${SYNC_BANNER_CLASS}[${SYNC_SECONDARY_ONLY_ATTR}] button[${SYNC_RESET_BTN_ATTR}] {
+    display: none;
+  }
   .${SYNC_BANNER_CLASS} button:hover {
     background: oklch(0.35 0.01 250);
+  }
+  .${SYNC_BANNER_CLASS} button:disabled {
+    opacity: 0.55;
+    pointer-events: none;
   }
   .${SYNC_BANNER_CLASS} button:focus-visible {
     outline: 1px solid oklch(0.858 0.068 82.8);
@@ -290,18 +279,13 @@ export class ResultBoardSyncBannerController {
 
   upsert(filter: OfficialFilterSync): void {
     this.currentFilter = filter;
-    const resultset = this.doc.querySelector('.resultset');
-    const rowTotal = this.doc.querySelector('.row.row-total');
-    const anchor = rowTotal ?? resultset;
-    if (!anchor?.parentNode) return;
-
     let banner = this.doc.querySelector<HTMLElement>(`.${SYNC_BANNER_CLASS}`);
     if (!banner) {
       banner = this.createBannerElement();
-      if (rowTotal) rowTotal.after(banner);
-      else resultset?.before(banner);
+      if (!attachStatusSegment(this.doc, banner, 'filter')) return;
     }
 
+    banner.toggleAttribute(SYNC_SECONDARY_ONLY_ATTR, filter.secondaryOnly === true);
     this.syncSummaryAndEffects(banner, filter);
     this.syncActions(banner, filter);
   }
@@ -312,13 +296,12 @@ export class ResultBoardSyncBannerController {
     this.resetEffectTimers();
     this.lastTotalCount = null;
     this.accumulatedDelta = 0;
-    this.doc.querySelectorAll(`.${SYNC_BANNER_CLASS}`).forEach((element) => element.remove());
+    this.doc.querySelectorAll(`.${SYNC_BANNER_CLASS}`).forEach(detachStatusSegment);
   }
 
   private createBannerElement(): HTMLElement {
     const banner = this.doc.createElement('div');
     banner.className = SYNC_BANNER_CLASS;
-    banner.setAttribute('role', 'status');
 
     const summary = this.doc.createElement('div');
     summary.className = SYNC_SUMMARY_CLASS;
@@ -334,9 +317,9 @@ export class ResultBoardSyncBannerController {
     const resetBtn = this.doc.createElement('button');
     resetBtn.type = 'button';
     resetBtn.setAttribute(SYNC_RESET_BTN_ATTR, '');
-    resetBtn.addEventListener('click', () => {
-      this.currentFilter?.onReset();
-    });
+    resetBtn.addEventListener('click', () =>
+      restoreOfficialResults(this.doc, () => this.currentFilter?.onReset()),
+    );
     actions.append(resetBtn);
 
     const progress = this.doc.createElement('div');
@@ -355,24 +338,13 @@ export class ResultBoardSyncBannerController {
     const progressEl = banner.querySelector<HTMLElement>(`[${SYNC_PROGRESS_ATTR}]`);
 
     if (summary) {
-      const secondaryBtn = this.syncClearButton(
+      this.syncClearButton(
         summary,
         SYNC_CLEAR_SECONDARY_ATTR,
         t('resultBoard.syncOfficial.clearSecondary'),
         Boolean(filter.onClearSecondary),
         () => this.currentFilter?.onClearSecondary?.(),
       );
-      const sellerBtn = this.syncClearButton(
-        summary,
-        SYNC_CLEAR_SELLER_ATTR,
-        t('resultBoard.syncOfficial.clearSeller'),
-        Boolean(filter.onClearSeller),
-        () => this.currentFilter?.onClearSeller?.(),
-      );
-      // 固定順序：二次篩選在左、賣家篩選在右，與上方快速篩選按鈕組對齊
-      if (secondaryBtn && sellerBtn && secondaryBtn.nextElementSibling !== sellerBtn) {
-        secondaryBtn.after(sellerBtn);
-      }
     }
 
     if (label) {
@@ -463,19 +435,23 @@ export class ResultBoardSyncBannerController {
     const menuBtn = split.querySelector<HTMLButtonElement>(`button[${SYNC_LOAD_MENU_BTN_ATTR}]`);
     const menu = split.querySelector<HTMLElement>(`.${SYNC_LOAD_MENU_CLASS}`);
 
+    // 載入中的按鈕是「停止」，永遠可以按
+    const isDisabled = Boolean(loadAction.disabled) && !loadAction.running;
     if (loadBtn) {
       setTextIfChanged(loadBtn, loadAction.running ? loadAction.stopLabel : loadAction.label);
+      loadBtn.disabled = isDisabled;
     }
 
     const canSelectPreset = !loadAction.running && Boolean(loadAction.onSelectPreset);
     if (menuBtn) {
       menuBtn.hidden = !canSelectPreset;
+      menuBtn.disabled = isDisabled;
       setAttrIfChanged(menuBtn, 'title', t('resultBoard.load.choosePreset'));
       setAttrIfChanged(menuBtn, 'aria-label', t('resultBoard.load.choosePreset'));
       setAttrIfChanged(menuBtn, 'aria-expanded', String(canSelectPreset && this.menuOpen));
     }
 
-    if (!canSelectPreset && this.menuOpen) {
+    if ((!canSelectPreset || isDisabled) && this.menuOpen) {
       this.closeMenu();
     }
 
@@ -490,11 +466,11 @@ export class ResultBoardSyncBannerController {
     labelText: string,
     visible: boolean,
     onClick: () => void,
-  ): HTMLButtonElement | null {
+  ): void {
     let button = container.querySelector<HTMLButtonElement>(`button[${attr}]`);
     if (!visible) {
       button?.remove();
-      return null;
+      return;
     }
     if (!button) {
       button = this.doc.createElement('button');
@@ -502,7 +478,7 @@ export class ResultBoardSyncBannerController {
       button.className = SYNC_CLEAR_BTN_CLASS;
       button.setAttribute(attr, '');
       const text = this.doc.createElement('span');
-      button.append(createSvgIcon(CLOSE_ICON, this.doc), text);
+      button.append(createSvgIcon(STATUS_CLEAR_ICON, this.doc), text);
       button.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -513,7 +489,6 @@ export class ResultBoardSyncBannerController {
     }
     const textEl = button.querySelector('span');
     if (textEl) setTextIfChanged(textEl, labelText);
-    return button;
   }
 
   private createLoadSplitElement(): HTMLElement {

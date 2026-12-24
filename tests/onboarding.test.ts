@@ -7,9 +7,12 @@ import {
   createOnboardingStore,
   createUpdateOnboardingState,
   dismissUpdate,
-  markTourStarted,
+  finishWelcome,
   markExpandHintSeen,
-  markPinChoiceMade,
+  markMarketAnswered,
+  countTwoColumnHintSearch,
+  markTwoColumnHintDone,
+  shouldOfferTwoColumn,
   parseOnboardingState,
   shouldOfferMarketTranslation,
   type OnboardingStorageArea,
@@ -36,11 +39,10 @@ function createArea(initial: Record<string, unknown> = {}) {
 }
 
 describe('createInstallOnboardingState', () => {
-  it('creates pending tour, expand hint and pin choice only for a fresh install', () => {
+  it('creates the welcome card and expand hint only for a fresh install', () => {
     expect(createInstallOnboardingState('install', '1.5.0')).toEqual({
       tourPending: true,
       expandHintPending: true,
-      pinChoicePending: true,
       lastSeenVersion: '1.5.0',
     });
   });
@@ -114,6 +116,30 @@ describe('createUpdateOnboardingState', () => {
     expect(legacy).not.toHaveProperty('highlightsSinceVersion');
   });
 
+  it('does not list shared highlights again after the notice was dismissed on one game', () => {
+    expect(
+      createUpdateOnboardingState({
+        reason: 'update',
+        version: '2.1.0',
+        previousVersion: '2.0.0',
+        current: {
+          tourPending: false,
+          expandHintPending: false,
+          updatePending: true,
+          updateDismissedOn: 'poe1',
+          lastSeenVersion: '2.0.0',
+          highlightsSinceVersion: '1.17.1',
+        },
+      }),
+    ).toEqual({
+      tourPending: false,
+      expandHintPending: false,
+      updatePending: true,
+      lastSeenVersion: '2.1.0',
+      highlightsSinceVersion: '2.0.0',
+    });
+  });
+
   it('keeps the notice for the other game only when it still has unseen game-specific highlights', () => {
     const updated = createUpdateOnboardingState({
       reason: 'update',
@@ -185,7 +211,7 @@ describe('createUpdateOnboardingState', () => {
       }),
     ).toEqual({
       tourPending: true,
-      expandHintPending: true,
+      expandHintPending: false,
       lastSeenVersion: '1.6.1',
     });
   });
@@ -235,7 +261,7 @@ describe('parseOnboardingState', () => {
 describe('state transitions', () => {
   it('returns new objects without mutating the input', () => {
     const initial = createInstallOnboardingState('install', '1.5.0')!;
-    const dismissed = markTourStarted(initial);
+    const dismissed = finishWelcome(initial);
     const seen = markExpandHintSeen(initial);
     expect(initial.tourPending).toBe(true);
     expect(initial.expandHintPending).toBe(true);
@@ -283,44 +309,13 @@ describe('shouldOfferMarketTranslation', () => {
   });
 });
 
-describe('Sidebar Pinning choice', () => {
-  it('is cleared once the user chooses, and never offered to existing users', () => {
-    const initial = createInstallOnboardingState('install', '1.5.0')!;
-    expect(markPinChoiceMade(initial)).not.toHaveProperty('pinChoicePending');
-    expect(initial.pinChoicePending).toBe(true);
-    expect(
-      parseOnboardingState({ tourPending: false, expandHintPending: false }),
-    ).not.toHaveProperty('pinChoicePending');
-  });
-
-  it('survives an update that arrives before the tour was started', () => {
-    const current = createInstallOnboardingState('install', '1.5.0')!;
-    const updated = createUpdateOnboardingState({
-      reason: 'update',
-      version: '1.6.0',
-      previousVersion: '1.5.0',
-      current,
-    });
-    expect(updated?.pinChoicePending).toBe(true);
-  });
-
-  it('is persisted by the store', async () => {
-    const area = createArea({
-      [ONBOARDING_STORAGE_KEY]: createInstallOnboardingState('install', '1.5.0'),
-    });
-    await createOnboardingStore(area).update(markPinChoiceMade);
-    expect(area.values[ONBOARDING_STORAGE_KEY]).not.toHaveProperty('pinChoicePending');
-    expect(area.set).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('createOnboardingStore', () => {
   it('persists transitions for fresh-install users', async () => {
     const area = createArea({
       [ONBOARDING_STORAGE_KEY]: createInstallOnboardingState('install', '1.5.0'),
     });
     const store = createOnboardingStore(area);
-    await store.update(markTourStarted);
+    await store.update(finishWelcome);
     expect(area.values[ONBOARDING_STORAGE_KEY]).toMatchObject({
       tourPending: false,
       expandHintPending: true,
@@ -331,7 +326,7 @@ describe('createOnboardingStore', () => {
   it('never creates a record for users without onboarding state', async () => {
     const area = createArea();
     const store = createOnboardingStore(area);
-    await expect(store.update(markTourStarted)).resolves.toBe(NO_ONBOARDING);
+    await expect(store.update(finishWelcome)).resolves.toBe(NO_ONBOARDING);
     await store.update(markExpandHintSeen);
     expect(area.set).not.toHaveBeenCalled();
   });
@@ -340,7 +335,7 @@ describe('createOnboardingStore', () => {
     const area = createArea({
       [ONBOARDING_STORAGE_KEY]: { tourPending: false, expandHintPending: false },
     });
-    await createOnboardingStore(area).update(markTourStarted);
+    await createOnboardingStore(area).update(finishWelcome);
     expect(area.set).not.toHaveBeenCalled();
   });
 
@@ -363,5 +358,48 @@ describe('background install hook', () => {
     const source = readFileSync('entrypoints/background/index.ts', 'utf8');
     expect(source).toMatch(/browser\.runtime\.onInstalled\.addListener/);
     expect(source).toMatch(/createInstallOnboardingState\(reason/);
+  });
+});
+
+describe('首次使用進度', () => {
+  const pending = {
+    tourPending: true,
+    expandHintPending: false,
+    marketAnswered: true,
+    twoColumnHintSearches: 2,
+    lastSeenVersion: '1.5.0',
+  };
+
+  it('更新擴充時保留卡片與雙欄提示的進度', () => {
+    const update = { reason: 'update', version: '1.6.0', previousVersion: '1.5.0' };
+    expect(createUpdateOnboardingState({ ...update, current: pending })).toMatchObject({
+      tourPending: true,
+      marketAnswered: true,
+      twoColumnHintSearches: 2,
+    });
+    expect(
+      createUpdateOnboardingState({ ...update, current: finishWelcome(pending) }),
+    ).toMatchObject({ tourPending: false, twoColumnHintSearches: 2, updatePending: true });
+  });
+
+  it('回答與看過提示都會寫回儲存', async () => {
+    const { marketAnswered: _, ...fresh } = pending;
+    const area = createArea({ [ONBOARDING_STORAGE_KEY]: fresh });
+    const store = createOnboardingStore(area);
+    await store.update(markMarketAnswered);
+    expect(await store.read()).toMatchObject({ marketAnswered: true });
+    await store.update(countTwoColumnHintSearch);
+    expect(await store.read()).toMatchObject({ twoColumnHintSearches: 3 });
+    await store.update(markTwoColumnHintDone);
+    expect(await store.read()).toMatchObject({ twoColumnHintDone: true });
+  });
+
+  it('更新上來的舊使用者也會看到雙欄提示，自己開關過雙欄的除外', () => {
+    const update = { reason: 'update', version: '1.19.0', previousVersion: '1.18.1' };
+    expect(shouldOfferTwoColumn(NO_ONBOARDING)).toBe(false);
+    expect(shouldOfferTwoColumn(createUpdateOnboardingState(update)!)).toBe(true);
+    expect(
+      shouldOfferTwoColumn(createUpdateOnboardingState({ ...update, twoColumnChosen: true })!),
+    ).toBe(false);
   });
 });

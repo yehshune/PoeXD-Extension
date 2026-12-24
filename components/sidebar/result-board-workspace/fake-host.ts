@@ -1,19 +1,24 @@
 import type {
+  ContinuationOutcome,
+  ContinuationState,
+} from '@/entrypoints/content/logic/result-board-continuation';
+import type {
+  SellerFinderState,
+  ShowSellerOutcome,
+} from '@/entrypoints/content/logic/result-board-seller-finder';
+import type { NextBatchButtonView } from '@/entrypoints/content/logic/result-board-next-batch-button';
+import type {
   OfficialFilterSync,
   QuickFilterButtonStatus,
   TravelOutcome,
   TravelStateMap,
 } from '@/entrypoints/content/logic/result-board-runtime';
 import type { I18nKey } from '@/utils/i18n';
-import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import { ResultBoardFilterStore } from '@/utils/result-board/board-filter-store';
 import { ResultBoardLoader } from '@/utils/result-board/board-loader';
 import { boardSearchKey, ResultBoardSession } from '@/utils/result-board/board-session';
-import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
-import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
 import type { PoeVersion } from '@/utils/trade-context';
-import type { TradePageMode } from '@/utils/trade-page-mode';
 import { TradeResultCache, type TradeResultEntry } from '@/utils/trade-result-cache';
 import type {
   ResultBoardPort,
@@ -40,23 +45,23 @@ export interface FakeResultBoardWorkspaceHostState {
   rateRequests: Array<{ version: PoeVersion; league: string }>;
   dictionaryLoads: PoeVersion[];
   urlLeague: string | undefined;
-  pageMode: TradePageMode;
-  pinnedSubscriptions: number;
   similarBatchActive: boolean;
-  similarOpened: Array<{ item: unknown; anchor: Element }>;
   officialSyncs: Array<OfficialFilterSync | null>;
   quickFilterButtons: QuickFilterButtonStatus[];
   locateResult: boolean;
   located: string[];
-  pinResult: boolean;
-  pinned: string[];
   travelOutcome: TravelOutcome;
   /** 前往時是否先觸發「連結過期、重新整理中」回呼 */
   travelRefreshes: boolean;
   travelled: string[];
-  loads: Array<'next' | 'all' | { batches: number } | 'stop'>;
+  loads: Array<'all' | { batches: number } | 'stop'>;
   complete: boolean;
-  snapshots: string[];
+  continuationOutcome: ContinuationOutcome;
+  continuations: number;
+  nextBatchButtons: Array<NextBatchButtonView | null>;
+  sellerFinderCalls: Array<'run' | 'more' | 'price' | 'stop' | 'reset'>;
+  shownSellers: string[];
+  showSellerOutcome: ShowSellerOutcome;
 }
 
 export interface FakeResultBoardWorkspaceHost extends ResultBoardWorkspaceHost {
@@ -65,9 +70,12 @@ export interface FakeResultBoardWorkspaceHost extends ResultBoardWorkspaceHost {
   /** 模擬官方 search + fetch：寫入快取並讓看板接手這次搜尋 */
   ingest(entries: readonly TradeResultEntry[], searchId?: string): void;
   resolvePrefs(): void;
-  setPinnedIds(ids: readonly string[]): void;
   setSimilarBatchActive(active: boolean): void;
   setTravelStates(states: TravelStateMap): void;
+  setContinuation(state: ContinuationState): void;
+  setSellerFinder(state: SellerFinderState): void;
+  /** 官方「載入更多」按鈕在不在；按了之後官方不回應（逾時） */
+  setClickLoadMore(available: boolean): void;
 }
 
 /**
@@ -77,7 +85,6 @@ export interface FakeResultBoardWorkspaceHost extends ResultBoardWorkspaceHost {
  */
 export function createFakeResultBoardWorkspaceHost(
   overrides: Partial<FakeResultBoardWorkspaceHostState> = {},
-  options: { version?: PoeVersion } = {},
 ): FakeResultBoardWorkspaceHost {
   const state: FakeResultBoardWorkspaceHostState = {
     storedPrefs: {},
@@ -90,30 +97,31 @@ export function createFakeResultBoardWorkspaceHost(
     rateRequests: [],
     dictionaryLoads: [],
     urlLeague: 'Standard',
-    pageMode: 'search',
-    pinnedSubscriptions: 0,
     similarBatchActive: false,
-    similarOpened: [],
     officialSyncs: [],
     quickFilterButtons: [],
     locateResult: true,
     located: [],
-    pinResult: true,
-    pinned: [],
     travelOutcome: 'travelled',
     travelRefreshes: false,
     travelled: [],
     loads: [],
     complete: false,
-    snapshots: [],
+    continuationOutcome: { kind: 'added', count: 100, maySkip: false },
+    continuations: 0,
+    nextBatchButtons: [],
+    sellerFinderCalls: [],
+    shownSellers: [],
+    showSellerOutcome: 'shown',
     ...overrides,
   };
 
   const cache = new TradeResultCache();
   const session = new ResultBoardSession((searchId) => cache.entriesForSearch(searchId));
   const filters = new ResultBoardFilterStore();
+  let hasLoadMore = false;
   const loader = new ResultBoardLoader({
-    clickLoadMore: () => false,
+    clickLoadMore: () => hasLoadMore,
     waitForBatch: async () => ({ kind: 'timeout' }),
     pause: async () => {},
     isComplete: () => state.complete,
@@ -121,8 +129,18 @@ export function createFakeResultBoardWorkspaceHost(
   });
 
   let travelStates: TravelStateMap = {};
+  let continuation: ContinuationState = { available: false, running: false };
+  let sellerFinder: SellerFinderState = {
+    phase: 'idle',
+    done: 0,
+    total: 0,
+    sellers: [],
+    league: '',
+    remaining: 0,
+  };
+  const sellerFinderListeners = new Set<(state: SellerFinderState) => void>();
+  const continuationListeners = new Set<(state: ContinuationState) => void>();
   const travelListeners = new Set<(states: TravelStateMap) => void>();
-  const pinnedListeners = new Set<(ids: ReadonlySet<string>) => void>();
   const similarListeners = new Set<(active: boolean) => void>();
   const prefsGate = Promise.withResolvers<void>();
   if (!state.deferPrefs) prefsGate.resolve();
@@ -157,10 +175,6 @@ export function createFakeResultBoardWorkspaceHost(
       state.located.push(id);
       return state.locateResult;
     },
-    pin(id) {
-      state.pinned.push(id);
-      return state.pinResult;
-    },
     hideSeller: (account) => session.hideSeller(account),
     showAllSellers: () => session.showAllSellers(),
     syncOfficialFilter(filter) {
@@ -169,21 +183,43 @@ export function createFakeResultBoardWorkspaceHost(
     updateQuickFilterButtons(status) {
       state.quickFilterButtons.push(status);
     },
-    readEntryItem: (id) => cache.get(id)?.item,
     readEntrySearchLines: () => [],
     readEntryLeague: (id) => cache.get(id)?.league,
-    captureCardSnapshot(id): PinnedItemSnapshot | undefined {
-      state.snapshots.push(id);
-      return undefined;
-    },
     isComplete: () => state.complete,
-    loadNext: () => void state.loads.push('next'),
     loadBatches: (batches) => void state.loads.push({ batches }),
     loadAll: () => void state.loads.push('all'),
     stopLoading: () => void state.loads.push('stop'),
+    getContinuationState: () => continuation,
+    subscribeContinuation(listener) {
+      continuationListeners.add(listener);
+      return () => continuationListeners.delete(listener);
+    },
+    async continueResults() {
+      state.continuations += 1;
+      return state.continuationOutcome;
+    },
+    syncNextBatchButton: (view) => void state.nextBatchButtons.push(view),
+    getSellerFinderState: () => sellerFinder,
+    subscribeSellerFinder(listener) {
+      sellerFinderListeners.add(listener);
+      return () => sellerFinderListeners.delete(listener);
+    },
+    async findBulkSellers() {
+      state.sellerFinderCalls.push('run');
+    },
+    async findMoreBulkSellers() {
+      state.sellerFinderCalls.push('more');
+    },
+    async priceBulkSellers() {
+      state.sellerFinderCalls.push('price');
+    },
+    async showBulkSeller(account) {
+      state.shownSellers.push(account);
+      return state.showSellerOutcome;
+    },
+    stopSellerFinder: () => void state.sellerFinderCalls.push('stop'),
+    resetSellerFinder: () => void state.sellerFinderCalls.push('reset'),
   };
-
-  let runeOverride: RuneOverrideRuntime | undefined;
 
   return {
     state,
@@ -217,30 +253,12 @@ export function createFakeResultBoardWorkspaceHost(
         state.dictionaryLoads.push(version);
       },
       readUrlLeague: () => state.urlLeague,
-      readPageMode: () => state.pageMode,
-      subscribePinnedIds(listener) {
-        state.pinnedSubscriptions += 1;
-        pinnedListeners.add(listener);
-        return () => {
-          state.pinnedSubscriptions -= 1;
-          pinnedListeners.delete(listener);
-        };
-      },
-      runeOverride: () =>
-        (runeOverride ??= createRuneOverrideRuntime({
-          version: options.version ?? 'poe1',
-          host: createFakeRuneOverrideHost(),
-        })),
     },
     similar: {
       isBatchActive: () => state.similarBatchActive,
       subscribeBatchActive(listener) {
         similarListeners.add(listener);
         return () => similarListeners.delete(listener);
-      },
-      canOpen: (item) => item !== undefined,
-      open(item, anchor) {
-        state.similarOpened.push({ item, anchor });
       },
     },
     ingest(entries, searchId = 'search-1') {
@@ -259,14 +277,21 @@ export function createFakeResultBoardWorkspaceHost(
       session.observeFetch(searchId);
     },
     resolvePrefs: () => prefsGate.resolve(),
-    setPinnedIds(ids) {
-      const set = new Set(ids);
-      pinnedListeners.forEach((listener) => listener(set));
-    },
     setSimilarBatchActive(active) {
       if (state.similarBatchActive === active) return;
       state.similarBatchActive = active;
       similarListeners.forEach((listener) => listener(active));
+    },
+    setContinuation(next) {
+      continuation = next;
+      continuationListeners.forEach((listener) => listener(next));
+    },
+    setSellerFinder(next) {
+      sellerFinder = next;
+      sellerFinderListeners.forEach((listener) => listener(next));
+    },
+    setClickLoadMore(available) {
+      hasLoadMore = available;
     },
     setTravelStates(next) {
       travelStates = next;

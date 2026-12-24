@@ -146,11 +146,6 @@
     [data-slot='select-content'],
     [data-slot='dialog-content'],
     [data-slot='tooltip-content'],
-    [data-page-guide-bubble],
-    [data-page-guide-callout],
-    [data-page-guide-resize-callout],
-    [data-page-guide-collapse-callout],
-    [data-page-guide-resize-grip],
     [data-page-guide-preview-bar]
   ),
 :host([data-poexd-theme]) [data-similar-panel],
@@ -165,11 +160,6 @@
     [data-slot='select-content'],
     [data-slot='dialog-content'],
     [data-slot='tooltip-content'],
-    [data-page-guide-bubble],
-    [data-page-guide-callout],
-    [data-page-guide-resize-callout],
-    [data-page-guide-collapse-callout],
-    [data-page-guide-resize-grip],
     [data-page-guide-preview-bar]
   ),
 [data-poexd-theme] [data-similar-panel],
@@ -236,20 +226,13 @@
   border-color: var(--pxd-o-divider);
 }
 
-/* 品牌字與面板標題用官方小型大寫字 */
-:host([data-poexd-theme]) .app-title,
-[data-poexd-theme] .app-title {
-  font-family: var(--pxd-o-font);
-  font-weight: 400;
-  color: var(--pxd-o-title);
-  text-shadow: var(--pxd-o-title-shadow);
-}
-
+/* 面板標題用官方小型大寫字 */
 :host([data-poexd-theme]) .active-tab-title,
 [data-poexd-theme] .active-tab-title {
   font-family: var(--pxd-o-font);
   font-weight: 400;
-  color: var(--pxd-o-tab-fg);
+  color: var(--pxd-o-title);
+  text-shadow: var(--pxd-o-title-shadow);
 }
 
 /* 側欄導覽：未選中透明，選中是官方分頁的實心主色塊 */
@@ -506,7 +489,7 @@
 :host([data-poexd-theme]) [data-settings-nav-target],
 [data-poexd-theme] [data-settings-nav-target] {
   min-height: 26px;
-  padding: 2px var(--pxd-space-sm);
+  padding: 2px var(--pxd-space-xs);
   font-size: var(--pxd-font-body);
   border: 0;
   border-bottom: 2px solid transparent;
@@ -602,16 +585,16 @@
   background-color: var(--pxd-o-panel);
 }
 
-/* 歷史列：官方搜尋結果列，滑過時左側一條主色線 */
-:host([data-poexd-theme]) .history-row-item,
-[data-poexd-theme] .history-row-item {
+/* 歷史列：同一天的紀錄放在同一個框內平鋪，淡分隔線；左側主色線只留給目前開著或預覽中的列（與書籤一致） */
+:host([data-poexd-theme]) :is([data-history-list], .history-row-item),
+[data-poexd-theme] :is([data-history-list], .history-row-item) {
   border-color: var(--pxd-o-divider-soft);
   background-color: var(--pxd-o-panel);
 }
 
 :host([data-poexd-theme]) .history-row-item a.text-foreground:not(:hover),
 [data-poexd-theme] .history-row-item a.text-foreground:not(:hover) {
-  color: var(--pxd-o-title);
+  color: var(--pxd-o-text);
 }
 
 :host([data-poexd-theme]) .history-row-item:hover,
@@ -619,7 +602,6 @@
 [data-poexd-theme] .history-row-item:hover,
 [data-poexd-theme] .history-row-item:has([data-state='open']) {
   background-color: var(--pxd-o-cell-hover);
-  box-shadow: inset 2px 0 0 var(--pxd-o-mark);
 }
 
 :host([data-poexd-theme]) .history-row-item:is([data-current='true'], [data-preview='true']),
@@ -680,8 +662,7 @@
 :host([data-poexd-theme]) [data-settings-row-lead] > div > div:first-child > :is(label, span),
 [data-poexd-theme] [data-settings-row-lead] > div > div:first-child > :is(label, span) {
   font-family: var(--pxd-o-font);
-  color: var(--pxd-o-title);
-  text-shadow: var(--pxd-o-title-shadow);
+  color: var(--pxd-o-text);
 }
 
 /* 子設定避免過度縮排（側欄窄），統一以細左引導線＋小幅內縮呈現父子歸屬 */
@@ -740,6 +721,16 @@
   gap: calc(var(--pxd-bookmark-tree-gap) + 4px);
 }
 
+/* 子資料夾緊跟上一個框（剩 4px），與下一個頂層資料夾的間距才看得出誰屬於誰；插入線位置由實際間距量測，不受影響 */
+:host([data-poexd-theme])
+  .bookmark-sortable-root
+  > .group-container[data-depth]:not([data-depth='0'], :first-child),
+[data-poexd-theme]
+  .bookmark-sortable-root
+  > .group-container[data-depth]:not([data-depth='0'], :first-child) {
+  margin-top: calc(-1 * var(--pxd-bookmark-tree-gap));
+}
+
 /* 資料夾＝一個框：外圈分隔線、標題是一條實心色帶，框內的書籤不加左線。
  * 子資料夾是平鋪的兄弟節點，每層內縮一階（12px）、不設上限（bookmark-folder-depth.ts） */
 :host([data-poexd-theme]) .group-container,
@@ -776,11 +767,11 @@
 :host([data-poexd-theme]) .group-container:not([data-group-kind]) > .group-header-row:hover,
 :host([data-poexd-theme])
   .group-container:not([data-group-kind])
-  > .group-header-row:has([data-state='open']),
+  > .group-header-row:is([data-keyboard-focus], :has([data-state='open'])),
 [data-poexd-theme] .group-container:not([data-group-kind]) > .group-header-row:hover,
 [data-poexd-theme]
   .group-container:not([data-group-kind])
-  > .group-header-row:has([data-state='open']) {
+  > .group-header-row:is([data-keyboard-focus], :has([data-state='open'])) {
   padding-right: var(--pxd-space-lg);
 }
 
@@ -822,11 +813,11 @@
 :host([data-poexd-theme]) .group-container:not([data-group-kind]) > .group-header-row:hover::after,
 :host([data-poexd-theme])
   .group-container:not([data-group-kind])
-  > .group-header-row:has([data-state='open'])::after,
+  > .group-header-row:is([data-keyboard-focus], :has([data-state='open']))::after,
 [data-poexd-theme] .group-container:not([data-group-kind]) > .group-header-row:hover::after,
 [data-poexd-theme]
   .group-container:not([data-group-kind])
-  > .group-header-row:has([data-state='open'])::after {
+  > .group-header-row:is([data-keyboard-focus], :has([data-state='open']))::after {
   opacity: 0;
 }
 
@@ -866,10 +857,10 @@
   border-top: 1px solid var(--pxd-o-divider-soft);
 }
 
-/* 書籤名稱用標題亮度 */
+/* 書籤名稱用內文亮度，比資料夾標題暗一階 */
 :host([data-poexd-theme]) .bookmark-row-item .bookmark-link:not(:hover),
 [data-poexd-theme] .bookmark-row-item .bookmark-link:not(:hover) {
-  color: var(--pxd-o-title);
+  color: var(--pxd-o-text);
 }
 
 :host([data-poexd-theme]) .bookmark-row-item:hover,
@@ -1080,151 +1071,14 @@
 
 /* ---- 導覽浮層 ---- */
 
-/* 導覽氣泡：比照對話框使用 --pxd-o-base 實心底＋暗線與外圍細線，讓內部預覽卡片與控制項自然分層 */
-:host([data-poexd-theme]) [data-page-guide-bubble],
-[data-poexd-theme] [data-page-guide-bubble] {
-  border-color: var(--pxd-o-line);
-  background-color: var(--pxd-o-base);
-  box-shadow:
-    0 0 0 1px var(--pxd-o-divider),
-    0 16px 36px rgb(0 0 0 / 0.6);
-}
-
-/* 官方頁面互動步驟（無黑幕遮罩）：以主色外框＋深陰影明確區隔頁面，不使用發光光暈 */
-:host([data-poexd-theme]) [data-page-guide-bubble][data-interactive-page='true'],
-[data-poexd-theme] [data-page-guide-bubble][data-interactive-page='true'] {
-  border-color: var(--pxd-o-mark);
-  box-shadow:
-    0 0 0 1px var(--pxd-o-edge-strong),
-    0 18px 40px rgb(0 0 0 / 0.72);
-}
-
-:host([data-poexd-theme]) [data-page-guide-header],
-[data-poexd-theme] [data-page-guide-header] {
-  padding-bottom: var(--pxd-space-lg);
-  border-bottom: 1px solid var(--pxd-o-rule);
-}
-
-:host([data-poexd-theme]) [data-page-guide-title],
-[data-poexd-theme] [data-page-guide-title] {
-  font-family: var(--pxd-o-font);
-  font-weight: 400;
-  color: var(--pxd-o-title);
-  text-shadow: var(--pxd-o-title-shadow);
-}
-
-:host([data-poexd-theme]) [data-page-guide-footer],
-[data-poexd-theme] [data-page-guide-footer] {
-  padding-top: var(--pxd-space-lg);
-  border-top: 1px solid var(--pxd-o-divider-soft);
-}
-
-:host([data-poexd-theme]) [data-page-guide-shortcuts] kbd,
-[data-poexd-theme] [data-page-guide-shortcuts] kbd {
-  border-color: var(--pxd-o-divider);
-  background-color: var(--pxd-o-ctl);
-  color: var(--pxd-o-muted);
-}
-
-/* 導覽控制項：開關列滑過底色、子群組左引導線、預覽卡片與零圓角方形色票，與設定頁維持同一套官方帳本語彙 */
-:host([data-poexd-theme]) [data-page-guide-setup] [data-setup-row]:hover,
-[data-poexd-theme] [data-page-guide-setup] [data-setup-row]:hover {
-  background-color: var(--pxd-o-cell);
-}
-
-:host([data-poexd-theme]) [data-page-guide-setup] [data-setup-group],
-[data-poexd-theme] [data-page-guide-setup] [data-setup-group] {
-  border-left-color: var(--pxd-o-divider);
-}
-
-:host([data-poexd-theme]) [data-setup-preview='market-translation'],
-[data-poexd-theme] [data-setup-preview='market-translation'] {
-  border-color: var(--pxd-o-divider);
-  background-color: var(--pxd-o-panel);
-}
-
-:host([data-poexd-theme]) [data-setup-preview='market-translation'] [data-setup-preview-header],
-[data-poexd-theme] [data-setup-preview='market-translation'] [data-setup-preview-header] {
-  border-bottom-color: var(--pxd-o-divider-soft);
-  background-color: var(--pxd-o-cell-hover);
-}
-
-:host([data-poexd-theme]) [data-setup-highlight-color],
-[data-poexd-theme] [data-setup-highlight-color] {
-  border-radius: 0;
-  border-color: var(--pxd-o-divider);
-  background-color: var(--pxd-o-well);
-}
-
-:host([data-poexd-theme]) [data-setup-highlight-color]:hover,
-[data-poexd-theme] [data-setup-highlight-color]:hover {
-  border-color: var(--pxd-o-edge-strong);
-}
-
-:host([data-poexd-theme]) [data-setup-highlight-color][aria-pressed='true'],
-[data-poexd-theme] [data-setup-highlight-color][aria-pressed='true'] {
-  border-color: var(--pxd-o-mark);
-  background-color: var(--pxd-o-selected);
-}
-
-:host([data-poexd-theme]) [data-setup-highlight-color] > span,
-[data-poexd-theme] [data-setup-highlight-color] > span {
-  border-radius: 0;
-}
-
-/* 側欄圖示標註、寬度／拉耳就地標註與預覽列：100% 實心浮層底＋雙線外框，隔絕背景文字干擾 */
-:host([data-poexd-theme])
-  :is(
-    [data-page-guide-callout],
-    [data-page-guide-resize-callout],
-    [data-page-guide-collapse-callout],
-    [data-page-guide-preview-bar]
-  ),
-[data-poexd-theme]
-  :is(
-    [data-page-guide-callout],
-    [data-page-guide-resize-callout],
-    [data-page-guide-collapse-callout],
-    [data-page-guide-preview-bar]
-  ) {
+/* 示意結果預覽列：實心浮層底＋雙線外框，隔絕背景文字干擾 */
+:host([data-poexd-theme]) [data-page-guide-preview-bar],
+[data-poexd-theme] [data-page-guide-preview-bar] {
   border-color: var(--pxd-o-line);
   background-color: var(--pxd-o-float);
   box-shadow:
     0 0 0 1px var(--pxd-o-divider),
     0 8px 20px rgb(0 0 0 / 0.55);
-}
-
-:host([data-poexd-theme]) :is([data-page-guide-resize-callout], [data-page-guide-collapse-callout]),
-[data-poexd-theme] :is([data-page-guide-resize-callout], [data-page-guide-collapse-callout]) {
-  border-color: var(--pxd-o-edge-strong);
-}
-
-:host([data-poexd-theme]) [data-page-guide-callout] [data-callout-title],
-[data-poexd-theme] [data-page-guide-callout] [data-callout-title] {
-  font-family: var(--pxd-o-font);
-  font-weight: 400;
-  color: var(--pxd-o-title);
-  text-shadow: var(--pxd-o-title-shadow);
-}
-
-:host([data-poexd-theme]) [data-page-guide-callout] [data-callout-divider],
-[data-poexd-theme] [data-page-guide-callout] [data-callout-divider] {
-  background-color: var(--pxd-o-divider);
-}
-
-:host([data-poexd-theme]) [data-page-guide-resize-grip],
-[data-poexd-theme] [data-page-guide-resize-grip] {
-  border-color: var(--pxd-o-mark);
-  background-color: var(--pxd-o-float);
-  color: var(--pxd-o-mark);
-  box-shadow:
-    0 0 0 1px var(--pxd-o-line),
-    0 4px 12px rgb(0 0 0 / 0.55);
-}
-
-:host([data-poexd-theme]) [data-page-guide-page-frame],
-[data-poexd-theme] [data-page-guide-page-frame] {
-  box-shadow: inset 0 0 0 2px var(--pxd-o-mark);
 }
 
 :host([data-poexd-theme]) [data-page-guide-ring],

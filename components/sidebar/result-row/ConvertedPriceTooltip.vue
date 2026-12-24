@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 換算價（Converted Price）的懸停對照卡（釘選與看板共用）：
+ * 換算價（Converted Price）的懸停對照卡：
  * 每種主要通貨一行（圖示、金額、名稱），最下方為匯率來源；沒有內容時只渲染觸發元素。
  */
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';

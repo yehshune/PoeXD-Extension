@@ -13,6 +13,7 @@
  * 是否寫入 sessionStorage 依操作而定：示範詞綴不寫入（避免被存下來），改分類由 binding manager 寫入。
  */
 import type { CriteriaOverlayOp } from '@/utils/criteria-overlay';
+import type { StatFilterOp, StatGroupFilterEntry } from '@/utils/stat-filter-rpc';
 import {
   setFilterCategory,
   setFilterModGroup,
@@ -20,7 +21,7 @@ import {
   updateSingleFilterModGroup,
 } from './category-binding-manager';
 import { saveAllCategoriesToSessionStorage, tagFilterDomElements } from './dom-tagger';
-import type { HostFilterGroup, HostFilterItem, HostVuexStore } from './host-types';
+import type { HostFilterGroup, HostFilterItem, HostFilterValue, HostVuexStore } from './host-types';
 import {
   awaitOfficialRouteMutation,
   getTradeRootComponent,
@@ -185,6 +186,22 @@ function carryHiddenProps(source: HostFilterItem, stored: HostFilterItem | undef
   }
 }
 
+/** 把上下限寫進條件數值；空字串或未給代表不限，其他欄位（例如選項）保留 */
+function withBounds(value: HostFilterValue | undefined, min?: string, max?: string) {
+  const { min: _min, max: _max, ...rest } = value ?? {};
+  return {
+    ...rest,
+    ...(min ? { min: Number(min) } : {}),
+    ...(max ? { max: Number(max) } : {}),
+  };
+}
+
+const readBound = (value: unknown): number | null => {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
+
 // ───────────────────────────── 表單操作 ─────────────────────────────
 
 export interface MainWorldSearchFormDeps {
@@ -224,6 +241,9 @@ export interface FilterBindingChange {
 
 export function createMainWorldSearchForm(deps: MainWorldSearchFormDeps) {
   let retagScheduled = false;
+  /** 群組沒有官方識別，以物件身分編號；刪除別組後仍認得出同一組 */
+  const groupIds = new WeakMap<HostFilterGroup, string>();
+  let nextGroupId = 0;
 
   const scheduleRetag = () => {
     if (retagScheduled) return;
@@ -240,7 +260,78 @@ export function createMainWorldSearchForm(deps: MainWorldSearchFormDeps) {
     scheduleRetag();
   };
 
+  const changeByBindingId = (
+    store: HostVuexStore,
+    bindingId: string,
+    change: (location: { group: number; index: number; filter: HostFilterItem }) => void,
+  ) => {
+    for (const [group, { filters }] of (getStats(store) ?? []).entries()) {
+      const index = filters?.findIndex((filter) => filter?.poexdBindingId === bindingId) ?? -1;
+      if (index !== -1) return change({ group, index, filter: filters![index]! });
+    }
+  };
+
   return {
+    /** 讀取一個詞綴群組的條件與外掛標記；群組不存在回傳 null，找不到 store 回傳 undefined */
+    readStatGroup(groupIndex: number): StatGroupFilterEntry[] | null | undefined {
+      const store = deps.getStore();
+      if (!store) return undefined;
+      const group = getStats(store)?.[groupIndex];
+      if (!group) return null;
+      return (group.filters ?? []).flatMap((filter) =>
+        filter?.id
+          ? [
+              {
+                statId: filter.id,
+                bindingId: filter.poexdBindingId ?? null,
+                category: filter.poexdCategory ?? null,
+                modGroup: filter.poexdModGroup ?? null,
+                min: readBound(filter.value?.min),
+                max: readBound(filter.value?.max),
+              },
+            ]
+          : [],
+      );
+    },
+
+    /** 每個詞綴群組的識別，依目前順序排列 */
+    readStatGroupIds(): string[] {
+      const store = deps.getStore();
+      return ((store && getStats(store)) ?? []).map((group) => {
+        const id = groupIds.get(group) ?? `group-${++nextGroupId}`;
+        groupIds.set(group, id);
+        return id;
+      });
+    },
+
+    /**
+     * 依序新增、改值或移除條件。改值與移除以 bindingId 定位；使用者已自行刪除的條件直接略過。
+     */
+    applyStatFilterOps(groupIndex: number, ops: readonly StatFilterOp[]): void {
+      for (const op of ops) {
+        if (op.kind === 'add') {
+          this.addStatFilter({ ...op, groupIndex });
+          continue;
+        }
+        const store = deps.getStore();
+        if (!store) return;
+        changeByBindingId(store, op.bindingId, ({ group, index, filter }) => {
+          if (op.kind === 'remove') {
+            store.commit('removeStatFilter', { group, index });
+            return;
+          }
+          const next: HostFilterItem = {
+            ...filter,
+            value: withBounds(filter.value, op.min, op.max),
+          };
+          carryHiddenProps(filter, next);
+          store.commit('setStatFilter', { group, index, value: next });
+          carryHiddenProps(next, getStats(store)?.[group]?.filters?.[index]);
+        });
+        afterWrite({ persist: true });
+      }
+    },
+
     /**
      * 在指定詞綴群組末端加入一條詞綴，帶上物品分類與詞綴分組。
      * 找不到 store 時回傳 false；找不到群組時記錄警告，仍照常寫入並重新標記。

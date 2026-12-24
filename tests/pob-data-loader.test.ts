@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createPobDataLoader,
-  schedulePobIdlePrewarm,
   type PobDataLoaderAdapter,
 } from '@/components/sidebar/pob-build/pob-data-loader';
 import type { PobBuild } from '@/utils/pob-build';
@@ -252,58 +251,5 @@ describe('createPobDataLoader', () => {
     // Most recent entry is still cached
     await loader.decodeBuild(`CODE_${limit - 1}`);
     expect(decodeBuild).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('schedulePobIdlePrewarm', () => {
-  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-  it('等官方頁面首批結果處理完，才排入閒置預熱', async () => {
-    let markLoaded!: () => void;
-    const pageLoaded = new Promise<void>((resolve) => {
-      markLoaded = resolve;
-    });
-    const idleCallbacks: (() => void)[] = [];
-    const run = vi.fn();
-    schedulePobIdlePrewarm(run, {
-      waitForInitialPageLoad: () => pageLoaded,
-      requestIdle: (callback) => {
-        idleCallbacks.push(callback);
-        return () => undefined;
-      },
-    });
-    await flush();
-    expect(idleCallbacks).toHaveLength(0);
-
-    markLoaded();
-    await flush();
-    expect(idleCallbacks).toHaveLength(1);
-    idleCallbacks[0]();
-    expect(run).toHaveBeenCalledTimes(1);
-  });
-
-  it('等待期間取消就不再排程；排程後取消會取消閒置回呼', async () => {
-    let markLoaded!: () => void;
-    const pageLoaded = new Promise<void>((resolve) => {
-      markLoaded = resolve;
-    });
-    const requestIdle = vi.fn(() => () => undefined);
-    const cancel = schedulePobIdlePrewarm(vi.fn(), {
-      waitForInitialPageLoad: () => pageLoaded,
-      requestIdle,
-    });
-    cancel();
-    markLoaded();
-    await flush();
-    expect(requestIdle).not.toHaveBeenCalled();
-
-    const cancelIdle = vi.fn();
-    const cancelLater = schedulePobIdlePrewarm(vi.fn(), {
-      waitForInitialPageLoad: async () => undefined,
-      requestIdle: () => cancelIdle,
-    });
-    await flush();
-    cancelLater();
-    expect(cancelIdle).toHaveBeenCalledTimes(1);
   });
 });

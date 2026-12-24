@@ -688,10 +688,10 @@ describe('filter-drag-drop (@dnd-kit/dom)', () => {
     expect(addedRow.getAttribute('data-poexd-filter-idx')).toBeNull();
 
     await stopDnd(controller.manager, { canceled: true });
-    await settle();
 
+    // 補同步排在回到 idle 之後的計時器，固定等待的時間在電腦忙碌時會搶先到期
+    await expect.poll(() => addedRow.getAttribute('data-poexd-filter-idx')).toBe('1');
     expect(controller.manager.dragOperation.status.idle).toBe(true);
-    expect(addedRow.getAttribute('data-poexd-filter-idx')).toBe('1');
     const addedDraggable = Array.from(controller.manager.registry.draggables).find(
       (d) => d.element === addedRow,
     );

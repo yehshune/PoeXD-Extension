@@ -34,8 +34,8 @@ test.describe('台服市集', () => {
     await expect(sidebar.getByRole('button', { name: '搜尋歷史', exact: true })).toBeVisible();
     await expect(sidebar.getByRole('button', { name: '快速書籤', exact: true })).toBeVisible();
 
-    // 工具頁顯示價格換算資料狀態，而非不支援提示
-    await sidebar.getByRole('button', { name: '工具與資訊', exact: true }).click();
+    // 系統設定的匯率資料顯示價格換算資料狀態，而非不支援提示
+    await sidebar.getByRole('button', { name: '系統設定', exact: true }).click();
     await expect(sidebar.locator('[data-tools-economy-status]')).toBeVisible();
     await expect(sidebar.locator('.price-conversion-unsupported')).toHaveCount(0);
 
@@ -60,8 +60,8 @@ test.describe('騰訊服市集', () => {
     await expect(sidebar.getByRole('button', { name: '搜索历史', exact: true })).toBeVisible();
     await expect(sidebar.getByRole('button', { name: '快速书签', exact: true })).toBeVisible();
 
-    // 工具頁明確標示騰訊服不支援價格換算；結果列也不加換算
-    await sidebar.getByRole('button', { name: '工具与信息', exact: true }).click();
+    // 系統設定的匯率資料明確標示騰訊服不支援價格換算；結果列也不加換算
+    await sidebar.getByRole('button', { name: '系统设置', exact: true }).click();
     await expect(sidebar.locator('.price-conversion-unsupported')).toContainText('QQ');
     await expect(page.locator('.price .poexd-price-comparison')).toHaveCount(0);
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, reactive, shallowRef, watch } from 'vue';
-import { ExternalLink, RotateCcw, Save, Search, Sparkles } from '@lucide/vue';
+import { computed, shallowRef, watch } from 'vue';
+import { RotateCcw, Save, Sparkles } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -12,9 +12,6 @@ import {
   hasEnabledNumericBounds as checkEnabledNumericBounds,
   hasRelaxableNumericBounds as checkRelaxableNumericBounds,
   LINK_OPTIONS,
-  MAX_GEM_LEVEL,
-  MAX_GEM_QUALITY,
-  MAX_GEM_SOCKETS,
   RARE_SEARCH_MODES,
   relaxSelectionBounds,
   resolveEntrySearch,
@@ -25,10 +22,20 @@ import {
   type ShoppingMod,
 } from '@/utils/pob-entry-search';
 import { canFindSimilar, findSimilar } from '@/utils/similar-search-entry';
+import type { TierLadder } from '@/utils/similar-item-search';
+import { categoryOfTradeItem } from '@/utils/similar-item-search/category';
 import { statDomainOf } from '@/utils/stat-domain-order';
+import { statTierLadder } from '@/utils/stat-tier-lookup';
+import type { PoeVersion } from '@/utils/trade-context';
+import type { TradePrice } from '@/utils/trade-price-filter';
+import { useStatTierLookup } from '../composables/useStatTierLookup';
+import ItemPreviewFooter from '../item-preview/ItemPreviewFooter.vue';
 import ItemPreviewHeader from '../item-preview/ItemPreviewHeader.vue';
 import ItemPreviewPopover from '../item-preview/ItemPreviewPopover.vue';
+import { blurTarget } from '../item-preview/numeric-input';
+import PreviewBoundActions from '../item-preview/PreviewBoundActions.vue';
 import PreviewStatRow, { type PreviewStatBounds } from '../item-preview/PreviewStatRow.vue';
+import PriceRangeField from '../item-preview/PriceRangeField.vue';
 import StatGroupTypeSelect from '../item-preview/StatGroupTypeSelect.vue';
 import {
   PREVIEW_BOUND_INPUT_CLASS,
@@ -36,10 +43,10 @@ import {
   PREVIEW_GROUP_HEADER_CLASS,
   PREVIEW_META_BLOCK_CLASS,
   PREVIEW_TAG_CLASS,
-  PREVIEW_TOOLBAR_CLASS,
   type PreviewAnchor,
 } from '../item-preview/preview-classes';
 import type { ShoppingRow, StatBound } from './pob-build-view';
+import PobGemFilters from './PobGemFilters.vue';
 import { canSearchPobRow } from '../pob-workspace/session';
 
 /** PoB 項目的詞綴群組只有兩種：全部符合（且）或至少符合 N 項（計數） */
@@ -57,6 +64,9 @@ interface ModLine {
   key?: string;
   /** 下限／上限輸入框；只放在同一個條件的第一行，選項型條件沒有 */
   bounds?: PreviewStatBounds;
+  /** 裝備原本的數值；同一個代碼有多行時是合計 */
+  sourceValue?: number;
+  ladder?: TierLadder;
 }
 
 const {
@@ -70,6 +80,7 @@ const {
   rowDetailText = '',
   nameClass = '',
   searchDefaults = {},
+  version = 'poe1',
 } = defineProps<{
   open?: boolean;
   /** 是否為已點擊固定顯示（false 表示僅為滑鼠 hover 暫時預覽） */
@@ -85,6 +96,7 @@ const {
   nameClass?: string;
   /** 所屬 build 的整體搜尋設定；草稿沒改到的條件依它計算 */
   searchDefaults?: BuildSearchDefaults;
+  version?: PoeVersion;
 }>();
 
 /** 連結數選項的「不限」值（ToggleGroup 只收字串） */
@@ -140,7 +152,14 @@ const showSearchBy = computed(() =>
   Boolean(effectiveRow?.category && !effectiveRow.searchOverride),
 );
 
-const showItemFilters = computed(() => showLinks.value || showSearchBy.value);
+/** 能搜尋的項目都可以限制直購價；存回的市集搜尋沿用它自己的條件 */
+const showPrice = computed(() => Boolean(effectiveRow?.query && !effectiveRow.searchOverride));
+
+function setPrice(price: TradePrice | undefined): void {
+  mutateDraft(({ price: _previous, ...draft }) => (price ? { ...draft, price } : draft));
+}
+
+const showItemFilters = computed(() => showLinks.value || showSearchBy.value || showPrice.value);
 
 const searchByValue = computed<RareSearchMode>(() => effectiveRow?.searchBy ?? 'base');
 
@@ -168,52 +187,11 @@ const categoryHint = computed(() => {
 
 const isGem = computed(() => effectiveRow?.kind === 'gem');
 
-const GEM_BOUND_MAX = {
-  gemLevel: MAX_GEM_LEVEL,
-  gemQuality: MAX_GEM_QUALITY,
-  gemSockets: MAX_GEM_SOCKETS,
-} as const;
-
-type GemBoundField = keyof typeof GEM_BOUND_MAX;
-
-const gemBoundDrafts = reactive<Record<GemBoundField, string>>({
-  gemLevel: '',
-  gemQuality: '',
-  gemSockets: '',
-});
-
 const countMinDraft = shallowRef('');
-
-function currentGemBound(field: GemBoundField, row: ShoppingRow | null): number | undefined {
-  if (!row) return undefined;
-  return field === 'gemLevel'
-    ? row.gemLevelMin
-    : field === 'gemQuality'
-      ? row.gemQualityMin
-      : row.gemSocketsMin;
-}
 
 function formatOptionalNumber(value: number | undefined): string {
   return value === undefined ? '' : String(value);
 }
-
-watch(
-  () =>
-    [
-      open,
-      buildId,
-      effectiveRow?.key,
-      effectiveRow?.gemLevelMin,
-      effectiveRow?.gemQualityMin,
-      effectiveRow?.gemSocketsMin,
-    ] as const,
-  ([, , , gemLevelMin, gemQualityMin, gemSocketsMin]) => {
-    gemBoundDrafts.gemLevel = formatOptionalNumber(gemLevelMin);
-    gemBoundDrafts.gemQuality = formatOptionalNumber(gemQualityMin);
-    gemBoundDrafts.gemSockets = formatOptionalNumber(gemSocketsMin);
-  },
-  { immediate: true },
-);
 
 watch(
   () => [open, buildId, effectiveRow?.key, effectiveRow?.countMin] as const,
@@ -223,12 +201,10 @@ watch(
   { immediate: true },
 );
 
-function parseExactPositiveInt(raw: string, max = Number.POSITIVE_INFINITY): number | null {
+function parseExactPositiveInt(raw: string): number | null {
   if (raw === '') return null;
   const value = Math.floor(Number(raw));
-  return Number.isFinite(value) && value >= 1 && value <= max && String(value) === raw
-    ? value
-    : null;
+  return Number.isFinite(value) && value >= 1 && String(value) === raw ? value : null;
 }
 
 function syncDraftText(
@@ -243,72 +219,11 @@ function syncDraftText(
   }
 }
 
-/** 輸入寶石下限時保留中間字串，只在有效整數或清空時即時同步草稿 */
-function onGemBoundInput(field: GemBoundField, payload: string | number): void {
-  const text = String(payload);
-  gemBoundDrafts[field] = text;
-  const row = effectiveRow;
-  if (!row || row.searchOverride) return;
-  const currentValue = currentGemBound(field, row);
-  const raw = text.trim();
-  if (raw === '') {
-    if (currentValue !== undefined) {
-      mutateDraft((draft) => ({ ...draft, [field]: null }));
-    }
-    return;
-  }
-  const value = parseExactPositiveInt(raw, GEM_BOUND_MAX[field]);
-  if (value !== null && value !== currentValue) {
-    mutateDraft((draft) => ({ ...draft, [field]: value }));
-  }
-}
-
-/** 寶石等級／品質／插槽數下限：失焦或確認時驗證並正規化，空白為不限 */
-function commitGemBound(field: GemBoundField, event: Event): void {
-  const input = event.target instanceof HTMLInputElement ? event.target : null;
-  const row = effectiveRow;
-  if (!row || row.searchOverride) return;
-  const currentValue = currentGemBound(field, row);
-  const raw = (input ? input.value : gemBoundDrafts[field]).trim();
-  const max = GEM_BOUND_MAX[field];
-  const value = raw === '' ? null : Math.floor(Number(raw));
-  if (value !== null && (!Number.isFinite(value) || value < 0 || value > max)) {
-    syncDraftText(
-      gemBoundDrafts[field],
-      formatOptionalNumber(currentValue),
-      (nextText) => {
-        gemBoundDrafts[field] = nextText;
-      },
-      input,
-    );
-    return;
-  }
-  const next = value === 0 ? null : value;
-  const normalized = next === null ? '' : String(next);
-  syncDraftText(
-    gemBoundDrafts[field],
-    normalized,
-    (nextText) => {
-      gemBoundDrafts[field] = nextText;
-    },
-    input,
-  );
-  if ((next ?? undefined) !== currentValue) {
-    mutateDraft((draft) => ({ ...draft, [field]: next }));
-  }
-}
-
 const canSearch = computed(() => Boolean(effectiveRow && canSearchPobRow(effectiveRow)));
 
-const queryType = computed(() => {
-  const type = effectiveRow?.query?.type;
-  return typeof type === 'string' && type.trim() ? type.trim() : '';
-});
-
 const itemCardBase = computed(() => {
-  const row = effectiveRow;
-  if (!row) return '';
-  return queryType.value && queryType.value !== row.label ? queryType.value : '';
+  const base = effectiveRow?.baseLabel ?? '';
+  return base === effectiveRow?.label ? '' : base;
 });
 
 const showEnglishSubtitle = computed(() => {
@@ -317,6 +232,17 @@ const showEnglishSubtitle = computed(() => {
     row?.englishName && row.englishName !== row.label && row.englishName !== itemCardBase.value,
   );
 });
+
+/** 傳奇的數值不分階；武器與珠寶沒有部位類別，改由圖示辨識 */
+const tierLookup = useStatTierLookup(
+  () => version,
+  () => {
+    if (!open || effectiveRow?.kind !== 'equipment') return undefined;
+    const category =
+      categoryOfTradeItem({ icon: effectiveRow.icon }, version) ?? effectiveRow.category?.id;
+    return category ? { category, baseType: effectiveRow.englishName } : undefined;
+  },
+);
 
 /** 展開後的每一行詞綴。同一個代碼的多行是同一個條件，數值輸入只放在第一行。 */
 const modLines = computed<ModLine[]>(() => {
@@ -337,7 +263,16 @@ const modLines = computed<ModLine[]>(() => {
     seen.add(stat.id);
     // 選項型條件（沒有數值）不能改範圍；其餘都可以改下限與上限
     if (!filter || filter.value === undefined) return line;
-    return { ...line, bounds: { min: filter.min, max: filter.max } };
+    // 多行合計的數值對不到單一詞綴的階級
+    const isSingle = row.mods?.filter((entry) => entry.stat?.id === stat.id).length === 1;
+    return {
+      ...line,
+      bounds: { min: filter.min, max: filter.max },
+      sourceValue: filter.value,
+      ladder: isSingle
+        ? statTierLadder(tierLookup.value, filter.id, filter.value, true)
+        : undefined,
+    };
   });
 });
 
@@ -374,10 +309,6 @@ const hasRelaxableNumericBounds = computed(() =>
 function controlId(name: string): string {
   const raw = `${buildId}\u0000${effectiveRow?.key ?? ''}`;
   return `pob-popover-${name}-${Array.from(raw, (char) => char.charCodeAt(0).toString(36)).join('')}`;
-}
-
-function blurTarget(event: Event): void {
-  (event.target as HTMLInputElement).blur();
 }
 
 function mutateDraft(update: (draft: EntrySearchSelection) => EntrySearchSelection): void {
@@ -500,87 +431,6 @@ function clearBounds(): void {
         </template>
       </ItemPreviewHeader>
 
-      <!-- 工具列：搜尋、存回條件與還原 -->
-      <div
-        v-if="canSearch || showFindSimilar || effectiveRow.searchCustomized || isDraftModified"
-        :class="PREVIEW_TOOLBAR_CLASS"
-      >
-        <Button
-          v-if="canSearch"
-          variant="secondary"
-          size="sm"
-          class="border-transparent px-[var(--pxd-space-sm)] shadow-none"
-          data-pob-build-popover-search
-          :title="t('pobBuild.searchTitle')"
-          @click="emit('open-search', 'current', effectiveRow)"
-        >
-          <Search aria-hidden="true" />
-          {{ t('pobBuild.searchCurrentBtn') }}
-        </Button>
-        <Button
-          v-if="canSearch"
-          variant="ghost"
-          size="icon-sm"
-          class="shrink-0 text-foreground/80"
-          data-pob-build-popover-new-tab
-          :title="t('pobBuild.openNewTabTitle')"
-          :aria-label="t('pobBuild.openNewTabTitle')"
-          @click="emit('open-search', 'new-tab', effectiveRow)"
-        >
-          <ExternalLink aria-hidden="true" />
-          <span class="sr-only">{{ t('pobBuild.openNewTabTitle') }}</span>
-        </Button>
-        <Button
-          v-if="showFindSimilar"
-          variant="ghost"
-          size="icon-sm"
-          class="shrink-0 text-foreground/80"
-          data-pob-build-popover-similar
-          :title="t('similarSearch.buttonTitle')"
-          :aria-label="t('similarSearch.buttonTitle')"
-          @click="openSimilar"
-        >
-          <Sparkles aria-hidden="true" />
-          <span class="sr-only">{{ t('similarSearch.buttonTitle') }}</span>
-        </Button>
-        <Button
-          v-if="isDraftModified"
-          variant="outline"
-          size="sm"
-          class="ml-auto border-primary/50 bg-primary/10 px-[var(--pxd-space-sm)] text-primary shadow-none"
-          data-pob-build-save-selection
-          :title="t('pobBuild.mods.saveSelectionTitle')"
-          @click="emit('save-draft')"
-        >
-          <Save aria-hidden="true" />
-          {{ t('pobBuild.mods.saveSelection') }}
-        </Button>
-        <Button
-          v-if="isDraftModified"
-          variant="ghost"
-          size="icon-sm"
-          class="shrink-0"
-          data-pob-build-discard-draft
-          :title="t('searchPreview.action.resetTuneTitle')"
-          :aria-label="t('searchPreview.action.resetTune')"
-          @click="emit('discard-draft')"
-        >
-          <RotateCcw aria-hidden="true" />
-          <span class="sr-only">{{ t('searchPreview.action.resetTune') }}</span>
-        </Button>
-        <Button
-          v-else-if="effectiveRow.searchCustomized"
-          variant="ghost"
-          size="sm"
-          class="ml-auto px-[var(--pxd-space-sm)]"
-          data-pob-build-reset-search
-          @click="emit('reset-search')"
-        >
-          <RotateCcw aria-hidden="true" />
-          {{ t('pobBuild.mods.reset') }}
-        </Button>
-      </div>
-
       <!-- 內容捲動區 -->
       <div
         class="min-h-0 flex-1 overflow-y-auto pxd-scrollbar p-[var(--pxd-pane-padding)] flex flex-col gap-[var(--pxd-space-md)]"
@@ -630,105 +480,14 @@ function clearBounds(): void {
           {{ t('pobBuild.mods.overrideNotice') }}
         </p>
 
-        <!-- 寶石條件：等級與品質下限（預設為 PoB 的數值） -->
-        <div
+        <PobGemFilters
           v-if="isGem"
-          data-pob-build-gem-filters
-          class="flex flex-col gap-[var(--pxd-space-xs)]"
-        >
-          <span class="text-[length:var(--pxd-font-section-title)] font-semibold text-foreground">
-            {{ t('pobBuild.gemFilters.title') }}
-          </span>
-          <div
-            :class="[
-              PREVIEW_CARD_CLASS,
-              'grid grid-cols-[auto_1fr_auto] items-center gap-x-[var(--pxd-space-md)] gap-y-[var(--pxd-space-sm)] p-[var(--pxd-space-sm)]',
-            ]"
-          >
-            <label
-              :for="controlId('gem-level')"
-              class="text-[length:var(--pxd-font-secondary)] text-muted-foreground"
-              >{{ t('pobBuild.gemFilters.level') }}</label
-            >
-            <Input
-              :id="controlId('gem-level')"
-              size="sm"
-              type="number"
-              min="0"
-              :max="MAX_GEM_LEVEL"
-              step="1"
-              data-pob-build-gem-level
-              :disabled="effectiveRow.searchOverride"
-              :class="PREVIEW_BOUND_INPUT_CLASS"
-              :placeholder="t('pobBuild.gemFilters.any')"
-              :model-value="gemBoundDrafts.gemLevel"
-              @update:model-value="onGemBoundInput('gemLevel', $event)"
-              @change="commitGemBound('gemLevel', $event)"
-              @blur="commitGemBound('gemLevel', $event)"
-              @keydown.enter.prevent="blurTarget"
-            />
-            <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums">
-              {{ t('pobBuild.gemFilters.pob', { value: effectiveRow.level ?? 1 }) }}
-            </span>
-            <label
-              :for="controlId('gem-quality')"
-              class="text-[length:var(--pxd-font-secondary)] text-muted-foreground"
-              >{{ t('pobBuild.gemFilters.quality') }}</label
-            >
-            <Input
-              :id="controlId('gem-quality')"
-              size="sm"
-              type="number"
-              min="0"
-              :max="MAX_GEM_QUALITY"
-              step="1"
-              data-pob-build-gem-quality
-              :disabled="effectiveRow.searchOverride"
-              :class="PREVIEW_BOUND_INPUT_CLASS"
-              :placeholder="t('pobBuild.gemFilters.any')"
-              :model-value="gemBoundDrafts.gemQuality"
-              @update:model-value="onGemBoundInput('gemQuality', $event)"
-              @change="commitGemBound('gemQuality', $event)"
-              @blur="commitGemBound('gemQuality', $event)"
-              @keydown.enter.prevent="blurTarget"
-            />
-            <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums">
-              {{ t('pobBuild.gemFilters.pob', { value: `${effectiveRow.quality ?? 0}%` }) }}
-            </span>
-            <!-- PoE 2 技能寶石的輔助寶石插槽數（PoB 連了幾顆輔助寶石） -->
-            <template v-if="effectiveRow.gemSockets !== undefined">
-              <label
-                :for="controlId('gem-sockets')"
-                class="text-[length:var(--pxd-font-secondary)] text-muted-foreground"
-                >{{ t('pobBuild.gemFilters.sockets') }}</label
-              >
-              <Input
-                :id="controlId('gem-sockets')"
-                size="sm"
-                type="number"
-                min="0"
-                :max="MAX_GEM_SOCKETS"
-                step="1"
-                data-pob-build-gem-sockets
-                :disabled="effectiveRow.searchOverride"
-                :class="PREVIEW_BOUND_INPUT_CLASS"
-                :placeholder="t('pobBuild.gemFilters.any')"
-                :model-value="gemBoundDrafts.gemSockets"
-                @update:model-value="onGemBoundInput('gemSockets', $event)"
-                @change="commitGemBound('gemSockets', $event)"
-                @blur="commitGemBound('gemSockets', $event)"
-                @keydown.enter.prevent="blurTarget"
-              />
-              <span
-                class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
-              >
-                {{ t('pobBuild.gemFilters.pob', { value: effectiveRow.gemSockets }) }}
-              </span>
-            </template>
-          </div>
-        </div>
+          :row="effectiveRow"
+          :reset-key="`${open}|${buildId}|${effectiveRow.key}`"
+          @update="(field, value) => mutateDraft((draft) => ({ ...draft, [field]: value }))"
+        />
 
-        <!-- 物品條件區：搜尋方式（基底或類別）與連結數（PoB 五連以上） -->
+        <!-- 物品條件區：價格、搜尋方式（基底或類別）與連結數（PoB 五連以上） -->
         <div
           v-if="showItemFilters"
           data-pob-build-item-filters
@@ -737,6 +496,19 @@ function clearBounds(): void {
           <span class="text-[length:var(--pxd-font-section-title)] font-semibold text-foreground">
             {{ t('pobBuild.itemFilters.title') }}
           </span>
+          <div
+            v-if="showPrice"
+            :class="[
+              PREVIEW_CARD_CLASS,
+              'flex items-center gap-[var(--pxd-space-md)] p-[var(--pxd-space-sm)]',
+            ]"
+            data-pob-build-price
+          >
+            <span class="shrink-0 text-[length:var(--pxd-font-secondary)] text-muted-foreground">
+              {{ t('pobBuild.itemFilters.price') }}
+            </span>
+            <PriceRangeField :price="effectiveRow.price" :version="version" @update="setPrice" />
+          </div>
           <div
             v-if="showSearchBy"
             :class="[
@@ -828,36 +600,17 @@ function clearBounds(): void {
             <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums">
               ({{ searchedModCount }}/{{ effectiveRow.mods.length }})
             </span>
-            <div
-              v-if="hasEnabledNumericBounds"
-              class="ml-auto flex items-center gap-[var(--pxd-space-xs)]"
-            >
-              <Button
-                v-if="hasRelaxableNumericBounds"
-                variant="ghost"
-                size="sm"
-                class="h-auto px-[var(--pxd-space-xs)] py-[2px] text-[length:var(--pxd-font-caption)] text-muted-foreground hover:text-foreground"
-                data-pob-build-relax-bounds
-                :title="t('pobBuild.mods.relaxBoundsTitle')"
-                @click="relaxBounds"
-              >
-                {{ t('pobBuild.mods.relaxBounds') }}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                class="h-auto px-[var(--pxd-space-xs)] py-[2px] text-[length:var(--pxd-font-caption)] text-muted-foreground hover:text-foreground"
-                data-pob-build-clear-bounds
-                :title="t('pobBuild.mods.clearBoundsTitle')"
-                @click="clearBounds"
-              >
-                {{ t('common.clearValues') }}
-              </Button>
-            </div>
+            <PreviewBoundActions
+              class="ml-auto"
+              :can-relax="hasRelaxableNumericBounds"
+              :can-clear="hasEnabledNumericBounds"
+              @relax="relaxBounds"
+              @clear="clearBounds"
+            />
           </div>
 
           <div :class="[PREVIEW_CARD_CLASS, { 'opacity-60': effectiveRow.searchOverride }]">
-            <!-- 群組類別（且／計數，比照搜尋預覽整合在卡片標頭）與總和條件 -->
+            <!-- 群組類別（且／計數，比照書籤／歷史整合在卡片標頭）與總和條件 -->
             <div
               v-if="effectiveRow.filters.length > 0"
               :class="[
@@ -931,6 +684,8 @@ function clearBounds(): void {
               :toggle-disabled="effectiveRow.searchOverride"
               :toggle-aria-label="t('pobBuild.mods.statAria', { text: line.mod.text })"
               :bounds="line.bounds ?? null"
+              :source-value="line.sourceValue"
+              :ladder="line.ladder"
               :bounds-disabled="!line.mod.searched || effectiveRow.searchOverride"
               :dimmed="Boolean(line.key) && !line.mod.searched"
               @toggle="(checked) => setStatEnabled(line.key!, checked)"
@@ -940,6 +695,60 @@ function clearBounds(): void {
           </div>
         </div>
       </div>
+
+      <!-- 底部動作列：左側還原與存回，右側找相似與前往搜尋 -->
+      <ItemPreviewFooter
+        v-if="canSearch || showFindSimilar || effectiveRow.searchCustomized || isDraftModified"
+        :can-search="canSearch"
+        @search="(mode) => effectiveRow && emit('open-search', mode, effectiveRow)"
+      >
+        <Button
+          v-if="isDraftModified"
+          variant="ghost"
+          size="icon-sm"
+          class="shrink-0"
+          data-pob-build-discard-draft
+          :title="t('searchPreview.action.resetTuneTitle')"
+          :aria-label="t('searchPreview.action.resetTune')"
+          @click="emit('discard-draft')"
+        >
+          <RotateCcw aria-hidden="true" />
+        </Button>
+        <Button
+          v-else-if="effectiveRow.searchCustomized"
+          variant="ghost"
+          size="sm"
+          class="px-[var(--pxd-space-sm)]"
+          data-pob-build-reset-search
+          @click="emit('reset-search')"
+        >
+          <RotateCcw aria-hidden="true" />
+          {{ t('pobBuild.mods.reset') }}
+        </Button>
+        <Button
+          v-if="isDraftModified"
+          variant="outline"
+          size="sm"
+          class="border-primary/50 bg-primary/10 px-[var(--pxd-space-sm)] text-primary shadow-none"
+          data-pob-build-save-selection
+          :title="t('pobBuild.mods.saveSelectionTitle')"
+          @click="emit('save-draft')"
+        >
+          <Save aria-hidden="true" />
+          {{ t('pobBuild.mods.saveSelection') }}
+        </Button>
+        <Button
+          v-if="showFindSimilar"
+          variant="ghost"
+          size="sm"
+          class="px-[var(--pxd-space-sm)]"
+          data-pob-build-popover-similar
+          :title="t('similarSearch.buttonTitle')"
+          @click="openSimilar"
+        >
+          <Sparkles aria-hidden="true" />{{ t('similarSearch.button') }}
+        </Button>
+      </ItemPreviewFooter>
     </template>
   </ItemPreviewPopover>
 </template>

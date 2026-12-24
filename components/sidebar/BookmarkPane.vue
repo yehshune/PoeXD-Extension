@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   Bookmark as BookmarkIcon,
+  ChevronsDownUp,
   ChevronsUpDown,
   FolderPlus,
   MoreVertical,
@@ -335,16 +336,14 @@ provide(BOOKMARK_PANE_CONTEXT_KEY, {
         </Button>
         <div class="flex items-center gap-[var(--pxd-space-sm)] shrink-0">
           <Button
+            v-if="groups.length"
             variant="outline"
-            size="sm"
-            class="font-bold"
+            size="icon-sm"
             :title="isAllCollapsed ? t('common.expandAll') : t('common.collapseAll')"
             @click="toggleExpandAll"
           >
-            <ChevronsUpDown />
-            <span class="pxd-toolbar-btn-text truncate">
-              {{ isAllCollapsed ? t('common.expandAll') : t('common.collapseAll') }}
-            </span>
+            <ChevronsUpDown v-if="isAllCollapsed" />
+            <ChevronsDownUp v-else />
           </Button>
           <Button
             :variant="isSearchVisible ? 'default' : 'outline'"
@@ -505,14 +504,12 @@ provide(BOOKMARK_PANE_CONTEXT_KEY, {
             <SidebarEmptyState
               v-else-if="groups.length === 0"
               :message="t('bookmark.empty.noBookmarks')"
+              :hint="t('bookmark.empty.hint')"
               class="empty-state"
               key="empty"
             >
               <template #icon><BookmarkIcon /></template>
               <template #actions>
-                <Button variant="default" size="sm" @click="addGroup()">
-                  {{ t('bookmark.action.newFolder') }}
-                </Button>
                 <Button variant="secondary" size="sm" @click="openImportDialog">
                   {{ t('bookmark.transfer.import') }}
                 </Button>

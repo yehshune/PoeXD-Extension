@@ -312,9 +312,7 @@ describe('Bookmark transfer controls (Runtime & Shadow Root Portal Isolation)', 
 
   it('renders import bookmarks button in empty collection state and opens import dialog', async () => {
     // In empty state, empty-state container provides "匯入書籤…" button
-    const emptyImportBtn = appRoot.querySelector<HTMLButtonElement>(
-      '.empty-state button:nth-child(2)',
-    );
+    const emptyImportBtn = appRoot.querySelector<HTMLButtonElement>('.empty-state button');
     expect(emptyImportBtn).not.toBeNull();
     expect(emptyImportBtn?.textContent).toContain('匯入書籤…');
 

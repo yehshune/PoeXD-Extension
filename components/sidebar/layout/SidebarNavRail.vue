@@ -20,11 +20,13 @@ import {
   useTemplateRef,
   watch,
 } from 'vue';
-import { ChartColumn, Ellipsis, Pin, Plus, Radio, Settings } from '@lucide/vue';
+import { ChartColumn, Ellipsis, Pin, Radio, Settings } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
+import { withHotkeyHint } from '@/utils/toggle-hotkey';
+import { usePageFeatureIssues } from '../composables/usePageFeatureIssues';
 import { computeVisibleUpperCount } from './nav-rail-overflow';
 
 const props = withDefaults(
@@ -39,9 +41,12 @@ const props = withDefaults(
     marketAnalyticsEnabled: boolean;
     pinnedItemsEnabled: boolean;
     sidebarPosition?: 'left' | 'right';
+    /** 展開／收合快捷鍵，寫在關閉按鈕的提示；空字串表示沒有 */
+    toggleHotkey?: string;
   }>(),
   {
     sidebarPosition: 'left',
+    toggleHotkey: '',
   },
 );
 
@@ -52,8 +57,9 @@ const emit = defineEmits<{
   'open-live-search': [];
   'open-market-analytics': [];
   'select-primary-tab': [tab: LiveSearchPrimaryTab];
-  'open-custom-search': [];
 }>();
+
+const pageFeatureIssues = usePageFeatureIssues();
 
 const collapseSlotEl = useTemplateRef<HTMLElement>('collapseSlotEl');
 const navBodyEl = useTemplateRef<HTMLElement>('navBodyEl');
@@ -201,7 +207,7 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
         type="button"
         variant="ghost"
         size="icon-lg"
-        :title="t('sidebar.header.close')"
+        :title="withHotkeyHint(t('sidebar.header.close'), toggleHotkey)"
         :aria-label="t('sidebar.header.close')"
         data-sidebar-action="collapse"
         @click="emit('collapse')"
@@ -255,28 +261,28 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
         <Button
           v-if="showLiveSearchInRail"
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon-lg"
           :title="t('sidebar.nav.openLiveSearch')"
           :aria-label="t('sidebar.nav.openLiveSearch')"
           data-sidebar-action="open-live-search"
           @click="emit('open-live-search')"
         >
-          <Radio class="w-5 h-5 text-primary" />
+          <Radio class="w-5 h-5" />
         </Button>
 
         <!-- 開啟市集統計入口 (Action，非 pane tab) -->
         <Button
           v-if="showMarketAnalyticsInRail"
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon-lg"
           :title="t('sidebar.nav.openMarketAnalytics')"
           :aria-label="t('sidebar.nav.openMarketAnalytics')"
           data-sidebar-action="open-market-analytics"
           @click="emit('open-market-analytics')"
         >
-          <ChartColumn class="w-5 h-5 text-primary" />
+          <ChartColumn class="w-5 h-5" />
         </Button>
 
         <!-- 小視窗高度時把放不下的按鈕收進選單 Popover -->
@@ -338,7 +344,7 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
               data-sidebar-overflow-action="open-live-search"
               @click="runOverflowAction('open-live-search')"
             >
-              <Radio class="shrink-0 text-primary" aria-hidden="true" />
+              <Radio class="shrink-0" aria-hidden="true" />
               <span class="truncate">{{ t('sidebar.nav.openLiveSearch') }}</span>
             </Button>
             <Button
@@ -350,13 +356,13 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
               data-sidebar-overflow-action="open-market-analytics"
               @click="runOverflowAction('open-market-analytics')"
             >
-              <ChartColumn class="shrink-0 text-primary" aria-hidden="true" />
+              <ChartColumn class="shrink-0" aria-hidden="true" />
               <span class="truncate">{{ t('sidebar.nav.openMarketAnalytics') }}</span>
             </Button>
           </PopoverContent>
         </Popover>
 
-        <!-- 底部功能區：工具與資訊置於系統設定上方 -->
+        <!-- 底部功能區：功能說明置於系統設定上方 -->
         <Button
           v-if="toolsTab"
           type="button"
@@ -380,7 +386,12 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           type="button"
           variant="ghost"
           size="icon-lg"
-          :title="settingsTab.name"
+          class="relative"
+          :title="
+            pageFeatureIssues.length > 0
+              ? `${settingsTab.name} · ${t('pageHealth.title')}`
+              : settingsTab.name
+          "
           :aria-label="settingsTab.name"
           :aria-pressed="activeTab === settingsTab.id"
           :data-sidebar-tab="settingsTab.id"
@@ -389,6 +400,12 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           @click="emit('select-tab', settingsTab.id)"
         >
           <component :is="settingsTab.icon" class="w-5 h-5" />
+          <span
+            v-if="pageFeatureIssues.length > 0"
+            class="pointer-events-none absolute top-1.5 right-1.5 size-1.5 rounded-full bg-destructive"
+            data-test="page-feature-health-dot"
+            aria-hidden="true"
+          ></span>
         </Button>
       </template>
 
@@ -421,19 +438,6 @@ const runOverflowAction = (event: 'open-live-search' | 'open-market-analytics') 
           @click="emit('select-primary-tab', 'pinned-items')"
         >
           <Pin class="w-5 h-5" />
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-lg"
-          :title="t('sidebar.nav.addConnection')"
-          :aria-label="t('sidebar.nav.addConnection')"
-          data-sidebar-action="open-custom-search"
-          data-sidebar-primary-action="custom-search"
-          @click="emit('open-custom-search')"
-        >
-          <Plus class="w-5 h-5" />
         </Button>
 
         <Button

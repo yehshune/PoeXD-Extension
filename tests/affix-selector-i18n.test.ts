@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
@@ -80,6 +81,8 @@ global.fetch = vi.fn().mockImplementation(async () => ({
   json: async () => sampleModsData,
 }));
 
+useOfficialCategory('body-armour');
+
 describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingual Search', () => {
   let host: HTMLElement;
   let shadowRoot: ShadowRoot;
@@ -130,16 +133,23 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     vi.restoreAllMocks();
   });
 
+  /** 展開狀態以顯示名稱記錄，切換語言後會收合，先重新展開 */
+  const expandAll = async () => {
+    if (appRoot.querySelector('[data-column-title]')) return;
+    appRoot
+      .querySelector<HTMLButtonElement>('[data-filter-action="toggle-all-categories"]')!
+      .click();
+    await nextTick();
+  };
+
+  const columnTitles = () =>
+    Array.from(appRoot.querySelectorAll('[data-column-title]')).map((el) => el.textContent?.trim());
+
   it('reactively switches UI text in FilterPane between zh-TW, zh-CN, and en', async () => {
     setActiveDisplayLocale('zh-TW');
     await mountFilterPane();
 
-    // Check generation toggle items in zh-TW
-    const genButtons = appRoot.querySelectorAll('[role="group"] button, .controls-row button');
-    const genTexts = Array.from(genButtons).map((b) => b.textContent?.trim());
-    expect(genTexts).toContain('全部');
-    expect(genTexts).toContain('前綴');
-    expect(genTexts).toContain('後綴');
+    expect(columnTitles()).toEqual(['前綴 2', '後綴 1']);
 
     // Check search placeholder & item level label/placeholders
     const searchInput = appRoot.querySelector<HTMLInputElement>('.item-search input');
@@ -158,12 +168,9 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     // Now reactively switch to en
     setActiveDisplayLocale('en');
     await nextTick();
+    await expandAll();
 
-    const enGenButtons = appRoot.querySelectorAll('[role="group"] button, .controls-row button');
-    const enGenTexts = Array.from(enGenButtons).map((b) => b.textContent?.trim());
-    expect(enGenTexts).toContain('All');
-    expect(enGenTexts).toContain('Prefix');
-    expect(enGenTexts).toContain('Suffix');
+    expect(columnTitles()).toEqual(['Prefixes 2', 'Suffixes 1']);
     expect(searchInput?.placeholder).toBe('Search affixes');
     expect(itemLevelLabel?.textContent?.trim()).toBe('iLvl');
     expect(itemLevelMinInput?.placeholder).toBe('Min');
@@ -172,12 +179,9 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     // Switch to zh-CN
     setActiveDisplayLocale('zh-CN');
     await nextTick();
+    await expandAll();
 
-    const cnGenButtons = appRoot.querySelectorAll('[role="group"] button, .controls-row button');
-    const cnGenTexts = Array.from(cnGenButtons).map((b) => b.textContent?.trim());
-    expect(cnGenTexts).toContain('全部');
-    expect(cnGenTexts).toContain('前缀');
-    expect(cnGenTexts).toContain('后缀');
+    expect(columnTitles()).toEqual(['前缀 2', '后缀 1']);
     expect(searchInput?.placeholder).toBe('搜索词缀');
     expect(itemLevelLabel?.textContent?.trim()).toBe('物等');
     expect(itemLevelMinInput?.placeholder).toBe('下限');
@@ -209,24 +213,22 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
           h(ModItem, {
             mod: dummyModGroup,
             affinity: 'normal',
-            isExpanded: false,
-            isSelected: false,
+            isExpanded: true,
+            isSelected: true,
           });
       },
     });
     modApp.mount(modHost);
     await nextTick();
 
-    const addBtn = modHost.querySelector<HTMLButtonElement>('[data-mod-action="add-now"]');
-    expect(addBtn?.getAttribute('aria-label')).toBe('立即加入此屬性');
-    expect(addBtn?.getAttribute('title')).toBe('立即加入此屬性');
+    const addBtn = modHost.querySelector<HTMLButtonElement>('[data-mod-action="add-again"]');
+    expect(addBtn?.textContent?.trim()).toBe('再加一條');
 
     // Switch to en
     setActiveDisplayLocale('en');
     await nextTick();
 
-    expect(addBtn?.getAttribute('aria-label')).toBe('Add this stat immediately');
-    expect(addBtn?.getAttribute('title')).toBe('Add this stat immediately');
+    expect(addBtn?.textContent?.trim()).toBe('Add another');
 
     modApp.unmount();
     modHost.remove();
@@ -283,11 +285,13 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     const unmatchedItem = unmatchedBadge?.closest('.mod-item-container');
     expect(unmatchedItem).toBeTruthy();
 
-    const addBtn = unmatchedItem?.querySelector<HTMLButtonElement>('[data-mod-action="add-now"]');
+    const addBtn = unmatchedItem?.querySelector<HTMLButtonElement>(
+      '[data-mod-action="fill-search"]',
+    );
     expect(addBtn?.getAttribute('aria-label')).toBe('無官方ID，點擊將填入搜尋框');
     expect(addBtn?.getAttribute('title')).toBe('無官方ID，點擊將填入搜尋框');
 
-    // Click button to trigger FilterPane's handleAddFilter -> emitFallback
+    // Click button to trigger the search box fallback
     addBtn?.click();
     await nextTick();
 
@@ -297,39 +301,5 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     expect(eventDetail.fallbackQuery).toBe('increased local physical damage');
 
     unlisten();
-  });
-
-  it('reactively updates pending batch-selection item labels when locale switches', async () => {
-    setActiveDisplayLocale('zh-TW');
-    await mountFilterPane();
-
-    // Select the first valid mod into pending list
-    const lifeItem = Array.from(appRoot.querySelectorAll('.mod-item-container')).find(
-      (el) => !el.querySelector('[data-badge="no-official-id"]'),
-    );
-    expect(lifeItem).toBeTruthy();
-
-    const selectCheckbox = lifeItem?.querySelector<HTMLButtonElement>('.mod-select-zone button');
-    selectCheckbox?.click();
-    await nextTick();
-
-    // Verify pending item label in zh-TW
-    const pendingName = appRoot.querySelector('.selected-mod-name');
-    expect(pendingName).toBeTruthy();
-    expect(pendingName?.textContent?.trim()).toBe('+# 最大生命');
-
-    // Switch to en
-    setActiveDisplayLocale('en');
-    await nextTick();
-
-    const pendingNameEn = appRoot.querySelector('.selected-mod-name');
-    expect(pendingNameEn?.textContent?.trim()).toBe('# to maximum life');
-
-    // Switch back to zh-TW
-    setActiveDisplayLocale('zh-TW');
-    await nextTick();
-
-    const pendingNameTw = appRoot.querySelector('.selected-mod-name');
-    expect(pendingNameTw?.textContent?.trim()).toBe('+# 最大生命');
   });
 });

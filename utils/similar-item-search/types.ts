@@ -37,7 +37,15 @@ export type SimilarCountFloor = 'soft' | 'none';
 export type PropertyId = WeaponMode | 'aps' | 'crit' | 'ar' | 'ev' | 'es' | 'ward';
 
 export const DEFAULT_SIMILAR_TOLERANCE = 80;
-export const SIMILAR_TOLERANCE_BOUNDS = Object.freeze({ min: 50, max: 100 } as const);
+export const SIMILAR_TOLERANCE_BOUNDS = Object.freeze({
+  min: 50,
+  max: 100,
+} as const);
+
+export interface RollRange {
+  readonly lo: number;
+  readonly hi: number;
+}
 
 export interface DraftStat {
   /** 草稿內的穩定鍵：預設搜尋用的代碼（`explicit.stat_…`、`pseudo.…`、`implicit.stat_…`） */
@@ -52,6 +60,8 @@ export interface DraftStat {
   valueless?: boolean;
   /** 最好的階級（1 = T1）；沒有階級（工藝、固定詞綴）時省略 */
   tier?: number;
+  /** 只來自一條詞綴時，該階的官方數值範圍（絕對值）；用來分辨數值來自單一詞綴還是複合詞綴 */
+  rollRange?: RollRange;
   role: StatRole;
   domain: StatDomainChoice;
   /** 可以選的型態；只有不限時省略 */

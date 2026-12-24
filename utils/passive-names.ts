@@ -2,11 +2,9 @@
  * 從官方資料組出天賦名稱對照表（小寫英文 → 譯名），供 pobb.in 與市集結果列（星團珠寶底部天賦說明）共用。
  */
 import type { ModLinePairs } from './market-mod-lines';
+import { isRecord } from './is-record';
 
 export type PassiveTradeStatTexts = Readonly<Record<string, string | readonly string[]>>;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const ALLOCATES_FORBIDDEN_EN =
   /^Allocates (.+?) if you have the matching modifier on Forbidden (?:Flesh|Flame)$/;

@@ -3,12 +3,11 @@
  */
 import type { PoeVersion } from '../trade-context';
 import { pseudoContributions } from '../pob-shopping-list';
-import { splitStatId, withStatDomain } from '../stat-domain-order';
+import { splitStatId, statHashOf, withStatDomain } from '../stat-domain-order';
 import { catalystAffects, type CatalystQuality, type StatTagsLookup } from './catalyst';
 import { hasStructuredMods, readSourceLines, type SourceLine } from './source-lines';
 import { statThresholdFor } from './threshold';
 import type { DraftStat, StatDomainChoice } from './types';
-import { statHashOf } from './guards';
 
 /** 預設當參考的最差階級（含） */
 export const REFERENCE_TIER_LIMIT: Readonly<Record<PoeVersion, number>> = { poe1: 3, poe2: 3 };
@@ -146,6 +145,7 @@ function toDraftStat(key: string, parts: readonly Contribution[], tolerance: num
   const baseline = roundValue(parts.reduce((sum, part) => sum + part.baseline, 0));
   const tiers = parts.flatMap((part) => (part.line.tier !== undefined ? [part.line.tier] : []));
   const pseudo = parts[0].pseudo;
+  const rollRange = !pseudo && parts.length === 1 ? parts[0].line.rollRange : undefined;
   const valueless = !pseudo && parts.every((part) => part.line.valueless === true);
   const domains = pseudo ? undefined : domainsOf(parts);
   const crafted = parts.some((part) => part.line.category === 'crafted');
@@ -156,6 +156,7 @@ function toDraftStat(key: string, parts: readonly Contribution[], tolerance: num
     value,
     ...(valueless ? { valueless: true } : {}),
     ...(tiers.length > 0 ? { tier: Math.min(...tiers) } : {}),
+    ...(rollRange ? { rollRange } : {}),
     role: parts.some((part) => part.qualifies) ? 'reference' : 'ignored',
     domain: 'any',
     ...(domains ? { domains } : {}),

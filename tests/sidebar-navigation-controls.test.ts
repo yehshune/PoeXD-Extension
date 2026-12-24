@@ -8,6 +8,7 @@ import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import { getPoeVersion } from '@/utils/trade-context';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
 import { SIDEBAR_MODULE_PREFERENCE_KEYS } from '@/utils/sidebar-modules';
+import { resolveMaxSidebarWidth } from '@/utils/preferences-contract';
 
 const sidebarSource = readFileSync('components/Sidebar.vue', 'utf8');
 const navRailSource = readFileSync('components/sidebar/layout/SidebarNavRail.vue', 'utf8');
@@ -72,9 +73,9 @@ vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
   }),
 }));
 
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
   default: defineComponent({
-    name: 'ToolsPane',
+    name: 'FeatureGuidePane',
     setup() {
       paneMountCounts.tools++;
       onUnmounted(() => {
@@ -166,6 +167,7 @@ describe('Sidebar Navigation Controls Migration', () => {
   let app: any;
 
   beforeEach(() => {
+    window.sessionStorage.clear();
     mockStorage = {};
     activeMockPreferences = {
       sidebarPosition: 'left',
@@ -181,10 +183,8 @@ describe('Sidebar Navigation Controls Migration', () => {
   });
 
   afterEach(() => {
-    if (app) {
-      app.unmount();
-      app = null;
-    }
+    app?.unmount();
+    app = null;
     container.remove();
     document.body.innerHTML = '';
   });
@@ -313,7 +313,7 @@ describe('Sidebar Navigation Controls Migration', () => {
       expect(settingsTab?.getAttribute('title')).toBe('系統設定');
     });
 
-    it('B3. pushes Tools & Info and Settings tabs to bottom utility area via mt-auto with Settings as bottom-most', async () => {
+    it('B3. pushes Feature Guide and Settings tabs to bottom utility area via mt-auto with Settings as bottom-most', async () => {
       await mountSidebar();
 
       const bookmarkTab = container.querySelector('[data-sidebar-tab="bookmark"]');
@@ -333,7 +333,7 @@ describe('Sidebar Navigation Controls Migration', () => {
       const navButtons = Array.from(
         container.querySelectorAll('.sidebar-nav button[data-sidebar-tab]'),
       );
-      expect(navButtons.length).toBe(8);
+      expect(navButtons.length).toBe(7);
       expect(navButtons[navButtons.length - 1]).toBe(settingsTab);
       expect(navButtons[navButtons.length - 2]).toBe(toolsTab);
 
@@ -359,9 +359,9 @@ describe('Sidebar Navigation Controls Migration', () => {
       // Action semantic contract: MUST NOT have aria-pressed
       expect(actionBtn?.hasAttribute('aria-pressed')).toBe(false);
 
-      // Template presentation: outline variant and divider separation
+      // Template presentation: same quiet variant as the tabs, separated by the divider
       expect(navRailSource).toMatch(
-        /<div[\s\S]*?class="nav-divider[\s\S]*?<Button[\s\S]*?variant="outline"[\s\S]*?data-sidebar-action="open-live-search"/,
+        /<div[\s\S]*?class="nav-divider[\s\S]*?<Button[\s\S]*?variant="ghost"[\s\S]*?data-sidebar-action="open-live-search"/,
       );
     });
 
@@ -391,14 +391,12 @@ describe('Sidebar Navigation Controls Migration', () => {
       const placeholder = expandBtn?.querySelector('[data-sidebar-brand-placeholder]');
       expect(placeholder).not.toBeNull();
 
-      // 平時露出的貼邊耳只有 grip 箭頭；完整把手為 [placeholder][arrow]
-      const gripChevron = expandBtn?.querySelector('.pxd-collapsed-tab-grip svg');
-      expect(gripChevron).not.toBeNull();
+      // 平時露出的貼邊耳只有品牌圖示；沒有快捷鍵時完整把手為 [placeholder][arrow]
+      expect(expandBtn?.querySelector('.pxd-collapsed-tab-grip [role="img"]')).not.toBeNull();
       const svgs = [...(expandBtn?.querySelectorAll(':scope > svg') ?? [])];
       expect(svgs).toHaveLength(2);
       expect(svgs[0]).toBe(placeholder);
-      // Left position rotates chevrons 180
-      expect(gripChevron?.classList.contains('rotate-180')).toBe(true);
+      // Left position rotates the chevron 180
       expect(svgs[1]?.classList.contains('rotate-180')).toBe(true);
     });
 
@@ -548,7 +546,7 @@ describe('Sidebar Navigation Controls Migration', () => {
       expect(container.querySelector<HTMLElement>('[data-test="tools-pane"]')).toBeNull();
     });
 
-    it('H2. switches to Tools & Info tab and updates aria-pressed and pane visibility', async () => {
+    it('H2. switches to Feature Guide tab and updates aria-pressed and pane visibility', async () => {
       await mountSidebar();
 
       const expandBtn = container.querySelector<HTMLElement>('[data-sidebar-action="expand"]');
@@ -775,34 +773,16 @@ describe('Sidebar Navigation Controls Migration', () => {
         sidebarWidth: 500,
       });
 
-      // Test bounds: drag way beyond 800
       updatePreferencesSpy.mockClear();
       resizeHandle?.dispatchEvent(new MouseEvent('mousedown', { clientX: 500, bubbles: true }));
       window.dispatchEvent(new MouseEvent('mousemove', { clientX: -500 })); // huge left drag
       window.dispatchEvent(new MouseEvent('mouseup'));
 
       expect(updatePreferencesSpy).toHaveBeenCalledWith({
-        sidebarWidth: 800,
+        sidebarWidth: resolveMaxSidebarWidth(window.innerWidth),
       });
 
       cleanupRightPreview();
-    });
-  });
-
-  describe('Header version rendering', () => {
-    it('renders the version from chrome.runtime.getManifest and omits it when unavailable', async () => {
-      const { container: withoutManifest } = await mountSidebar();
-      expect(withoutManifest.querySelector('.app-version')).toBeNull();
-      app.unmount();
-      app = null;
-
-      (globalThis as any).chrome.runtime.getManifest = vi.fn(() => ({ version: '1.4.0' }));
-      try {
-        const { container: withManifest } = await mountSidebar();
-        expect(withManifest.querySelector('.app-version')?.textContent?.trim()).toBe('v1.4.0');
-      } finally {
-        delete (globalThis as any).chrome.runtime.getManifest;
-      }
     });
   });
   describe('Sidebar Modules', () => {
@@ -833,7 +813,6 @@ describe('Sidebar Navigation Controls Migration', () => {
         'bookmark',
         'stat-group-template',
         'pinned-items',
-        'result-board',
         'tools',
         'settings',
       ]);

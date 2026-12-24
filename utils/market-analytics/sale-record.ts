@@ -6,6 +6,7 @@
  */
 import type { PoeVersion } from '../trade-context';
 import type { TradeRealmId } from '../trade-realms';
+import { isRecord } from '../is-record';
 
 /** 頁面無法辨識登入帳號時的明確分區，之後可合併進已辨識的帳號 */
 export const UNIDENTIFIED_ACCOUNT = '__unidentified__';
@@ -67,9 +68,6 @@ export interface ParsedSaleEntry {
   readonly item: Readonly<Record<string, unknown>>;
   readonly price: SalePrice | null;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function normalizeLeague(league: unknown): string | undefined {
   if (typeof league !== 'string') return undefined;

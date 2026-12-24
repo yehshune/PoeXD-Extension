@@ -7,6 +7,7 @@
 import type { TradeResultEntry } from '@/utils/trade-result-cache';
 import type { SearchResultSummary } from './board-events';
 import { toBoardEntry, type BoardEntry } from './board-entry';
+import { isRecord } from '@/utils/is-record';
 
 export interface BoardLedger {
   searchId: string;
@@ -14,9 +15,6 @@ export interface BoardLedger {
   /** 格式不符、無法放進看板的結果 id（同一筆重複送來只算一次） */
   skippedIds: readonly string[];
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function createLedger(searchId: string): BoardLedger {
   return { searchId, entries: [], skippedIds: [] };
@@ -76,6 +74,12 @@ export interface BoardState {
   searchId: string;
   /** 官方 search 回應的摘要；沒觀察到時為 undefined */
   summary?: SearchResultSummary;
+  /** 「接續下一批」接到官方清單後面的筆數 */
+  appendedCount?: number;
+  /** 其中為了看某位賣家而加入的筆數；不算進「接續下一批」的上限 */
+  queuedCount?: number;
+  /** 為了看某位賣家而插隊載入的結果；它們不照搜尋的排序 */
+  queuedIds?: ReadonlySet<string>;
   ledger: BoardLedger;
   hiddenAccounts: ReadonlySet<string>;
   /** 以結果 id 為 key */
@@ -87,6 +91,14 @@ export interface BoardState {
   startedAt: number;
   /** 通貨代碼 → 圖示；從官方結果列學到，換搜尋時保留 */
   currencies: Readonly<Record<string, CurrencyDisplay>>;
+}
+
+/** 官方清單列出的筆數（含接續的部分）；沒觀察到 search 回應時為 undefined */
+export function listedResultCount(
+  state: Pick<BoardState, 'summary' | 'appendedCount'>,
+): number | undefined {
+  if (!state.summary) return undefined;
+  return state.summary.resultCount + (state.appendedCount ?? 0);
 }
 
 /** 一次搜尋的識別：同條件重新搜尋時 searchId 不變，需搭配開始時間 */
@@ -161,6 +173,23 @@ export class ResultBoardSession {
     if (ledger !== this.state.ledger) this.commit({ ...this.state, ledger });
   }
 
+  /** 官方清單接上了更多結果：仍是同一次搜尋，篩選與標記都保留 */
+  extendListed(searchId: string, count: number): void {
+    if (count <= 0 || searchId !== this.state.searchId) return;
+    this.commit({ ...this.state, appendedCount: (this.state.appendedCount ?? 0) + count });
+  }
+
+  /** 某位賣家的結果排到下一批載入，其中 `added` 筆原本不在清單裡 */
+  queueListed(searchId: string, added: number, ids: readonly string[]): void {
+    if (ids.length === 0 || searchId !== this.state.searchId) return;
+    this.commit({
+      ...this.state,
+      appendedCount: (this.state.appendedCount ?? 0) + added,
+      queuedCount: (this.state.queuedCount ?? 0) + added,
+      queuedIds: new Set([...(this.state.queuedIds ?? []), ...ids]),
+    });
+  }
+
   /** 記下新看到的通貨圖示（已知的不覆蓋） */
   learnCurrencies(found: Readonly<Record<string, CurrencyDisplay>>): void {
     const added = Object.entries(found).filter(
@@ -179,13 +208,6 @@ export class ResultBoardSession {
       ...this.state,
       hiddenAccounts: new Set([...this.state.hiddenAccounts, account]),
     });
-  }
-
-  showSeller(account: string): void {
-    if (!this.state.hiddenAccounts.has(account)) return;
-    const next = new Set(this.state.hiddenAccounts);
-    next.delete(account);
-    this.commit({ ...this.state, hiddenAccounts: next });
   }
 
   showAllSellers(): void {

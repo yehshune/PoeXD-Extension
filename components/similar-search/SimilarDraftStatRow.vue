@@ -21,7 +21,7 @@ import {
   toStatDomainKey,
 } from '@/utils/stat-domain';
 import type { PoeVersion } from '@/utils/trade-context';
-import SimilarTierSelect from './SimilarTierSelect.vue';
+import StatTierSelect from '@/components/sidebar/item-preview/StatTierSelect.vue';
 import {
   formatOptionalNumber,
   parseDraftNumberInput,
@@ -177,10 +177,7 @@ function blurTarget(event: Event): void {
       @update:model-value="(value) => emit('toggle', value === true)"
     />
 
-    <div
-      class="flex min-w-0 items-center gap-[var(--pxd-space-xs)]"
-      :class="isIgnored ? 'opacity-60' : ''"
-    >
+    <div class="flex min-w-0 items-center gap-[var(--pxd-space-xs)]">
       <StatDomainMenu
         v-if="canSwitchDomain"
         data-stat-domain-trigger
@@ -228,7 +225,7 @@ function blurTarget(event: Event): void {
       >{{ stat.valueless ? '' : stat.value }}</span
     >
 
-    <SimilarTierSelect
+    <StatTierSelect
       :ladder="ladder"
       :source-tier="stat.tier"
       :threshold="stat.threshold"

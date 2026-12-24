@@ -2,6 +2,7 @@ import { computed, readonly, watch, type Ref, type ShallowRef } from 'vue';
 import type {
   OfficialSecondaryPopoverView,
   OfficialSellerCountPopoverView,
+  OfficialSellerStripLoad,
   OfficialSellerStripView,
 } from '@/components/result-board-overlay/quick-filter-overlay-context';
 import type {
@@ -22,6 +23,7 @@ import {
 import type { LoaderState } from '@/utils/result-board/board-loader';
 import { boardSearchKey, type BoardState } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
+import type { BoardContinuation } from './continuation';
 import type { ResultBoardWorkspaceHost } from './host';
 import type { BoardProjection } from './projection';
 
@@ -33,14 +35,17 @@ export interface OfficialCoordinatorInput {
   loader: Readonly<Ref<LoaderState>>;
   travelStates: Readonly<Ref<TravelStateMap>>;
   similarBatchActive: Readonly<Ref<boolean>>;
+  /** 找大量賣家正在使用官方額度：載入與接續先停用 */
+  sellerBusy: Readonly<Ref<boolean>>;
   /** 目前開啟的官方快速篩選面板（由 Workspace 持有，投影是否啟用也看它） */
   openPanel: ShallowRef<QuickFilterKind | null>;
   projection: BoardProjection;
+  continuation: BoardContinuation;
   selectPreset: (preset: BoardLoadPreset) => void;
 }
 
 /**
- * 官方頁過濾協調：`officialFilterMode`（none／direct／sidebar-sync）唯一的狀態機、
+ * 官方頁過濾協調：`officialFilterMode`（none／direct）唯一的狀態機、
  * 官方結果數列快速篩選面板與內嵌賣家帶的檢視，以及按鈕徽章狀態。
  */
 export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
@@ -52,8 +57,10 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     loader,
     travelStates,
     similarBatchActive,
+    sellerBusy,
     openPanel,
     projection,
+    continuation,
   } = input;
   const { board } = host;
   const store = board.filters;
@@ -77,7 +84,6 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       conversionAvailable: view.conversionAvailable,
       hasMixedInstantBuyout: view.hasMixedInstantBuyout,
       hasSoldEntries: view.hasSoldEntries,
-      overrideAvailable: view.availableOverrideMetrics.length > 0,
     });
   });
 
@@ -94,6 +100,12 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     return true;
   }
 
+  /** 「恢復官方結果」：隱藏的賣家也要回來，否則之後再篩選會默默少掉他們的物品 */
+  function restoreAllResults(): void {
+    board.showAllSellers();
+    store.resetAllFilters();
+  }
+
   function closePanel(): void {
     openPanel.value = null;
   }
@@ -102,22 +114,24 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
   function toggleSellerFilter(): void {
     if (similarBatchActive.value) return;
     closePanel();
-    store.toggleOfficialSellerFilter();
-  }
-
-  /** 側邊欄「同步到官方結果」開關 */
-  function toggleSidebarSync(): void {
-    if (filters.value.officialFilterMode !== 'none') {
-      store.setOfficialFilterMode('none');
-      return;
-    }
-    if (!projection.view.value?.hasActiveFilters) return;
-    store.setOfficialFilterMode('sidebar-sync');
+    store.toggleSellerFilter();
   }
 
   watch(similarBatchActive, (active) => {
     if (active) closePanel();
   });
+
+  /** 內嵌賣家帶：賣家數量篩選生效且不在找相似合成批次中（ADR-0020）時顯示；橫條與賣家帶共用這個判斷 */
+  const sellerStripVisible = computed(() => !similarBatchActive.value && sellerFilterActive.value);
+
+  // 賣家面板關掉或被找相似取代後看不到結果，不再花搜尋額度
+  watch(
+    sellerStripVisible,
+    (visible) => {
+      if (!visible) board.stopSellerFinder();
+    },
+    { flush: 'sync' },
+  );
 
   // 唯一的官方過濾同步路徑：離開同步時清除一次，同步中隨投影與載入狀態更新橫條，
   // 篩選全數清空時自動退回 none（關鍵字仍在防抖輸入中則先等待）。
@@ -131,12 +145,25 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       () => filters.value.loadPreset,
       projection.canLoadMore,
       projection.listedCount,
+      continuation.state,
       () => activeSecondaryCount.value > 0,
       sellerFilterActive,
+      sellerStripVisible,
       projection.hasPendingKeyword,
+      sellerBusy,
     ],
     (
-      [currentMode, view, totalCount, searchId, running, preset, canLoadMore, listedCount],
+      [
+        currentMode,
+        view,
+        totalCount,
+        searchId,
+        running,
+        preset,
+        canLoadMore,
+        listedCount,
+        nextBatch,
+      ],
       previous,
     ) => {
       if (currentMode === 'none') {
@@ -155,15 +182,18 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
           totalCount,
           hasSecondary: activeSecondaryCount.value > 0,
           hasSeller: sellerFilterActive.value,
+          hasHiddenSellers: session.value.hiddenAccounts.size > 0,
+          sellerStripVisible: sellerStripVisible.value,
           running,
+          disabled: sellerBusy.value,
           canLoadMore,
           hasSearchId: Boolean(searchId),
           preset,
           listedCount,
-          onReset: () => store.handleOfficialBannerReset(),
+          onReset: restoreAllResults,
           onClearSecondary: () => store.resetSecondaryFilters(),
-          onClearSeller: () => store.resetSellerFilter(),
           onLoad: () => triggerBoardLoad(board, preset),
+          nextBatch: { ...nextBatch, onContinue: () => void continuation.run() },
           onStop: () => board.stopLoading(),
           onSelectPreset: input.selectPreset,
         }),
@@ -228,6 +258,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       matchedCount: view.filteredEntries.length,
       totalCount: session.value.ledger.entries.length,
       activeSecondaryCount: activeSecondaryCount.value,
+      hiddenSellerCount: session.value.hiddenAccounts.size,
     };
   });
 
@@ -245,9 +276,8 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     };
   });
 
-  /** 內嵌賣家帶：賣家數量篩選生效且不在找相似合成批次中（ADR-0020）時顯示 */
   const sellerStripView = computed<OfficialSellerStripView | null>(() => {
-    if (similarBatchActive.value || !sellerFilterActive.value) return null;
+    if (!sellerStripVisible.value) return null;
     const view = projection.view.value;
     if (!view) return null;
     const current = filters.value;
@@ -267,6 +297,22 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       unpickedIds: current.unpickedIds,
       travelStates: travelStates.value,
       hiddenSellerCount: state.hiddenAccounts.size,
+      secondaryActive: activeSecondaryCount.value > 0,
+    };
+  });
+
+  /** 賣家帶的載入列獨立計算：載入中進度變動時不必重建整條賣家帶 */
+  const sellerStripLoad = computed<OfficialSellerStripLoad | null>(() => {
+    if (!sellerStripVisible.value) return null;
+    const state = session.value;
+    return {
+      retrievedCount: state.ledger.entries.length,
+      listedCount: projection.listedCount.value,
+      running: loader.value.running,
+      canLoadMore: projection.canLoadMore.value && Boolean(state.searchId),
+      preset: filters.value.loadPreset,
+      disabled: sellerBusy.value,
+      nextBatch: continuation.state.value,
     };
   });
 
@@ -276,10 +322,15 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     showPanel,
     closePanel,
     toggleSellerFilter,
-    toggleSidebarSync,
+    restoreAllResults,
+    closeSellerRanking: () => store.resetSellerFilter(),
+    loadMore: () => triggerBoardLoad(board, filters.value.loadPreset),
+    stopLoading: () => board.stopLoading(),
+    selectLoadPreset: input.selectPreset,
     sellerFilterActive,
     secondaryView,
     sellerView,
     sellerStripView,
+    sellerStripLoad,
   };
 }

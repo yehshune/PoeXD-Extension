@@ -3,9 +3,8 @@ import { describe, expect, it, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import { provideStubFilterAffixListContext } from './helpers/context-stubs';
 import ModItem from '@/components/sidebar/ModItem.vue';
-import FilterSelectedPanel from '@/components/sidebar/FilterSelectedPanel.vue';
-import { useModSelection } from '@/components/sidebar/composables/useModSelection';
-import { useStatFilterDispatcher } from '@/components/sidebar/composables/useStatFilterDispatcher';
+import { buildAffixRows, planAdd } from '@/components/sidebar/affix-row-selection';
+import { useSearchBoxFallback } from '@/components/sidebar/composables/useSearchBoxFallback';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import type { ModGroup } from '@/components/sidebar/types';
 
@@ -104,100 +103,26 @@ describe('Partial compound mod official IDs', () => {
     app.unmount();
   });
 
-  it('FilterSelectedPanel 在待套用清單中只在無 ID 子行顯示標籤', async () => {
-    const selection = useModSelection();
-    selection.toggleModSelection(partialBondedMod, 'bonded');
-
-    const host = document.createElement('div');
-    document.body.appendChild(host);
-    const app = createApp(
-      defineComponent({
-        setup() {
-          return () =>
-            h(FilterSelectedPanel, {
-              selectedCount: selection.selectedModsMap.value.size,
-              groupedSelectedMods: selection.groupedSelectedMods.value,
-              currentTypeGroups: [partialBondedMod],
-            });
-        },
-      }),
-    );
-    app.mount(host);
-    await nextTick();
-
-    const sub0 = host.querySelector('[data-subline-index="0"]') as HTMLElement;
-    const sub1 = host.querySelector('[data-subline-index="1"]') as HTMLElement;
-    expect(sub0.dataset.sublineHasId).toBe('true');
-    expect(sub0.querySelector('[data-badge="no-official-id"]')).toBeNull();
-    expect(sub1.dataset.sublineHasId).toBe('false');
-    expect(sub1.querySelector('[data-badge="no-official-id"]')).not.toBeNull();
-
-    app.unmount();
+  it('勾選只加入有 ID 的子行，指定階級時帶該行的下限', () => {
+    const [row] = buildAffixRows([partialBondedMod]);
+    expect(planAdd(row!, 'bow', partialBondedMod.tiers[0])).toEqual([
+      expect.objectContaining({ kind: 'add', statId: 'rune.stat_3738367433', min: '8' }),
+    ]);
   });
 
-  it('單筆加入與點 Tier 時，有 ID 子行插入篩選器、無 ID 子行改填搜尋 input', () => {
-    const events: Array<{ statId: string | null; fallbackQuery?: string; min?: string }> = [];
-    const off = listenPoeEvent('poexd-add-stat-filter', (detail) => {
-      events.push(detail);
-    });
-
-    const dispatcher = useStatFilterDispatcher({
-      version: 'poe2',
-      targetGroupIndex: () => 0,
-      selectedType: () => 'bow',
-      currentTypeGroups: () => [partialBondedMod],
-      knownStats: () => ({
-        'rune.stat_3738367433': { text: '命定: 攻擊附加#至#物理傷害' },
-      }),
-    });
-
-    dispatcher.addStatFilter(partialBondedMod);
-    expect(events).toHaveLength(2);
-    expect(events[0].statId).toBe('rune.stat_3738367433');
-    expect(events[1].statId).toBeNull();
-    expect(events[1].fallbackQuery).toBeTruthy();
-
-    events.length = 0;
-    dispatcher.addTierFilter(partialBondedMod, partialBondedMod.tiers[0], 'bonded');
-    expect(events).toHaveLength(2);
-    expect(events[0].statId).toBe('rune.stat_3738367433');
-    expect(events[0].min).toBe('8');
-    expect(events[1].statId).toBeNull();
-    expect(events[1].fallbackQuery).toBeTruthy();
-
-    off();
-  });
-
-  it('批次套用時只插入有 ID 子行、略過無 ID 子行不寫入 input 並回報略過筆數', () => {
+  it('填入搜尋只處理沒有 ID 的子行', async () => {
     const events: Array<{ statId: string | null; fallbackQuery?: string }> = [];
-    const toasts: string[] = [];
-    const offAdd = listenPoeEvent('poexd-add-stat-filter', (detail) => events.push(detail));
-    const offToast = listenPoeEvent('poexd-toast', (detail) => toasts.push(detail.message));
-
-    const selection = useModSelection();
-    selection.toggleModSelection(partialBondedMod, 'bonded');
-    const batch = selection.consumeBatchSelection();
-
-    expect(batch.validItems).toHaveLength(1);
-    expect(batch.skippedCount).toBe(1);
-
-    const dispatcher = useStatFilterDispatcher({
+    const off = listenPoeEvent('poexd-add-stat-filter', (detail) => events.push(detail));
+    const { fillSearchBox } = useSearchBoxFallback({
       version: 'poe2',
-      targetGroupIndex: () => 0,
-      selectedType: () => 'bow',
-      currentTypeGroups: () => [partialBondedMod],
-      knownStats: () => ({
-        'rune.stat_3738367433': { text: '命定: 攻擊附加#至#物理傷害' },
-      }),
+      targetGroupIndex: 0,
+      selectedType: 'bow',
     });
 
-    dispatcher.dispatchBatchSelection(batch);
-    expect(events).toHaveLength(1);
-    expect(events[0].statId).toBe('rune.stat_3738367433');
-    expect(toasts).toHaveLength(1);
-    expect(toasts[0]).toContain('1');
-
-    offAdd();
-    offToast();
+    fillSearchBox(partialBondedMod);
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(events[0].statId).toBeNull();
+    expect(events[0].fallbackQuery).toContain('lightning damage');
+    off();
   });
 });

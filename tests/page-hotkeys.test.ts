@@ -1,9 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  initHotkeysAndTildeListeners,
-  type PageHotkeyOptions,
-} from '@/entrypoints/content/logic/hotkeys';
+import { initHotkeysAndTildeListeners } from '@/entrypoints/content/logic/hotkeys';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import type { PreferencesModule } from '@/utils/preferences';
 import { DEFAULT_PREFERENCES, type Preferences } from '@/utils/preferences-contract';
@@ -15,16 +12,14 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-const listen = (prefs: Partial<Preferences>, options?: PageHotkeyOptions) => {
+const listen = (prefs: Partial<Preferences>) => {
   const preferences = {
     read: () => ({ ...DEFAULT_PREFERENCES, ...prefs }),
   } as unknown as PreferencesModule;
-  stops.push(initHotkeysAndTildeListeners(preferences, options));
-  const quickOpen = vi.fn();
+  stops.push(initHotkeysAndTildeListeners(preferences));
   const toggleSidebar = vi.fn();
-  stops.push(listenPoeEvent('poexd-open-quick-open', quickOpen));
   stops.push(listenPoeEvent('poexd-toggle-sidebar', toggleSidebar));
-  return { quickOpen, toggleSidebar };
+  return { toggleSidebar };
 };
 
 const press = (init: KeyboardEventInit) => {
@@ -34,17 +29,29 @@ const press = (init: KeyboardEventInit) => {
 };
 
 describe('page hotkeys', () => {
-  it('opens Quick Open on the default Ctrl+K, even while typing in an input', () => {
-    const { quickOpen } = listen({});
+  it('shows or hides the sidebar on F2 by default, even while typing', () => {
+    const { toggleSidebar } = listen({});
+    expect(press({ key: 'F2' }).defaultPrevented).toBe(true);
+    expect(toggleSidebar).toHaveBeenCalledTimes(1);
+
     document.body.innerHTML = '<input>';
     document.querySelector('input')!.focus();
-    expect(press({ key: 'k', ctrlKey: true }).defaultPrevented).toBe(true);
-    expect(quickOpen).toHaveBeenCalledTimes(1);
+    expect(press({ key: 'F2' }).defaultPrevented).toBe(true);
+    expect(toggleSidebar).toHaveBeenCalledTimes(2);
   });
 
-  it('leaves showing or hiding the sidebar unbound by default', () => {
+  it('runs a hotkey once while it is held down', () => {
     const { toggleSidebar } = listen({});
-    expect(press({ key: 's', altKey: true }).defaultPrevented).toBe(false);
+    press({ key: 'F2' });
+    expect(press({ key: 'F2', repeat: true }).defaultPrevented).toBe(true);
+    expect(toggleSidebar).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps F2 on the action the user already bound it to', () => {
+    const { toggleSidebar } = listen({ hotkeyFocus: 'F2' });
+    document.body.innerHTML = '<div class="search-left"><input></div>';
+    press({ key: 'F2' });
+    expect(document.activeElement).toBe(document.querySelector('.search-left input'));
     expect(toggleSidebar).not.toHaveBeenCalled();
   });
 
@@ -60,30 +67,34 @@ describe('page hotkeys', () => {
     expect(plain.toggleSidebar).not.toHaveBeenCalled();
   });
 
-  it('does nothing when page hotkeys are off or a hotkey is cleared', () => {
-    const off = listen({ enableHotkeys: false, hotkeyToggleSidebar: 'Alt+s' });
-    press({ key: 'k', ctrlKey: true });
-    press({ key: 's', altKey: true });
-    expect(off.quickOpen).not.toHaveBeenCalled();
-    expect(off.toggleSidebar).not.toHaveBeenCalled();
-    stops.splice(0).forEach((stop) => stop());
-
-    const cleared = listen({ hotkeyQuickOpen: '' });
-    press({ key: 'k', ctrlKey: true });
-    expect(cleared.quickOpen).not.toHaveBeenCalled();
+  it('triggers a modifier hotkey even while typing in an input', () => {
+    const { toggleSidebar } = listen({ hotkeyToggleSidebar: 'Alt+s' });
+    document.body.innerHTML = '<input>';
+    document.querySelector('input')!.focus();
+    expect(press({ key: 's', altKey: true }).defaultPrevented).toBe(true);
+    expect(toggleSidebar).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps a search hotkey the user had already bound to Ctrl+K before Quick Open existed', () => {
-    const { quickOpen } = listen({ hotkeyFocus: 'Ctrl+k' });
+  it('focuses the search input on hotkeyFocus, and ignores it when cleared', () => {
+    listen({});
     document.body.innerHTML = '<div class="search-left"><input></div>';
-    press({ key: 'k', ctrlKey: true });
-    expect(quickOpen).not.toHaveBeenCalled();
+    expect(press({ key: '/' }).defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(document.querySelector('.search-left input'));
+
+    stops.splice(0).forEach((stop) => stop());
+    (document.activeElement as HTMLElement)?.blur();
+
+    listen({ hotkeyFocus: '' });
+    expect(press({ key: '/' }).defaultPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(document.querySelector('.search-left input'));
   });
 
-  it('leaves Ctrl+K to the browser where Quick Open is not available', () => {
-    const { quickOpen } = listen({}, { isQuickOpenAvailable: () => false });
-    expect(press({ key: 'k', ctrlKey: true }).defaultPrevented).toBe(false);
-    expect(quickOpen).not.toHaveBeenCalled();
+  it('does nothing when page hotkeys are off', () => {
+    const off = listen({ enableHotkeys: false, hotkeyToggleSidebar: 'Alt+s' });
+    document.body.innerHTML = '<div class="search-left"><input></div>';
+    press({ key: '/' });
+    press({ key: 's', altKey: true });
+    expect(document.activeElement).not.toBe(document.querySelector('.search-left input'));
+    expect(off.toggleSidebar).not.toHaveBeenCalled();
   });
 });

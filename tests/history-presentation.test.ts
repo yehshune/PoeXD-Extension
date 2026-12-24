@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildGroupedHistoryViews,
   deriveHistoryCriteriaHint,
   deriveHistoryCriteriaHintsBatch,
   extractTradeLeagueFromUrl,
@@ -8,6 +9,7 @@ import {
   groupHistoryEntriesByTime,
   isCurrentHistoryEntry,
   isLiveTradeSearchUrl,
+  parseHistoryUrlMeta,
 } from '@/components/sidebar/history-presentation';
 import { encodeQueryToGzipBase64Url } from '@/utils/trade-url-codec';
 import {
@@ -129,7 +131,7 @@ describe('history-presentation helpers', () => {
     });
     const url = `https://www.pathofexile.com/trade/search/Standard/${hash}`;
     const hint = await deriveHistoryCriteriaHint(url, 'poe1');
-    expect(hint).toContain('≤ 50 divine');
+    expect(hint).toContain('≤ 50 神聖石');
     expect(hint).toContain('≥ 80');
   });
 
@@ -165,7 +167,7 @@ describe('history-presentation helpers', () => {
       ],
       'poe1',
     );
-    expect(batch[url1]).toBe('≤ 20 chaos');
+    expect(batch[url1]).toBe('≤ 20 混沌石');
     expect(batch[url2]).toBe('Hubris Circlet');
     expect(batch[legacyUrl]).toBe('');
   });
@@ -278,5 +280,36 @@ describe('restore-history-entry command', () => {
     const after = await mod.read({ type: 'get-history-view', gameVersion: 'poe1' });
     expect(after.ok && after.value).toHaveLength(1);
     expect(after.ok && after.value[0].name).toBe('Bookmarked Entry');
+  });
+});
+
+describe('history rows without a name', () => {
+  const url = 'https://www.pathofexile.com/trade/search/Standard/xyz';
+  const buildRow = (name: string, matched?: { name: string }) => {
+    const entry = makeEntry({ id: 'h', name, url });
+    return buildGroupedHistoryViews({
+      version: 'poe1',
+      groups: [{ key: 'today', entries: [entry] }],
+      getUrlMeta: parseHistoryUrlMeta,
+      matchedById: new Map([['h', matched]]),
+      disambiguationIds: new Set(['h']),
+      criteriaHintByUrl: { [url]: '胸甲 · 智慧 ≥ 25' },
+      currentPageMeta: parseHistoryUrlMeta(''),
+    })[0].rows[0];
+  };
+
+  it('shows the criteria as the name instead of repeating them below', () => {
+    expect(buildRow('未命名搜尋')).toMatchObject({
+      name: '胸甲 · 智慧 ≥ 25',
+      criteriaHint: '',
+    });
+    expect(buildRow('未命名搜尋', { name: '未命名網頁' }).name).toBe('胸甲 · 智慧 ≥ 25');
+  });
+
+  it('keeps names given by the user and shows criteria as the second line', () => {
+    expect(buildRow('潛能之戒')).toMatchObject({
+      name: '潛能之戒',
+      criteriaHint: '胸甲 · 智慧 ≥ 25',
+    });
   });
 });

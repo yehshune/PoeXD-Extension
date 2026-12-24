@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * PoE 2 符文覆寫（Rune Override）精簡列摘要（供釘選物品列與搜尋結果看板列共用）。
+ * PoE 2 符文覆寫（Rune Override）精簡列摘要（供釘選物品列使用）。
  */
 import { Lock } from '@lucide/vue';
 import type { NormalizedOverrideSummary } from '@/utils/poe2-item-normalizer';

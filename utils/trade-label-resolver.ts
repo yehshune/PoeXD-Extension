@@ -47,6 +47,7 @@ import poe1ZhCn from '../public/json/poe1/locales/zh-CN/trade-filters.json';
 import poe2En from '../public/json/poe2/locales/en/trade-filters.json';
 import poe2ZhTw from '../public/json/poe2/locales/zh-TW/trade-filters.json';
 import poe2ZhCn from '../public/json/poe2/locales/zh-CN/trade-filters.json';
+import { isRecord } from '@/utils/is-record';
 
 // ───────────────────────────── 資料形狀 ─────────────────────────────
 
@@ -87,9 +88,6 @@ interface StatShard {
   readonly stats: StatTexts;
   readonly labels: StatDomainLabels;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // ───────────────────────────── 即時市集資料 ─────────────────────────────
 
@@ -508,6 +506,17 @@ export function translateFilterGroup(groupKey: string, version: PoeVersion = 'po
     if (text) return cleanFilterLabel(text);
   }
   return groupKey;
+}
+
+/**
+ * 篩選欄位可選的官方選項 id：頁面自己載入的資料優先（該伺服器實際有的選項），沒有時用國際服的
+ * 清單。id 與語系無關，所以不經語系閘門；市集漢化的快取來自別的伺服器，不能拿來列選項。
+ */
+export function tradeFilterOptionIds(fieldKey: string, version: PoeVersion = 'poe1'): string[] {
+  const options =
+    pageSnapshots.value[version]?.filters?.options?.[fieldKey] ??
+    BUNDLED_FILTERS[version].en.options?.[fieldKey];
+  return Object.keys(options ?? {});
 }
 
 function lookupOptionInSource(

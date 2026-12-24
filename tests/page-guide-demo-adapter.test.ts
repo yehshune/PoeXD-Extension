@@ -12,7 +12,6 @@ import {
 } from '@/entrypoints/main-world/category-binding-manager';
 import { createMainWorldSearchForm } from '@/entrypoints/main-world/main-world-search-form';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
-import { findFirstTierSlotKey } from '@/utils/page-guide-demo-state';
 import { setupTestMainWorldBridge } from './helpers/main-world-bridge-harness';
 
 vi.mock('@/entrypoints/main-world/poe-runtime-reader', () => ({
@@ -99,13 +98,11 @@ describe('createPageGuideDemo', () => {
       type: 'and',
       filters: [{ id: 'explicit.stat_3299347043', value: {}, disabled: false }],
     });
-    expect(demo.isActive()).toBe(true);
 
     demo.restore();
     expect(store._withCommit).toHaveBeenCalled();
     expect(store.state.persistent.stats).toEqual([]);
     expect(store.commit).not.toHaveBeenCalledWith('save', expect.anything());
-    expect(demo.isActive()).toBe(false);
   });
 
   it('keeps the first snapshot when the filter is added twice', () => {
@@ -127,14 +124,12 @@ describe('createPageGuideDemo', () => {
     demo.restore();
     expect(store.state.transient.advancedSearchHidden).toBe(true);
     expect(store.state.persistent.stats).toEqual([]);
-    expect(demo.isActive()).toBe(false);
   });
 
   it('leaves an already open panel alone', () => {
     const store = createStore(false);
     const demo = createPageGuideDemo(formFor(store).form);
     demo.showFilters();
-    expect(demo.isActive()).toBe(false);
     demo.restore();
     expect(store.commit).not.toHaveBeenCalledWith('toggleSearch', undefined);
   });
@@ -165,17 +160,6 @@ describe('createPageGuideDemo', () => {
     expect(existingFilter).toHaveProperty('poexdCategory', 'helmet');
     expect(existingFilter).toHaveProperty('poexdModGroup', 'life');
     expect(typeof (existingFilter as Record<string, unknown>).poexdBindingId).toBe('string');
-  });
-});
-
-describe('findFirstTierSlotKey', () => {
-  it('prefers the page-guide demo tier trigger over an existing filter trigger', () => {
-    document.body.innerHTML = `
-      <div class="filter"><button class="poexd-tier-trigger" data-tier-slot-key="existing"></button></div>
-      <div class="filter" data-poexd-page-guide-demo="true"><button class="poexd-tier-trigger" data-tier-slot-key="demo"></button></div>
-    `;
-    expect(findFirstTierSlotKey()).toBe('demo');
-    document.body.innerHTML = '';
   });
 });
 

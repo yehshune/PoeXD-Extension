@@ -21,32 +21,18 @@ describe('toBoardEntry', () => {
       typeLine: 'Vaal Regalia',
       baseType: 'Vaal Regalia',
       frameType: 2,
-      icon: 'https://web.poecdn.com/x.png',
       price: { amount: 5, currency: 'divine' },
       note: '~price 5 divine',
       indexedAt: Date.parse('2026-11-19T10:00:00Z'),
       instantBuyout: true,
-      seller: { account: 'Seller#0001', character: 'SellerChar', presence: 'online' },
+      seller: { account: 'Seller#0001', character: 'SellerChar' },
     });
   });
 
-  it('marks whisper-only results and reads seller presence', () => {
+  it('marks whisper-only results', () => {
     expect(toBoardEntry(rawResult({ id: 'a', instantBuyout: false }), 0)?.instantBuyout).toBe(
       false,
     );
-    expect(toBoardEntry(rawResult({ id: 'a', online: 'afk' }), 0)?.seller.presence).toBe('afk');
-    expect(toBoardEntry(rawResult({ id: 'a', online: 'offline' }), 0)?.seller.presence).toBe(
-      'offline',
-    );
-  });
-
-  it('drops an icon that is not on the official CDN', () => {
-    const raw = rawResult({ id: 'a' });
-    const entry = toBoardEntry(
-      { ...raw, item: { ...(raw.item as object), icon: 'https://evil.example/x.png' } },
-      0,
-    );
-    expect(entry?.icon).toBeUndefined();
   });
 
   it('strips PoE 2 markup from names', () => {

@@ -3,13 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import PinnedItemPane from '@/components/sidebar/pinned-items/PinnedItemPane.vue';
-import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
-import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
 import { createPinnedItemSnapshot } from '@/utils/pinned-items';
-import { TradeResultCache } from '@/utils/trade-result-cache';
 
-const { runtimeHolder, mockPinnedList } = vi.hoisted(() => ({
-  runtimeHolder: { current: undefined as ResultBoardRuntime | undefined },
+const { mockPinnedList } = vi.hoisted(() => ({
   mockPinnedList: vi.fn(),
 }));
 
@@ -30,15 +26,6 @@ vi.mock('@/utils/preferences', () => ({
     },
   })),
 }));
-
-vi.mock('@/entrypoints/content/logic/result-board-runtime', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('@/entrypoints/content/logic/result-board-runtime')>();
-  return {
-    ...actual,
-    getResultBoardRuntime: () => runtimeHolder.current!,
-  };
-});
 
 vi.mock('@/entrypoints/content/logic/result-enhancement-host-port', async (importOriginal) => {
   const actual =
@@ -91,7 +78,7 @@ function makePoe2WeaponItem() {
   };
 }
 
-describe('釘選頁與看板頁暫時停用符文覆寫', () => {
+describe('釘選頁暫時停用符文覆寫', () => {
   let container: HTMLElement;
   let unmount: (() => void) | undefined;
 
@@ -110,8 +97,6 @@ describe('釘選頁與看板頁暫時停用符文覆寫', () => {
   afterEach(() => {
     unmount?.();
     unmount = undefined;
-    runtimeHolder.current?.cleanup();
-    runtimeHolder.current = undefined;
     container.remove();
   });
 
@@ -140,55 +125,5 @@ describe('釘選頁與看板頁暫時停用符文覆寫', () => {
 
     expect(container.querySelector('[data-pinned-item-id="pin-bow-1"]')).not.toBeNull();
     expect(container.querySelector('[data-pinned-item-override]')).toBeNull();
-  });
-
-  it('看板頁在 PoE 2 武器批次下隱藏覆寫篩選鈕、篩選晶片、列摘要與覆寫排序選項', async () => {
-    const cache = new TradeResultCache();
-    const runtime = new ResultBoardRuntime(cache, document);
-    runtimeHolder.current = runtime;
-    const raw = {
-      id: 'board-bow-1',
-      item: makePoe2WeaponItem(),
-      listing: {
-        indexed: '2026-04-01T00:00:00Z',
-        price: { amount: 100, currency: 'exalted' },
-        account: { name: 'seller-1', lastCharacterName: 'Hero', online: {} },
-        fee: 1000,
-      },
-    };
-    runtime.session.setSummary({
-      searchId: 'search-poe2',
-      resultCount: 1,
-      total: 1,
-      inexact: false,
-    });
-    cache.ingestResult(
-      { ...raw, sourceSearchId: 'search-poe2' },
-      { sourceSearchId: 'search-poe2', league: 'Dawn' },
-    );
-    runtime.session.observeFetch('search-poe2');
-    // 即使底層 filter store 曾寫入覆寫門檻，也不得顯示晶片或套用過濾
-    runtime.filters.setOverrideMinText('9999', 'sidebar', 'potential_dps');
-
-    const app = createApp({
-      render: () => h(ResultBoardPane),
-    });
-    app.mount(container);
-    unmount = () => app.unmount();
-    await flush();
-
-    expect(container.querySelector('[data-board-entry-id="board-bow-1"]')).not.toBeNull();
-    expect(container.querySelector('[data-board-override-toggle]')).toBeNull();
-    expect(container.querySelector('[data-board-override-chip]')).toBeNull();
-    expect(container.querySelector('[data-board-entry-override]')).toBeNull();
-
-    // 開啟排序選單，不應出現任何 override-* 排序選項
-    container.querySelector<HTMLButtonElement>('[data-board-sort]')?.click();
-    await flush();
-    const sortModes = Array.from(document.querySelectorAll('[data-board-sort-mode]')).map((el) =>
-      el.getAttribute('data-board-sort-mode'),
-    );
-    expect(sortModes.length).toBeGreaterThan(0);
-    expect(sortModes.some((mode) => mode?.startsWith('override-'))).toBe(false);
   });
 });

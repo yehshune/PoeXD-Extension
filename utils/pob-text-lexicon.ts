@@ -9,6 +9,7 @@ import { translateModLine, type ModLinePairs } from './market-mod-lines';
 import type { PobTextLexicon } from './pob-item-text';
 import { loadPairedLineShard } from './paired-line-shards';
 import { getLocaleItemsAssetPath, type PoeVersion } from './trade-context';
+import { isRecord } from './is-record';
 
 export interface PobTextLexiconData {
   /** stat hash → [英文模板, 譯文模板] */
@@ -19,9 +20,6 @@ export interface PobTextLexiconData {
 }
 
 type Json = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'string');

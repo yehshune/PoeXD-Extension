@@ -6,6 +6,7 @@
  * - `dataUpdate:blob:<sha256>`：檔案原文（JSON 字串）。內容定址，不同發布間沒變的檔案共用。
  * - `dataUpdate:state`：上次檢查時間、已存的 blob 清單等背景自己用的狀態。
  */
+import { isRecord } from './is-record';
 
 export const DATA_UPDATE_INDEX_KEY = 'dataUpdate:index';
 export const DATA_UPDATE_STATE_KEY = 'dataUpdate:state';
@@ -29,9 +30,6 @@ export interface DataUpdateIndex {
 }
 
 export const SHA256 = /^[0-9a-f]{64}$/;
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function parseActiveBatch(value: unknown): ActiveBatch | null {
   if (!isRecord(value) || !isRecord(value.files)) return null;

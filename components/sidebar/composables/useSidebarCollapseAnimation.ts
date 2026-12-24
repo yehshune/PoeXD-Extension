@@ -95,6 +95,5 @@ export function useSidebarCollapseAnimation({
     collapseAnimation: readonly(collapseAnimation),
     showCollapsedTab,
     playCollapseAnimation,
-    finishCollapseAnimation,
   };
 }

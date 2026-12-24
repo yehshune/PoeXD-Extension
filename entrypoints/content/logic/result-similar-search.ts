@@ -21,6 +21,7 @@ import {
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
+import { createSvgIcon, type SvgIconSpec } from '@/utils/safe-dom';
 import {
   RESULT_LEFT_ACTION_BUTTON_CLASS,
   ensureResultEnhancementStyle,
@@ -36,7 +37,21 @@ import {
   RESULT_SIMILAR_BADGE_CLASS,
   RESULT_SIMILAR_BUTTON_CLASS,
   RESULT_SIMILAR_MARK_ATTR,
+  SIMILAR_ICON_PATHS,
 } from './similar-search-styles';
+
+const SIMILAR_ICON: SvgIconSpec = {
+  attrs: {
+    viewBox: '0 0 24 24',
+    width: '18',
+    height: '18',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.75',
+    'aria-hidden': 'true',
+  },
+  paths: SIMILAR_ICON_PATHS,
+};
 
 export type SimilarSearchOpener = (resultId: string, row: Element) => void;
 
@@ -105,8 +120,7 @@ export class ResultSimilarButtonAdapter {
 
   refreshLocale(): void {
     this.doc.querySelectorAll(`.${RESULT_SIMILAR_BUTTON_CLASS}`).forEach((button) => {
-      button.textContent = t('similarSearch.button');
-      button.setAttribute('title', t('similarSearch.buttonTitle'));
+      this.applyLocale(button);
     });
   }
 
@@ -124,12 +138,18 @@ export class ResultSimilarButtonAdapter {
     else this.removeInjected();
   }
 
+  private applyLocale(button: Element): void {
+    const title = t('similarSearch.buttonTitle');
+    button.setAttribute('title', title);
+    button.setAttribute('aria-label', title);
+  }
+
   private createButton(resultId: string, row: Element): HTMLButtonElement {
     const button = this.doc.createElement('button');
     button.type = 'button';
     button.className = `${RESULT_LEFT_ACTION_BUTTON_CLASS} ${RESULT_SIMILAR_BUTTON_CLASS}`;
-    button.textContent = t('similarSearch.button');
-    button.setAttribute('title', t('similarSearch.buttonTitle'));
+    button.appendChild(createSvgIcon(SIMILAR_ICON, this.doc));
+    this.applyLocale(button);
     button.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();

@@ -1,6 +1,3 @@
-import type { BookmarkClient } from '@/utils/bookmark-messaging';
-import { createChromeBookmarkClient } from '@/utils/bookmark-messaging';
-import type { BookmarkViewItem } from '@/utils/bookmark-coordinator';
 import { dispatchPoeEvent, listenPoeEvent, parsePoeFetchResponse } from '@/utils/event-contracts';
 import type { PreferencesModule } from '@/utils/preferences';
 import type { SearchRecordOutcome } from '@/utils/search-records';
@@ -8,7 +5,7 @@ import {
   createChromeSearchRecordClient,
   type SearchRecordClient,
 } from '@/utils/search-record-messaging';
-import { getTradeVersionProfile, type PoeVersion } from '@/utils/trade-context';
+import type { PoeVersion } from '@/utils/trade-context';
 import type { TradePageMode } from '@/utils/trade-page-mode';
 import { watchTradePageMode } from '@/utils/trade-page-mode';
 import {
@@ -20,16 +17,19 @@ import {
   resolveSearchQueryObservation,
   type SearchQueryObservationSource,
 } from './search-query-observation';
+import { readSelectedItemName } from './official-search-name';
 import { createSearchRecordCaptureAdapter } from './search-record-capture';
 import { isValidPoeCdnImageUrl } from '@/utils/poe-cdn-url';
 import { t } from '@/utils/i18n';
+import { isRecord } from '@/utils/is-record';
 
 export interface SearchObservationSessionDependencies {
   version: PoeVersion;
   preferences: PreferencesModule;
   consumeCriteria: (searchId: string, criteria: unknown) => void;
+  /** 成功寫入一筆搜尋紀錄 */
+  onRecorded?: () => void;
   searchRecords?: SearchRecordClient;
-  bookmarks?: BookmarkClient;
 }
 
 export async function connectSearchObservationSession(
@@ -44,12 +44,8 @@ class SearchObservationSession {
   private initialSearchIdentity?: string;
   private initialBootstrapPending = false;
   private hydratedCriteria?: unknown;
-  private autoTitleEnabled = true;
-  private bookmarks: BookmarkViewItem[] = [];
-  private bookmarkRefreshGeneration = 0;
   private captureQueue = Promise.resolve();
   private cleanups: Array<() => void> = [];
-  private detectionTimer?: ReturnType<typeof setInterval>;
   private disposed = false;
   private lastFetchedIcon?: string;
   private lastFetchedImages: string[] = [];
@@ -57,12 +53,9 @@ class SearchObservationSession {
   private pageMode: TradePageMode = 'search';
   private pageModeGeneration = 0;
   private readonly recordedLiveIdentities = new Set<string>();
-  private readonly bookmarkClient: BookmarkClient;
   private readonly capture;
 
   constructor(private readonly dependencies: SearchObservationSessionDependencies) {
-    this.bookmarkClient =
-      dependencies.bookmarks ?? createChromeBookmarkClient(dependencies.version);
     this.capture = createSearchRecordCaptureAdapter(
       dependencies.searchRecords ?? createChromeSearchRecordClient(),
     );
@@ -96,43 +89,9 @@ class SearchObservationSession {
       throw error;
     }
 
-    const updateTitle = () =>
-      this.runOptional('更新 Trade page 標題', () => this.triggerTitleUpdateWithDetection());
     this.connectOptional('訂閱 result images request', () =>
       listenPoeEvent('poexd-request-result-images', () => this.publishResultImages()),
     );
-    this.connectOptional('訂閱 search title event', () =>
-      listenPoeEvent('poexd-search-triggered', updateTitle),
-    );
-    this.connectOptional('訂閱 history title event', () =>
-      listenPoeEvent('poexd-history-changed', updateTitle),
-    );
-    this.connectOptional('訂閱 Bookmark', () =>
-      this.bookmarkClient.subscribe(() => {
-        this.requestBookmarkRefresh();
-      }),
-    );
-    this.connectOptional('訂閱自動標題 Preference', () =>
-      this.dependencies.preferences.subscribe((snapshot) => {
-        this.runOptional('套用自動標題 Preference', () =>
-          this.applyAutoTitlePreference(snapshot.enableAutoTitle),
-        );
-      }),
-    );
-    this.connectOptional('訂閱 popstate title event', () => {
-      window.addEventListener('popstate', updateTitle);
-      return () => window.removeEventListener('popstate', updateTitle);
-    });
-    this.connectOptional('訂閱 focus title event', () => {
-      window.addEventListener('focus', updateTitle);
-      return () => window.removeEventListener('focus', updateTitle);
-    });
-
-    this.runOptional('讀取自動標題 Preference', () =>
-      this.applyAutoTitlePreference(this.dependencies.preferences.read().enableAutoTitle),
-    );
-    this.requestBookmarkRefresh();
-    updateTitle();
 
     return () => this.dispose();
   }
@@ -141,8 +100,6 @@ class SearchObservationSession {
     if (this.disposed) return;
     this.disposed = true;
     this.pageModeGeneration += 1;
-    if (this.detectionTimer) clearInterval(this.detectionTimer);
-    this.detectionTimer = undefined;
     this.cleanups
       .splice(0)
       .reverse()
@@ -282,6 +239,7 @@ class SearchObservationSession {
       recordsUse && this.historyModuleEnabled()
         ? await this.capture.captureSearchUse(observation)
         : await this.capture.captureEnrichment(observation);
+    if (outcome.ok) this.dependencies.onRecorded?.();
     if (
       outcome.ok &&
       !this.disposed &&
@@ -325,56 +283,6 @@ class SearchObservationSession {
     } catch (error) {
       this.reportOptionalFailure('讀取搜尋歷史模組 Preference', error);
       return true;
-    }
-  }
-
-  private applyAutoTitlePreference(enabled: boolean) {
-    if (this.disposed) return;
-    this.autoTitleEnabled = enabled;
-    const title = document.querySelector('title');
-    if (!enabled) {
-      if (title) title.innerText = getTradeVersionProfile(this.dependencies.version).defaultTitle;
-      return;
-    }
-    this.updateTitle();
-  }
-
-  private triggerTitleUpdateWithDetection() {
-    if (this.disposed || !this.autoTitleEnabled) return;
-    if (this.detectionTimer) clearInterval(this.detectionTimer);
-    let attempts = 0;
-    this.detectionTimer = setInterval(() => {
-      if (this.disposed) return;
-      const name = this.getSearchName();
-      attempts += 1;
-      if (!name && attempts < 20) return;
-      clearInterval(this.detectionTimer);
-      this.detectionTimer = undefined;
-      this.updateTitle();
-    }, 100);
-  }
-
-  private updateTitle() {
-    if (this.disposed || !this.autoTitleEnabled) return;
-    const title = document.querySelector('title');
-    if (!title) return;
-    const bookmark = this.bookmarks.find((item) => item.url === window.location.href);
-    title.innerText = bookmark?.name || this.getSearchName() || ' ';
-  }
-
-  private requestBookmarkRefresh() {
-    const generation = ++this.bookmarkRefreshGeneration;
-    void this.refreshBookmarks(generation);
-  }
-
-  private async refreshBookmarks(generation: number) {
-    try {
-      const result = await this.bookmarkClient.readCollection();
-      if (!result.ok || this.disposed || generation !== this.bookmarkRefreshGeneration) return;
-      this.bookmarks = result.value.bookmarks;
-      this.updateTitle();
-    } catch (error) {
-      console.error('[PoeXD] 讀取 Bookmark 失敗:', error);
     }
   }
 
@@ -431,36 +339,9 @@ class SearchObservationSession {
     return parseTradeSearchUrl(window.location.href)?.searchId;
   }
 
+  /** 只用物品名稱；沒選物品時存成未命名，顯示時由搜尋條件產生標題（比單純的分類名稱完整） */
   private getSearchName(): string | null {
-    const searchInput = document.querySelector(
-      '.search-panel .search-bar .search-left input',
-    ) as HTMLInputElement | null;
-    if (searchInput?.value.trim()) return searchInput.value.trim();
-    const category = document.querySelector(
-      '.search-advanced-items .filter-group:nth-of-type(1) .filter-property:nth-of-type(1) input',
-    ) as HTMLInputElement | null;
-    const subcategory = document.querySelector(
-      '.search-advanced-items .filter-group:nth-of-type(1) .filter-property:nth-of-type(2) input',
-    ) as HTMLInputElement | null;
-    const ignored = [
-      'Any',
-      'Qualquer',
-      'Все',
-      'อะไรก็ได้',
-      'Beliebig',
-      'Tous',
-      'Cualquiera',
-      '모두',
-      '任何',
-    ];
-    const validValue = (input: HTMLInputElement | null) => {
-      const value = input?.value.trim();
-      return value && !ignored.includes(value) ? value : null;
-    };
-    const categoryValue = validValue(category);
-    const subcategoryValue = validValue(subcategory);
-    if (categoryValue && subcategoryValue) return `${categoryValue} (${subcategoryValue})`;
-    return categoryValue || subcategoryValue;
+    return readSelectedItemName() || null;
   }
 }
 
@@ -476,10 +357,6 @@ function getFetchSearchId(fetchUrl: unknown) {
 function getObservationIdentity(url: string) {
   const identity = parseTradeSearchUrl(url);
   return identity ? `${identity.gameVersion}:${identity.league}:${identity.searchId}` : url;
-}
-
-function isRecord(value: unknown): value is Record<string, any> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
 function areCriteriaEquivalent(left: unknown, right: unknown): boolean {

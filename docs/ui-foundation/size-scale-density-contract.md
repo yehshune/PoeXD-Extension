@@ -154,7 +154,7 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
 - **Scroll Ownership 涵蓋路徑**：
   1. **Internal Scroll (`SidebarPane` `scroll-mode="internal"`)**：`HistoryPane`、`StatGroupTemplatePane`、`PobBuildPane`、`PinnedItemPane` 與 `SettingsPane` 由 `SidebarPane` 的 internal scroll-content (`data-slot="sidebar-pane-scroll-content"`) 統一提供 `pb-[var(--pxd-pane-scroll-end-space)]`，使所有 internal scroll 頁面自動繼承且固定工具列不隨列表捲動。
   2. **Bookmark (External Scroll)**：Bookmark 使用 `scroll-mode="external"`，真正的 scroll viewport/content owner 為內部的 `.bookmark-accordion-list`，由其直接套用 `pb-[var(--pxd-pane-scroll-end-space)]`。
-  3. **Tools (Outer Scroll)**：`ToolsPane` 未使用 `SidebarPane`，實際 scroll owner 為 `Sidebar.vue` 的 `data-sidebar-outer-scroll` `ScrollAreaRoot` / `ScrollAreaViewport`，直接由該 outer viewport 套用 `pb-[var(--pxd-pane-scroll-end-space)]`；`.content-body` 自身作為 bounded flex container（`overflow-hidden`），不再作為 scroll owner。當切換至 `usesPaneScroll` 頁面時，outer scroll 隱藏且 `content-body` 保持 `p-0`，保證絕無 parent + child double bottom spacing。
+  3. **Tools (Outer Scroll)**：`FeatureGuidePane` 未使用 `SidebarPane`，實際 scroll owner 為 `Sidebar.vue` 的 `data-sidebar-outer-scroll` `ScrollAreaRoot` / `ScrollAreaViewport`，直接由該 outer viewport 套用 `pb-[var(--pxd-pane-scroll-end-space)]`；`.content-body` 自身作為 bounded flex container（`overflow-hidden`），不再作為 scroll owner。當切換至 `usesPaneScroll` 頁面時，outer scroll 隱藏且 `content-body` 保持 `p-0`，保證絕無 parent + child double bottom spacing。
   4. **LiveSearch Primary & Console Settings**：`LiveSearchPrimaryPane` 內部由 `[data-test="search-connections-list"]` ScrollArea 擁有捲動與 breathing room；`LiveSearchConsoleSettingsPane` 則由其根節點自身 `ScrollAreaViewport` 擁有捲動與 breathing room。
 
 ### 2.2 Scrollbar Foundation & Overlay Contract (滾動條覆蓋契約)
@@ -172,7 +172,7 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
   - **色彩**：軌道透明（`bg-transparent`），滑塊使用 Theme 語意 token `bg-border`，懸停使用 `hover:bg-muted-foreground`，圓角使用 Theme-owned `rounded-[var(--radius)]`（不受 Scale / Density 干擾）。
 - **ScrollArea Foundation 遷移範圍**：
   1. `SidebarPane` internal scroll viewport (`ScrollAreaRoot` + `ScrollAreaViewport data-slot="sidebar-pane-scroll"`，含 `HistoryPane`、`StatGroupTemplatePane`、`PobBuildPane`、`PinnedItemPane`、`SettingsPane`)
-  2. Normal 模式下的 `ToolsPane`（由 `Sidebar.vue` 外層 `data-sidebar-outer-scroll` 的 `ScrollAreaRoot` 統一擁有 scrolling）
+  2. Normal 模式下的 `FeatureGuidePane`（由 `Sidebar.vue` 外層 `data-sidebar-outer-scroll` 的 `ScrollAreaRoot` 統一擁有 scrolling）
   3. `LiveSearchConsoleSettingsPane`（元件根節點直接擁有 `ScrollAreaRoot` + `ScrollAreaViewport`，作為 `.content-body` 直屬 bounded-height 子節點）
   4. `BookmarkPane`（`.bookmark-accordion-list` 獨立作為 `ScrollAreaViewport`）
   5. `LiveSearchPrimaryPane`（`[data-test="search-connections-list"]` 獨立作為 `ScrollAreaViewport`）
@@ -180,7 +180,7 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
 - **保留 Native `.pxd-scrollbar` 的對象（嚴格限定，其餘嚴禁使用）**：
   目前僅允許以下元件保留原生 styled `.pxd-scrollbar`（與 production code 完全一致）：
   1. `components/injected/TierDropdownHost.vue`：注入於宿主交易頁面的詞綴層級下拉清單容器。
-  2. `components/sidebar/FilterPane.vue` 與 `components/sidebar/FilterSelectedPanel.vue`：內部滾動區（`modal-nav-anchors-inline` 類別導覽、`mods-scroll-container` 詞綴與 category/type 篩選清單、`selected-mods-list` 已選清單、selection list）。
+  2. `components/sidebar/FilterPane.vue` 與 `components/sidebar/AffixPickerNav.vue`：內部滾動區（左側大類直排、`mods-scroll-container` 詞綴與 category/type 篩選清單、selection list）。
   3. `components/sidebar/BookmarkPane.vue` 內的浮層集合（`DropdownMenuSubContent` 聯盟/資料夾選單、`cover-image-grid` 封面圖示選擇網格、`FolderIconPicker.vue` 資料夾圖示選擇網格）。
   4. `components/sidebar/search-preview/TradeSearchPreviewTooltip.vue`：Bookmark / History 共用的 Trade Search Preview 懸停浮層（依 Reka available-height 自適應高度並支援 hoverable 完整預覽滾動）。
 
@@ -373,7 +373,7 @@ User-configurable Sidebar workspace width is independent of UI Scale.
 ### 6.3 Ownership 分層與邊界收斂
 
 - **Outer-scroll panes (外層共用捲動持有者)**：
-  - Normal 模式下的 `ToolsPane`：由 `Sidebar.vue` 外層 `data-sidebar-outer-scroll` 的 `ScrollAreaRoot` 統一持有捲動，享有完整可視寬度與 breathing room (`pb-[var(--pxd-pane-scroll-end-space)]`)。
+  - Normal 模式下的 `FeatureGuidePane`：由 `Sidebar.vue` 外層 `data-sidebar-outer-scroll` 的 `ScrollAreaRoot` 統一持有捲動，享有完整可視寬度與 breathing room (`pb-[var(--pxd-pane-scroll-end-space)]`)。
 - **Pane-level ScrollArea owners (元件自身持有獨立 ScrollArea Foundation)**：
   - `SettingsPane`：直接作為 `.content-body` 的直屬子元素並委派 `SidebarPane`，將搜尋與備份工具列置於 `#fixed`，捲動條僅作用於下方 `#scroll` 設定區塊。
   - `LiveSearchConsoleSettingsPane`：直接作為 `.content-body` 的直屬子元素，根節點自身即為 `ScrollAreaRoot`，內部封裝 `ScrollAreaViewport` + `ScrollBar`，保持 bounded-height (`flex-1 min-h-0 h-full`) 與 `v-show` 記憶體常駐。
@@ -385,7 +385,7 @@ User-configurable Sidebar workspace width is independent of UI Scale.
 - **合法 Native `.pxd-scrollbar` 白名單（嚴格限定，其餘嚴禁使用）**：
   目前僅允許以下元件保留原生 styled `.pxd-scrollbar`（與 production code 完全一致）：
   1. `components/injected/TierDropdownHost.vue`：注入於宿主交易頁面的詞綴層級下拉清單容器。
-  2. `components/sidebar/FilterPane.vue` 與 `components/sidebar/FilterSelectedPanel.vue`：內部滾動區（`modal-nav-anchors-inline` 類別導覽、`mods-scroll-container` 詞綴與 category/type 篩選清單、`selected-mods-list` 已選清單、selection list）。
+  2. `components/sidebar/FilterPane.vue` 與 `components/sidebar/AffixPickerNav.vue`：內部滾動區（左側大類直排、`mods-scroll-container` 詞綴與 category/type 篩選清單、selection list）。
   3. `components/sidebar/BookmarkPane.vue` 內的浮層集合（`DropdownMenuSubContent` 聯盟/資料夾選單、`cover-image-grid` 封面圖示選擇網格、`FolderIconPicker.vue` 資料夾圖示選擇網格）。
   4. `components/sidebar/search-preview/TradeSearchPreviewTooltip.vue`：Bookmark / History 共用的 Trade Search Preview 懸停浮層（依 Reka available-height 自適應高度並支援 hoverable 完整預覽滾動）。
   - 任何一般側邊欄 Pane、主版面或常駐容器**嚴禁**新增 native `.pxd-scrollbar`。

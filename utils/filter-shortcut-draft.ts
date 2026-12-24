@@ -12,21 +12,13 @@ import {
   type FilterShortcutValues,
 } from './filter-shortcuts';
 
-/** 數值欄位的 Shortcut Values 來源：等距範圍或自訂清單 */
-export type NumericValuesMode = 'range' | 'list';
 /** 布林欄位按下時的行為：直接套用 是／否，或展開選單 */
 export type BooleanDefaultMode = 'true' | 'false' | 'menu';
 /** 快捷彈窗點選數字時寫入的邊界 */
 export type NumericPickTarget = 'min' | 'max' | 'exact';
 
-export const isNumericValuesMode = (value: unknown): value is NumericValuesMode =>
-  value === 'range' || value === 'list';
-
 export const isBooleanDefaultMode = (value: unknown): value is BooleanDefaultMode =>
   value === 'true' || value === 'false' || value === 'menu';
-
-export const isNumericPickTarget = (value: unknown): value is NumericPickTarget =>
-  value === 'min' || value === 'max' || value === 'exact';
 
 /** 輸入框可能回傳字串或數字（`type="number"` 的 v-model） */
 export type DraftText = string | number;
@@ -50,92 +42,84 @@ export function readOptionalDecimal(raw: DraftText): number | undefined {
   return parsed.ok ? parsed.value : undefined;
 }
 
-function readRequiredDecimal(raw: DraftText): number {
-  return readOptionalDecimal(raw) ?? Number.NaN;
-}
-
 export type FilterShortcutDraftError =
   | { code: 'invalid-number'; value: string }
   | { code: 'invalid-default-range' }
   | { code: 'empty-list' }
   | { code: 'too-many-values'; count: number; max: number }
-  | { code: 'non-positive-step' }
-  | { code: 'invalid-bounds' }
-  | { code: 'invalid-range' };
+  | { code: 'invalid-bounds' };
 
 type DraftResult<T> = { ok: true; value: T } | { ok: false; error: FilterShortcutDraftError };
 
-/** 解析逗號、全形逗號或空白分隔的數字清單（去重、保留順序、60 筆上限）。 */
-export function parseNumberList(text: string): DraftResult<number[]> {
-  const parts = text
+const RANGE_TOKEN = /^(-?\d+(?:\.\d+)?)[-–—~～](-?\d+(?:\.\d+)?)$/;
+
+function tooManyValues(count: number): { ok: false; error: FilterShortcutDraftError } {
+  return {
+    ok: false,
+    error: { code: 'too-many-values', count, max: FILTER_SHORTCUT_MAX_RANGE_VALUES },
+  };
+}
+
+/**
+ * 解析選單數值：`75-82` 是間隔 1 的連續範圍，`1, 5, 10` 是清單，兩者可混用（`1-5, 10`）。
+ * 以逗號、全形逗號或空白分隔，去重並保留順序，60 筆上限。只有單一範圍時存成範圍，其餘存成清單。
+ */
+export function parseShortcutValuesText(text: string): DraftResult<FilterShortcutValues> {
+  const tokens = text
+    // 範圍符號前後的空白併掉；但半形「-」只在前面沒空白或兩邊都有空白時才算範圍，
+    // 讓「-5 -3」維持負數清單
+    .replace(/(\d)(?:\s*([–—~～])\s*|\s+(-)\s+|(-)\s*)(?=\d)/g, '$1$2$3$4')
     .split(/[\s,，]+/)
-    .map((s) => s.trim())
     .filter(Boolean);
-  if (parts.length === 0) return { ok: false, error: { code: 'empty-list' } };
-  const invalid = parts.find((part) => !Number.isFinite(Number(part)));
-  if (invalid !== undefined)
-    return { ok: false, error: { code: 'invalid-number', value: invalid } };
-  const values = [...new Set(parts.map(Number))];
-  if (values.length > FILTER_SHORTCUT_MAX_RANGE_VALUES) {
-    return {
-      ok: false,
-      error: {
-        code: 'too-many-values',
-        count: values.length,
-        max: FILTER_SHORTCUT_MAX_RANGE_VALUES,
-      },
-    };
+  if (tokens.length === 0) return { ok: false, error: { code: 'empty-list' } };
+
+  const values = new Set<number>();
+  for (const token of tokens) {
+    const match = RANGE_TOKEN.exec(token);
+    if (!match) {
+      const value = Number(token);
+      if (!Number.isFinite(value)) {
+        return { ok: false, error: { code: 'invalid-number', value: token } };
+      }
+      values.add(value);
+      continue;
+    }
+    const range = { from: Number(match[1]), to: Number(match[2]), step: 1 };
+    const expanded = expandNumericRange(range);
+    if (!expanded.ok) {
+      return expanded.code === 'too-many-values'
+        ? tooManyValues(expanded.count)
+        : { ok: false, error: { code: 'invalid-bounds' } };
+    }
+    if (tokens.length === 1) return { ok: true, value: range };
+    expanded.values.forEach((value) => values.add(value));
   }
-  return { ok: true, value: values };
+  if (values.size > FILTER_SHORTCUT_MAX_RANGE_VALUES) return tooManyValues(values.size);
+  return { ok: true, value: [...values] };
+}
+
+/** 把已存的選單數值轉回可編輯文字；間隔不是 1 的範圍展開成清單。 */
+export function formatShortcutValuesText(values: FilterShortcutValues | undefined): string {
+  if (values === undefined) return '';
+  if (Array.isArray(values)) return values.join(', ');
+  if (values.step === 1) return `${values.from}-${values.to}`;
+  const expanded = expandNumericRange(values);
+  return expanded.ok ? expanded.values.join(', ') : '';
 }
 
 export interface FilterShortcutDraft {
   readonly group: string;
   readonly field: string;
   readonly kind: FilterFieldKind;
-  readonly numericMode: NumericValuesMode;
   readonly defaultMinText: DraftText;
   readonly defaultMaxText: DraftText;
-  readonly rangeFromText: DraftText;
-  readonly rangeToText: DraftText;
-  readonly rangeStepText: DraftText;
-  readonly customListText: string;
+  /** 選單數值文字，格式見 `parseShortcutValuesText` */
+  readonly valuesText: string;
   readonly officialOptions: readonly string[];
   readonly selectedOptions: readonly string[];
   readonly defaultOption: string | null | undefined;
   readonly shortName: string;
   readonly icon: string | null | undefined;
-}
-
-export interface NumericDraftValues {
-  readonly values: FilterShortcutValues;
-  /** 展開後的實際數字（供預覽） */
-  readonly expanded: number[];
-}
-
-/** 讀取數值欄位草稿的 Shortcut Values（範圍展開或自訂清單）。 */
-export function readNumericDraftValues(
-  draft: FilterShortcutDraft,
-): DraftResult<NumericDraftValues> {
-  if (draft.numericMode === 'list') {
-    const list = parseNumberList(draft.customListText);
-    return list.ok ? { ok: true, value: { values: list.value, expanded: list.value } } : list;
-  }
-  const range = {
-    from: readRequiredDecimal(draft.rangeFromText),
-    to: readRequiredDecimal(draft.rangeToText),
-    step: readRequiredDecimal(draft.rangeStepText),
-  };
-  const expanded = expandNumericRange(range);
-  if (expanded.ok) return { ok: true, value: { values: range, expanded: expanded.values } };
-  if (expanded.code === 'too-many-values') {
-    return {
-      ok: false,
-      error: { code: 'too-many-values', count: expanded.count, max: expanded.max },
-    };
-  }
-  if (expanded.code === 'non-finite') return { ok: false, error: { code: 'invalid-range' } };
-  return { ok: false, error: { code: expanded.code } };
 }
 
 type NumericDraftFields = Pick<FilterShortcutDefinition, 'values' | 'defaultMin' | 'defaultMax'>;
@@ -148,12 +132,13 @@ function buildNumericFields(draft: FilterShortcutDraft): DraftResult<NumericDraf
   if (min.value !== undefined && max.value !== undefined && min.value > max.value) {
     return { ok: false, error: { code: 'invalid-default-range' } };
   }
-  const numeric = readNumericDraftValues(draft);
-  if (!numeric.ok) return numeric;
+  // 留空表示選單只有輸入框、不列數字
+  const numeric = draft.valuesText.trim() ? parseShortcutValuesText(draft.valuesText) : null;
+  if (numeric && !numeric.ok) return numeric;
   return {
     ok: true,
     value: {
-      values: numeric.value.values,
+      ...(numeric ? { values: numeric.value } : {}),
       ...(min.value !== undefined ? { defaultMin: min.value } : {}),
       ...(max.value !== undefined ? { defaultMax: max.value } : {}),
     },

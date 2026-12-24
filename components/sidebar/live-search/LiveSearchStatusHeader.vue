@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, shallowRef, watch } from 'vue';
-import { Check, ChevronDown, Loader2, Trash2, Volume2, VolumeX } from '@lucide/vue';
+import { Check, ChevronDown, Loader2, Search, Trash2, Volume2, VolumeX } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { t } from '@/utils/i18n';
+import { formatRateLimitAge, formatRateLimitSpan } from '@/utils/rate-limit-format';
 import type {
   LiveSearchPrimaryViewSnapshot,
   TradeRateLimitWindow,
@@ -20,25 +22,30 @@ const {
   isSwitchingLeague,
   isBatchRunning,
   activeSubscriptionCount,
+  connectedSubscriptionCount,
   errorSubscriptionCount,
   isSoundBlocked,
   isSoundEnabled = true,
   canToggleSound = false,
   displayedResultCount = 0,
   canClearResults = false,
+  isSearchOpen = false,
   rateLimit,
 } = defineProps<{
   currentSelectedLeague: string;
   availableLeagues: readonly string[];
   isSwitchingLeague: boolean;
   isBatchRunning: boolean;
+  /** 含連線中與重連中 */
   activeSubscriptionCount: number;
+  connectedSubscriptionCount: number;
   errorSubscriptionCount: number;
   isSoundBlocked: boolean;
   isSoundEnabled?: boolean;
   canToggleSound?: boolean;
   displayedResultCount?: number;
   canClearResults?: boolean;
+  isSearchOpen?: boolean;
   rateLimit?: Readonly<LiveSearchPrimaryViewSnapshot['rateLimit']>;
 }>();
 
@@ -47,6 +54,7 @@ const emit = defineEmits<{
   (e: 'enable-sound'): void;
   (e: 'toggle-sound'): void;
   (e: 'clear-results'): void;
+  (e: 'toggle-search'): void;
 }>();
 
 const isLeagueMenuOpen = shallowRef(false);
@@ -57,6 +65,19 @@ let countdownTimer: ReturnType<typeof setInterval> | null = null;
 const selectedLeagueDisplay = computed(() => {
   return formatLiveSearchDisplayLeague(currentSelectedLeague);
 });
+
+const statusTitle = computed(() => {
+  if (connectedSubscriptionCount > 0) {
+    return t('liveSearch.primary.watchingCount', { count: connectedSubscriptionCount });
+  }
+  return activeSubscriptionCount > 0
+    ? t('liveSearch.primary.connectingCount', { count: activeSubscriptionCount })
+    : t('liveSearch.primary.notWatching');
+});
+
+const soundToggleTitle = computed(() =>
+  isSoundEnabled ? t('liveSearch.sound.quickMuteTitle') : t('liveSearch.sound.quickUnmuteTitle'),
+);
 
 function handleSelectLeague(league: string) {
   isLeagueMenuOpen.value = false;
@@ -136,21 +157,6 @@ const remainingWaitSeconds = computed(() => {
   return diffMs > 0 ? Math.ceil(diffMs / 1000) : 0;
 });
 
-function formatSpan(seconds: number): string {
-  const n = Math.max(0, Math.round(seconds));
-  if (n >= 3600 && n % 3600 === 0) return t('liveSearch.rateLimit.unitHours', { n: n / 3600 });
-  if (n >= 60 && n % 60 === 0) return t('liveSearch.rateLimit.unitMinutes', { n: n / 60 });
-  return t('liveSearch.rateLimit.unitSeconds', { n });
-}
-
-/** 「幾秒前更新」：一分鐘內以秒、一小時內以分鐘、其餘以小時（無條件捨去） */
-function formatAge(seconds: number): string {
-  const n = Math.max(0, Math.floor(seconds));
-  if (n < 60) return t('liveSearch.rateLimit.unitSeconds', { n });
-  if (n < 3600) return t('liveSearch.rateLimit.unitMinutes', { n: Math.floor(n / 60) });
-  return t('liveSearch.rateLimit.unitHours', { n: Math.floor(n / 3600) });
-}
-
 const rateElapsedSeconds = computed(() => {
   const observedAtMs = rateLimit?.observedAtMs;
   if (typeof observedAtMs !== 'number' || observedAtMs <= 0) return null;
@@ -160,7 +166,7 @@ const rateElapsedSeconds = computed(() => {
 const rateObservedAgeLabel = computed(() => {
   const elapsed = rateElapsedSeconds.value;
   if (elapsed === null || rateRuleEntries.value.length === 0) return '';
-  return t('liveSearch.rateLimit.updatedAgo', { age: formatAge(elapsed) });
+  return t('liveSearch.rateLimit.updatedAgo', { age: formatRateLimitAge(elapsed) });
 });
 
 interface RateWindowView {
@@ -175,11 +181,11 @@ interface RateWindowView {
 }
 
 function buildWindowView(win: TradeRateLimitWindow, elapsedSeconds: number): RateWindowView {
-  const span = formatSpan(win.window);
+  const span = formatRateLimitSpan(win.window);
   const title = t('liveSearch.rateLimit.windowTitle', {
     span,
     limit: win.limit,
-    cooldown: formatSpan(win.cooldown),
+    cooldown: formatRateLimitSpan(win.cooldown),
   });
   const base = { label: t('liveSearch.rateLimit.windowLabel', { span }), title };
   const cooldownLeft = Math.ceil(Math.max(0, win.cooldownLeft - elapsedSeconds));
@@ -244,19 +250,86 @@ function formatRuleName(rule: string): string {
 </script>
 
 <template>
-  <!-- Compact Console Status Header -->
-  <div
-    data-test="runtime-summary"
-    class="flex items-center justify-between gap-[var(--pxd-space-xs)] px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] rounded-md bg-muted/40 border border-border text-[length:var(--pxd-font-caption)]"
-  >
-    <div class="flex items-center gap-[var(--pxd-space-xs)] min-w-0 flex-1 overflow-hidden">
-      <!-- League Selector (Compact Status Header) -->
+  <!-- 主控台狀態：監聽條數最醒目，聯盟與 API 狀態為次要資訊 -->
+  <div data-test="runtime-summary" class="flex flex-col gap-[var(--pxd-space-xs)]">
+    <div class="flex items-center justify-between gap-[var(--pxd-space-sm)]">
+      <div class="flex min-w-0 items-baseline gap-[var(--pxd-space-md)]">
+        <span
+          data-test="summary-count"
+          class="truncate text-[length:calc(var(--pxd-font-heading)*1.4)] leading-tight text-foreground tabular-nums"
+        >
+          {{ statusTitle }}
+        </span>
+        <span
+          v-if="errorSubscriptionCount > 0"
+          data-test="summary-error-count"
+          class="shrink-0 text-[length:var(--pxd-font-secondary)] text-destructive tabular-nums"
+        >
+          {{ errorSubscriptionCount }} {{ t('liveSearch.primary.error') }}
+        </span>
+      </div>
+
+      <!-- 右緣外推，圖示才會和下方連線列的按鈕同欄 -->
+      <div
+        class="-mr-[calc(var(--pxd-pane-padding)-var(--pxd-space-md))] flex shrink-0 items-center"
+      >
+        <!-- 清空結果區：保留所有監聽連線，一鍵清除已渲染結果 -->
+        <Button
+          v-if="canClearResults && displayedResultCount > 0"
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          data-test="btn-clear-results"
+          class="text-muted-foreground hover:text-foreground"
+          :title="t('liveSearch.primary.clearResultsTitle')"
+          :aria-label="t('liveSearch.primary.clearResultsTitle')"
+          @click="emit('clear-results')"
+        >
+          <Trash2 aria-hidden="true" />
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          data-test="btn-toggle-search"
+          class="hover:text-foreground"
+          :class="isSearchOpen ? 'text-foreground' : 'text-muted-foreground'"
+          :aria-expanded="isSearchOpen"
+          :title="t('liveSearch.primary.toggleSearch')"
+          :aria-label="t('liveSearch.primary.toggleSearch')"
+          @click="emit('toggle-search')"
+        >
+          <Search aria-hidden="true" />
+        </Button>
+
+        <!-- 快捷音效開關：不必離開連線列表即可一鍵靜音／開啟 -->
+        <Button
+          v-if="canToggleSound"
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          data-test="btn-toggle-sound"
+          class="text-muted-foreground hover:text-foreground"
+          :title="soundToggleTitle"
+          :aria-label="soundToggleTitle"
+          @click="emit('toggle-sound')"
+        >
+          <Volume2 v-if="isSoundEnabled" aria-hidden="true" />
+          <VolumeX v-else aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
+
+    <div
+      class="flex items-center justify-between gap-[var(--pxd-space-md)] text-[length:var(--pxd-font-caption)]"
+    >
       <DropdownMenu :open="isLeagueMenuOpen" @update:open="(open) => (isLeagueMenuOpen = open)">
         <DropdownMenuTrigger as-child>
           <button
             type="button"
             data-test="league-selector-trigger"
-            class="inline-flex items-center gap-1 font-semibold text-foreground hover:bg-muted/70 px-1.5 py-0.5 rounded-sm cursor-pointer transition-colors max-w-[150px] truncate shrink-0"
+            class="inline-flex min-w-0 cursor-pointer items-center gap-1 text-foreground transition-colors hover:text-primary"
             :disabled="isSwitchingLeague || isBatchRunning"
             :title="t('liveSearch.primary.switchLeagueTitle', { league: selectedLeagueDisplay })"
           >
@@ -291,82 +364,19 @@ function formatRuleName(rule: string): string {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <span class="text-muted-foreground shrink-0">·</span>
 
-      <span data-test="summary-count" class="font-medium text-foreground shrink-0 font-mono">
-        {{ activeSubscriptionCount }} {{ t('liveSearch.primary.watching') }}
-      </span>
-
-      <template v-if="errorSubscriptionCount > 0">
-        <span class="text-muted-foreground shrink-0">·</span>
-        <span
-          data-test="summary-error-count"
-          class="font-medium text-destructive shrink-0 font-mono"
-        >
-          {{ errorSubscriptionCount }} {{ t('liveSearch.primary.error') }}
-        </span>
-      </template>
-    </div>
-
-    <div class="flex items-center gap-1 shrink-0">
-      <!-- 清空結果區：保留所有監聽連線，一鍵清除已渲染結果 -->
-      <button
-        v-if="canClearResults && displayedResultCount > 0"
-        type="button"
-        data-test="btn-clear-results"
-        class="inline-flex items-center justify-center p-1 rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-        :title="t('liveSearch.primary.clearResultsTitle')"
-        :aria-label="t('liveSearch.primary.clearResultsTitle')"
-        @click="emit('clear-results')"
-      >
-        <Trash2 class="size-[var(--control-icon-sm,14px)]" aria-hidden="true" />
-      </button>
-
-      <!-- 快捷音效開關：不必離開連線列表即可一鍵靜音／開啟 -->
-      <button
-        v-if="canToggleSound"
-        type="button"
-        data-test="btn-toggle-sound"
-        class="inline-flex items-center justify-center p-1 rounded-sm hover:bg-muted transition-colors cursor-pointer"
-        :class="
-          isSoundEnabled
-            ? 'text-foreground/80 hover:text-foreground'
-            : 'text-muted-foreground/60 hover:text-foreground'
-        "
-        :aria-pressed="isSoundEnabled"
-        :title="
-          isSoundEnabled
-            ? t('liveSearch.sound.quickMuteTitle')
-            : t('liveSearch.sound.quickUnmuteTitle')
-        "
-        :aria-label="
-          isSoundEnabled
-            ? t('liveSearch.sound.quickMuteTitle')
-            : t('liveSearch.sound.quickUnmuteTitle')
-        "
-        @click="emit('toggle-sound')"
-      >
-        <Volume2
-          v-if="isSoundEnabled"
-          class="size-[var(--control-icon-sm,14px)]"
-          aria-hidden="true"
-        />
-        <VolumeX v-else class="size-[var(--control-icon-sm,14px)]" aria-hidden="true" />
-      </button>
-
-      <!-- Compact API Rate Status Trigger -->
       <button
         type="button"
         data-test="btn-toggle-rate-details"
-        class="shrink-0 flex items-center gap-1 px-1.5 py-0.5 rounded-sm hover:bg-muted transition-colors cursor-pointer"
+        class="inline-flex shrink-0 cursor-pointer items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
         :aria-expanded="isRateDetailsOpen"
         :title="t('liveSearch.primary.rateToggleTitle')"
         @click="isRateDetailsOpen = !isRateDetailsOpen"
       >
         <span
           data-test="rate-limit-status"
-          class="font-medium font-mono"
-          :class="isRateWaiting ? 'text-status-warning' : 'text-status-success'"
+          class="tabular-nums"
+          :class="isRateWaiting ? 'text-status-warning' : ''"
         >
           {{
             isRateWaiting
@@ -375,7 +385,7 @@ function formatRuleName(rule: string): string {
           }}
         </span>
         <ChevronDown
-          class="size-[var(--control-icon-sm,14px)] text-muted-foreground transition-transform duration-150"
+          class="size-[var(--control-icon-sm,14px)] transition-transform duration-150"
           :class="{ 'rotate-180': isRateDetailsOpen }"
         />
       </button>

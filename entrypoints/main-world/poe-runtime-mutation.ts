@@ -1,7 +1,25 @@
 import { parsePoeMoveStatFilter } from '@/utils/event-protocol-types';
+import { ADD_STAT_FILTER_SELECTOR } from '@/utils/official-page-anchors';
 import type { MainWorldBridge } from './bridge-bootstrap';
 import { isStatFilterGroup } from './dom-tagger';
 import { mainWorldSearchForm as form } from './main-world-search-form';
+
+/** 群組的「新增數值過濾」輸入框；點擊名稱改選中的詞綴列也有同樣的輸入框，不可填進去 */
+function findAddStatFilterInput(groupEl: Element): HTMLInputElement | undefined {
+  const official = groupEl.querySelector<HTMLInputElement>(`${ADD_STAT_FILTER_SELECTOR} input`);
+  if (official) return official;
+  const inputs = Array.from(groupEl.querySelectorAll<HTMLInputElement>('input')).filter(
+    (input) => !input.closest('.filter')?.querySelector('.remove-btn'),
+  );
+  return (
+    inputs.find((input) => input.closest('.filter-group-select, .multiselect')) ??
+    inputs.find(({ placeholder }) =>
+      ['+', 'filter', '屬性', '過濾', '數值'].some((hint) =>
+        placeholder.toLowerCase().includes(hint),
+      ),
+    )
+  );
+}
 
 export function initPoeRuntimeMutation(bridge: MainWorldBridge) {
   const unsubAdd = bridge.addListener('poexd-add-stat-filter', (item) => {
@@ -19,19 +37,7 @@ export function initPoeRuntimeMutation(bridge: MainWorldBridge) {
       const groups = Array.from(allGroups).filter(isStatFilterGroup);
       const groupEl = groups[gIdx];
       if (groupEl) {
-        const input =
-          groupEl.querySelector<HTMLInputElement>('.filter-group-select input') ||
-          groupEl.querySelector<HTMLInputElement>('.multiselect__input') ||
-          groupEl.querySelector<HTMLInputElement>('.multiselect input') ||
-          Array.from(groupEl.querySelectorAll<HTMLInputElement>('input')).find(
-            (i) =>
-              i.placeholder &&
-              (i.placeholder.includes('+') ||
-                i.placeholder.toLowerCase().includes('filter') ||
-                i.placeholder.includes('屬性') ||
-                i.placeholder.includes('過濾') ||
-                i.placeholder.includes('數值')),
-          );
+        const input = findAddStatFilterInput(groupEl);
 
         if (input) {
           input.focus({ preventScroll: true });

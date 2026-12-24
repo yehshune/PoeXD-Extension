@@ -11,21 +11,23 @@ const readJson = (path: string): any =>
 
 /**
  * 2026-11-14 取自官方市集頁面的 static_.propertyFilters 與裁切過的 static_.knownStats
- * （ADR-0014 第 0 階段；國際服擷取時市集漢化已關閉）。對照同一天由 poexd-data 自同一網域產生並同步的打包檔。
+ * （ADR-0014 第 0 階段；國際服擷取時市集漢化已關閉）。
  * poe2-zh-TW 另補上 PoE 2 1.0 新增的物品類別 weapon.trap（依官方 /data/filters 的位置與文字）。
  * 2026-12-16 依同日同步的官方台服 /data/filters 補上盾牌三分類 armour.towershield／targe／crestshield，
- * armour.shield 改為 Any Shield；官方台服此時仍回英文，之後官方補上中文時需再同步此 fixture。
+ * armour.shield 改為 Any Shield（官方台服當時仍回英文）。
+ *
+ * *-expected.json 是 poexd-data 對同一時期官方資料產生的打包內容（取自 87d21412 同步的 trade-filters.json 與
+ * trade-stats.json，只留擷取檔有的詞綴）。輸入與預期值都固定，不對照 public/json：官方隨時會改譯名，
+ * 對照每天同步的檔案會讓正確的資料更新無法通過測試。
  */
-const CASES = [
-  { name: 'poe1-en', version: 'poe1', locale: 'en' },
-  { name: 'poe1-zh-TW', version: 'poe1', locale: 'zh-TW' },
-  { name: 'poe2-zh-TW', version: 'poe2', locale: 'zh-TW' },
-].map((entry) => ({
-  ...entry,
-  filters: readJson(`./fixtures/live-trade-data/${entry.name}-property-filters.json`),
-  stats: readJson(`./fixtures/live-trade-data/${entry.name}-known-stats.json`),
-  bundled: readJson(`../public/json/${entry.version}/locales/${entry.locale}/trade-filters.json`),
-}));
+const CASES = [{ name: 'poe1-en' }, { name: 'poe1-zh-TW' }, { name: 'poe2-zh-TW' }].map(
+  (entry) => ({
+    ...entry,
+    filters: readJson(`./fixtures/live-trade-data/${entry.name}-property-filters.json`),
+    stats: readJson(`./fixtures/live-trade-data/${entry.name}-known-stats.json`),
+    expected: readJson(`./fixtures/live-trade-data/${entry.name}-expected.json`),
+  }),
+);
 
 const enStats = CASES[0].stats;
 
@@ -53,13 +55,16 @@ const makeFilters = (extra: Record<string, unknown>[] = []) => [
 ];
 
 describe('parseLiveTradeFilters', () => {
-  it.each(CASES)('$name：轉出與打包 trade-filters.json 相同的群組、欄位與選項', (entry) => {
-    const result = parseLiveTradeFilters(deepFreeze(structuredClone(entry.filters)));
-    expect(result).not.toBeNull();
-    expect(result!.groups).toEqual(entry.bundled.groups);
-    expect(result!.fields).toEqual(entry.bundled.fields);
-    expect(result!.options).toEqual(entry.bundled.options);
-  });
+  it.each(CASES)(
+    '$name：轉出與 poexd-data 的 trade-filters.json 相同的群組、欄位與選項',
+    (entry) => {
+      const result = parseLiveTradeFilters(deepFreeze(structuredClone(entry.filters)));
+      expect(result).not.toBeNull();
+      expect(result!.groups).toEqual(entry.expected.filters.groups);
+      expect(result!.fields).toEqual(entry.expected.filters.fields);
+      expect(result!.options).toEqual(entry.expected.filters.options);
+    },
+  );
 
   it('有 filter.tip 時一併收錄至 tips，且異常或過長的 tip 會安全略過而不影響整份解析', () => {
     const result = parseLiveTradeFilters(
@@ -191,38 +196,35 @@ describe('parseLiveStatLabels', () => {
     expect(result!.stats[dupId]).toBe(occurrences[0].text);
   });
 
-  it.each(CASES)('$name：市集寫法與打包 trade-stats.json 的第一筆相同', (entry) => {
-    const bundledStats = readJson(
-      `../public/json/${entry.version}/locales/${entry.locale}/trade-stats.json`,
-    ).stats;
+  it.each(CASES)('$name：市集寫法與 poexd-data 的 trade-stats.json 的第一筆相同', (entry) => {
     const result = parseLiveStatLabels(entry.stats);
-    const compared = Object.keys(result!.stats).filter((id) => id in bundledStats);
+    const compared = Object.keys(result!.stats).filter((id) => id in entry.expected.stats);
     expect(compared.length).toBeGreaterThan(0);
     for (const id of compared) {
-      const bundled = bundledStats[id];
-      expect(result!.stats[id]).toBe(Array.isArray(bundled) ? bundled[0] : bundled);
+      const expected = entry.expected.stats[id];
+      expect(result!.stats[id]).toBe(Array.isArray(expected) ? expected[0] : expected);
     }
   });
 
-  it.each(CASES)('$name：pseudo 文字與打包 trade-filters.json 的 pseudoStats 相同', (entry) => {
-    const result = parseLiveStatLabels(entry.stats);
-    const ids = Object.keys(result!.pseudoStats);
-    expect(ids.length).toBeGreaterThan(0);
-    for (const id of ids) expect(result!.pseudoStats[id]).toBe(entry.bundled.pseudoStats[id]);
-    // pseudo 也是市集寫法的一部分
-    expect(result!.stats[ids[0]]).toBe(result!.pseudoStats[ids[0]]);
-  });
+  it.each(CASES)(
+    '$name：pseudo 文字與 poexd-data 的 trade-filters.json 的 pseudoStats 相同',
+    (entry) => {
+      const result = parseLiveStatLabels(entry.stats);
+      const ids = Object.keys(result!.pseudoStats);
+      expect(ids.length).toBeGreaterThan(0);
+      for (const id of ids) expect(result!.pseudoStats[id]).toBe(entry.expected.pseudoStats[id]);
+      // pseudo 也是市集寫法的一部分
+      expect(result!.stats[ids[0]]).toBe(result!.pseudoStats[ids[0]]);
+    },
+  );
 
   it.each(CASES)(
-    '$name：同時擷取與打包 trade-stats.json 一致的網域標籤 (domainLabels)',
+    '$name：同時擷取與 poexd-data 的 trade-stats.json 一致的網域標籤 (domainLabels)',
     (entry) => {
-      const bundledLabels = readJson(
-        `../public/json/${entry.version}/locales/${entry.locale}/trade-stats.json`,
-      ).labels;
       const result = parseLiveStatLabels(entry.stats);
       expect(result!.domainLabels).toBeDefined();
       for (const [domain, label] of Object.entries(result!.domainLabels!)) {
-        if (domain in bundledLabels) expect(label).toBe(bundledLabels[domain]);
+        if (domain in entry.expected.labels) expect(label).toBe(entry.expected.labels[domain]);
       }
     },
   );

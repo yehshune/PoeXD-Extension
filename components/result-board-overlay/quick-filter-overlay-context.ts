@@ -1,11 +1,14 @@
 import { inject, type InjectionKey, type Ref } from 'vue';
 import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-overlay-mount';
+import type { ContinuationState } from '@/entrypoints/content/logic/result-board-continuation';
 import type {
   QuickFilterKind,
   TravelStateMap,
 } from '@/entrypoints/content/logic/result-board-runtime';
+import type { BulkSellersView } from '@/components/sidebar/result-board-workspace/bulk-sellers';
 import type { StashCopyFeedback } from '@/components/sidebar/result-board/stash-section';
 import type { ConversionCurrency, CurrencyRateSnapshot } from '@/utils/price-comparison';
+import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type {
   BoardModCondition,
@@ -16,6 +19,7 @@ import type {
   SellerSummary,
 } from '@/utils/result-board/board-projection';
 import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
+import type { SellerPanelMode } from '@/utils/seller-panel-layout';
 import type { PoeVersion } from '@/utils/trade-context';
 
 export interface BoardModFilterView {
@@ -43,6 +47,7 @@ export interface OfficialSecondaryPopoverView {
   readonly matchedCount: number;
   readonly totalCount: number;
   readonly activeSecondaryCount: number;
+  readonly hiddenSellerCount: number;
 }
 
 export interface OfficialSellerCountPopoverView {
@@ -68,6 +73,19 @@ export interface OfficialSellerStripView {
   readonly unpickedIds: ReadonlySet<string>;
   readonly travelStates: TravelStateMap;
   readonly hiddenSellerCount: number;
+  readonly secondaryActive: boolean;
+}
+
+/** 排行只涵蓋已載入的物品，載入進度因此和排行放在同一列 */
+export interface OfficialSellerStripLoad {
+  readonly retrievedCount: number;
+  readonly listedCount?: number;
+  readonly running: boolean;
+  readonly canLoadMore: boolean;
+  /** 找大量賣家正在使用官方額度，先不能載入或接續 */
+  readonly disabled: boolean;
+  readonly preset: BoardLoadPreset;
+  readonly nextBatch: ContinuationState;
 }
 
 /** 浮動篩選面板（二次篩選／賣家門檻調整）專屬的精簡注入契約 */
@@ -91,6 +109,7 @@ export interface QuickFilterPopoverContext {
   readonly removeMod: (key: string) => void;
   readonly clearMods: () => void;
   readonly resetSecondary: () => void;
+  readonly showAllSellers: () => void;
   readonly setOfficialSellerThreshold: (value: number) => void;
   readonly close: () => void;
 }
@@ -98,6 +117,9 @@ export interface QuickFilterPopoverContext {
 /** 官方頁內嵌賣家與倉庫搜尋 Regex 工作帶專屬的精簡注入契約 */
 export interface SellerStripContext {
   readonly sellerStripView: Readonly<Ref<OfficialSellerStripView | null>>;
+  /** 面板與結果並排，或因為太窄而蓋在結果上 */
+  readonly panelMode: Readonly<Ref<SellerPanelMode>>;
+  readonly sellerStripLoad: Readonly<Ref<OfficialSellerStripLoad | null>>;
   readonly setOfficialSellerThreshold: (value: number) => void;
   readonly selectSellerAccount: (account: string | null) => void;
   readonly togglePickedEntry: (entry: BoardEntry) => void;
@@ -107,6 +129,20 @@ export interface SellerStripContext {
   readonly stashCopy: StashCopyFeedback;
   readonly hideSeller: (account: string) => void;
   readonly showAllSellers: () => void;
+  readonly portal: Readonly<Ref<HTMLElement | null>>;
+  readonly loadMore: () => void;
+  readonly stopLoading: () => void;
+  readonly continueResults: () => Promise<void>;
+  readonly bulkSellers: Readonly<Ref<BulkSellersView>>;
+  readonly findBulkSellers: () => Promise<void>;
+  readonly findMoreBulkSellers: () => Promise<void>;
+  readonly showBulkSeller: (account: string) => Promise<void>;
+  readonly stopBulkSellers: () => void;
+  readonly setBuyQuantity: (value: unknown) => Promise<void>;
+  readonly selectLoadPreset: (preset: BoardLoadPreset) => void;
+  readonly clearSecondary: () => void;
+  readonly closeRanking: () => void;
+  readonly restoreOfficial: () => void;
 }
 
 export const QUICK_FILTER_POPOVER_KEY: InjectionKey<QuickFilterPopoverContext> = Symbol(

@@ -87,13 +87,12 @@ describe('ResultBoardSession', () => {
     expect(session.getState().ledger.entries.map((entry) => entry.id)).toEqual(['new']);
   });
 
-  it('hides and shows sellers', () => {
+  it('hides sellers until all are shown again', () => {
     const { session } = setup();
     session.setSummary(summary('s1'));
     session.hideSeller('A#1');
     session.hideSeller('B#2');
-    session.showSeller('A#1');
-    expect([...session.getState().hiddenAccounts]).toEqual(['B#2']);
+    expect([...session.getState().hiddenAccounts]).toEqual(['A#1', 'B#2']);
     session.showAllSellers();
     expect(session.getState().hiddenAccounts.size).toBe(0);
   });
@@ -113,7 +112,6 @@ describe('ResultBoardSession', () => {
     const listener = vi.fn();
     const unsubscribe = session.subscribe(listener);
     session.setSummary(summary('s1'));
-    session.showSeller('nobody');
     session.showAllSellers();
     session.markSold('a');
     session.markSold('a');

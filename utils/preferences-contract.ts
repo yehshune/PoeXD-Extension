@@ -90,10 +90,33 @@ export function migrateLegacySearchEntryClickAction(
 export const DENSITY_SCALE_VALUES = [1, 0.8] as const;
 export type DensityScale = (typeof DENSITY_SCALE_VALUES)[number];
 
+/** 側邊欄偏好寬度的儲存上下限（px）；實際拖曳與顯示時再依目前視窗寬度比例限制 */
 export const SIDEBAR_WIDTH_BOUNDS = Object.freeze({
   min: 300,
-  max: 800,
+  max: 3200,
 });
+
+/** 側邊欄在目前視窗內允許的最大寬度比例與至少保留的頁面空間（px） */
+export const SIDEBAR_MAX_VIEWPORT_RATIO = 0.7;
+export const SIDEBAR_MIN_VIEWPORT_CLEARANCE_PX = 120;
+
+/** 依目前視窗寬度計算側邊欄可用寬度上限（px）；未取得視窗寬度時退回儲存上限 */
+export function resolveMaxSidebarWidth(viewportWidth: number | null | undefined): number {
+  if (typeof viewportWidth !== 'number' || !Number.isFinite(viewportWidth) || viewportWidth <= 0) {
+    return SIDEBAR_WIDTH_BOUNDS.max;
+  }
+  const byRatio = Math.floor(viewportWidth * SIDEBAR_MAX_VIEWPORT_RATIO);
+  const byClearance = Math.floor(viewportWidth - SIDEBAR_MIN_VIEWPORT_CLEARANCE_PX);
+  const dynamicMax = Math.min(byRatio, byClearance, SIDEBAR_WIDTH_BOUNDS.max);
+  return Math.max(SIDEBAR_WIDTH_BOUNDS.min, dynamicMax);
+}
+
+/** 將側邊欄寬度夾在最小寬度與目前視窗允許上限之間 */
+export function clampSidebarWidth(width: number, viewportWidth?: number | null): number {
+  const safe = Number.isFinite(width) ? Math.round(width) : SIDEBAR_WIDTH_BOUNDS.min;
+  const max = resolveMaxSidebarWidth(viewportWidth);
+  return Math.min(max, Math.max(SIDEBAR_WIDTH_BOUNDS.min, safe));
+}
 
 /** 雙欄版面篩選欄寬度上下限（px） */
 export const TWO_COLUMN_FILTER_WIDTH_BOUNDS = Object.freeze({
@@ -208,8 +231,14 @@ export interface Preferences {
   densityScale: number;
   displayLocale: DisplayLocalePreference;
   enableAffixSelector: boolean;
+  /** 詞綴選擇器排不下前後綴兩欄時，改用整個畫面顯示 */
+  affixPickerMaximized: boolean;
   /** 詞綴選擇器的詞綴列是否顯示詞綴標籤（記憶於標籤設定內） */
   showAffixModTags: boolean;
+  /** 在類別選單選擇物品類別時，是否同時套用到官方道具過濾 */
+  syncOfficialCategoryOnSelect: boolean;
+  /** 上次在詞綴選擇器親手選的物品類別；空字串代表從未選過（兩代遊戲的類別不同，分開記） */
+  affixPickerType: string;
   /** 自動收合頂部官方標頭（帳號、金幣、Logo 與語系列；單欄與雙欄模式皆可用） */
   enableAutoHideOfficialHeader: boolean;
   enableAutoTitle: boolean;
@@ -232,7 +261,7 @@ export interface Preferences {
   /** 結果列詞綴常駐顯示官方前後綴階級與數值範圍（`.lc.l .d`），不需逐行懸停 */
   enableResultModRanges: boolean;
   enableResultPobCopy: boolean;
-  /** 結果列左上角的「相似」按鈕（找相似，ADR-0020）；釘選物品與 Result Board 的入口不受影響 */
+  /** 結果列左上角的「相似」按鈕（找相似，ADR-0020）；釘選物品的入口不受影響 */
   enableResultSimilarSearch: boolean;
   enableSearchTilde: boolean;
   enableTierHelper: boolean;
@@ -244,13 +273,12 @@ export interface Preferences {
   filterShortcutsPosition: FilterShortcutsPosition;
   /** 快捷篩選列固定顯示：單欄捲動時貼住畫面頂端（停在上方）或底端（停在下方） */
   filterShortcutsSticky: boolean;
+  filterShortcutsIconOnly: boolean;
   fontSizeScale: number;
   historyClickAction: SearchEntryClickAction;
   hotkeyClear: string;
   hotkeyFocus: string;
-  /** 開啟快速開啟（Quick Open）的快捷鍵 */
-  hotkeyQuickOpen: string;
-  /** 展開或收合側邊欄的快捷鍵；預設不設定 */
+  /** 展開或收合側邊欄的快捷鍵 */
   hotkeyToggleSidebar: string;
   /** 主控台桌面通知：背景或未聚焦時透過瀏覽器原生 Notification API 提示新結果 */
   liveSearchDesktopNotificationEnabled: boolean;
@@ -284,6 +312,7 @@ export interface Preferences {
   sidebarModuleMarketAnalytics: boolean;
   sidebarModulePinnedItems: boolean;
   sidebarModulePobBuild: boolean;
+  /** 官方結果頁的二次篩選與賣家面板；鍵名沿用移除前的側邊欄看板分頁，保留使用者原本的開關 */
   sidebarModuleResultBoard: boolean;
   sidebarModuleStatGroupTemplates: boolean;
   sidebarPosition: SidebarPosition;
@@ -309,12 +338,13 @@ export interface Preferences {
   twoColumnMaxWidth: TwoColumnMaxWidth;
 }
 
+/** 值是開關的偏好 */
+export type BooleanPreferenceKey = {
+  [K in keyof Preferences]: Preferences[K] extends boolean ? K : never;
+}[keyof Preferences];
+
 /** 設定頁可錄製的網頁快捷鍵；同一組按鍵只能綁其中一個 */
-export type HotkeyPreferenceKey =
-  | 'hotkeyFocus'
-  | 'hotkeyClear'
-  | 'hotkeyQuickOpen'
-  | 'hotkeyToggleSidebar';
+export type HotkeyPreferenceKey = 'hotkeyFocus' | 'hotkeyClear' | 'hotkeyToggleSidebar';
 
 export type PreferenceScope = 'global' | 'versioned';
 
@@ -483,8 +513,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isString,
     legacyVersionedGlobal: true,
   },
-  hotkeyQuickOpen: { scope: 'global', default: 'Ctrl+k', validate: isString },
-  hotkeyToggleSidebar: { scope: 'global', default: '', validate: isString },
+  hotkeyToggleSidebar: { scope: 'global', default: 'F2', validate: isString },
   enableSearchTilde: {
     scope: 'global',
     default: true,
@@ -498,6 +527,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isOneOf(FILTER_SHORTCUTS_POSITIONS),
   },
   filterShortcutsSticky: { scope: 'global', default: true, validate: isBoolean },
+  filterShortcutsIconOnly: { scope: 'global', default: false, validate: isBoolean },
   enableFilterTilde: {
     scope: 'global',
     default: true,
@@ -531,7 +561,9 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isBoolean,
     legacyVersionedGlobal: true,
   },
+  affixPickerMaximized: { scope: 'global', default: false, validate: isBoolean },
   showAffixModTags: { scope: 'global', default: true, validate: isBoolean },
+  syncOfficialCategoryOnSelect: { scope: 'global', default: false, validate: isBoolean },
   enablePriceComparison: {
     scope: 'global',
     default: true,
@@ -602,6 +634,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isOneOf(SIMILAR_WEAPON_MODE_VALUES),
   },
   similarSearchCompareDefences: { scope: 'global', default: true, validate: isBoolean },
+  affixPickerType: { scope: 'versioned', default: '', validate: isString },
   enableItemNormalizer: { scope: 'versioned', default: true, validate: isBoolean },
   priceConversionCurrency: {
     scope: 'versioned',

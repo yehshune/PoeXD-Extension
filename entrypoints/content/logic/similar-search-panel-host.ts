@@ -1,15 +1,15 @@
 /**
  * 找相似面板（ADR-0020）的 shadow host：
- * - 預設貼靠側邊欄外側上緣（收合時貼靠對應側視窗上緣邊角），不遮擋中央結果區。
+ * - 預設貼靠側邊欄外側上緣（收合時貼靠對應側視窗上緣邊角並讓出收合標籤），不遮擋中央結果區。
  * - 支援透過標題列自由拖曳並限制在視窗範圍內，拖離後可一鍵貼回側邊欄旁。
- * - 樣式與主題跟提示框（toast-host.ts）同一套做法。
+ * - 樣式跟提示框（toast-host.ts）同一套做法；配色固定用預設主題，不隨使用者主題變色。
  */
 import { computed, createApp, h, shallowRef, watch, type App } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import SimilarSearchPanel from '@/components/similar-search/SimilarSearchPanel.vue';
-import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
-import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
+import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
 import { LAYOUT_TOKENS, syncUiRuntimeTokens } from '@/lib/tokens';
+import { COLLAPSED_TAB_PEEK_WIDTH } from '@/utils/collapsed-tab-position';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { getActiveDisplayLocaleRef } from '@/utils/i18n';
@@ -29,8 +29,6 @@ export const SIMILAR_PANEL_HOST_TAG = 'poexd-similar-search-panel';
 export type SimilarSidebarPosition = 'left' | 'right';
 
 export interface SimilarPanelAppearance {
-  theme?: unknown;
-  themeCustomOverrides?: unknown;
   fontSizeScale?: number;
   densityScale?: number;
   sidebarPosition?: SimilarSidebarPosition;
@@ -40,6 +38,8 @@ export interface SimilarPanelHost {
   syncAppearance(appearance: SimilarPanelAppearance): void;
   /** 以面板目前載入的共用詞綴翻譯（ADR-0011）翻譯英文詞綴行；未載入或翻不到時回傳 undefined */
   translateLine(line: string): string | undefined;
+  /** 從側邊欄裡開啟：側邊欄浮在頁面上、沒有佔版面時，面板停在它旁邊而不是底下 */
+  dockBesideSidebar(sidebarWidth: number): void;
   dispose(): void;
 }
 
@@ -50,6 +50,8 @@ const DOCK_TOP_MARGIN = 12;
 const MIN_VISIBLE_HEADER_HEIGHT = 48;
 /** 超過此像素移動才視為開始拖曳，避免點擊／雙擊標題列時誤觸脫離停靠 */
 const DRAG_THRESHOLD_PX = 3;
+
+const BELOW_SIDEBAR_ATTR = 'data-below-sidebar';
 
 const HOST_CSS = `
   :host {
@@ -62,6 +64,10 @@ const HOST_CSS = `
     overflow: visible !important;
     /* 高於側邊欄（2147483645）、低於全域 Toast（2147483647），不依賴 DOM 掛載順序 */
     z-index: 2147483646 !important;
+  }
+  /* 側邊欄沒佔版面時（收合、或未釘住浮動展開）排在它下方：不蓋住收合標籤，也不蓋住剛展開的側邊欄 */
+  :host([${BELOW_SIDEBAR_ATTR}]) {
+    z-index: 2147483644 !important;
   }
 `;
 
@@ -83,7 +89,7 @@ function clampHorizontal(left: number, viewportWidth: number, panelWidth: number
 /**
  * 計算預設停靠位置：
  * - 側邊欄展開時貼齊側邊欄外側上緣（靠左放右側、靠右放左側）。
- * - 側邊欄收合時貼齊對應側的視窗上緣邊角（依 `sidebarPosition`）。
+ * - 側邊欄收合時貼齊對應側的視窗上緣邊角（依 `sidebarPosition`），並讓出收合標籤的寬度。
  * - 最大高度為該位置到視窗底緣的可用空間，內容在面板內捲動，不會超出視窗。
  */
 export function panelPosition(
@@ -98,7 +104,8 @@ export function panelPosition(
   } else if (sidebarInsets.right > 0) {
     preferredLeft = viewport.width - sidebarInsets.right - GAP - panelWidth;
   } else {
-    preferredLeft = sidebarPosition === 'left' ? MARGIN : viewport.width - panelWidth - MARGIN;
+    const edge = COLLAPSED_TAB_PEEK_WIDTH + GAP;
+    preferredLeft = sidebarPosition === 'left' ? edge : viewport.width - panelWidth - edge;
   }
   const left = clampHorizontal(preferredLeft, viewport.width, panelWidth);
   const top = Math.min(DOCK_TOP_MARGIN, Math.max(0, viewport.height - MARGIN));
@@ -174,9 +181,19 @@ export function mountSimilarSearchPanelHost(input: {
   /** 使用者手動拖曳後記錄的自由座標；為 null 時自動停靠於側邊欄外側上緣 */
   const dragPosition = shallowRef<FloatingPanelPosition | null>(null);
   const isDragging = shallowRef(false);
+  /**
+   * 開啟面板時浮動側邊欄的寬度；關閉面板或貼回側邊欄時歸零。
+   * 側邊欄隨後收起時不動：在面板上按下滑鼠就會收起它，這時移動面板會點不到按鈕。
+   */
+  const floatingSidebarWidth = shallowRef(0);
 
   const bumpLayout = () => {
     layoutTick.value += 1;
+    const insets = readSidebarViewportInsets();
+    const isSidebarFloating = insets.left === 0 && insets.right === 0;
+    // 釘住的側邊欄已經算在版面裡
+    if (!isSidebarFloating) floatingSidebarWidth.value = 0;
+    mounted?.host.toggleAttribute(BELOW_SIDEBAR_ATTR, isSidebarFloating);
   };
   const scheduleLayoutSync = () => {
     bumpLayout();
@@ -195,6 +212,7 @@ export function mountSimilarSearchPanelHost(input: {
     scheduleLayoutSync,
   );
   const stopResizingChanged = listenPoeEvent('poexd-sidebar-resizing-changed', scheduleLayoutSync);
+  const stopAffixPanelChanged = listenPoeEvent('poexd-affix-panel-changed', scheduleLayoutSync);
 
   let appearance: SimilarPanelAppearance = {};
   let mounted: MountedPanel | null = null;
@@ -215,6 +233,7 @@ export function mountSimilarSearchPanelHost(input: {
     ([open, locale]) => {
       if (!open) {
         stopActiveDrag();
+        floatingSidebarWidth.value = 0;
         return;
       }
       if (loadedLocale === locale) return;
@@ -240,11 +259,7 @@ export function mountSimilarSearchPanelHost(input: {
     }
     scheduleLayoutSync();
     if (!mounted) return;
-    applyThemeToHost(
-      mounted.host,
-      appearance.theme ?? DEFAULT_THEME_ID,
-      appearance.themeCustomOverrides as ThemeOverridesInput,
-    );
+    applyFixedPageTheme(mounted.host);
     syncUiRuntimeTokens(mounted.host, {
       scale: scale.value,
       density: appearance.densityScale ?? 1,
@@ -256,10 +271,14 @@ export function mountSimilarSearchPanelHost(input: {
     if (dragPosition.value) {
       return clampFloatingPosition(dragPosition.value, viewport.value, panelWidth);
     }
+    const insets = readSidebarViewportInsets();
+    const isSidebarFloating = insets.left === 0 && insets.right === 0;
     return panelPosition(
       viewport.value,
       panelWidth,
-      readSidebarViewportInsets(),
+      isSidebarFloating
+        ? { ...insets, [sidebarPosition.value]: floatingSidebarWidth.value }
+        : insets,
       sidebarPosition.value,
     );
   };
@@ -309,6 +328,7 @@ export function mountSimilarSearchPanelHost(input: {
   const redock = () => {
     stopActiveDrag();
     dragPosition.value = null;
+    floatingSidebarWidth.value = 0;
     bumpLayout();
   };
 
@@ -394,6 +414,10 @@ export function mountSimilarSearchPanelHost(input: {
     translateLine(line) {
       return modTranslator.value?.translate(line);
     },
+    dockBesideSidebar(sidebarWidth) {
+      floatingSidebarWidth.value = sidebarWidth;
+      bumpLayout();
+    },
     dispose() {
       disposed = true;
       stopActiveDrag();
@@ -401,6 +425,7 @@ export function mountSimilarSearchPanelHost(input: {
       stopWidthPreview();
       stopCollapsedChanged();
       stopResizingChanged();
+      stopAffixPanelChanged();
       stopTranslatorWatch();
       stopState();
       mounted?.remove();

@@ -20,6 +20,7 @@ import {
   MoreVertical,
   Image,
   ImageOff,
+  Link2,
   Radio,
   RefreshCw,
   Pencil,
@@ -35,6 +36,7 @@ import {
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 import FolderIcon from './FolderIcon.vue';
+import { useKeyboardFocusWithin } from './composables/useKeyboardFocusWithin';
 import type { Bookmark } from './bookmark-types';
 import {
   getFlattenedFolderTree,
@@ -58,6 +60,7 @@ const { bookmark: bm } = defineProps<{
 }>();
 
 const { tree, editing, menus, actions, preview } = useBookmarkPaneContext('BookmarkRow');
+const { isKeyboardFocusWithin, handleFocusIn, handleFocusOut } = useKeyboardFocusWithin();
 
 const isEditing = computed(() => editing.editingBookmarkId.value === bm.id);
 const isMenuOpen = computed(() => menus.activeBookmarkMenuId.value === bm.id);
@@ -115,12 +118,15 @@ const handleRenameEscape = (event: KeyboardEvent) =>
     :data-id="bm.id"
     :data-current="isCurrentBookmark ? 'true' : undefined"
     :data-preview="isPreviewActive ? 'true' : undefined"
+    :data-keyboard-focus="isKeyboardFocusWithin ? 'true' : undefined"
+    @focusin="handleFocusIn"
+    @focusout="handleFocusOut"
     @pointerenter.once="activateActions"
     @focusin.once="activateActions"
   >
     <span class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)] outline-none">
       <span
-        class="inline-flex h-[var(--control-height-sm)] w-[var(--pxd-folder-icon-slot-width,32px)] shrink-0 items-center justify-center"
+        class="inline-flex h-[var(--pxd-folder-icon-slot-height,24px)] w-[var(--pxd-folder-icon-slot-width,32px)] shrink-0 items-center justify-center"
       >
         <img
           v-if="bm.coverImageUrl"
@@ -142,7 +148,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
         v-focus
         :maxlength="BOOKMARK_NAME_MAX_LENGTH"
         size="sm"
-        class="w-full min-w-0"
+        class="-my-[var(--pxd-bookmark-row-padding-y)] w-full min-w-0"
         @update:model-value="editing.setEditingBookmarkName(String($event ?? ''))"
         @keydown.enter="handleRenameEnter"
         @keydown.esc="handleRenameEscape"
@@ -164,7 +170,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
       <span
         v-if="!isEditing && pinnedLeagueLabel"
         data-test="bookmark-pinned-league"
-        class="shrink-0 rounded-sm bg-muted px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
+        class="shrink-0 rounded-sm bg-muted group-hover:hidden group-has-[[data-state=open]]:hidden group-data-[keyboard-focus]:hidden px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
         :title="t('bookmark.row.pinnedLeague', { league: pinnedLeagueLabel })"
         >{{ pinnedLeagueLabel }}</span
       >
@@ -179,7 +185,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
     <!-- 操作列採延遲掛載：書籤一多時避免每列都建立選單元件，首次 hover / focus 才建立 -->
     <div
       v-if="showActions"
-      class="bookmark-item-actions hidden shrink-0 items-center group-hover:flex group-has-[[data-state=open]]:flex"
+      class="bookmark-item-actions -my-[var(--pxd-bookmark-row-padding-y)] hidden shrink-0 items-center group-hover:flex group-has-[[data-state=open]]:flex group-data-[keyboard-focus]:flex"
     >
       <Button
         v-if="preview.bookmarkClickAction.value === 'preview'"
@@ -252,7 +258,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
               data-test="bookmark-send-to-live-search-console"
               @click="actions.sendBookmarkToLiveSearchConsole(bm)"
             >
-              <Radio class="text-primary" />
+              <Radio class="text-muted-foreground" />
               {{ t('common.sendToConsole') }}
             </DropdownMenuItem>
 
@@ -260,6 +266,11 @@ const handleRenameEscape = (event: KeyboardEvent) =>
               <Radio class="text-muted-foreground" />
               <!-- 使用線上搜尋開啟 -->
               {{ t('common.openLiveSearch') }}
+            </DropdownMenuItem>
+
+            <DropdownMenuItem data-test="bookmark-copy-link" @click="actions.copyBookmarkLink(bm)">
+              <Link2 class="text-muted-foreground" />
+              {{ t('bookmark.row.copyLink') }}
             </DropdownMenuItem>
 
             <DropdownMenuSeparator />
@@ -290,26 +301,32 @@ const handleRenameEscape = (event: KeyboardEvent) =>
                 <!-- 更換封面 -->
                 {{ t('bookmark.row.changeCover') }}
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent class="w-[var(--pxd-cover-picker-width,272px)] p-1.5">
+              <DropdownMenuSubContent
+                class="flex flex-col w-[var(--pxd-cover-picker-width,272px)] max-h-[min(calc(var(--pxd-cover-picker-max-height,240px)+48px),var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))] p-1.5"
+              >
                 <div
                   v-if="coverImageCandidates.length > 0"
-                  class="cover-image-grid grid grid-cols-4 gap-[var(--pxd-space-sm)] max-h-[min(var(--pxd-cover-picker-max-height,240px),var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))] p-[var(--pxd-space-sm)] overflow-y-auto pxd-scrollbar"
+                  class="cover-image-scroll min-h-0 flex-1 max-h-[var(--pxd-cover-picker-max-height,240px)] overflow-y-auto pxd-scrollbar"
                 >
-                  <DropdownMenuItem
-                    v-for="imageUrl in coverImageCandidates"
-                    :key="imageUrl"
-                    class="cover-image-option w-full max-w-[var(--pxd-cover-picker-item-size,56px)] aspect-square min-h-0 h-auto p-0.5 justify-center"
-                    :selected="bm.coverImageUrl === imageUrl"
-                    :title="t('bookmark.row.setCover')"
-                    @click="actions.selectBookmarkCover(bm, imageUrl)"
+                  <div
+                    class="cover-image-grid grid grid-cols-4 auto-rows-max gap-[var(--pxd-space-sm)] p-[var(--pxd-space-sm)]"
                   >
-                    <img
-                      :src="imageUrl"
-                      alt=""
-                      class="size-full object-contain"
-                      @error="actions.handleCoverImageError"
-                    />
-                  </DropdownMenuItem>
+                    <DropdownMenuItem
+                      v-for="imageUrl in coverImageCandidates"
+                      :key="imageUrl"
+                      class="cover-image-option w-full max-w-[var(--pxd-cover-picker-item-size,56px)] aspect-square min-h-0 h-auto p-0.5 justify-center"
+                      :selected="bm.coverImageUrl === imageUrl"
+                      :title="t('bookmark.row.setCover')"
+                      @click="actions.selectBookmarkCover(bm, imageUrl)"
+                    >
+                      <img
+                        :src="imageUrl"
+                        alt=""
+                        class="size-full object-contain"
+                        @error="actions.handleCoverImageError"
+                      />
+                    </DropdownMenuItem>
+                  </div>
                 </div>
                 <DropdownMenuItem
                   v-else
@@ -318,13 +335,20 @@ const handleRenameEscape = (event: KeyboardEvent) =>
                 >
                   {{ t('bookmark.row.noImages') }}
                 </DropdownMenuItem>
+
+                <template v-if="bm.coverImageUrl">
+                  <DropdownMenuSeparator class="shrink-0" />
+                  <DropdownMenuItem
+                    data-test="bookmark-remove-cover"
+                    class="shrink-0"
+                    @click="actions.removeBookmarkCover(bm)"
+                  >
+                    <ImageOff class="text-muted-foreground" />
+                    {{ t('bookmark.row.removeCover') }}
+                  </DropdownMenuItem>
+                </template>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-
-            <DropdownMenuItem v-if="bm.coverImageUrl" @click="actions.removeBookmarkCover(bm)">
-              <ImageOff class="text-muted-foreground" />
-              {{ t('bookmark.row.removeCover') }}
-            </DropdownMenuItem>
 
             <!-- 二級選單：移動到資料夾 -->
             <DropdownMenuSub

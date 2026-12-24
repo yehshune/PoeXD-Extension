@@ -386,8 +386,8 @@ describe('Global Toast Host Contract', () => {
         path.resolve(__dirname, '../components/sidebar/FilterPane.vue'),
         'utf-8',
       );
-      const dispatcherSource = readFileSync(
-        path.resolve(__dirname, '../components/sidebar/composables/useStatFilterDispatcher.ts'),
+      const fallbackSource = readFileSync(
+        path.resolve(__dirname, '../components/sidebar/composables/useSearchBoxFallback.ts'),
         'utf-8',
       );
       expect(filterSource).not.toContain('toastMessage');
@@ -395,9 +395,7 @@ describe('Global Toast Host Contract', () => {
       expect(filterSource).not.toContain('toast-tip');
       expect(filterSource).not.toContain('toast-fade');
       expect(filterSource).not.toContain('<style');
-      expect(dispatcherSource).toMatch(
-        /const showToast = \(msg: string\) =>\s*\{[\s\S]*?dispatchPoeEvent\('poexd-toast'/,
-      );
+      expect(fallbackSource).toContain("dispatchPoeEvent('poexd-toast'");
     });
   });
 });

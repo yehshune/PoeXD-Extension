@@ -29,9 +29,8 @@ const { [LAYOUT_TOKENS.sidebarWidthVar]: _ignoredSidebarWidth, ...baselineTokenS
   createUiRuntimeTokenValues({ scale: 1, density: 1 });
 const FIXED_POPOVER_STYLE = Object.freeze(baselineTokenStyles);
 
-const { scale, inGuide = false } = defineProps<{
+const { scale } = defineProps<{
   scale: number;
-  inGuide?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -328,7 +327,7 @@ function handleCommit(event?: Event) {
       :collision-padding="8"
       :avoid-collisions="true"
       data-font-scale-popover
-      :class="inGuide ? 'z-(--pxd-z-guide-floating) w-[264px]' : 'z-(--pxd-z-floating) w-[264px]'"
+      class="z-(--pxd-z-floating) w-[264px]"
       :style="FIXED_POPOVER_STYLE"
       @open-auto-focus.prevent
       @interact-outside="handleInteractOutside"

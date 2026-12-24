@@ -1,15 +1,17 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
+import { installFakeStatGroups } from './helpers/fake-stat-groups';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 
 const source = readFileSync('components/sidebar/FilterPane.vue', 'utf8');
+const itemLevelSource = readFileSync('components/sidebar/AffixItemLevelFilter.vue', 'utf8');
 const affixSectionSource = readFileSync('components/sidebar/FilterAffixSection.vue', 'utf8');
-const selectedPanelSource = readFileSync('components/sidebar/FilterSelectedPanel.vue', 'utf8');
 
 // Mock chrome extension APIs
 (globalThis as any).chrome = {
@@ -62,6 +64,8 @@ global.fetch = vi.fn().mockImplementation(async () => ({
 
 beforeEach(() => mockModsData(sampleModsData));
 
+useOfficialCategory('body-armour');
+
 describe('FilterPane Controls Row (Static Contracts)', () => {
   it('eliminates legacy controls row classes (.gen-tab-btn, .search-wrapper, .clear-btn, .batch-actions-group, .poe-input)', () => {
     expect(source).not.toContain('generation-filter-group');
@@ -69,19 +73,11 @@ describe('FilterPane Controls Row (Static Contracts)', () => {
     expect(source).not.toContain('search-wrapper');
     expect(source).not.toContain('.clear-btn {');
     expect(source).not.toContain('.clear-btn:hover');
-    expect(source).not.toContain('class="clear-btn"');
     expect(source).not.toMatch(/class="[^"]*(?<![\w-])clear-btn(?![\w-])/);
     expect(source).not.toContain('batch-actions-group');
     expect(source).not.toContain('.poe-input {');
     expect(source).not.toContain('.poe-input:focus');
     expect(source).not.toContain('class="poe-input"');
-  });
-
-  it('eliminates .poe-btn-batch once right selected mods panel is migrated', () => {
-    expect(source).not.toContain('.poe-btn-batch {');
-    expect(source).not.toContain('.poe-btn-batch:hover');
-    expect(source).not.toContain('.poe-btn-batch:disabled');
-    expect(source).not.toContain('poe-btn-batch');
   });
 
   it('ensures searchInputRef has type-safe ref and does not use as any', () => {
@@ -108,14 +104,9 @@ describe('FilterPane Controls Row (Static Contracts)', () => {
     // Clear search button
     expect(source).toMatch(/<Button[^>]*size="icon-sm"[^>]*@click="clearSearchQuery"/);
     // Item Level Range Inputs & Clear button
-    expect(source).toMatch(/<Input[^>]*id="filter-pane-item-level-min"[^>]*size="sm"/);
-    expect(source).toMatch(/<Input[^>]*id="filter-pane-item-level-max"[^>]*size="sm"/);
-    expect(source).toMatch(/<Button[^>]*size="icon-sm"[^>]*@click="clearItemLevelFilter"/);
-    // Select all & clear all
-    expect(source).toMatch(/<Button[^>]*size="sm"[^>]*@click="selectAllCurrent"/);
-    expect(selectedPanelSource).toMatch(
-      /<Button[^>]*size="sm"[^>]*data-filter-action="clear-selected"/,
-    );
+    expect(itemLevelSource).toMatch(/<Input[^>]*id="filter-pane-item-level-min"[^>]*size="sm"/);
+    expect(itemLevelSource).toMatch(/<Input[^>]*id="filter-pane-item-level-max"[^>]*size="sm"/);
+    expect(itemLevelSource).toMatch(/<Button[^>]*size="icon-sm"[^>]*@click="emit\('clear'\)"/);
 
     // No geometry overrides or focus suppression in top controls
     expect(source).not.toContain('size-5');
@@ -172,6 +163,9 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     }
     vi.restoreAllMocks();
   });
+
+  const generationOption = (generation: 'all' | 'prefix' | 'suffix') =>
+    appRoot.querySelector<HTMLButtonElement>(`[data-generation-option="${generation}"]`)!;
 
   it('A. binds searchQuery to shadcn Input and filters affix list', async () => {
     await mountFilterPane();
@@ -266,148 +260,42 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     expect(selectSpy).toHaveBeenCalled();
   });
 
-  it('D. defaults generation filter to "all" with checked toggle item', async () => {
+  it('D. shows both columns by default, with affix counts in the column titles', async () => {
     await mountFilterPane();
 
-    const toggleGroup = appRoot.querySelector('[data-slot="toggle-group"]');
-    expect(toggleGroup).toBeTruthy();
-
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    expect(items.length).toBe(3);
-
-    const [allItem, prefixItem, suffixItem] = Array.from(items) as HTMLElement[];
-    expect(allItem.getAttribute('data-state')).toBe('on');
-    expect(allItem.getAttribute('value')).toBe('all');
-    expect(allItem.textContent?.trim()).toBe('全部');
-
-    expect(prefixItem.getAttribute('data-state')).toBe('off');
-    expect(suffixItem.getAttribute('data-state')).toBe('off');
-
-    // Both prefixes and suffixes visible
+    expect(appRoot.querySelector('[data-column-title="prefixes"]')?.textContent).toBe('前綴 1');
+    expect(appRoot.querySelector('[data-column-title="suffixes"]')?.textContent).toBe('後綴 1');
+    expect(generationOption('all').dataset.state).toBe('on');
     expect(appRoot.textContent).toContain('最大生命');
     expect(appRoot.textContent).toContain('火焰抗性');
   });
 
-  it('E. filters to prefixes only when clicking "前綴" ToggleGroupItem', async () => {
-    await mountFilterPane();
+  it.each([
+    ['prefix', '最大生命', '火焰抗性'],
+    ['suffix', '火焰抗性', '最大生命'],
+  ] as const)(
+    'E. shows only %s mods from the fixed switch, and stays usable when nothing matches',
+    async (generation, shown, hidden) => {
+      await mountFilterPane();
 
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    const [allItem, prefixItem, suffixItem] = Array.from(items) as HTMLElement[];
+      // 切換固定在清單外，不會跟著捲走
+      expect(generationOption(generation).closest('.mods-scroll-container')).toBeNull();
+      generationOption(generation).click();
+      await nextTick();
+      expect(generationOption(generation).dataset.state).toBe('on');
+      expect(appRoot.textContent).toContain(shown);
+      expect(appRoot.textContent).not.toContain(hidden);
 
-    prefixItem.click();
-    await nextTick();
-
-    expect(prefixItem.getAttribute('data-state')).toBe('on');
-    expect(allItem.getAttribute('data-state')).toBe('off');
-    expect(suffixItem.getAttribute('data-state')).toBe('off');
-
-    // Max life (prefix) exists, fire res (suffix) should not appear
-    expect(appRoot.textContent).toContain('最大生命');
-    expect(appRoot.textContent).not.toContain('火焰抗性');
-  });
-
-  it('F. filters to suffixes only when clicking "後綴" ToggleGroupItem', async () => {
-    await mountFilterPane();
-
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    const [allItem, prefixItem, suffixItem] = Array.from(items) as HTMLElement[];
-
-    suffixItem.click();
-    await nextTick();
-
-    expect(suffixItem.getAttribute('data-state')).toBe('on');
-    expect(allItem.getAttribute('data-state')).toBe('off');
-    expect(prefixItem.getAttribute('data-state')).toBe('off');
-
-    // Fire res (suffix) exists, max life (prefix) should not appear
-    expect(appRoot.textContent).toContain('火焰抗性');
-    expect(appRoot.textContent).not.toContain('最大生命');
-  });
-
-  it('G. prevents deselecting when clicking already checked ToggleGroupItem', async () => {
-    await mountFilterPane();
-
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    const [allItem] = Array.from(items) as HTMLElement[];
-
-    expect(allItem.getAttribute('data-state')).toBe('on');
-
-    // Click again
-    allItem.click();
-    await nextTick();
-
-    expect(allItem.getAttribute('data-state')).toBe('on');
-  });
-
-  it('H. shows 全選符合 Button only while searching and selects all filtered mods on click', async () => {
-    await mountFilterPane();
-
-    // Hidden when search query is empty
-    expect(appRoot.querySelector('button[title="全選目前篩選出來的詞綴"]')).toBeNull();
-
-    // Enter a search keyword matching 1 mod
-    const searchInput = appRoot.querySelector('.item-search input') as HTMLInputElement;
-    searchInput.value = '生命';
-    searchInput.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await nextTick();
-
-    const selectAllBtn = appRoot.querySelector(
-      'button[title="全選目前篩選出來的詞綴"]',
-    ) as HTMLButtonElement;
-    expect(selectAllBtn).toBeTruthy();
-    expect(selectAllBtn.textContent?.trim()).toBe('全選符合 (1)');
-
-    const confirmBtn = appRoot.querySelector(
-      '[data-filter-action="confirm-selected"]',
-    ) as HTMLButtonElement;
-    expect(confirmBtn.textContent).toContain('(0 筆)');
-    expect(confirmBtn.disabled).toBe(true);
-    expect(appRoot.querySelector('.no-selected-placeholder')?.textContent).toContain(
-      '尚未選擇任何詞綴',
-    );
-
-    // Click select all filtered
-    selectAllBtn.click();
-    await nextTick();
-
-    expect(confirmBtn.textContent).toContain('(1 筆)');
-    expect(confirmBtn.disabled).toBe(false);
-    expect(appRoot.querySelectorAll('.selected-mod-item').length).toBe(1);
-  });
-
-  it('I. clears all selected mods when clicking 清空待選 Button', async () => {
-    await mountFilterPane();
-
-    const searchInput = appRoot.querySelector('.item-search input') as HTMLInputElement;
-    searchInput.value = '最大';
-    searchInput.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await nextTick();
-
-    const selectAllBtn = appRoot.querySelector(
-      'button[title="全選目前篩選出來的詞綴"]',
-    ) as HTMLButtonElement;
-    const clearAllBtn = appRoot.querySelector(
-      '[data-filter-action="clear-selected"]',
-    ) as HTMLButtonElement;
-    const confirmBtn = appRoot.querySelector(
-      '[data-filter-action="confirm-selected"]',
-    ) as HTMLButtonElement;
-
-    selectAllBtn.click();
-    await nextTick();
-    expect(confirmBtn.textContent).toContain('(1 筆)');
-    expect(confirmBtn.disabled).toBe(false);
-
-    clearAllBtn.click();
-    await nextTick();
-    expect(confirmBtn.textContent).toContain('(0 筆)');
-    expect(confirmBtn.disabled).toBe(true);
-    expect(appRoot.querySelector('.no-selected-placeholder')?.textContent).toContain(
-      '尚未選擇任何詞綴',
-    );
-  });
+      const searchInput = appRoot.querySelector('.item-search input') as HTMLInputElement;
+      searchInput.value = hidden;
+      searchInput.dispatchEvent(new Event('input'));
+      await expect.poll(() => appRoot.querySelector('.empty-mods')).toBeTruthy();
+      generationOption('all').click();
+      await expect
+        .poll(() => appRoot.querySelector('.mods-scroll-container')?.textContent)
+        .toContain(hidden);
+    },
+  );
 
   it('J. verifies runtime classes of top controls match Foundation sm/icon-sm contract', async () => {
     await mountFilterPane();
@@ -433,7 +321,7 @@ describe('FilterPane Controls Row (Runtime Contracts)', () => {
     expect(clearBtn.className).not.toContain('size-5');
 
     const selectAllBtn = appRoot.querySelector(
-      'button[title="全選目前篩選出來的詞綴"]',
+      '[data-filter-action="toggle-all-filtered"]',
     ) as HTMLButtonElement;
     expect(selectAllBtn.className).toContain('h-[var(--control-height-sm,1.75rem)]');
   });
@@ -551,18 +439,12 @@ describe('FilterPane Category Group Header Presentation & Contract', () => {
     }
 
     // Switch to prefix-only mode -> full-width single column block capped at 2 columns
-    const prefixToggle = Array.from(
-      appRoot.querySelectorAll<HTMLButtonElement>('[data-slot="toggle-group-item"]'),
-    ).find((el) => el.textContent?.trim() === '前綴');
-    expect(prefixToggle).toBeTruthy();
-    prefixToggle!.click();
+    appRoot.querySelector<HTMLElement>('[data-generation-option="prefix"]')!.click();
     await nextTick();
 
-    const fullWidthList = appRoot.querySelector(
-      '.category-single-column .mods-list-grid',
-    ) as HTMLElement;
-    expect(fullWidthList).toBeTruthy();
-    expect(fullWidthList.className).toContain('@[572px]:grid-cols-2');
+    const fullWidthList = appRoot.querySelector('.category-single-column .mods-list-grid');
+    expect(fullWidthList?.className).toContain('@[44em]:grid-cols-2');
+    expect(appRoot.querySelector('.column-title')?.textContent?.match(/T1 數值/g)).toHaveLength(2);
   });
 });
 
@@ -624,7 +506,10 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     ],
   };
 
+  let official: ReturnType<typeof installFakeStatGroups>;
+
   const mountFilterPane = async (modsData: Record<string, any> = multiLevelModsData) => {
+    official = installFakeStatGroups();
     mockModsData(modsData);
     host = document.createElement('div');
     document.body.appendChild(host);
@@ -655,6 +540,7 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
   afterEach(() => {
     if (app) app.unmount();
+    official.stop();
     if (host && host.parentNode) host.parentNode.removeChild(host);
     vi.restoreAllMocks();
   });
@@ -697,20 +583,17 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
     let tierRows = appRoot.querySelectorAll('.tier-row');
     expect(tierRows.length).toBe(3);
-    expect(tierRows[0].textContent).toContain('Lv.1');
+    expect(tierRows[0].textContent).toContain('Lv.73');
     expect(tierRows[1].textContent).toContain('Lv.44');
-    expect(tierRows[2].textContent).toContain('Lv.73');
-    expect(tierRows[2].getAttribute('data-item-level-locked')).toBe('true');
-    const lockedTierCheckbox = tierRows[2].querySelector(
-      '[data-slot="checkbox"]',
-    ) as HTMLButtonElement;
-    expect(lockedTierCheckbox.disabled).toBe(true);
-    expect(tierRows[2].querySelector('[data-tier-lock-icon="item-level"]')).toBeTruthy();
+    expect(tierRows[2].textContent).toContain('Lv.1');
+    expect(tierRows[0].getAttribute('data-item-level-locked')).toBe('true');
+    expect(tierRows[0].querySelector('button')!.disabled).toBe(true);
+    expect(tierRows[0].querySelector('[data-tier-lock-icon="item-level"]')).toBeTruthy();
 
     // Clicking locked tier Lv.73 does not select it
-    (tierRows[2] as HTMLElement).click();
+    (tierRows[0] as HTMLElement).click();
     await nextTick();
-    expect(appRoot.querySelector('.selected-mod-tier')).toBeNull();
+    expect(official.group()).toEqual([]);
 
     // Enter min 40 + max 60 -> Lv.1 (< min) is hidden; Lv.44 (enabled) and Lv.73 (locked) remain
     minInput.value = '40';
@@ -721,32 +604,16 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
     tierRows = appRoot.querySelectorAll('.tier-row');
     expect(tierRows.length).toBe(2);
-    expect(tierRows[0].textContent).toContain('Lv.44');
-    expect(tierRows[0].getAttribute('data-item-level-locked')).toBeNull();
-    expect(tierRows[1].textContent).toContain('Lv.73');
-    expect(tierRows[1].getAttribute('data-item-level-locked')).toBe('true');
+    expect(tierRows[0].textContent).toContain('Lv.73');
+    expect(tierRows[0].getAttribute('data-item-level-locked')).toBe('true');
+    expect(tierRows[1].textContent).toContain('Lv.44');
+    expect(tierRows[1].getAttribute('data-item-level-locked')).toBeNull();
 
-    // Clicking the eligible tier Lv.44 selects canonical index 1 (T2+ out of 3 tiers), while locked Lv.73 stays unchecked
-    const tierCheckbox = tierRows[0].querySelector('[data-slot="checkbox"]') as HTMLButtonElement;
-    tierCheckbox.click();
-    await nextTick();
-    expect(tierCheckbox.getAttribute('data-state')).toBe('checked');
-    expect(
-      (tierRows[1].querySelector('[data-slot="checkbox"]') as HTMLButtonElement).getAttribute(
-        'data-state',
-      ),
-    ).toBe('unchecked');
-    expect(appRoot.querySelector('.selected-mod-tier')?.textContent?.trim()).toBe('T2+');
-    expect(appRoot.querySelector('.selected-mod-vals')?.textContent).toContain('≥40');
-
-    // Apply T1 respects max ilvl cap (picks T2+ Lv.44, not locked T1 Lv.73)
-    const applyT1Btn = appRoot.querySelector(
-      '[data-filter-action="apply-t1"]',
-    ) as HTMLButtonElement;
-    applyT1Btn.click();
-    await nextTick();
-    expect(appRoot.querySelector('.selected-mod-tier')?.textContent?.trim()).toBe('T2+');
-    expect(appRoot.querySelector('.selected-mod-vals')?.textContent).toContain('≥40');
+    // Clicking the eligible tier Lv.44 writes its own minimum, while locked Lv.73 stays out
+    tierRows[1].querySelector('button')!.click();
+    await expect.poll(() => official.group().map((entry) => entry.min)).toEqual([40]);
+    await expect.poll(() => tierRows[1].getAttribute('data-tier-threshold')).toBe('true');
+    expect(tierRows[0].getAttribute('data-tier-in-range')).toBeNull();
 
     // Enter min 75 (with empty max): shows mods/tiers requiring >= 75 (混沌抗性 Lv.80)
     maxInput.value = '';
@@ -757,16 +624,6 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
     expect(scrollArea.textContent).not.toContain('最大生命');
     expect(scrollArea.textContent).toContain('混沌抗性');
-
-    // Apply T1 respects range (selects 混沌抗性 first and checks T1+)
-    const chaosSelectZone = appRoot.querySelector('.mod-select-zone') as HTMLElement;
-    expect(chaosSelectZone).toBeTruthy();
-    chaosSelectZone.click();
-    await nextTick();
-    applyT1Btn.click();
-    await nextTick();
-
-    expect(appRoot.textContent).toContain('≥26');
 
     // Enter min 90: shows empty state when no mod can roll
     minInput.value = '90';
@@ -788,7 +645,7 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     expect(scrollArea.textContent).toContain('混沌抗性');
     const restoredTierRows = appRoot.querySelectorAll('.tier-row');
     expect(restoredTierRows.length).toBe(3);
-    expect(restoredTierRows[2].getAttribute('data-item-level-locked')).toBeNull();
+    expect(restoredTierRows[0].getAttribute('data-item-level-locked')).toBeNull();
   });
 
   it('ignores negative item level input without hiding affixes', async () => {
@@ -874,12 +731,11 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
 
     const scrollArea = appRoot.querySelector('.mods-scroll-container') as HTMLElement;
     expect(appRoot.querySelector('.group-count')?.textContent?.trim()).toBe('3');
-    expect(scrollArea.textContent).toContain('固定詞 (1)');
+    expect(scrollArea.textContent).toContain('固定詞 1');
     expect(scrollArea.textContent).toContain('移動速度');
 
     // Switch to prefix only -> other mod should not appear
-    const items = appRoot.querySelectorAll('[data-slot="toggle-group-item"]');
-    (items[1] as HTMLElement).click();
+    appRoot.querySelector<HTMLElement>('[data-generation-option="prefix"]')!.click();
     await nextTick();
 
     expect(scrollArea.textContent).not.toContain('移動速度');
@@ -926,49 +782,43 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     }
   });
 
-  it('expands affix categories when switching equipment type and applies official body-armour after initial null category', async () => {
-    let officialCategory: string | null = null;
-    const stopOfficialCategoryResponder = listenPoeEvent('poexd-request-official-category', () => {
-      dispatchPoeEvent('poexd-equipment-type-changed', { type: officialCategory });
+  it('expands affix categories when switching equipment type and follows official body-armour again after clearing it', async () => {
+    await mountFilterPane({
+      ...multiLevelModsData,
+      '+# 敏捷': [
+        {
+          id: 'stat_dex_1',
+          officialId: 'explicit.stat_dex_1',
+          displayKey: '敏捷',
+          displayTemplate: '+# 敏捷',
+          values: [['20', '30']],
+          level: '1',
+          generation_type: '2',
+          affinities: ['normal'],
+          types: ['boots'],
+        },
+      ],
     });
+    await nextTick();
 
-    try {
-      await mountFilterPane({
-        ...multiLevelModsData,
-        '+# 敏捷': [
-          {
-            id: 'stat_dex_1',
-            officialId: 'explicit.stat_dex_1',
-            displayKey: '敏捷',
-            displayTemplate: '+# 敏捷',
-            values: [['20', '30']],
-            level: '1',
-            generation_type: '2',
-            affinities: ['normal'],
-            types: ['boots'],
-          },
-        ],
-      });
-      await nextTick();
+    const scrollArea = appRoot.querySelector('.mods-scroll-container') as HTMLElement;
+    expect(scrollArea.textContent).toContain('最大生命');
 
-      const scrollArea = appRoot.querySelector('.mods-scroll-container') as HTMLElement;
-      expect(scrollArea.textContent).toContain('最大生命');
+    // 官方分類切換為 boots -> 切換至鞋子且詞綴分類維持展開
+    dispatchPoeEvent('poexd-equipment-type-changed', { type: 'boots' });
+    await nextTick();
+    expect(scrollArea.textContent).toContain('敏捷');
+    expect(scrollArea.textContent).not.toContain('最大生命');
 
-      // 官方分類切換為 boots -> 切換至鞋子且詞綴分類維持展開
-      officialCategory = 'boots';
-      dispatchPoeEvent('poexd-equipment-type-changed', { type: 'boots' });
-      await nextTick();
-      expect(scrollArea.textContent).toContain('敏捷');
-      expect(scrollArea.textContent).not.toContain('最大生命');
+    // 官方改回「任何」-> 停在鞋子，不跳回胸甲
+    dispatchPoeEvent('poexd-equipment-type-changed', { type: null });
+    await nextTick();
+    expect(scrollArea.textContent).toContain('敏捷');
 
-      // 隨後官方分類明確選擇 body-armour（即使初始曾為 null）-> 仍應切換回胸甲並展開
-      officialCategory = 'body-armour';
-      dispatchPoeEvent('poexd-equipment-type-changed', { type: 'body-armour' });
-      await nextTick();
-      expect(scrollArea.textContent).toContain('最大生命');
-      expect(scrollArea.textContent).not.toContain('敏捷');
-    } finally {
-      stopOfficialCategoryResponder();
-    }
+    // 官方再選胸甲 -> 切換到胸甲並展開
+    dispatchPoeEvent('poexd-equipment-type-changed', { type: 'body-armour' });
+    await nextTick();
+    expect(scrollArea.textContent).toContain('最大生命');
+    expect(scrollArea.textContent).not.toContain('敏捷');
   });
 });

@@ -96,6 +96,7 @@ const HELP = `用法：pnpm poe <command> [參數] [--tab N]
                             讀 poe.ninja 每個稀有部位（使用率 ≥ --min %）的底材與詞綴占比，
                             附官方中文名稱，寫成 e2e/.ninja/gear-<聯盟>-<日期>.json
 
+--viewport 寬x高：shot／act／eval 在這次連線期間模擬指定視窗尺寸（例：--viewport 1024x768）。
 --tab N：有多個官方搜尋分頁時指定第 N 個（從 0 起，順序同 status）。
 --url <子字串>：改選網址包含該子字串的分頁（例：--url pobb.in），支援 shot／eval／net／reload。`;
 
@@ -391,8 +392,14 @@ async function main(): Promise<void> {
       ? await requirePageByUrl(conn.browser, urlFilter)
       : await requireTradePage(conn.browser, flagInt(args, 'tab'));
     if (VIEWPORT_COMMANDS.has(args.command ?? '')) {
-      const note = await ensureUsableViewport(page);
-      if (note) console.error(note);
+      const viewport = /^(\d+)x(\d+)$/.exec(flagString(args, 'viewport') ?? '');
+      if (viewport) {
+        // 綁在這次 CDP 連線上，斷線後瀏覽器自動恢復原本尺寸
+        await page.setViewportSize({ width: Number(viewport[1]), height: Number(viewport[2]) });
+      } else {
+        const note = await ensureUsableViewport(page);
+        if (note) console.error(note);
+      }
     }
     return command(page, args);
   });

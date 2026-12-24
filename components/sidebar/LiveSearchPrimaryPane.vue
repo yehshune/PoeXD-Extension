@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onUnmounted, shallowReadonly, shallowRef, useTemplateRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onUnmounted,
+  shallowReadonly,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { ChevronDown, Play, Plus, Radio, Search, Square, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,15 +26,14 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import type { LiveSearchHitTracker } from '@/entrypoints/content/logic/live-search-hit-tracker';
 import type { LiveSearchSoundNotifier } from '@/entrypoints/content/logic/live-search-sound-notifier';
 import {
-  countLiveSearchSourceStatuses,
   SESSION_CONNECTIONS_GROUP_ID,
   type LiveSearchBatchOutcome,
   type LiveSearchSourceController,
   type LiveSearchSourceGroup,
   type LiveSearchSourceItem,
-  type LiveSearchSourceStatusFilter,
 } from '@/entrypoints/content/logic/live-search-sources';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
@@ -39,13 +46,18 @@ import { useTradeSearchPreview } from './composables/useTradeSearchPreview';
 import DragTrashZone from './layout/DragTrashZone.vue';
 import SidebarEmptyState from './layout/SidebarEmptyState.vue';
 import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
+import LiveSearchConsoleStage from './live-search/LiveSearchConsoleStage.vue';
+import LiveSearchDevInjectBar from './live-search/LiveSearchDevInjectBar.vue';
 import LiveSearchDroppedPanel from './live-search/LiveSearchDroppedPanel.vue';
 import LiveSearchGroupSection from './live-search/LiveSearchGroupSection.vue';
 import LiveSearchStatusHeader from './live-search/LiveSearchStatusHeader.vue';
 import { provideLiveSearchConnectionsContext } from './live-search/live-search-connections-context';
+import { useConnectionFilterBar } from './live-search/useConnectionFilterBar';
 import { useLiveSearchConnectionActions } from './live-search/useLiveSearchConnectionActions';
 import { getPreviewEntityKey, useLiveSearchGroups } from './live-search/useLiveSearchGroups';
+import { useLiveSearchHits } from './live-search/useLiveSearchHits';
 import { useLiveSearchMenuState } from './live-search/useLiveSearchMenuState';
+import { useLiveSearchStage } from './live-search/useLiveSearchStage';
 import { useLiveSearchSubscriptions } from './live-search/useLiveSearchSubscriptions';
 import { resolveBatchEnableToast } from './live-search-presentation';
 
@@ -54,11 +66,16 @@ const {
   sourceController = null,
   preferences = null,
   soundNotifier = null,
+  hitTracker = null,
+  stageTarget = null,
 } = defineProps<{
   controller?: LiveSearchPrimaryController | null;
   sourceController?: LiveSearchSourceController | null;
   preferences?: PreferencesModule | null;
   soundNotifier?: LiveSearchSoundNotifier | null;
+  hitTracker?: LiveSearchHitTracker | null;
+  /** 右側待命畫面的掛載點；未提供時不顯示 */
+  stageTarget?: HTMLElement | null;
 }>();
 
 const emit = defineEmits<{ 'open-add-connection': [] }>();
@@ -86,6 +103,7 @@ const {
   liveSearchSoundEnabled,
   isSoundBlocked,
   activeSubscriptionCount,
+  connectedSubscriptionCount,
   errorSubscriptionCount,
   droppedGroups,
   currentSelectedLeague,
@@ -169,45 +187,44 @@ const {
   showToast,
 });
 
-const statusCounts = computed(() => countLiveSearchSourceStatuses(normalizedGroups.value));
+const { hitLabel, isFreshHit } = useLiveSearchHits(() => hitTracker);
 
-const statusFilterOptions = computed<
-  ReadonlyArray<{
-    value: LiveSearchSourceStatusFilter;
-    label: string;
-    count: number;
-  }>
->(() => [
-  { value: 'all', label: t('liveSearch.primary.filterAll'), count: statusCounts.value.all },
-  {
-    value: 'enabled',
-    label: t('liveSearch.primary.filterEnabled'),
-    count: statusCounts.value.enabled,
-  },
-  {
-    value: 'disabled',
-    label: t('liveSearch.primary.filterDisabled'),
-    count: statusCounts.value.disabled,
-  },
-  { value: 'error', label: t('liveSearch.primary.filterError'), count: statusCounts.value.error },
-]);
-
-const activeConnectionFilterLabels = computed(() => {
-  const labels: string[] = [];
-  if (statusFilter.value !== 'all') {
-    const statusLabel = statusFilterOptions.value.find(
-      (opt) => opt.value === statusFilter.value,
-    )?.label;
-    if (statusLabel) labels.push(t('common.filterTag.status', { status: statusLabel }));
-  }
-  const trimmed = searchQuery.value.trim();
-  if (trimmed) labels.push(t('common.filterTag.keyword', { query: trimmed }));
-  return labels;
+const {
+  statusFilterOptions,
+  activeFilterLabels: activeConnectionFilterLabels,
+  resetFilters: resetConnectionFilters,
+  isSearchOpen,
+  toggleSearch,
+} = useConnectionFilterBar({
+  normalizedGroups,
+  searchQuery,
+  statusFilter,
+  isFiltering: isFilteredBatchBarVisible,
+  clearSearch,
+  setStatusFilter: handleStatusFilterChange,
+  onOpened: () => void nextTick(focusSearchInput),
 });
 
-function resetConnectionFilters() {
-  clearSearch();
-  handleStatusFilterChange('all');
+function focusSearchInput() {
+  paneRootRef.value
+    ?.querySelector<HTMLInputElement>('[data-test="search-connections-input"]')
+    ?.focus();
+}
+
+const stage = useLiveSearchStage({
+  isReady: () =>
+    Boolean(controller && sourceSnapshot.value) &&
+    (hasAnySources.value || !(sourceSnapshot.value?.loading || sourceSnapshot.value?.error)),
+  snapshot,
+  displayedResultCount,
+  activeSubscriptionCount,
+  normalizedGroups,
+});
+
+function handleStageRetry() {
+  for (const item of stage.value?.items ?? []) {
+    if (item.status === 'error') handleRetrySource(item);
+  }
 }
 
 const { activeEntityKey, activePreviewData, loadPreview, clearActivePreview } =
@@ -400,7 +417,6 @@ provideLiveSearchConnectionsContext({
   activeItemMenuId,
   isGroupCollapsed,
   toggleGroupCollapse,
-  openAddConnection: handleOpenAddConnection,
   batchEnableGroup: handleBatchEnableGroup,
   batchStopGroup: handleBatchStopGroup,
   clearPreviousConnections: handleClearPreviousConnections,
@@ -412,6 +428,8 @@ provideLiveSearchConnectionsContext({
   isItemResultFilterable: isResultFilterable,
   isItemResultFilterTarget: isResultFilterTarget,
   getItemResultCount,
+  hitLabel,
+  isFreshHit,
   startConnectionDrag: handleConnectionDragStart,
   endConnectionDrag: handleConnectionDragEnd,
   setPreviewOpen: handlePreviewOpenChange,
@@ -425,34 +443,6 @@ provideLiveSearchConnectionsContext({
 });
 
 const isDevBuild = import.meta.env.DEV;
-const DEV_INJECT_COUNTS = [50, 200, 600] as const;
-const isDevInjecting = shallowRef(false);
-const devInjectStatus = shallowRef('');
-
-async function handleDevInject(count: number) {
-  const inject = controller?.injectDevResults;
-  if (!isDevBuild || !inject || isDevInjecting.value) return;
-  isDevInjecting.value = true;
-  devInjectStatus.value = '…';
-  const owners = (sourceSnapshot.value?.sessionConnections ?? [])
-    .filter((item) => item.canonicalKey && item.canonicalIdentity)
-    .map((item) => ({
-      canonicalKey: item.canonicalKey as string,
-      searchId: item.canonicalIdentity!.searchId,
-    }));
-  const startedAt = performance.now();
-  try {
-    const outcome = await inject(count, owners);
-    const elapsed = Math.round(performance.now() - startedAt);
-    devInjectStatus.value = outcome.error
-      ? outcome.error
-      : `ok ${outcome.rendered} / fail ${outcome.failed} · ${elapsed}ms`;
-  } catch (error) {
-    devInjectStatus.value = error instanceof Error ? error.message : String(error);
-  } finally {
-    isDevInjecting.value = false;
-  }
-}
 </script>
 
 <template>
@@ -490,17 +480,20 @@ async function handleDevInject(count: number) {
           :is-switching-league="isSwitchingLeague"
           :is-batch-running="isBatchRunning"
           :active-subscription-count="activeSubscriptionCount"
+          :connected-subscription-count="connectedSubscriptionCount"
           :error-subscription-count="errorSubscriptionCount"
           :is-sound-blocked="isSoundBlocked"
           :is-sound-enabled="liveSearchSoundEnabled"
           :can-toggle-sound="Boolean(soundNotifier)"
           :displayed-result-count="displayedResultCount"
           :can-clear-results="typeof controller?.clearResults === 'function'"
+          :is-search-open="isSearchOpen"
           :rate-limit="snapshot?.rateLimit"
           @switch-league="handleSwitchLeague"
           @enable-sound="handleEnableSound"
           @toggle-sound="handleToggleSoundEnabled"
           @clear-results="handleClearResults"
+          @toggle-search="toggleSearch"
         />
 
         <!-- 速率限制略過項目區（依搜尋彙總計數；推播 token 只有數秒效期，僅供知悉與清除） -->
@@ -513,7 +506,11 @@ async function handleDevInject(count: number) {
         />
 
         <!-- 搜尋與狀態篩選固定主要工具列 -->
-        <div data-test="search-connections-toolbar" class="flex flex-col gap-[var(--pxd-space-sm)]">
+        <div
+          v-show="isSearchOpen"
+          data-test="search-connections-toolbar"
+          class="flex flex-col gap-[var(--pxd-space-sm)]"
+        >
           <div class="flex items-center gap-[var(--pxd-space-xs)]">
             <div class="relative flex-1 min-w-0 flex items-center">
               <Search
@@ -570,34 +567,6 @@ async function handleDevInject(count: number) {
               </span>
             </ToggleGroupItem>
           </ToggleGroup>
-
-          <!-- 開發模式：注入假結果測試官方展示區（不建立連線、不 fetch） -->
-          <div
-            v-if="isDevBuild && controller?.injectDevResults"
-            data-test="dev-inject-bar"
-            class="flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
-          >
-            <span class="font-mono text-muted-foreground shrink-0">DEV</span>
-            <Button
-              v-for="count in DEV_INJECT_COUNTS"
-              :key="count"
-              type="button"
-              variant="outline"
-              size="sm"
-              :data-test="`btn-dev-inject-${count}`"
-              class="text-[length:var(--pxd-font-caption)] px-2"
-              :disabled="isDevInjecting"
-              @click="handleDevInject(count)"
-            >
-              +{{ count }}
-            </Button>
-            <span
-              data-test="dev-inject-status"
-              class="truncate min-w-0 font-mono text-muted-foreground"
-            >
-              {{ devInjectStatus }}
-            </span>
-          </div>
 
           <!-- 目前篩選結果統計與批次操作列 (僅在有搜尋關鍵字或狀態篩選非全部時顯示) -->
           <div
@@ -657,21 +626,26 @@ async function handleDevInject(count: number) {
           </div>
         </div>
 
-        <Separator class="mt-[var(--pxd-space-xs)]" />
+        <LiveSearchDevInjectBar
+          v-if="isDevBuild && controller.injectDevResults"
+          :inject="controller.injectDevResults.bind(controller)"
+          :session-connections="sourceSnapshot?.sessionConnections ?? []"
+        />
       </div>
+      <Separator />
 
       <!-- flex-1：單一搜尋連線 list (採用 ScrollArea Foundation) -->
       <TooltipProvider :delay-duration="200">
         <ScrollAreaRoot class="flex-1 box-border h-full min-h-0 relative overflow-hidden">
           <ScrollAreaViewport
             data-test="search-connections-list"
-            class="flex flex-col gap-[var(--pxd-bookmark-tree-gap)] box-border h-full w-full min-h-0 px-[var(--pxd-pane-padding)] pb-[var(--pxd-pane-scroll-end-space)] pt-[var(--pxd-space-xs)]"
+            class="flex flex-col gap-[var(--pxd-space-md)] box-border h-full w-full min-h-0 pb-[var(--pxd-pane-scroll-end-space)] pt-[var(--pxd-space-md)]"
           >
             <!-- Persistent source loading failure -->
             <div
               v-if="sourceSnapshot?.error"
               data-test="connections-source-error"
-              class="flex flex-col items-center justify-center p-[var(--pxd-space-lg)] rounded-md border border-destructive/40 bg-destructive/10 text-center text-destructive gap-[var(--pxd-space-xs)]"
+              class="mx-[var(--pxd-pane-padding)] flex flex-col items-center justify-center p-[var(--pxd-space-lg)] rounded-md border border-destructive/40 bg-destructive/10 text-center text-destructive gap-[var(--pxd-space-xs)]"
             >
               <span class="font-medium text-[length:var(--pxd-font-caption)]">
                 {{ t('liveSearch.primary.loadConnectionsFailed') }}
@@ -694,7 +668,7 @@ async function handleDevInject(count: number) {
               data-test="connections-empty"
               :message="t('liveSearch.primary.noMatchingConnections')"
               :active-filters="activeConnectionFilterLabels"
-              class="rounded-md border border-dashed border-border"
+              class="mx-[var(--pxd-pane-padding)] rounded-md border border-dashed border-border"
               @reset="resetConnectionFilters"
             />
 
@@ -703,7 +677,7 @@ async function handleDevInject(count: number) {
               data-test="connections-empty"
               :message="t('liveSearch.primary.noAvailableConnections')"
               :hint="t('liveSearch.primary.emptyGuide')"
-              class="rounded-md border border-dashed border-border"
+              class="mx-[var(--pxd-pane-padding)] rounded-md border border-dashed border-border"
             >
               <template #icon><Radio /></template>
               <template #actions>
@@ -729,6 +703,19 @@ async function handleDevInject(count: number) {
                 :stats="getGroupStats(group.id)"
               />
             </template>
+
+            <!-- 載入失敗時右側待命畫面不顯示，這裡仍要能新增 -->
+            <Button
+              v-if="hasAnySources || sourceSnapshot?.error"
+              type="button"
+              variant="outline"
+              data-test="btn-add-connection"
+              class="mx-[var(--pxd-pane-padding)] mt-[var(--pxd-space-lg)] w-[calc(100%-2*var(--pxd-pane-padding))]"
+              @click="handleOpenAddConnection"
+            >
+              <Plus />
+              {{ t('liveSearch.console.addConnectionTitle') }}
+            </Button>
           </ScrollAreaViewport>
           <ScrollBar />
           <ScrollAreaCorner />
@@ -773,6 +760,20 @@ async function handleDevInject(count: number) {
           {{ t('liveSearch.primary.releaseToRemove') }}
         </div>
       </DragTrashZone>
+
+      <Teleport v-if="stage && stageTarget" :to="stageTarget">
+        <LiveSearchConsoleStage
+          :mode="stage.mode"
+          :items="stage.items"
+          :started-at="stage.startedAt"
+          :can-resume="getGroupStats(stage.groupId).hasEnableable"
+          :is-busy="isBatchRunning"
+          :hit-label="hitLabel"
+          @retry="handleStageRetry"
+          @resume="handleBatchEnableGroup(stage.groupId)"
+          @add="handleOpenAddConnection"
+        />
+      </Teleport>
     </template>
   </div>
 </template>

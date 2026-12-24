@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
@@ -62,6 +63,8 @@ const waitForSearchDebounce = async () => {
   }
   await flushPromises();
 };
+
+useOfficialCategory('body-armour');
 
 describe('FilterPane Item Type Selector & Dialog (Static Contracts)', () => {
   it('eliminates legacy modal classes and custom overlays', () => {
@@ -203,16 +206,15 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
   });
 
   afterEach(() => {
-    if (app) {
-      app.unmount();
-    }
-    if (host && host.parentNode) {
-      host.parentNode.removeChild(host);
-    }
+    app?.unmount();
+    host?.remove();
     clearTierCategorySelectionTarget();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
+
+  const syncAction = (root: ParentNode) =>
+    root.querySelector<HTMLElement>('[data-filter-action="sync-official-category"]');
 
   it('A. opens Popover below item-type trigger button without modal overlay', async () => {
     await mountFilterPane();
@@ -777,7 +779,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     expect(triggerBtn.textContent?.trim()).toBe('小型星團珠寶');
 
     // 已屬於同一官方主分類（jewel.cluster），不顯示多餘的「同步成星團珠寶」按鈕
-    expect(appRoot.querySelector('[data-filter-action="sync-official-category"]')).toBeNull();
+    expect(syncAction(appRoot)).toBeNull();
   });
 
   it('官方泛用「任何單手劍」落到單手劍，子類快切列移到標題列且不顯示同步按鈕', async () => {
@@ -819,7 +821,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     expect(triggerBtn.textContent?.trim()).toBe('細劍');
 
     // 選到的子類仍在官方「任何單手劍」範圍內，不提示同步成具體類別
-    expect(header.querySelector('[data-filter-action="sync-official-category"]')).toBeNull();
+    expect(syncAction(header)).toBeNull();
   });
 
   it('隱藏容器父類後，搜尋父類名稱（如劫盜裝備）仍可命中其子類別按鈕', async () => {
@@ -955,24 +957,20 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       await nextTick();
       expect(triggerBtn.textContent?.trim()).toBe('力量胸甲');
 
-      const searchInput = appRoot.querySelector('[data-filter-search]') as HTMLInputElement;
+      const searchInput = header.querySelector('[data-filter-search]') as HTMLInputElement;
       searchInput.value = '生命';
       searchInput.dispatchEvent(new Event('input', { bubbles: true }));
       await nextTick();
 
       // 點擊「套用到官方類別（胸甲）」
-      const syncBtn = header.querySelector(
-        '[data-filter-action="sync-official-category"]',
-      ) as HTMLButtonElement;
-      expect(syncBtn).toBeTruthy();
-      syncBtn.click();
+      syncAction(header)!.click();
       await nextTick();
 
       expect(syncedOptions).toEqual(['armour.chest']);
       // 必須維持在力量胸甲子類，不可退回父類胸甲，也不清空搜尋詞
       expect(triggerBtn.textContent?.trim()).toBe('力量胸甲');
       expect(searchInput.value).toBe('生命');
-      expect(header.querySelector('[data-filter-action="sync-official-category"]')).toBeNull();
+      expect(syncAction(header)).toBeNull();
 
       // 之後官方若切到其他不同大類（頭盔），仍應正常跟著切換
       dispatchPoeEvent('poexd-equipment-type-changed', { type: 'helmet' });
@@ -1033,24 +1031,20 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       await nextTick();
       expect(triggerBtn.textContent?.trim()).toBe('藥劑');
 
-      const searchInput = appRoot.querySelector('[data-filter-search]') as HTMLInputElement;
+      const searchInput = header.querySelector('[data-filter-search]') as HTMLInputElement;
       searchInput.value = '充能';
       searchInput.dispatchEvent(new Event('input', { bubbles: true }));
       await nextTick();
 
       // 點擊同步官方類別（任何藥劑）
-      const syncBtn = header.querySelector(
-        '[data-filter-action="sync-official-category"]',
-      ) as HTMLButtonElement;
-      expect(syncBtn).toBeTruthy();
-      syncBtn.click();
+      syncAction(header)!.click();
       await nextTick();
 
       expect(syncedOptions).toEqual(['flask']);
       // 收到 any-flask 回報後必須維持在藥劑主類，不可被容器分支覆寫成生命藥劑，也不清空搜尋詞
       expect(triggerBtn.textContent?.trim()).toBe('藥劑');
       expect(searchInput.value).toBe('充能');
-      expect(header.querySelector('[data-filter-action="sync-official-category"]')).toBeNull();
+      expect(syncAction(header)).toBeNull();
     } finally {
       stopSetListener();
       window.history.replaceState({}, '', originalPath);

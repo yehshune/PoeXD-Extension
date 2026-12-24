@@ -37,6 +37,7 @@ import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 import type { BookmarkGroup } from './bookmark-types';
 import { getFolderNestIndent } from './bookmark-folder-depth';
+import { useKeyboardFocusWithin } from './composables/useKeyboardFocusWithin';
 import {
   getFlattenedFolderTree,
   getFolderItemIndentLevel,
@@ -59,6 +60,7 @@ const emit = defineEmits<{
 }>();
 
 const { tree, editing, menus, actions } = useBookmarkPaneContext('BookmarkFolderNode');
+const { isKeyboardFocusWithin, handleFocusIn, handleFocusOut } = useKeyboardFocusWithin();
 
 const isGroupMenuOpen = computed({
   get: () => menus.activeGroupMenuId.value === node.folder.id,
@@ -83,11 +85,9 @@ const hasChildFolders = computed(() =>
   tree.groups.value.some((g) => g.parentId === node.folder.id),
 );
 
+/** 含子資料夾的總數，展開或收合都相同 */
 const folderCountDisplay = computed(() => {
-  const directCount = directBookmarks.value.length;
-  if (!isCollapsed.value || !hasChildFolders.value) {
-    return directCount;
-  }
+  if (!hasChildFolders.value) return directBookmarks.value.length;
   const subtreeIds = getFolderSubtreeIds(tree.groups.value, node.folder.id);
   let total = 0;
   for (const folderId of subtreeIds) {
@@ -181,6 +181,9 @@ const handleRenameEscape = (event: KeyboardEvent) =>
           collapsed: isCollapsed,
         },
       ]"
+      :data-keyboard-focus="isKeyboardFocusWithin ? 'true' : undefined"
+      @focusin="handleFocusIn"
+      @focusout="handleFocusOut"
       @click="tree.toggleGroupCollapse(node.folder.id)"
     >
       <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)]">
@@ -193,7 +196,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
         >
           <button
             type="button"
-            class="folder-icon-trigger relative flex items-center justify-center shrink-0 rounded px-1 py-0.5 -mx-1 -my-0.5 hover:bg-muted/80 hover:ring-1 hover:ring-border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[background-color,box-shadow] cursor-pointer"
+            class="folder-icon-trigger relative flex items-center justify-center shrink-0 rounded px-1 py-0.5 -mx-1 -my-1 hover:bg-muted/80 hover:ring-1 hover:ring-border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[background-color,box-shadow] cursor-pointer"
             :class="{
               'bg-primary/10 ring-1 ring-dashed ring-primary/70 gap-1': isEditingGroup,
             }"
@@ -220,7 +223,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
             v-focus
             :maxlength="BOOKMARK_NAME_MAX_LENGTH"
             size="sm"
-            class="w-full min-w-0"
+            class="-my-1 w-full min-w-0"
             @update:model-value="editing.setEditingGroupName(String($event ?? ''))"
             @keydown.enter="handleRenameEnter"
             @keydown.esc="handleRenameEscape"
@@ -229,11 +232,15 @@ const handleRenameEscape = (event: KeyboardEvent) =>
           />
         </template>
         <template v-else>
-          <span
-            class="truncate text-[length:var(--pxd-font-body)] font-bold text-foreground"
+          <button
+            type="button"
+            class="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-[length:var(--pxd-font-body)] font-bold text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             :title="node.folder.name"
-            >{{ node.folder.name }}</span
+            :aria-expanded="!isCollapsed"
+            @click.stop="tree.toggleGroupCollapse(node.folder.id)"
           >
+            {{ node.folder.name }}
+          </button>
           <span class="shrink-0 text-[length:var(--pxd-font-micro)] text-muted-foreground"
             >({{ folderCountDisplay }})</span
           >
@@ -242,7 +249,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
 
       <div
         v-if="!isEditingGroup"
-        class="group-actions -my-[var(--pxd-bookmark-folder-header-padding-y)] hidden shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:flex group-has-[[data-state=open]]:flex"
+        class="group-actions -my-[var(--pxd-bookmark-folder-header-padding-y)] hidden shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:flex group-has-[[data-state=open]]:flex group-data-[keyboard-focus]:flex"
       >
         <!-- 拖曳排序把手（隨懸停動作列一併浮現，不佔用左側圖示對齊空間） -->
         <button
@@ -400,7 +407,7 @@ const handleRenameEscape = (event: KeyboardEvent) =>
                 data-test="folder-send-to-live-search-console"
                 @click="actions.sendFolderToLiveSearchConsole(node.folder)"
               >
-                <Radio class="text-primary" />
+                <Radio class="text-muted-foreground" />
                 {{ t('bookmark.action.sendFolderToConsole') }}
               </DropdownMenuItem>
 
@@ -554,7 +561,6 @@ const handleRenameEscape = (event: KeyboardEvent) =>
   z-index: var(--pxd-z-sticky);
   pointer-events: none;
   border-radius: 2px;
-  box-shadow: 0 0 6px color-mix(in srgb, var(--primary) 70%, transparent);
 }
 
 /* 下邊緣插入線 (after) - 位於卡片下方 gap 中央 */
@@ -570,7 +576,6 @@ const handleRenameEscape = (event: KeyboardEvent) =>
   z-index: var(--pxd-z-sticky);
   pointer-events: none;
   border-radius: 2px;
-  box-shadow: 0 0 6px color-mix(in srgb, var(--primary) 70%, transparent);
 }
 
 /*

@@ -4,11 +4,9 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  ExternalLink,
   Plus,
   RotateCcw,
   Save,
-  Search,
   Undo2,
 } from '@lucide/vue';
 import {
@@ -27,8 +25,13 @@ import {
 import type { OverlayTarget } from '@/utils/criteria-overlay';
 import { t } from '@/utils/i18n';
 import { extractStatDomain } from '@/utils/stat-domain';
+import { tierTargetOfCriteria } from '@/utils/stat-tier-lookup';
 import { getOfficialStatDomains } from '@/utils/trade-label-resolver';
-import type { StatFilterBound, StatGroupType } from '@/utils/trade-query-tuning';
+import {
+  tradeStatBatchActions,
+  type StatFilterBound,
+  type StatGroupType,
+} from '@/utils/trade-query-tuning';
 import {
   extractSocketFilterColors,
   isSocketFilterField,
@@ -36,19 +39,23 @@ import {
 } from '@/utils/trade-stat-dictionary';
 import type { ExtractedFilterItem } from '@/utils/trade-url-codec';
 import type { TradeSearchPreviewData } from '../composables/useTradeSearchPreview';
+import { useStatTierLookup } from '../composables/useStatTierLookup';
+import ItemPreviewFooter from '../item-preview/ItemPreviewFooter.vue';
 import ItemPreviewHeader from '../item-preview/ItemPreviewHeader.vue';
+import PreviewBoundActions from '../item-preview/PreviewBoundActions.vue';
 import PreviewStatRow from '../item-preview/PreviewStatRow.vue';
 import {
   PREVIEW_CARD_CLASS,
   PREVIEW_COMPACT_SELECT_CLASS,
   PREVIEW_META_BLOCK_CLASS,
   PREVIEW_TAG_CLASS,
-  PREVIEW_TOOLBAR_CLASS,
 } from '../item-preview/preview-classes';
+import { useNestedMenu } from '../stat-domain/useNestedMenu';
 import TradeSearchPreviewFilterGroup, {
   type DisplayedFilterGroup,
   type DisplayedFilterItem,
 } from './TradeSearchPreviewFilterGroup.vue';
+import TradeSearchPreviewItemFields from './TradeSearchPreviewItemFields.vue';
 import TradeSearchPreviewStatGroupCard from './TradeSearchPreviewStatGroupCard.vue';
 import { formatStatTitle, useOptionalTradeSearchPreviewContext } from './search-preview-context';
 
@@ -94,7 +101,7 @@ const {
   /** 覆蓋按鈕的文字與提示；省略時為「覆蓋回書籤」 */
   overwriteLabel?: string;
   overwriteTitle?: string;
-  /** 微調時可改上架狀態；常用詞綴群組只有詞綴，不提供 */
+  /** 微調時可改上架狀態、類別與價格；常用詞綴群組只有詞綴，不提供 */
   canTuneStatus?: boolean;
   overwriteBusy?: boolean;
 }>();
@@ -105,6 +112,8 @@ const emit = defineEmits<{
   close: [];
   'open-search': [mode: 'current' | 'new-tab'];
   'set-status': [status: string];
+  /** 設定類別或價格；null 為移除 */
+  'set-filter-field': [section: string, field: string, value: Record<string, unknown> | null];
   'set-stat-group-disabled': [groupIndex: number, disabled: boolean];
   'set-stat-group-bound': [groupIndex: number, bound: 'min' | 'max', value: number | null];
   'set-stat-group-type': [groupIndex: number, type: StatGroupType];
@@ -122,6 +131,9 @@ const emit = defineEmits<{
     domain: string,
     allowed: readonly string[],
   ];
+  /** 啟用中的詞綴數值一次放寬 10%／全部清掉 */
+  'relax-bounds': [];
+  'clear-bounds': [];
   'reset-tune': [];
   'overwrite-bookmark': [];
 }>();
@@ -153,6 +165,10 @@ const onOpenSearch = (mode: 'current' | 'new-tab') =>
   ctx ? ctx.onOpenSearch(mode) : emit('open-search', mode);
 const onSetStatus = (status: string) =>
   ctx ? ctx.onSetStatus(status) : emit('set-status', status);
+const onSetFilterField = (section: string, field: string, value: Record<string, unknown> | null) =>
+  ctx
+    ? ctx.onSetFilterField(section, field, value)
+    : emit('set-filter-field', section, field, value);
 const onSetStatGroupDisabled = (groupIndex: number, disabled: boolean) =>
   ctx
     ? ctx.onSetStatGroupDisabled(groupIndex, disabled)
@@ -185,6 +201,8 @@ const onSetStatFilterDomain = (
   ctx
     ? ctx.onSetStatFilterDomain(groupIndex, filterIndex, domain, allowed)
     : emit('set-stat-filter-domain', groupIndex, filterIndex, domain, allowed);
+const onRelaxBounds = () => (ctx ? ctx.onRelaxBounds() : emit('relax-bounds'));
+const onClearBounds = () => (ctx ? ctx.onClearBounds() : emit('clear-bounds'));
 const onResetTune = () => (ctx ? ctx.onResetTune() : emit('reset-tune'));
 const onOverwriteBookmark = () => (ctx ? ctx.onOverwriteBookmark() : emit('overwrite-bookmark'));
 
@@ -194,6 +212,14 @@ const STATS_SECTION_KEY = '__stats__';
 
 const criteria = computed(() => previewData.value?.criteria);
 const statGroups = computed(() => criteria.value?.statGroups ?? []);
+
+const batchActions = computed(() =>
+  canTune.value ? tradeStatBatchActions(statGroups.value) : { canRelax: false, canClear: false },
+);
+const tierLookup = useStatTierLookup(
+  () => previewData.value?.gameVersion ?? 'poe1',
+  () => (canTune.value && criteria.value ? tierTargetOfCriteria(criteria.value) : undefined),
+);
 
 const statusOptions = computed(() => {
   const current = criteria.value?.status;
@@ -207,7 +233,7 @@ const hasCriteria = computed(() => {
   return Boolean(c && (c.item || c.status || c.statGroups.length > 0 || c.fields.length > 0));
 });
 
-/** 整個預覽只有單一詞綴群組且無其他條件時，工具列的「全部疊加」已涵蓋，略過卡片內重複疊加鈕 */
+/** 整個預覽只有單一詞綴群組且無其他條件時，底部的「全部疊加」已涵蓋，略過卡片內重複疊加鈕 */
 const isSingleStatGroupOnly = computed(() => {
   const c = criteria.value;
   return Boolean(
@@ -263,9 +289,21 @@ const displayedStats = computed(() =>
   })),
 );
 
+const onStatusMenuOpenChange = useNestedMenu();
+const canTuneItem = computed(() => canTune.value && canTuneStatus.value);
+const EDITABLE_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  type_filters: ['category'],
+  trade_filters: ['price'],
+};
+/** 可以編輯時移到頂部顯示的欄位，不在下方的篩選區塊重複列出 */
+const editableFields = computed<Readonly<Record<string, readonly string[]>>>(() =>
+  canTuneItem.value ? EDITABLE_FIELDS : {},
+);
+
 const filterGroups = computed<DisplayedFilterGroup[]>(() => {
   const groupMap = new Map<string, DisplayedFilterItem[]>();
   for (const item of filters.value) {
+    if (editableFields.value[item.sectionKey]?.includes(item.fieldKey)) continue;
     const socketColors = isSocketFilterField(item.fieldKey, item.sectionKey)
       ? extractSocketFilterColors(item.value)
       : [];
@@ -383,81 +421,8 @@ const statsChevronClass = computed(
           {{ previewData.league }}
         </span>
       </template>
-    </ItemPreviewHeader>
-
-    <!-- 整合式單行頂部工具列：左側搜尋與微調存回、右側摺疊與疊加，固定單行避免微調時面板上下位移 -->
-    <div
-      v-if="canOpenSearch || isModified || sectionKeys.length > 1 || canOverlay || overlayHint"
-      :class="PREVIEW_TOOLBAR_CLASS"
-    >
-      <div
-        v-if="canOpenSearch || isModified"
-        class="preview-search-row flex min-w-0 shrink-0 items-center gap-[var(--pxd-space-xs)]"
-      >
+      <template v-if="sectionKeys.length > 1" #actions>
         <Button
-          v-if="canOpenSearch"
-          variant="secondary"
-          size="sm"
-          class="preview-overlay-btn border-transparent px-[var(--pxd-space-sm)] shadow-none"
-          data-test="preview-open-current"
-          :title="t('bookmark.row.openSearch')"
-          @click="onOpenSearch('current')"
-        >
-          <Search aria-hidden="true" />{{ t('bookmark.row.openSearch') }}
-        </Button>
-        <Button
-          v-if="canOpenSearch"
-          variant="ghost"
-          size="icon-sm"
-          class="preview-overlay-btn shrink-0 text-foreground/80"
-          data-test="preview-open-new-tab"
-          :title="t('common.openNewTab')"
-          :aria-label="t('common.openNewTab')"
-          @click="onOpenSearch('new-tab')"
-        >
-          <ExternalLink aria-hidden="true" />
-          <span class="sr-only">{{ t('common.openNewTab') }}</span>
-        </Button>
-        <span
-          v-if="canOpenSearch && isModified"
-          class="h-4 w-px shrink-0 bg-border/60"
-          aria-hidden="true"
-        />
-        <Button
-          v-if="canOverwrite && isModified"
-          variant="outline"
-          size="sm"
-          class="preview-overlay-btn border-primary/50 bg-primary/10 px-[var(--pxd-space-sm)] text-primary shadow-none"
-          data-test="preview-overwrite-bookmark"
-          :title="overwriteTitle || t('searchPreview.action.overwriteBookmarkTitle')"
-          :disabled="overwriteBusy"
-          @click="onOverwriteBookmark"
-        >
-          <Save aria-hidden="true" />{{
-            overwriteLabel || t('searchPreview.action.overwriteBookmark')
-          }}
-        </Button>
-        <Button
-          v-if="isModified"
-          variant="ghost"
-          size="icon-sm"
-          class="preview-overlay-btn shrink-0"
-          data-test="preview-reset-tune"
-          :title="t('searchPreview.action.resetTuneTitle')"
-          :aria-label="t('searchPreview.action.resetTune')"
-          @click="onResetTune"
-        >
-          <RotateCcw aria-hidden="true" />
-          <span class="sr-only">{{ t('searchPreview.action.resetTune') }}</span>
-        </Button>
-      </div>
-
-      <div
-        v-if="sectionKeys.length > 1 || canOverlay || overlayHint"
-        class="preview-action-row ml-auto flex min-w-0 flex-1 items-center justify-end gap-[var(--pxd-space-xs)]"
-      >
-        <Button
-          v-if="sectionKeys.length > 1"
           variant="ghost"
           size="icon-sm"
           class="preview-toggle-all shrink-0"
@@ -467,49 +432,9 @@ const statsChevronClass = computed(
         >
           <ChevronsDownUp v-if="allExpanded" aria-hidden="true" />
           <ChevronsUpDown v-else aria-hidden="true" />
-          <span class="sr-only">{{
-            allExpanded ? t('common.collapseAll') : t('common.expandAll')
-          }}</span>
         </Button>
-        <div
-          v-if="canOverlay"
-          class="preview-overlay-actions flex shrink-0 items-center gap-[var(--pxd-space-xs)]"
-        >
-          <Button
-            variant="ghost"
-            size="sm"
-            class="preview-overlay-btn px-[var(--pxd-space-sm)] text-foreground/85"
-            data-test="preview-overlay-all"
-            :title="t('searchPreview.action.overlayAllTitle')"
-            :disabled="overlayBusy || !hasCriteria"
-            @click="onOverlay({ kind: 'all' })"
-          >
-            <Plus aria-hidden="true" />{{ t('searchPreview.action.overlayAll') }}
-          </Button>
-          <Button
-            v-if="canUndo"
-            variant="ghost"
-            size="icon-sm"
-            class="preview-overlay-btn shrink-0"
-            data-test="preview-overlay-undo"
-            :title="t('common.undoLastOverlay')"
-            :aria-label="t('common.undo')"
-            :disabled="overlayBusy"
-            @click="onUndo"
-          >
-            <Undo2 aria-hidden="true" />
-            <span class="sr-only">{{ t('common.undo') }}</span>
-          </Button>
-        </div>
-        <span
-          v-else-if="overlayHint"
-          class="preview-overlay-hint min-w-0 truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
-          data-test="preview-overlay-hint"
-          :title="overlayHint"
-          >{{ overlayHint }}</span
-        >
-      </div>
-    </div>
+      </template>
+    </ItemPreviewHeader>
 
     <div
       class="preview-body min-h-0 flex-1 overflow-y-auto pxd-scrollbar p-[var(--pxd-pane-padding)]"
@@ -536,7 +461,7 @@ const statsChevronClass = computed(
           v-if="
             previewData.meta.name ||
             previewData.meta.type ||
-            (criteria && (criteria.status || (canTune && canTuneStatus)))
+            (criteria && (criteria.status || canTuneItem))
           "
           :class="[PREVIEW_META_BLOCK_CLASS, 'flex flex-col gap-[var(--pxd-space-xs)]']"
         >
@@ -573,7 +498,7 @@ const statsChevronClass = computed(
           </div>
 
           <div
-            v-if="criteria && (criteria.status || (canTune && canTuneStatus))"
+            v-if="criteria && (criteria.status || canTuneItem)"
             class="preview-section preview-status flex items-center justify-between gap-[var(--pxd-space-md)] text-[length:var(--pxd-font-body)]"
             :class="
               previewData.meta.name || previewData.meta.type
@@ -582,12 +507,15 @@ const statsChevronClass = computed(
             "
           >
             <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-sm)]">
-              <span class="shrink-0 text-muted-foreground">{{
-                t('searchPreview.label.status')
-              }}</span>
+              <span
+                class="shrink-0 text-muted-foreground"
+                :class="canTuneItem ? 'min-w-[5em]' : ''"
+                >{{ t('searchPreview.label.status') }}</span
+              >
               <Select
-                v-if="canTune && canTuneStatus"
+                v-if="canTuneItem"
                 :model-value="criteria.status || undefined"
+                @update:open="onStatusMenuOpenChange"
                 @update:model-value="(val) => onSetStatus(String(val))"
               >
                 <SelectTrigger
@@ -624,6 +552,17 @@ const statsChevronClass = computed(
               <Plus aria-hidden="true" />
             </Button>
           </div>
+
+          <TradeSearchPreviewItemFields
+            v-if="canTuneItem && criteria"
+            :filters="filters"
+            :has-item="Boolean(criteria.item?.name || criteria.item?.type)"
+            :version="previewData.gameVersion"
+            :can-overlay="canOverlay"
+            :overlay-busy="overlayBusy"
+            @set-field="onSetFilterField"
+            @overlay="(section, field) => onOverlay({ kind: 'field', section, field })"
+          />
         </div>
 
         <div v-if="statCount > 0" class="preview-section">
@@ -648,6 +587,12 @@ const statsChevronClass = computed(
                 ({{ statCount }})
               </span>
             </button>
+            <PreviewBoundActions
+              :can-relax="batchActions.canRelax"
+              :can-clear="batchActions.canClear"
+              @relax="onRelaxBounds"
+              @clear="onClearBounds"
+            />
             <Button
               v-if="canOverlay && statGroups.length > 1"
               variant="ghost"
@@ -677,6 +622,7 @@ const statsChevronClass = computed(
               :can-overlay="canOverlay"
               :overlay-busy="overlayBusy"
               :is-single-stat-group-only="isSingleStatGroupOnly"
+              :tier-lookup="tierLookup"
               @overlay="onOverlay({ kind: 'stat-group', index: groupIndex })"
               @set-group-disabled="(disabled) => onSetStatGroupDisabled(groupIndex, disabled)"
               @set-group-bound="(bound, value) => onSetStatGroupBound(groupIndex, bound, value)"
@@ -722,7 +668,9 @@ const statsChevronClass = computed(
           :can-overlay="canOverlay && hasSection(group.key)"
           :overlay-busy="overlayBusy"
           @toggle="toggleSection(group.key)"
-          @overlay="onOverlay({ kind: 'section', section: group.key })"
+          @overlay="
+            onOverlay({ kind: 'section', section: group.key, except: editableFields[group.key] })
+          "
         />
 
         <div
@@ -733,5 +681,80 @@ const statsChevronClass = computed(
         </div>
       </div>
     </div>
+
+    <!-- 底部動作列：左側還原、存回與加到目前搜尋，右側前往搜尋 -->
+    <ItemPreviewFooter
+      v-if="canOpenSearch || isModified || canOverlay || overlayHint"
+      :can-search="canOpenSearch"
+      @search="onOpenSearch"
+    >
+      <Button
+        v-if="isModified"
+        variant="ghost"
+        size="icon-sm"
+        class="shrink-0"
+        data-test="preview-reset-tune"
+        :title="t('searchPreview.action.resetTuneTitle')"
+        :aria-label="t('searchPreview.action.resetTune')"
+        @click="onResetTune"
+      >
+        <RotateCcw aria-hidden="true" />
+      </Button>
+      <Button
+        v-if="canOverwrite && isModified"
+        variant="outline"
+        size="sm"
+        class="border-primary/50 bg-primary/10 px-[var(--pxd-space-sm)] text-primary shadow-none"
+        data-test="preview-overwrite-bookmark"
+        :title="overwriteTitle || t('searchPreview.action.overwriteBookmarkTitle')"
+        :disabled="overwriteBusy"
+        @click="onOverwriteBookmark"
+      >
+        <Save aria-hidden="true" />{{
+          overwriteLabel || t('searchPreview.action.overwriteBookmark')
+        }}
+      </Button>
+      <div
+        v-if="canOverlay || overlayHint"
+        class="preview-action-row flex min-w-0 items-center gap-[var(--pxd-space-xs)]"
+        :class="canOpenSearch ? '' : 'ml-auto'"
+      >
+        <template v-if="canOverlay">
+          <Button
+            v-if="canUndo"
+            variant="ghost"
+            size="icon-sm"
+            class="shrink-0"
+            data-test="preview-overlay-undo"
+            :title="t('common.undoLastOverlay')"
+            :aria-label="t('common.undo')"
+            :disabled="overlayBusy"
+            @click="onUndo"
+          >
+            <Undo2 aria-hidden="true" />
+            <span class="sr-only">{{ t('common.undo') }}</span>
+          </Button>
+          <!-- 沒有搜尋可開啟的來源（常用詞綴群組）以「加到目前搜尋」為主要動作 -->
+          <Button
+            :variant="canOpenSearch ? 'ghost' : 'default'"
+            size="sm"
+            class="px-[var(--pxd-space-sm)]"
+            data-test="preview-overlay-all"
+            :title="t('searchPreview.action.overlayAllTitle')"
+            :disabled="overlayBusy || !hasCriteria"
+            @click="onOverlay({ kind: 'all' })"
+          >
+            <Plus aria-hidden="true" />{{ t('searchPreview.action.overlayAll') }}
+          </Button>
+        </template>
+        <span
+          v-else
+          class="preview-overlay-hint min-w-0 truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          data-test="preview-overlay-hint"
+          :title="overlayHint"
+          >{{ overlayHint }}</span
+        >
+      </div>
+    </ItemPreviewFooter>
   </div>
 </template>

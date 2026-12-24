@@ -32,13 +32,16 @@ export interface LoaderDeps {
   /** 等待剛觸發的那一批：官方 fetch 回應、失敗或逾時 */
   waitForBatch(timeoutMs: number): Promise<BatchOutcome>;
   pause(ms: number): Promise<void>;
-  /** 已取得全部可取得的結果（官方 search 回傳的 id 數，最多 100） */
+  /** 已取得全部可取得的結果（官方清單列出的筆數） */
   isComplete(): boolean;
   currentSearchId(): string;
 }
 
 export const BATCH_TIMEOUT_MS = 15_000;
 export const BATCH_INTERVAL_MS = 1_000;
+
+/** 官方接上新的結果後，「載入更多」要等重繪才會出現 */
+const BUTTON_RETRY_MS = 500;
 
 const RATE_LIMIT_STATUS = 429;
 
@@ -57,11 +60,6 @@ export class ResultBoardLoader {
   subscribe(listener: (state: LoaderState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
-  }
-
-  /** 載入下一批（預設 1 批 = 10 筆） */
-  loadNext(): Promise<LoadStopReason | undefined> {
-    return this.run(1);
   }
 
   /** 依序載入指定批數（每批 10 筆） */
@@ -115,7 +113,13 @@ export class ResultBoardLoader {
       const blocked = this.checkStop(searchId);
       if (blocked) return blocked;
       // 官方按鈕消失時，可能是剛好取完（帳本比按鈕晚更新）
-      if (!this.deps.clickLoadMore()) return this.deps.isComplete() ? 'complete' : 'no-button';
+      if (!this.deps.clickLoadMore()) {
+        if (this.deps.isComplete()) return 'complete';
+        await this.deps.pause(BUTTON_RETRY_MS);
+        const changed = this.checkStop(searchId);
+        if (changed) return changed;
+        if (!this.deps.clickLoadMore()) return 'no-button';
+      }
       const outcome = await this.deps.waitForBatch(BATCH_TIMEOUT_MS);
       if (outcome.kind === 'timeout') return 'timeout';
       if (outcome.kind === 'failed') {

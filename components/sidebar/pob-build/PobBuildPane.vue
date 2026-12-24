@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue';
-import { Loader2, Plus, ShoppingCart } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
+import { Loader2, ShoppingCart } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import { getPreferences } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
@@ -64,10 +63,14 @@ const togglePreview = (buildId: string, key: string, event: Event) => {
  * 沒有可調的條件時點擊直接搜尋
  */
 const handleGearSelect = (buildId: string, row: ShoppingRow, event: Event) => {
-  if (list.canSearch(row) && event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
+  const isMiddleClick = event instanceof MouseEvent && event.button === 1;
+  const wantsNewTab =
+    isMiddleClick || (event instanceof MouseEvent && (event.ctrlKey || event.metaKey));
+  if (wantsNewTab && list.canSearch(row)) {
     actions.openSearch(buildId, row, 'new-tab');
     return;
   }
+  if (isMiddleClick) return;
   if (list.canPreview(row)) togglePreview(buildId, row.key, event);
   else if (list.canSearch(row)) actions.openSearch(buildId, row, 'current');
 };
@@ -160,18 +163,6 @@ onUnmounted(() => {
         data-pob-build-empty-state
       >
         <template #icon><ShoppingCart /></template>
-        <template #actions>
-          <Button
-            variant="default"
-            size="sm"
-            class="font-bold"
-            data-pob-build-empty-import
-            @click="editing.importDialog.openImport"
-          >
-            <Plus />
-            <span class="ml-1.5">{{ t('pobBuild.addBuildBtn') }}</span>
-          </Button>
-        </template>
       </SidebarEmptyState>
 
       <SidebarFilterEmptyState
@@ -251,6 +242,7 @@ onUnmounted(() => {
         :row-detail-text="preview.active.value ? formatPobRowDetail(preview.active.value.row) : ''"
         :name-class="preview.active.value ? getPobEntryNameClass(preview.active.value.row) : ''"
         :search-defaults="preview.defaults.value"
+        :version="version"
         @pointerdown="preview.pin"
         @focusin="preview.pin"
         @update:open="(open) => !open && preview.close()"

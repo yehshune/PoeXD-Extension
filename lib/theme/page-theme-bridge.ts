@@ -1,4 +1,4 @@
-import { THEME_ATTRIBUTE } from './theme-contract';
+import { THEME_ATTRIBUTE, THEME_FIXED_ATTRIBUTE } from './theme-contract';
 
 export const PAGE_THEME_BRIDGE_STYLE_ID = 'poexd-page-theme-bridge';
 
@@ -56,7 +56,10 @@ export function findThemeHost(): HTMLElement | null {
     return activeThemeHost;
   }
   if (typeof document !== 'undefined') {
-    return document.querySelector(`[${THEME_ATTRIBUTE}]`) as HTMLElement | null;
+    // 設定頁的主題預覽與配色固定的 host 也掛主題屬性，不能當成使用者主題的來源
+    return document.querySelector<HTMLElement>(
+      `[${THEME_ATTRIBUTE}]:not([data-poexd-theme-preview]):not([${THEME_FIXED_ATTRIBUTE}])`,
+    );
   }
   return null;
 }

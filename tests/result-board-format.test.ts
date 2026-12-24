@@ -2,14 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   currencyDisplayOf,
   entryTitle,
-  formatAge,
   formatAmount,
-  formatPrice,
-  formatTotal,
   rarityColour,
-  stopMessage,
 } from '@/components/sidebar/result-board/result-board-format';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
+import { formatConvertedAmount } from '@/utils/price-comparison';
 import { toBoardEntry } from '@/utils/result-board/board-entry';
 import { rawResult } from './helpers/result-board-fixtures';
 
@@ -25,38 +22,8 @@ describe('result board format', () => {
     expect(entryTitle(plain)).toBe('Vaal Regalia');
   });
 
-  it('formats listing age relative to now', () => {
-    const now = Date.parse('2026-11-20T12:00:00Z');
-    expect(formatAge(now - 2 * 3_600_000, now)).toBe('2 hours ago');
-    expect(formatAge(now - 10_000, now)).toBe('this minute');
-    expect(formatAge(undefined, now)).toBe('');
-  });
-
-  it('formats amounts, prices and totals', () => {
+  it('rounds amounts to two decimals', () => {
     expect(formatAmount(1.256)).toBe('1.26');
-    expect(formatPrice({ amount: 5, currency: 'divine' })).toBe('5 divine');
-    expect(formatPrice(undefined)).toBe('No price');
-    expect(
-      formatTotal({ kind: 'converted', currency: 'chaos', amount: 1234.5, unconverted: 0 }),
-    ).toBe('1,234.5 chaos');
-    expect(formatTotal({ kind: 'converted', currency: 'chaos', amount: 10, unconverted: 2 })).toBe(
-      '10 chaos (+2 not converted)',
-    );
-    expect(
-      formatTotal({
-        kind: 'per-currency',
-        totals: [
-          { currency: 'divine', amount: 2 },
-          { currency: 'chaos', amount: 150 },
-        ],
-        unpriced: 0,
-      }),
-    ).toBe('2 divine + 150 chaos');
-    expect(formatTotal({ kind: 'per-currency', totals: [], unpriced: 1 })).toBe('No price');
-  });
-
-  it('explains why loading stopped', () => {
-    expect(stopMessage('rate-limited')).toContain('rate limit');
   });
 });
 
@@ -72,5 +39,18 @@ describe('currencyDisplayOf', () => {
     expect(currencyDisplayOf('exalted', learned, 'poe2')?.icon).toContain('ad7c366789');
     expect(currencyDisplayOf('mystery', learned, 'poe2')).toBeUndefined();
     expect(currencyDisplayOf(undefined, learned, 'poe2')).toBeUndefined();
+  });
+});
+
+describe('formatConvertedAmount', () => {
+  it('drops decimals from 100, keeps two decimals from 1, and two significant digits below 1', () => {
+    expect(formatConvertedAmount(12345.678, 'en')).toBe('12,346');
+    expect(formatConvertedAmount(206, 'en')).toBe('206');
+    expect(formatConvertedAmount(99.456, 'en')).toBe('99.46');
+    expect(formatConvertedAmount(1.256, 'en')).toBe('1.26');
+    expect(formatConvertedAmount(0.1111, 'en')).toBe('0.11');
+    expect(formatConvertedAmount(0.56, 'en')).toBe('0.56');
+    expect(formatConvertedAmount(0.004321, 'en')).toBe('0.0043');
+    expect(formatConvertedAmount(0, 'en')).toBe('0');
   });
 });

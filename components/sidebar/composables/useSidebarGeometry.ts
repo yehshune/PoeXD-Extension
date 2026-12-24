@@ -18,7 +18,7 @@ import {
 } from '@/utils/collapsed-tab-position';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { DEFAULT_PREFERENCES, type PreferencesModule } from '@/utils/preferences';
-import { SIDEBAR_WIDTH_BOUNDS } from '@/utils/preferences-contract';
+import { clampSidebarWidth, SIDEBAR_WIDTH_BOUNDS } from '@/utils/preferences-contract';
 
 export interface UseSidebarGeometryOptions {
   isCollapsed: MaybeRefOrGetter<boolean>;
@@ -41,16 +41,24 @@ export function useSidebarGeometry({
   getPreferencesModule,
   onExpandFromTab,
 }: UseSidebarGeometryOptions) {
-  const actualWidth = computed(() => sidebarWidth.value);
+  const viewportWidth = shallowRef(typeof window !== 'undefined' ? window.innerWidth : 0);
+  const actualWidth = computed(() => clampSidebarWidth(sidebarWidth.value, viewportWidth.value));
   let isDragging = false;
   /** 拖曳寬度期間暫緩重算 40+ 個 CSS 變數，避免每幀讓側欄 Shadow DOM 內上萬節點樣式失效 */
-  const tokenSidebarWidth = shallowRef(sidebarWidth.value);
+  const tokenSidebarWidth = shallowRef(actualWidth.value);
 
-  watch(sidebarWidth, (nextWidth) => {
+  watch(actualWidth, (nextWidth) => {
     if (!isDragging) {
       tokenSidebarWidth.value = nextWidth;
     }
   });
+
+  const handleViewportResize = () => {
+    viewportWidth.value = window.innerWidth;
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', handleViewportResize);
+  }
 
   const runtimeTokens = computed(() => {
     return createUiRuntimeTokenValues({
@@ -66,6 +74,7 @@ export function useSidebarGeometry({
   let startVisualWidth = 0;
   let resizeRafId: number | null = null;
   let pendingVisualWidth: number | null = null;
+  let didResizeMove = false;
 
   const applyResizeWidth = (visualWidth: number) => {
     sidebarWidth.value = visualWidth;
@@ -76,10 +85,12 @@ export function useSidebarGeometry({
     if (!isDragging) return;
     const deltaX = e.clientX - startX;
     const diff = toValue(sidebarPosition) === 'left' ? deltaX : -deltaX;
-    let visualWidth = Math.round(startVisualWidth + diff);
-    if (visualWidth < SIDEBAR_WIDTH_BOUNDS.min) visualWidth = SIDEBAR_WIDTH_BOUNDS.min;
-    if (visualWidth > SIDEBAR_WIDTH_BOUNDS.max) visualWidth = SIDEBAR_WIDTH_BOUNDS.max;
+    const visualWidth = clampSidebarWidth(
+      startVisualWidth + diff,
+      typeof window !== 'undefined' ? window.innerWidth : SIDEBAR_WIDTH_BOUNDS.max,
+    );
 
+    didResizeMove = true;
     pendingVisualWidth = visualWidth;
     if (resizeRafId === null) {
       resizeRafId = window.requestAnimationFrame(() => {
@@ -94,6 +105,8 @@ export function useSidebarGeometry({
   const handleResizeEnd = () => {
     if (!isDragging) return;
     isDragging = false;
+    const committedMove = didResizeMove;
+    didResizeMove = false;
     if (resizeRafId !== null) {
       window.cancelAnimationFrame(resizeRafId);
       resizeRafId = null;
@@ -102,24 +115,27 @@ export function useSidebarGeometry({
       applyResizeWidth(pendingVisualWidth);
       pendingVisualWidth = null;
     }
-    tokenSidebarWidth.value = sidebarWidth.value;
+    tokenSidebarWidth.value = actualWidth.value;
     dispatchPoeEvent('poexd-sidebar-resizing-changed', false);
     window.removeEventListener('mousemove', handleResizeMove);
     window.removeEventListener('mouseup', handleResizeEnd);
     document.body.style.removeProperty('user-select');
     document.body.style.removeProperty('cursor');
 
-    void getPreferencesModule()?.update({
-      sidebarWidth: sidebarWidth.value,
-    });
+    if (committedMove) {
+      void getPreferencesModule()?.update({
+        sidebarWidth: sidebarWidth.value,
+      });
+    }
   };
 
   const handleResizeStart = (e: MouseEvent) => {
     if (!isResizable.value) return;
     isDragging = true;
+    didResizeMove = false;
     startX = e.clientX;
     startVisualWidth = actualWidth.value;
-    pendingVisualWidth = startVisualWidth;
+    pendingVisualWidth = null;
     dispatchPoeEvent('poexd-sidebar-resizing-changed', true);
     window.addEventListener('mousemove', handleResizeMove);
     window.addEventListener('mouseup', handleResizeEnd);
@@ -252,6 +268,9 @@ export function useSidebarGeometry({
   };
 
   onUnmounted(() => {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', handleViewportResize);
+    }
     if (resizeRafId !== null) {
       window.cancelAnimationFrame(resizeRafId);
       resizeRafId = null;

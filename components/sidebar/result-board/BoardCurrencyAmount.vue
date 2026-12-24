@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 行內金額＋通貨圖示（無圖示時回退顯示通貨代碼），供看板摘要與賣家總價／區間共用 */
+/** 行內金額＋通貨圖示（無圖示時回退顯示通貨代碼），供賣家面板的總價與單價使用 */
 import { computed } from 'vue';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import { getPoeVersion } from '@/utils/trade-context';

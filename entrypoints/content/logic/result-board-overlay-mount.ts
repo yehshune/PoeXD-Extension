@@ -1,19 +1,18 @@
 /**
- * 官方結果數列快速篩選浮動面板與內嵌賣家帶的 Shadow DOM 掛載、主題同步、幾何定位與 DOM 錨定模組。
+ * 官方結果數列快速篩選浮動面板與內嵌賣家帶的 Shadow DOM 掛載、外觀套用、幾何定位與 DOM 錨定模組。
  */
 import type { App } from 'vue';
-import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
-import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
+import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
 import type { SidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
+import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
+import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
 import { appendShadowHostStyle } from './shadow-host-style';
 
 export const RESULT_BOARD_QUICK_FILTER_HOST_TAG = 'poexd-result-board-quick-filter';
 export const RESULT_BOARD_SELLER_STRIP_HOST_TAG = 'poexd-result-board-seller-strip';
 
 export interface ResultBoardQuickFilterAppearance {
-  theme?: unknown;
-  themeCustomOverrides?: unknown;
   fontSizeScale?: number;
   densityScale?: number;
 }
@@ -41,6 +40,8 @@ const GAP_PX = 6;
 const MARGIN_PX = 8;
 const MIN_POPOVER_HEIGHT_PX = 180;
 
+const STRIP_TOP_VAR = '--poexd-seller-strip-top';
+
 export const FLOATING_HOST_CSS = `
   :host {
     display: block !important;
@@ -59,9 +60,16 @@ export const FLOATING_HOST_CSS = `
 export const INLINE_STRIP_HOST_CSS = `
   :host {
     display: block !important;
-    position: relative !important;
+    /* 不佔高度，面板以絕對定位放在結果右側；捲動結果時固定在頂端。
+       雙欄模式的結果標題列本身也固定，由 trackStripStickyTop 讓開它的高度。
+       官方詞綴選單的層級是 5，這裡必須更低 */
+    position: sticky !important;
+    top: var(${STRIP_TOP_VAR}, 0px) !important;
+    z-index: 4 !important;
     width: 100% !important;
-    margin: 6px 0 !important;
+    height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
     box-sizing: border-box !important;
   }
   :host([hidden]) {
@@ -105,25 +113,21 @@ export function readAnchorRectFromElement(
   };
 }
 
-/** 將 PoeXD 主題與 Scale／Density token 同步套用至指定 Shadow Host */
+/** 套用固定的頁內配色，並讓 Scale／Density token 跟隨使用者設定 */
 export function applyOverlayAppearance(
   hostEl: HTMLElement | undefined,
   appearance: ResultBoardQuickFilterAppearance,
   scale: number,
 ): void {
   if (!hostEl) return;
-  applyThemeToHost(
-    hostEl,
-    appearance.theme ?? DEFAULT_THEME_ID,
-    appearance.themeCustomOverrides as ThemeOverridesInput,
-  );
+  applyFixedPageTheme(hostEl);
   syncUiRuntimeTokens(hostEl, {
     scale,
     density: appearance.densityScale ?? 1,
   });
 }
 
-/** 確保內嵌賣家帶依正常文件流緊接於 `.poexd-board-sync-banner`（或 `.row.row-total`）之後、`.resultset` 上方 */
+/** 把賣家面板接在共用狀態列（或 `.row.row-total`）之後，讓它從第一筆結果的高度開始 */
 export function syncInlineStripHostAnchor(
   doc: Document,
   hostEl: HTMLElement | undefined,
@@ -131,8 +135,12 @@ export function syncInlineStripHostAnchor(
 ): void {
   if (!hostEl) return;
   hostEl.hidden = !visible;
-  if (!visible) return;
-  const banner = doc.querySelector('.poexd-board-sync-banner');
+  if (!visible) {
+    // 收起後移出官方結果區，官方清空結果時才不會留下擴充的元素
+    if (hostEl.parentElement !== doc.body) doc.body.append(hostEl);
+    return;
+  }
+  const banner = doc.querySelector(`.${RESULT_STATUS_BAR_CLASS}`);
   const rowTotal = doc.querySelector('.row.row-total');
   const resultset = doc.querySelector('.resultset');
   const anchor = banner ?? rowTotal;
@@ -143,6 +151,44 @@ export function syncInlineStripHostAnchor(
   if (resultset?.parentNode && hostEl.nextElementSibling !== resultset) {
     resultset.before(hostEl);
   }
+}
+
+const STICKY_ROW_SELECTOR = '.row.row-total';
+
+/**
+ * 結果標題列固定在頂端時（雙欄模式），讓賣家列停在它下方；回傳停止追蹤的函式。
+ * 切換雙欄不一定改變標題列尺寸，官方換搜尋也可能換掉整列或還沒畫出來，所以都要重新同步。
+ */
+export function trackStripStickyTop(doc: Document, hostEl: HTMLElement): () => void {
+  const win = doc.defaultView;
+  if (!win?.ResizeObserver || !win.MutationObserver) return () => {};
+  let row: HTMLElement | null = null;
+  const resizeObserver = new win.ResizeObserver(() => sync());
+  // 切換雙欄，或標題列被換掉、移除、晚出現時才重算；其他結果列變動只做一次便宜的檢查
+  const mutationObserver = new win.MutationObserver((records) => {
+    const twoColumnChanged = records.some((record) => record.type === 'attributes');
+    const rowChanged = row ? !row.isConnected : !!doc.querySelector(STICKY_ROW_SELECTOR);
+    if (twoColumnChanged || rowChanged) sync();
+  });
+
+  const sync = () => {
+    const current = doc.querySelector<HTMLElement>(STICKY_ROW_SELECTOR);
+    if (current !== row) {
+      if (row) resizeObserver.unobserve(row);
+      row = current;
+      if (row) resizeObserver.observe(row);
+    }
+    const height = row && win.getComputedStyle(row).position === 'sticky' ? row.offsetHeight : 0;
+    hostEl.style.setProperty(STRIP_TOP_VAR, `${height}px`);
+  };
+
+  mutationObserver.observe(doc.documentElement, { attributeFilter: [TWO_COLUMN_ATTR] });
+  if (doc.body) mutationObserver.observe(doc.body, { childList: true, subtree: true });
+  sync();
+  return () => {
+    resizeObserver.disconnect();
+    mutationObserver.disconnect();
+  };
 }
 
 export function initializeOverlayContainer(

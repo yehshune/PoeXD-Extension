@@ -70,9 +70,7 @@ const isExpanded = computed(() =>
 );
 
 const guide = usePageGuide();
-const isPagePreviewOpen = computed(
-  () => guide.state.mode === 'preview' && guide.state.demoFocus === 'mods',
-);
+const isPagePreviewOpen = computed(() => guide.state.mode === 'preview');
 
 const toggleExpanded = () => {
   if (isSearching.value && matchesSearch.value) {
@@ -87,7 +85,7 @@ const toggleExpanded = () => {
 
 const togglePagePreview = () => {
   if (isPagePreviewOpen.value) guide.closeResultPreview();
-  else guide.openResultPreview('mods');
+  else guide.openResultPreview();
 };
 
 onBeforeUnmount(() => {

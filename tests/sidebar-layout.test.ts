@@ -12,6 +12,7 @@ import {
 import { initToastHost } from '@/entrypoints/content/logic/toast-host';
 import { injectCustomStyles } from '@/entrypoints/content/logic/injected-controls';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { writeTabSidebarCollapsed } from '@/utils/sidebar-collapse-state';
 import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
 
 const layoutSource = readFileSync('entrypoints/content/logic/sidebar-layout.ts', 'utf8').replace(
@@ -36,9 +37,7 @@ describe('Sidebar page layout', () => {
     expect(layoutSource).not.toContain('transition: width');
     expect(collapseAnimationSource).toContain('duration: SIDEBAR_LAYOUT_TRANSITION_MS,');
     expect(collapseAnimationSource).toContain('easing: SIDEBAR_LAYOUT_TRANSITION_EASING,');
-    expect(layoutSource).toContain(
-      "const pageMarginLeft = position === 'left' && reserves ? width : 0;",
-    );
+    expect(layoutSource).toContain("const pageMarginLeft = position === 'left' ? pagePush : 0;");
     expect(layoutSource).toContain('margin-left: ${pageMarginLeft}px !important;');
   });
 
@@ -234,6 +233,7 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
   afterEach(() => {
     layoutCleanups.forEach((cleanup) => cleanup());
     layoutCleanups = [];
+    window.sessionStorage.clear();
     document.getElementById('poexd-layout-style')?.remove();
     document.body.innerHTML = '';
   });
@@ -308,6 +308,20 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     remove();
   });
 
+  it('prefers this tab sessionStorage collapse state over chrome.storage.local when reserving layout', async () => {
+    writeTabSidebarCollapsed('poe1', false);
+    (globalThis as any).chrome.storage.local.get = vi.fn(async () => ({ isCollapsed_poe1: true }));
+    const remove = await reserveSidebarPageLayout(
+      'poe1',
+      createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 400 }),
+    );
+
+    const layoutStyle = document.getElementById('poexd-layout-style') as HTMLStyleElement;
+    expect(layoutStyle.textContent).toContain('width: calc(100% - 400px) !important;');
+    expect(layoutStyle.textContent).toContain('margin-left: 400px !important;');
+    remove();
+  });
+
   it('reserves no space for an expanded sidebar that is not pinned, so it floats over the page', async () => {
     const prefs = createMockPreferences({ sidebarPinned: false });
     const remove = await reserveSidebarPageLayout('poe1', prefs);
@@ -323,6 +337,8 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
     if (stop) layoutCleanups.push(stop);
 
+    // 展開未釘住的浮層仍不推動官方頁面
+    dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
     const layoutStyle = document.getElementById('poexd-layout-style') as HTMLStyleElement;
     expect(layoutStyle.textContent).toContain('width: 100% !important;');
     expect(readSidebarViewportInsets()).toEqual({ left: 0, right: 0 });
@@ -333,7 +349,8 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     expect(layoutStyle.textContent).toContain('margin-left: 420px !important;');
   });
 
-  it('always pushes the page on the LiveSearch Primary Page, whose sidebar is the console', async () => {
+  it('always pushes the page on the LiveSearch Primary Page even when normal pages were left collapsed', async () => {
+    (globalThis as any).chrome.storage.local.get = vi.fn(async () => ({ isCollapsed_poe1: true }));
     const prefs = createMockPreferences({ sidebarPinned: false, sidebarWidth: 420 });
     const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs, () => false, {
       pageRole: 'live-search-primary',
@@ -342,6 +359,44 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
 
     const layoutStyle = document.getElementById('poexd-layout-style') as HTMLStyleElement;
     expect(layoutStyle.textContent).toContain('margin-left: 420px !important;');
+  });
+
+  it('雙欄模式切換讓官方條件重排後，開著的詞綴選擇器會重新定位', async () => {
+    const statPane = document.createElement('div');
+    statPane.className = 'search-advanced-pane brown';
+    document.body.append(statPane);
+    let paneWidth = 900;
+    vi.spyOn(statPane, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, 100, paneWidth, 300),
+    );
+    const stop = await mountSidebarLayout(
+      createMockCtx(),
+      'poe1',
+      createMockPreferences({ sidebarPosition: 'right' }),
+    );
+    if (stop) layoutCleanups.push(stop);
+    layoutCleanups.push(() => statPane.remove());
+
+    dispatchPoeEvent('poexd-affix-panel-changed', { groupIndex: 0 });
+    const panelMode = () =>
+      document.querySelector<HTMLElement>('[data-affix-panel]')?.dataset.affixPanel;
+    expect(panelMode()).toBe('dock');
+
+    // 停靠在側邊欄那一側，頁面讓出同一邊
+    const hostStyle = document.querySelector<HTMLElement>('[data-affix-panel]')!.style;
+    expect(hostStyle.getPropertyValue('--poexd-host-right')).toBe('0px');
+    expect(document.getElementById('poexd-layout-style')!.textContent).toMatch(
+      /margin-right: [1-9]\d*px/,
+    );
+
+    // 雙欄狀態晚視窗縮放一步才改變，此時條件只佔左欄
+    paneWidth = 200;
+    document.documentElement.setAttribute('data-poexd-two-column', 'active');
+    layoutCleanups.push(() => document.documentElement.removeAttribute('data-poexd-two-column'));
+    await expect.poll(panelMode).toBe('cover');
+    // 停靠時外框縮成面板大小；改成蓋住後要回到側邊欄原本的位置
+    expect(hostStyle.getPropertyValue('--poexd-host-left')).toBe('auto');
+    expect(hostStyle.getPropertyValue('--poexd-host-width')).toBe('420px');
   });
 
   it('does not overwrite mounted layout style if reserveSidebarPageLayout resolves after mountSidebarLayout', async () => {
@@ -642,6 +697,52 @@ describe('useSidebarGeometry drag token deferral', () => {
       rafSpy.mockRestore();
     }
   });
+
+  it('does not overwrite stored wider sidebarWidth when resize handle is clicked without dragging on a narrow viewport', () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
+    const updatePref = vi.fn(async () => ({ ok: true }));
+    const storedWidth = ref(1100);
+    const host = document.createElement('div');
+    let geometry!: ReturnType<typeof useSidebarGeometry>;
+    const app = createApp(
+      defineComponent({
+        setup() {
+          geometry = useSidebarGeometry({
+            isCollapsed: ref(false),
+            sidebarPosition: ref<'left' | 'right'>('left'),
+            sidebarWidth: storedWidth,
+            fontSizeScale: ref(1),
+            previewFontSizeScale: ref<number | null>(null),
+            densityScale: ref(1),
+            getPreferencesModule: () => ({ update: updatePref }) as any,
+            onExpandFromTab: vi.fn(),
+          });
+          return () => h('div');
+        },
+      }),
+    );
+
+    try {
+      app.mount(host);
+      // Temporarily clamped to 70% of 1000px = 700px while storedWidth remains 1100
+      expect(geometry.actualWidth.value).toBe(700);
+      expect(storedWidth.value).toBe(1100);
+
+      // Click without mousemove
+      geometry.handleResizeStart(new MouseEvent('mousedown', { clientX: 700 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 700 }));
+
+      expect(storedWidth.value).toBe(1100);
+      expect(updatePref).not.toHaveBeenCalled();
+    } finally {
+      app.unmount();
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: originalInnerWidth,
+      });
+    }
+  });
 });
 
 describe('injectCustomStyles offscreen result virtualization', () => {
@@ -651,7 +752,7 @@ describe('injectCustomStyles offscreen result virtualization', () => {
     const customStyle = document.getElementById('poexd-custom-style') as HTMLStyleElement;
     expect(customStyle).not.toBeNull();
     expect(customStyle.textContent).toContain(
-      `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row`,
+      `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row:not(.controls) {`,
     );
     expect(customStyle.textContent).toContain('content-visibility: auto !important;');
     expect(customStyle.textContent).toContain(

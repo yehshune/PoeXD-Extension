@@ -121,6 +121,16 @@ export function useFilterNavigation<
     currentActiveCategory.value = activeLabel;
   };
 
+  // 搜尋、篩選或換類別後清單內容不同，但停在頂端時不會觸發捲動事件
+  watch(
+    () => toValue(groupedAffixes),
+    (groups) => {
+      if (scrollContainerRef.value && scrollContainerRef.value.scrollTop > 0) handleScroll();
+      else currentActiveCategory.value = groups[0]?.label ?? '';
+    },
+    { flush: 'post' },
+  );
+
   watch(currentActiveCategory, (newCat) => {
     if (!newCat) return;
     const timerId = setTimeout(() => {

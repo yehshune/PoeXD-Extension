@@ -7,10 +7,7 @@ import type { RenderedCategoryGroup } from './composables/useProgressiveAffixRen
 import { useFilterAffixListContext } from './filter-affix-context';
 import { t } from '@/utils/i18n';
 import { partitionModsByMutexCluster, type ColumnRenderSegment } from '@/utils/mod-mutex';
-import { usePageGuide } from './page-guide/usePageGuide';
 
-const pageGuide = usePageGuide();
-const affixDemoHoveredModId = computed(() => pageGuide.demoState.affixHoveredModId);
 const affixList = useFilterAffixListContext();
 
 const props = defineProps<{
@@ -24,7 +21,6 @@ const modMemoDeps = (mod: ModGroup) => [
   props.category.affinity,
   affixList.expandedKeys.value.has(mod.id),
   affixList.isModSelected(mod.id, props.category.affinity),
-  affixDemoHoveredModId.value === mod.id,
   affixList.conflictsByModId.value.get(mod.id),
 ];
 
@@ -47,11 +43,12 @@ interface AffixRow {
 
 const TWO_COLUMN_ROW = 'category-columns flex flex-row flex-wrap gap-[var(--pxd-space-lg)] w-full';
 const SINGLE_COLUMN_ROW = 'category-single-column w-full';
-const LEFT_COLUMN = 'column-left flex-1 min-w-[280px]';
-const RIGHT_COLUMN = 'column-right flex-1 min-w-[280px]';
-const SPLIT_MODS_LIST = 'mods-list-grid grid grid-cols-1 gap-[var(--pxd-space-sm)] items-start';
+// 容器斷點用 em：`.group-content` 字級為 13px × 介面縮放，44em = 572px（兩欄 280px + 間距 12px）會跟著縮放
+const LEFT_COLUMN = 'column-left flex-1 min-w-[calc(280px*var(--pxd-ui-scale,1))]';
+const RIGHT_COLUMN = 'column-right flex-1 min-w-[calc(280px*var(--pxd-ui-scale,1))]';
+const SPLIT_MODS_LIST = 'mods-list-grid grid grid-cols-1 items-start';
 const FULL_WIDTH_MODS_LIST =
-  'mods-list-grid grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-sm)] items-start';
+  'mods-list-grid grid grid-cols-1 @[44em]:grid-cols-2 gap-x-[var(--pxd-space-lg)] items-start';
 
 /**
  * 排版規則：
@@ -174,17 +171,39 @@ const layoutRows = computed<AffixRow[]>(() => {
     </div>
 
     <!-- 展開狀態下顯示內容：前後綴分欄列＋其他世代單欄列，皆由 layoutRows 描述 -->
-    <div v-if="expanded" class="group-content @container mb-[var(--pxd-space-lg)]">
+    <div
+      v-if="expanded"
+      class="group-content @container text-[length:calc(13px*var(--pxd-ui-scale,1))] mb-[var(--pxd-space-lg)]"
+    >
       <div v-for="row in layoutRows" :key="row.key" :class="row.className">
         <template v-for="column in row.columns" :key="column.key">
           <!-- 佔位欄：單側命中時維持左前綴／右後綴的對齊 -->
           <div v-if="!column.mods" :class="column.className" aria-hidden="true" />
           <div v-else :class="column.className">
+            <!-- 欄位標題：數值欄寬與 ModItem 對齊；清單排成兩欄時，右欄也有自己的標題 -->
             <div
-              v-if="column.title"
-              class="column-title text-[length:var(--pxd-font-secondary)] font-medium text-muted-foreground py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] mb-[var(--pxd-space-sm)] bg-transparent border-b border-border"
+              class="column-title grid grid-cols-1 gap-x-[var(--pxd-space-lg)] text-[length:var(--pxd-font-secondary)] text-muted-foreground"
+              :class="column.isFullWidth ? '@[44em]:grid-cols-2' : ''"
             >
-              {{ column.title }}
+              <div
+                v-for="half in column.isFullWidth ? 2 : 1"
+                :key="half"
+                class="min-w-0 items-center border-b border-border py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)]"
+                :class="half === 1 ? 'flex' : 'hidden @[44em]:flex'"
+                :aria-hidden="half === 2 ? 'true' : undefined"
+              >
+                <span
+                  class="min-w-0 flex-1 truncate tabular-nums"
+                  :data-column-title="half === 1 ? column.key : undefined"
+                  >{{ half === 1 ? column.title : '' }}</span
+                >
+                <span class="w-[7em] shrink-0 text-right">{{
+                  affixList.itemLevelMax.value === null
+                    ? t('filterPane.column.t1Values')
+                    : t('filterPane.column.bestTier')
+                }}</span>
+                <span class="w-[var(--control-height-default,32px)] shrink-0" aria-hidden="true" />
+              </div>
             </div>
             <div :class="column.listClass">
               <template v-for="segment in column.segments" :key="segment.key">
@@ -192,20 +211,18 @@ const layoutRows = computed<AffixRow[]>(() => {
                   v-if="segment.kind === 'cluster'"
                   data-mutex-cluster
                   :data-mutex-family="segment.family"
-                  class="mutex-cluster rounded-[var(--radius)] border border-border/80 border-l-2 border-l-status-warning/60 bg-muted/20 overflow-hidden"
+                  class="mutex-cluster relative mb-[var(--pxd-space-sm)] after:absolute after:pointer-events-none after:inset-y-0 after:left-0 after:w-0.5 after:bg-muted-foreground/50"
                   :class="column.isFullWidth ? 'col-span-full' : ''"
                 >
                   <div
-                    class="mutex-cluster-header flex items-center justify-between px-[var(--pxd-space-sm)] py-[2px] text-[length:var(--pxd-font-micro)] text-muted-foreground bg-muted/40 border-b border-border/60 select-none"
+                    class="mutex-cluster-header px-[var(--pxd-space-sm)] pt-[var(--pxd-space-sm)] pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground select-none"
                   >
-                    <span>{{
-                      t('filterPane.mutex.clusterHeader', { count: segment.mods.length })
-                    }}</span>
+                    {{ t('filterPane.mutex.clusterHeader', { count: segment.mods.length }) }}
                   </div>
                   <div
                     :class="
                       column.isFullWidth
-                        ? 'grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)]'
+                        ? 'grid grid-cols-1 @[44em]:grid-cols-2 gap-x-[var(--pxd-space-lg)]'
                         : ''
                     "
                   >
@@ -213,12 +230,10 @@ const layoutRows = computed<AffixRow[]>(() => {
                       v-for="mod in segment.mods"
                       :key="mod.id"
                       v-memo="modMemoDeps(mod)"
-                      class="[&:last-child]:border-b-0"
                       :mod="mod"
                       :affinity="category.affinity"
                       :is-expanded="affixList.expandedKeys.value.has(mod.id)"
                       :is-selected="affixList.isModSelected(mod.id, category.affinity)"
-                      :demo-highlighted="affixDemoHoveredModId === mod.id"
                       :mutex-conflict-labels="affixList.conflictsByModId.value.get(mod.id)"
                     />
                   </div>
@@ -227,12 +242,10 @@ const layoutRows = computed<AffixRow[]>(() => {
                 <ModItem
                   v-else
                   v-memo="modMemoDeps(segment.mod)"
-                  class="mb-[2px]"
                   :mod="segment.mod"
                   :affinity="category.affinity"
                   :is-expanded="affixList.expandedKeys.value.has(segment.mod.id)"
                   :is-selected="affixList.isModSelected(segment.mod.id, category.affinity)"
-                  :demo-highlighted="affixDemoHoveredModId === segment.mod.id"
                   :mutex-conflict-labels="affixList.conflictsByModId.value.get(segment.mod.id)"
                 />
               </template>

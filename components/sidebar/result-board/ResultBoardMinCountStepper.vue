@@ -7,9 +7,9 @@ import { Input } from '@/components/ui/input';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 
-const { min = 0 } = defineProps<{
-  /** 允許調整的最小值（側邊欄賣家檢視預設 0，官方頁賣家篩選為 2） */
-  min?: number;
+const { min } = defineProps<{
+  /** 允許調整的最小值 */
+  min: number;
 }>();
 
 const model = defineModel<number>({ required: true });
@@ -61,12 +61,12 @@ function commitDraft(event?: Event): void {
   <div class="flex items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)]">
     <span>{{ t('resultBoard.filter.minCount') }}</span>
     <div
-      class="inline-flex h-[var(--control-height-sm)] items-center overflow-hidden rounded-md border border-input bg-background"
+      class="inline-flex h-[var(--control-height-sm)] items-center overflow-hidden rounded-md border border-input bg-background has-[[data-slot=input]:focus-visible]:border-ring"
     >
       <Button
         variant="ghost"
         size="icon-sm"
-        class="h-full w-[calc(var(--control-height-sm)-4px)] rounded-none border-r border-border/60 text-muted-foreground hover:text-foreground"
+        class="h-full w-[calc(var(--control-height-sm)-4px)] rounded-none border-r border-border/60 text-muted-foreground hover:text-foreground focus-visible:-outline-offset-1!"
         :disabled="model <= min"
         :aria-label="t('resultBoard.filter.decreaseMinCount')"
         data-board-min-count-dec
@@ -79,7 +79,8 @@ function commitDraft(event?: Event): void {
         size="sm"
         type="text"
         inputmode="numeric"
-        class="h-full w-[2.8em] rounded-none border-0 bg-transparent px-[var(--pxd-space-xs)] text-center tabular-nums shadow-none focus-visible:ring-0"
+        class="h-full w-[2.8em] rounded-none border-0 bg-transparent px-[var(--pxd-space-xs)] text-center tabular-nums shadow-none"
+        focus-style="border"
         :aria-label="t('resultBoard.filter.minCount')"
         data-board-min-count
         @update:model-value="handleInput"
@@ -92,7 +93,7 @@ function commitDraft(event?: Event): void {
       <Button
         variant="ghost"
         size="icon-sm"
-        class="h-full w-[calc(var(--control-height-sm)-4px)] rounded-none border-l border-border/60 text-muted-foreground hover:text-foreground"
+        class="h-full w-[calc(var(--control-height-sm)-4px)] rounded-none border-l border-border/60 text-muted-foreground hover:text-foreground focus-visible:-outline-offset-1!"
         :aria-label="t('resultBoard.filter.increaseMinCount')"
         data-board-min-count-inc
         @click="setCount(model + 1)"

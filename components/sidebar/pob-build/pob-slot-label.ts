@@ -38,14 +38,19 @@ const NUMBERED_SLOTS: Readonly<Record<string, I18nKey>> = {
 };
 
 const NUMBERED_SLOT = /^(.+?) (\d+)$/;
-/** 裝備上的深淵插槽：`Belt Abyssal Socket 1` */
-const ABYSSAL_SLOT = /^(.+) Abyssal Socket (\d+)$/;
+/** 裝備上的插槽：`Belt Abyssal Socket 1`、`Gloves Jewel Socket 1` */
+const SOCKET_SLOT = /^(.+) (Abyssal|Jewel) Socket (\d+)$/;
 
 export function formatPobSlot(slot: string): string {
   if (Object.hasOwn(FIXED_SLOTS, slot)) return t(FIXED_SLOTS[slot]);
-  const abyssal = ABYSSAL_SLOT.exec(slot);
-  if (abyssal)
-    return t('pobBuild.slot.abyssal', { slot: formatPobSlot(abyssal[1]), n: abyssal[2] });
+  const socket = SOCKET_SLOT.exec(slot);
+  if (socket) {
+    const [, owner, kind, n] = socket;
+    return t(kind === 'Abyssal' ? 'pobBuild.slot.abyssal' : 'pobBuild.slot.jewelSocket', {
+      slot: formatPobSlot(owner),
+      n,
+    });
+  }
   const numbered = NUMBERED_SLOT.exec(slot);
   if (numbered && Object.hasOwn(NUMBERED_SLOTS, numbered[1])) {
     return t(NUMBERED_SLOTS[numbered[1]], { n: numbered[2] });

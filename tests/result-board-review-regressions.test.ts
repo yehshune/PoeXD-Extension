@@ -1,15 +1,8 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeResultBoardWorkspaceHost } from '@/components/sidebar/result-board-workspace/fake-host';
-import { createResultBoardWorkspace } from '@/components/sidebar/result-board-workspace/workspace';
 import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
-import { createApp, h, nextTick } from 'vue';
-import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
-import ResultBoardSellerRow from '@/components/sidebar/result-board/ResultBoardSellerRow.vue';
-import ResultBoardStashGroup from '@/components/sidebar/result-board/ResultBoardStashGroup.vue';
-import { provideStubResultBoardContext } from './helpers/context-stubs';
-import { buildSellerStashSections } from '@/components/sidebar/result-board/stash-section';
+import { nextTick } from 'vue';
 import {
   mountResultBoardQuickFilterHost,
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
@@ -19,10 +12,7 @@ import {
 import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
 import { dispatchPoeEvent, serializePoeFetchResponse } from '@/utils/event-contracts';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
-import { toBoardEntry } from '@/utils/result-board/board-entry';
 import { serializeSearchResultSummary } from '@/utils/result-board/board-events';
-import type { SellerSummary } from '@/utils/result-board/board-projection';
-import { buildStashRegex } from '@/utils/result-board/stash-regex';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
@@ -106,7 +96,6 @@ describe('Result Board code-review regressions', () => {
   let cache: TradeResultCache;
   let runtime: ResultBoardRuntime;
   let host: ResultBoardQuickFilterHost | undefined;
-  let unmountApp: (() => void) | undefined;
 
   beforeEach(() => {
     setActiveDisplayLocalePreference('zh-TW');
@@ -118,8 +107,6 @@ describe('Result Board code-review regressions', () => {
   });
 
   afterEach(() => {
-    unmountApp?.();
-    unmountApp = undefined;
     host?.dispose();
     host = undefined;
     disposeResultBoardWorkspace(runtime);
@@ -127,70 +114,6 @@ describe('Result Board code-review regressions', () => {
     runtimeHolder.current = undefined;
     vi.restoreAllMocks();
     document.body.innerHTML = '';
-  });
-
-  it('clears stale selectedSellerAccount when hiding that seller in Sidebar', async () => {
-    setupOfficialDom(['a1', 'a2', 'b1', 'b2']);
-    deliverResults(cache, [
-      { id: 'a1', account: 'Alpha', name: 'Ring A1', amount: 10 },
-      { id: 'a2', account: 'Alpha', name: 'Ring A2', amount: 20 },
-      { id: 'b1', account: 'Beta', name: 'Ring B1', amount: 30 },
-      { id: 'b2', account: 'Beta', name: 'Ring B2', amount: 40 },
-    ]);
-
-    runtime.filters.setSellerThreshold(2);
-    runtime.filters.selectSellerAccount('Alpha');
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const app = createApp({ render: () => h(ResultBoardPane) });
-    app.mount(container);
-    unmountApp = () => app.unmount();
-    await flush();
-
-    const hideBtn = container.querySelector<HTMLButtonElement>(
-      '[data-board-seller="Alpha"] [data-board-seller-hide]',
-    );
-    expect(hideBtn).not.toBeNull();
-    hideBtn!.click();
-    await flush();
-
-    expect(runtime.filters.getState().selectedSellerAccount).toBeNull();
-    expect(container.querySelector('[data-board-seller="Beta"]')).not.toBeNull();
-  });
-
-  it('keeps instantOnly checkbox visible and active in seller mode', async () => {
-    setupOfficialDom(['a1', 'a2', 'w1']);
-    deliverResults(cache, [
-      { id: 'a1', account: 'Alpha', name: 'Ring A1', amount: 10, instantBuyout: true },
-      { id: 'a2', account: 'Alpha', name: 'Ring A2', amount: 20, instantBuyout: true },
-      { id: 'w1', account: 'Whisper', name: 'Ring W1', amount: 5, instantBuyout: false },
-    ]);
-
-    runtime.filters.setSellerThreshold(2);
-    runtime.filters.setInstantOnly(false);
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const app = createApp({ render: () => h(ResultBoardPane) });
-    app.mount(container);
-    unmountApp = () => app.unmount();
-    await flush();
-
-    const instantBtn = container.querySelector<HTMLButtonElement>('[data-board-instant-only]');
-    expect(instantBtn).not.toBeNull();
-    expect(instantBtn!.getAttribute('aria-checked')).toBe('false');
-
-    instantBtn!.click();
-    await flush();
-
-    expect(runtime.filters.getState().instantOnly).toBe(true);
-    // Sidebar official-sync button stays enabled and reflects both seller + instantOnly filter labels
-    const syncBtn = container.querySelector<HTMLButtonElement>('[data-board-sync-official]');
-    expect(syncBtn).not.toBeNull();
-    expect(syncBtn!.disabled).toBe(false);
-    // Clicking sync emits official filter banner containing the instant-only label
-    syncBtn!.click();
-    await flush();
-    expect(document.body.textContent).toContain('可直購');
   });
 
   it('shows full qualifying seller item count in OfficialSellerCountPopover even when one seller is locked', async () => {
@@ -278,148 +201,6 @@ describe('Result Board code-review regressions', () => {
     expect(
       getSellerStripShadow().querySelector('[data-board-strip-seller="Gamma"]'),
     ).not.toBeNull();
-  });
-
-  it('does not show copied confirmation when clipboard copy fails', async () => {
-    const entry = toBoardEntry(
-      rawResult({
-        id: 'a1',
-        account: 'Alpha',
-        name: 'Ring A1',
-        amount: 10,
-        stash: { name: 'Tab1' },
-      }),
-      0,
-    )!;
-    const seller: SellerSummary = {
-      account: 'Alpha',
-      character: 'AlphaChar',
-      presence: 'online',
-      entries: [entry],
-      instantBuyoutCount: 1,
-      totalInstantBuyoutCount: 1,
-      soldCount: 0,
-      allSold: false,
-      stashTabCount: 1,
-      total: { kind: 'per-currency', totals: [{ currency: 'chaos', amount: 10 }], unpriced: 0 },
-      firstOrder: 0,
-    };
-    const [group] = buildSellerStashSections({
-      seller,
-      marks: {},
-      isPicked: () => true,
-      regexForEntries: (entries) =>
-        buildStashRegex({ picked: entries, others: [], maxLength: 250 }),
-    });
-
-    const boardHost = createFakeResultBoardWorkspaceHost({ clipboardRejects: true });
-    const workspace = createResultBoardWorkspace(boardHost, { version: 'poe1' });
-
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const app = createApp({
-      setup() {
-        provideStubResultBoardContext({
-          stashRegexForEntries: (entries) =>
-            buildStashRegex({ picked: entries, others: [], maxLength: 250 }),
-          stashCopy: workspace.selection.stashCopy,
-        });
-        return () =>
-          h(ResultBoardStashGroup, {
-            group,
-            marks: {},
-            isPicked: () => true,
-            travelStates: {},
-          });
-      },
-    });
-    app.mount(container);
-    unmountApp = () => app.unmount();
-    await flush();
-
-    const copyBtn = container.querySelector<HTMLButtonElement>(
-      '[data-board-stash-regex-quick-copy]',
-    )!;
-    copyBtn.click();
-    await flush();
-
-    expect(boardHost.state.toasts.at(-1)).toEqual({
-      message: 'resultBoard.regex.copyFailed',
-      tone: 'error',
-    });
-    expect(copyBtn.textContent).not.toContain('已複製');
-
-    boardHost.state.clipboardRejects = false;
-    copyBtn.click();
-    await flush();
-
-    expect(boardHost.state.clipboard).toHaveLength(1);
-    expect(copyBtn.textContent).toContain('已複製');
-    workspace.dispose();
-  });
-
-  it('renders dot separator between stashTabs and soldCount in ResultBoardSellerRow when priceRange is absent', async () => {
-    const e1 = toBoardEntry(
-      rawResult({
-        id: 'a1',
-        account: 'Alpha',
-        name: 'Ring A1',
-        amount: 10,
-        stash: { name: 'Tab1' },
-      }),
-      0,
-    )!;
-    const e2 = toBoardEntry(
-      rawResult({
-        id: 'a2',
-        account: 'Alpha',
-        name: 'Ring A2',
-        amount: 20,
-        stash: { name: 'Tab2' },
-      }),
-      1,
-    )!;
-    const seller: SellerSummary = {
-      account: 'Alpha',
-      character: 'AlphaChar',
-      presence: 'online',
-      entries: [e1, e2],
-      instantBuyoutCount: 1,
-      totalInstantBuyoutCount: 2,
-      soldCount: 1,
-      allSold: false,
-      stashTabCount: 2,
-      total: { kind: 'per-currency', totals: [], unpriced: 2 },
-      priceRange: undefined,
-      firstOrder: 0,
-    };
-
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const app = createApp({
-      setup() {
-        provideStubResultBoardContext({
-          stashRegexForEntries: (entries) =>
-            buildStashRegex({ picked: entries, others: [], maxLength: 250 }),
-        });
-        return () =>
-          h(ResultBoardSellerRow, {
-            seller,
-            marks: {},
-            pickedEntries: [e1, e2],
-            pickedTotal: { kind: 'per-currency', totals: [], unpriced: 2 },
-            travelStates: {},
-          });
-      },
-    });
-    app.mount(container);
-    unmountApp = () => app.unmount();
-    await flush();
-
-    const rowText = container.textContent ?? '';
-    expect(rowText).toContain('2 個倉庫');
-    expect(rowText).toContain('1 件已售出');
-    expect(rowText).toMatch(/2 個倉庫\s*·\s*1 件已售出/);
   });
 
   it('does not cache two-column top: 10px offset onto .poexd-board-quick-filters inline style', () => {

@@ -46,12 +46,12 @@ describe('Preferences module interface', () => {
       filterShortcuts: DEFAULT_FILTER_SHORTCUTS_POE2,
       filterShortcutsPosition: 'bottom',
       filterShortcutsSticky: true,
+      filterShortcutsIconOnly: false,
       fontSizeScale: 1,
       historyClickAction: 'preview',
       hotkeyClear: '\\',
       hotkeyFocus: '/',
-      hotkeyQuickOpen: 'Ctrl+k',
-      hotkeyToggleSidebar: '',
+      hotkeyToggleSidebar: 'F2',
       liveSearchDesktopNotificationEnabled: false,
       liveSearchFetchOrder: 'newest',
       liveSearchMaxDisplayedResults: 100,
@@ -67,7 +67,10 @@ describe('Preferences module interface', () => {
       priceConversionCurrency: 'auto',
       resultModHighlightColor: 'indigo',
       resultModHighlightStyle: 'glow',
+      affixPickerMaximized: false,
+      affixPickerType: '',
       showAffixModTags: true,
+      syncOfficialCategoryOnSelect: false,
       sidebarModuleBookmarks: true,
       sidebarModuleHistory: true,
       sidebarModuleLiveSearch: true,
@@ -136,7 +139,7 @@ describe('Preferences module interface', () => {
   it('repairs invalid committed values to canonical defaults', async () => {
     const storage = createInMemoryPreferencesStorage({
       sidebarPosition: 'center',
-      sidebarWidth: 1200,
+      sidebarWidth: 9999,
       fontSizeScale: 'large',
       enableHotkeys: 'yes',
       sidebarModuleBookmarks_poe2: 'nope',
@@ -266,6 +269,25 @@ describe('Preferences module interface', () => {
       snapshot: expect.objectContaining({ sidebarWidth: 380 }),
       widths: [380],
     });
+  });
+
+  it('distinguishes init, local, and external change sources in subscribe metadata', async () => {
+    const storage = createInMemoryPreferencesStorage();
+    const outcome = await createPreferencesModule('poe2', storage);
+    if (!outcome.ok) throw new Error(outcome.error.message);
+    const events: Array<{ pinned: boolean; source: string }> = [];
+    outcome.value.subscribe((snapshot, meta) => {
+      events.push({ pinned: snapshot.sidebarPinned, source: meta?.source ?? '' });
+    });
+
+    await outcome.value.update({ sidebarPinned: false });
+    await storage.setExternal({ sidebarPinned: true });
+
+    expect(events).toEqual([
+      { pinned: true, source: 'init' },
+      { pinned: false, source: 'local' },
+      { pinned: true, source: 'external' },
+    ]);
   });
 
   it('publishes one validated snapshot for an external multi-key change', async () => {

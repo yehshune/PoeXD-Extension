@@ -96,9 +96,9 @@ describe('Business Layer Migration Phase 2A — BookmarkPane Top Controls', () =
         /<Button[^>]*variant="outline"[^>]*size="sm"[^>]*class="min-w-0 flex-1 font-bold"/,
       );
 
-      // 全部展開 / 全部收合 Button（與新建資料夾統一使用 outline，維持工具列視覺一致）
+      // 全部展開 / 全部收合 Button：只留圖示，讓「新建資料夾」在預設寬度下完整顯示
       expect(fixedSection).toMatch(
-        /<Button[^>]*variant="outline"[^>]*size="sm"[^>]*class="font-bold"/,
+        /<Button[^>]*variant="outline"[^>]*size="icon-sm"[^>]*:title="isAllCollapsed/,
       );
       expect(fixedSection).not.toContain('min-w-[calc(72px');
 
@@ -261,13 +261,12 @@ describe('Business Layer Migration Phase 2A — BookmarkPane Top Controls', () =
       expect(newFolderBtn?.className).toContain(COMPONENT_SIZE_SPECS.sm.fontSizeClass);
       expect(newFolderBtn?.className).not.toContain('h-[calc(');
 
-      // 全部展開 / 全部收合: size="sm" Button
-      const expandBtn = Array.from(appRoot.querySelectorAll<HTMLButtonElement>('button')).find(
-        (btn) => btn.textContent?.includes('全部展開') || btn.textContent?.includes('全部收合'),
+      // 全部展開 / 全部收合: size="icon-sm" Button
+      const expandBtn = appRoot.querySelector<HTMLButtonElement>(
+        'button[title="全部展開"], button[title="全部收合"]',
       );
-      expect(expandBtn).not.toBeUndefined();
-      expect(expandBtn?.className).toContain(COMPONENT_SIZE_SPECS.sm.heightClass);
-      expect(expandBtn?.className).toContain(COMPONENT_SIZE_SPECS.sm.buttonPaddingXClass);
+      expect(expandBtn).not.toBeNull();
+      expect(expandBtn?.className).toContain(COMPONENT_SIZE_SPECS.sm.iconButtonSizeClass);
 
       // 搜尋切換 Button: size="icon-sm"
       const searchToggleBtn = appRoot.querySelector<HTMLButtonElement>(

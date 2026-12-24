@@ -7,6 +7,7 @@ import {
   type PreparedSmartSearchEntry,
   type SmartSearchPlan,
 } from '@/utils/smart-search';
+import { MARKET_TRANSLATION_LIVE_ATTR } from '@/utils/market-translation-live-status';
 import { isSmartSearchEnabled, SMART_SEARCH_TAKEOVER_ATTRIBUTE } from '@/utils/smart-search-dom';
 import {
   createPhoneticIndex,
@@ -169,6 +170,8 @@ interface CorpusShape {
   readonly groupKey: string | undefined;
   readonly label: string;
   readonly customLabel: CustomLabel;
+  /** 免重新整理開啟市集漢化時會就地改寫選項文字，陣列與選項物件都不變，只能靠套用狀態得知 */
+  readonly translation: string | null;
 }
 
 interface PreparedDropdownOption {
@@ -220,6 +223,7 @@ function isCorpusValid(
     corpus.shape.groupKey !== shape.groupKey ||
     corpus.shape.label !== shape.label ||
     corpus.shape.customLabel !== shape.customLabel ||
+    corpus.shape.translation !== shape.translation ||
     corpus.groupSpecs.length !== arrays.length
   ) {
     return false;
@@ -291,6 +295,7 @@ function filterWithPlan(
  * 同一次查詢跨各分組時與連續 Backspace 退字時都能直接命中結果。
  */
 function createWholeDropdownMatcher(
+  doc: Document,
   rememberPlan: (lastPlan: LastPlan) => void,
   getPhonetic: PhoneticSource,
 ) {
@@ -360,7 +365,12 @@ function createWholeDropdownMatcher(
       return options;
     }
     const phonetic = getPhonetic();
-    const shape: CorpusShape = { groupKey: proxy.groupValues, label, customLabel };
+    const shape: CorpusShape = {
+      groupKey: proxy.groupValues,
+      label,
+      customLabel,
+      translation: doc.documentElement.getAttribute(MARKET_TRANSLATION_LIVE_ATTR),
+    };
     const activeCorpus = ensureCorpus(proxy, shape, phonetic);
     if (!activeCorpus) {
       const plan = planSmartSearch(
@@ -572,7 +582,7 @@ function takeOverMultiselect(
     return null;
   }
   const officialFilterOptions = original as FilterOptions;
-  const matchFor = createWholeDropdownMatcher(rememberPlan, getPhonetic);
+  const matchFor = createWholeDropdownMatcher(doc, rememberPlan, getPhonetic);
 
   // 結果維持官方傳入的順序，只換掉比對規則
   const smartFilterOptions: FilterOptions = function (options, search, label, customLabel) {

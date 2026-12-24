@@ -16,7 +16,7 @@ const pageWorkspaces = new WeakMap<ResultBoardRuntime, ResultBoardWorkspace>();
 
 /**
  * 本頁共用的 Result Board Workspace（每個 `ResultBoardRuntime` 一份）。
- * 側邊欄看板與官方快速篩選宿主都由這裡取得同一份；`options` 只在第一次建立時生效。
+ * 官方快速篩選宿主由這裡取得；`options` 只在第一次建立時生效。
  */
 export function getResultBoardWorkspace(
   runtime: ResultBoardRuntime = getResultBoardRuntime(),

@@ -305,7 +305,7 @@ describe('LiveSearch Primary Pacing & Reconnect Comprehensive Tests', () => {
     expect(runtime.getSubscription(sub.id)?.status).toBe('reconnecting');
   });
 
-  it('Success reset: failed attempts 重置為 0 於 successful open', async () => {
+  it('activeSince 記錄這次連上的時間，斷線時清除、重新連上時更新', async () => {
     let timeoutCb: (() => void) | null = null;
     const fakeScheduler = {
       setTimeout: (cb: () => void) => {
@@ -317,12 +317,14 @@ describe('LiveSearch Primary Pacing & Reconnect Comprehensive Tests', () => {
       clearInterval: () => {},
     };
 
+    let now = 1_000;
     const runtime = new LiveSearchPrimaryRuntime('poe1', {
       hostClient,
       webSocketFactory,
       fetchClient: createFakeFetch,
       openScheduler: new LiveSearchOpenScheduler({ cooldownMs: 0 }),
       scheduler: fakeScheduler,
+      now: () => now,
     });
 
     const sub = createLiveSearchSubscriptionFromUrl(
@@ -330,17 +332,19 @@ describe('LiveSearch Primary Pacing & Reconnect Comprehensive Tests', () => {
     )!;
     await runtime.addSubscription(sub);
 
-    // 失敗 1 次
+    createdSockets[0].triggerOpen();
+    expect(runtime.getSubscription(sub.id)?.activeSince).toBe(1_000);
     createdSockets[0].triggerClose();
     expect(runtime.getSubscription(sub.id)?.status).toBe('reconnecting');
+    expect(runtime.getSubscription(sub.id)?.activeSince).toBeUndefined();
 
     // 觸發重連
     timeoutCb!();
     expect(createdSockets).toHaveLength(2);
 
-    // 連線成功 -> budget 重置
+    now = 9_000;
     createdSockets[1].triggerOpen();
-    expect(runtime.getSubscription(sub.id)?.status).toBe('active');
+    expect(runtime.getSubscription(sub.id)?.activeSince).toBe(9_000);
   });
 
   it('Retry exhaustion: 達到 maxFailedAttempts (3次) 進入 terminal error 且不再自動排程，實體保留', async () => {

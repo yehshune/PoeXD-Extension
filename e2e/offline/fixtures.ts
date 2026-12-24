@@ -49,6 +49,9 @@ function fixture(name: string): string {
   return readFileSync(resolve(FIXTURE_DIR, name), 'utf8');
 }
 
+/** 官方搜尋頁替身的原始 HTML，供改版情境改寫後回放 */
+export const TRADE_SEARCH_HTML = fixture('trade-search.html');
+
 interface FetchFixture {
   result: {
     id: string;
@@ -181,7 +184,7 @@ function replay(
   const path = url.pathname;
   // Trade root 是線上搜尋主控台開啟的頁面，替身頁在這裡只掛官方 store、不自動搜尋
   if (/^\/trade\/?$/.test(path) || /^\/trade2?\/search\//.test(path)) {
-    return { html: fixture('trade-search.html') };
+    return { html: TRADE_SEARCH_HTML };
   }
   if (/^\/api\/trade2?\/data\/leagues$/.test(path)) return { json: TRADE_LEAGUES };
   if (method === 'POST' && path.startsWith('/api/trade/search/')) {
@@ -235,8 +238,8 @@ async function installNetworkSandbox(context: BrowserContext, log: NetworkLog): 
 }
 
 /**
- * 全新安裝時 background 會在 `runtime.onInstalled` 寫入初始導覽狀態，第一次展開側邊欄就會跳出導覽。
- * 等那筆狀態寫入後再標成已完成，避免與 onInstalled 競速。
+ * 全新安裝時 background 會在 `runtime.onInstalled` 寫入首次使用狀態，側邊欄會自動打開並顯示首次使用卡片。
+ * 等那筆狀態寫入後再標成已完成（含雙欄提示，免得插進結果區），避免與 onInstalled 競速。
  */
 async function completeOnboarding(serviceWorker: Worker): Promise<void> {
   await serviceWorker.evaluate(async () => {
@@ -245,12 +248,14 @@ async function completeOnboarding(serviceWorker: Worker): Promise<void> {
       if ((await chrome.storage.local.get(key))[key]) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    await chrome.storage.local.set({ [key]: { tourPending: false, expandHintPending: false } });
+    await chrome.storage.local.set({
+      [key]: { tourPending: false, expandHintPending: false, twoColumnHintDone: true },
+    });
   });
 }
 
 export interface OfflineOptions {
-  /** 保留全新安裝的導覽狀態；預設 false，測試直接從已完成導覽開始 */
+  /** 保留全新安裝的首次使用狀態；預設 false，測試直接從卡片已結束開始 */
   freshInstall: boolean;
 }
 

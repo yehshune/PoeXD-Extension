@@ -120,6 +120,8 @@ export interface LiveSearchSubscription {
   status: LiveSearchSubscriptionStatus;
   errorMessage?: string;
   reconnectInSeconds?: number;
+  /** 這次連上官方的時間；未連上時沒有值 */
+  activeSince?: number;
   createdAt: number;
 }
 

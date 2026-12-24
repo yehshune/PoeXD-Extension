@@ -29,13 +29,11 @@ import {
   getLocaleTradeStatsAssetPath,
   type PoeVersion,
 } from './trade-context';
+import { isRecord } from './is-record';
 
 const MARKET_SCHEMA_VERSION = 1;
 
 type Json = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'string');

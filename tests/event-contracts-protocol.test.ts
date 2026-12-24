@@ -44,6 +44,7 @@ type ExpectedMainToContent =
   | 'poexd-equipment-type-changed'
   | 'poexd-search-result-summary'
   | 'poexd-fetch-failed'
+  | 'poexd-search-rate-limit'
   | 'poexd-whisper-outcome'
   | 'poexd-trade-history-observed'
   | 'poexd-rpc-response';
@@ -63,12 +64,15 @@ type ExpectedContentToMain =
 type _ContentToMainExact = Assert<Equal<ContentToMainKeys, ExpectedContentToMain>>;
 
 type ExpectedInternal =
+  | 'poexd-affix-panel-changed'
   | 'poexd-close-affix-modal'
   | 'poexd-modal-active-changed'
   | 'poexd-open-affix-modal'
   | 'poexd-open-mercenary-picker'
   | 'poexd-request-result-images'
   | 'poexd-result-images'
+  | 'poexd-reveal-two-column-filters'
+  | 'poexd-seller-panel-changed'
   | 'poexd-sidebar-collapsed-changed'
   | 'poexd-sidebar-collapsed-top-preview'
   | 'poexd-sidebar-resizing-changed'
@@ -76,10 +80,9 @@ type ExpectedInternal =
   | 'poexd-toast'
   | 'poexd-trigger-dialog'
   | 'poexd-trigger-select-type-modal'
-  | 'poexd-open-result-board'
-  | 'poexd-open-quick-open'
   | 'poexd-toggle-sidebar'
-  | 'poexd-locate-result-row';
+  | 'poexd-locate-result-row'
+  | 'poexd-results-cleared';
 type _InternalExact = Assert<Equal<ContentInternalKeys, ExpectedInternal>>;
 
 type _CrossNoOverlap = Assert<Equal<MainToContentKeys & ContentToMainKeys, never>>;

@@ -113,6 +113,11 @@ export function trackTradeRequest(kind: TradeRequestKind): (outcome?: 'ok' | 'fa
   };
 }
 
+/** 開頁後還在等官方首批結果（有自動搜尋的頁面，最晚 INITIAL_RESULTS_MAX_WAIT_MS） */
+export function isAwaitingInitialTradeResults(): boolean {
+  return state.initialResultsPending;
+}
+
 /** 等官方搜尋請求閒置後執行；同一個函式在執行前重複排入只會執行一次 */
 export function runWhenTradeRequestsIdle(task: () => void): void {
   state.queued.add(task);

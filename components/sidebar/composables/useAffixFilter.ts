@@ -81,8 +81,8 @@ export function useAffixFilter({
     searchQuery.value = '';
   };
 
-  const itemLevelMin = shallowRef('');
-  const itemLevelMax = shallowRef('');
+  const itemLevelMin = shallowRef<string | number>('');
+  const itemLevelMax = shallowRef<string | number>('');
   const itemLevelRange = computed(() => ({
     min: parseItemLevelFilter(itemLevelMin.value),
     max: parseItemLevelFilter(itemLevelMax.value),

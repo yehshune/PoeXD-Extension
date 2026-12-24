@@ -414,10 +414,11 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
 
     expect(items.some((t) => t?.includes('在新分頁開啟'))).toBe(true);
     expect(items.some((t) => t?.includes('使用線上搜尋開啟'))).toBe(true);
+    expect(items.some((t) => t?.includes('複製連結'))).toBe(true);
     expect(items.some((t) => t?.includes('加入線上搜尋'))).toBe(false);
     expect(items.some((t) => t?.includes('已在線上'))).toBe(false);
     expect(items.some((t) => t?.includes('重新命名'))).toBe(true);
-    expect(items.some((t) => t?.includes('移除封面'))).toBe(true);
+    expect(items.some((t) => t?.includes('移除封面'))).toBe(false);
     expect(items.some((t) => t?.includes('刪除書籤'))).toBe(true);
 
     const subTriggers = Array.from(
@@ -783,35 +784,31 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     );
   });
 
-  it('H. removes cover via set-bookmark-cover intent with undefined coverImageUrl', async () => {
-    const rows = getBookmarkRows();
-    const bm1 = rows[0]; // has coverImageUrl
+  it('H. places remove cover inside Cover submenu and clears coverImageUrl on click', async () => {
+    const bm1 = getBookmarkRows()[0]; // has coverImageUrl
 
     await openBookmarkMenu(bm1);
+    expect(portalRoot.querySelector('[data-test="bookmark-remove-cover"]')).toBeNull();
 
-    const removeItem = Array.from(
-      portalRoot.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]'),
-    ).find((i) => i.textContent?.includes('移除封面'));
-    expect(removeItem).toBeDefined();
+    const coverTrigger = Array.from(
+      portalRoot.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-sub-trigger"]'),
+    ).find((t) => t.textContent?.includes('更換封面'));
+    coverTrigger?.click();
+    await flushPromises();
 
-    // Verify Lucide semantic icon exists as child of DropdownMenuItem
-    const removeIcon = removeItem?.querySelector('svg');
-    expect(removeIcon).not.toBeNull();
-
-    // Verify no manual padding/margin alignment hack
+    const subContent = portalRoot.querySelector('[data-slot="dropdown-menu-sub-content"]');
+    const removeItem = subContent?.querySelector<HTMLElement>(
+      '[data-test="bookmark-remove-cover"]',
+    );
+    expect(removeItem?.textContent).toContain('移除封面');
+    expect(removeItem?.querySelector('svg')).not.toBeNull();
     expect(removeItem?.className).not.toMatch(/pl-\d+|ml-\d+/);
 
     removeItem?.click();
     await flushPromises();
 
-    expect(putBookmarkSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'bm-1',
-      }),
-    );
-    // coverImageUrl should be undefined
-    const calledArg = (putBookmarkSpy.mock.calls[0] as any[])?.[0];
-    expect(calledArg?.coverImageUrl).toBeUndefined();
+    expect(putBookmarkSpy).toHaveBeenCalledWith(expect.objectContaining({ id: 'bm-1' }));
+    expect((putBookmarkSpy.mock.calls[0] as any[])?.[0]?.coverImageUrl).toBeUndefined();
   });
 
   it('I. deletes bookmark via deleteBookmark intent with correct bookmarkId', async () => {

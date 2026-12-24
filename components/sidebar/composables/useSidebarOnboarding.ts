@@ -2,7 +2,6 @@ import {
   computed,
   getCurrentInstance,
   getCurrentScope,
-  nextTick,
   onMounted,
   onScopeDispose,
   shallowRef,
@@ -10,14 +9,14 @@ import {
   type MaybeRefOrGetter,
 } from 'vue';
 import { watchEffectOnce } from './watch-effect-once';
-import { getReleaseHighlights } from '@/utils/release-highlights';
+import { getReleaseHighlights, MAX_RELEASE_HIGHLIGHTS } from '@/utils/release-highlights';
 import {
   NO_ONBOARDING,
   createChromeOnboardingStore,
   dismissUpdate,
+  finishWelcome,
   markExpandHintSeen,
-  markPinChoiceMade,
-  markTourStarted,
+  markMarketAnswered,
   type OnboardingState,
   type OnboardingStore,
 } from '@/utils/onboarding';
@@ -34,30 +33,24 @@ export interface UseSidebarOnboardingOptions {
   sidebarStateReady: MaybeRefOrGetter<boolean>;
   preferencesReady: MaybeRefOrGetter<boolean>;
   isCollapsed: MaybeRefOrGetter<boolean>;
+  openSidebar: () => void;
   appVersion: string;
   gameVersion?: MaybeRefOrGetter<PoeVersion>;
-  onStartTour: () => void;
-  /** 頁面導覽進行中；導覽會開著側邊欄指頁面，釘住選擇卡片等導覽結束才出現 */
-  guideActive?: MaybeRefOrGetter<boolean>;
-  /** 使用者在釘住選擇卡片上選了常駐（true）或需要時打開（false） */
-  onPinChoice?: (pinned: boolean) => void;
   store?: OnboardingStore;
 }
 
 /**
- * 初次安裝引導與改版更新提示狀態：管理展開提示圓點、改版通知、
- * 序列化的儲存寫入、以及展開側邊欄時自動啟動一次導覽。
+ * 初次安裝引導與改版更新提示狀態：第一次自動打開側邊欄、首次使用卡片、改版通知，
+ * 以及序列化的儲存寫入。
  */
 export function useSidebarOnboarding({
   pageRole,
   sidebarStateReady,
   preferencesReady,
   isCollapsed,
+  openSidebar,
   appVersion,
   gameVersion,
-  onStartTour,
-  guideActive = false,
-  onPinChoice,
   store,
 }: UseSidebarOnboardingOptions) {
   const onboardingStore = store ?? createChromeOnboardingStore();
@@ -65,22 +58,11 @@ export function useSidebarOnboarding({
   let stopStoreSubscription: (() => void) | undefined;
   let disposed = false;
 
-  const showExpandHint = computed(
+  const showWelcome = computed(
     () =>
-      toValue(pageRole) === 'normal' && toValue(isCollapsed) && onboarding.value.expandHintPending,
+      toValue(pageRole) === 'normal' && toValue(preferencesReady) && onboarding.value.tourPending,
   );
-  // 僅初次安裝尚未展開過時保持展開提示；其餘時候（包含導覽中）皆維持真實貼邊 20px 微縮拉耳，滑鼠移入再滑出
-  const isCollapsedTabExpanded = computed(() => showExpandHint.value);
-
-  // 全新安裝的使用者第一次打開側邊欄時，選擇要常駐還是需要時打開；舊使用者沒有這筆狀態
-  const showPinChoice = computed(
-    () =>
-      toValue(pageRole) === 'normal' &&
-      !toValue(isCollapsed) &&
-      !toValue(guideActive) &&
-      !onboarding.value.tourPending &&
-      onboarding.value.pinChoicePending === true,
-  );
+  const welcomeMarketAnswered = computed(() => onboarding.value.marketAnswered === true);
 
   const currentGameVersion = () => toValue(gameVersion);
   const updateNoticeVersion = computed(
@@ -96,15 +78,12 @@ export function useSidebarOnboarding({
   // 依目前遊戲版本篩選；已在另一版本關閉過時只留本版本專屬項目
   const updateNoticeHighlights = computed(() => {
     const game = currentGameVersion();
-    if (onboarding.value.updateDismissedOn && game) {
-      return allUpdateHighlights.value.filter((highlight) => highlight.version === game);
-    }
-    return getReleaseHighlights(
-      updateNoticeVersion.value,
-      undefined,
-      onboarding.value.highlightsSinceVersion,
-      game,
-    );
+    const onlyGameSpecific = Boolean(onboarding.value.updateDismissedOn && game);
+    return allUpdateHighlights.value
+      .filter(({ version }) =>
+        onlyGameSpecific ? version === game : !version || !game || version === game,
+      )
+      .slice(0, MAX_RELEASE_HIGHLIGHTS);
   });
   const showUpdateNotice = computed(() => {
     if (
@@ -114,13 +93,12 @@ export function useSidebarOnboarding({
     ) {
       return false;
     }
-    if (onboarding.value.updateDismissedOn) {
-      return (
-        onboarding.value.updateDismissedOn !== currentGameVersion() &&
-        updateNoticeHighlights.value.length > 0
-      );
-    }
-    return true;
+    // 沒有值得介紹的新功能（例如只修正錯誤的小版）就不跳提示
+    return (
+      updateNoticeHighlights.value.length > 0 &&
+      (!onboarding.value.updateDismissedOn ||
+        onboarding.value.updateDismissedOn !== currentGameVersion())
+    );
   });
 
   // 依序寫入：store.update 是「讀取→修改→寫回」，同時送出的兩筆更新會互相蓋掉
@@ -134,35 +112,17 @@ export function useSidebarOnboarding({
       });
   };
 
-  // 只要一般頁面的側邊欄處於展開狀態（含初始即展開、手動展開、跨分頁同步或引導狀態晚到），即清除展開提示圓點
-  const stopExpandHintWatch = watchEffectOnce(() => {
-    if (
-      toValue(pageRole) === 'normal' &&
-      toValue(sidebarStateReady) &&
-      !toValue(isCollapsed) &&
-      onboarding.value.expandHintPending
-    ) {
-      updateOnboarding(markExpandHintSeen);
-      return true;
-    }
-    return false;
-  });
-
-  // 初次安裝：第一次展開側邊欄時自動開始導覽；開始即視為完成，略過或中途離開都不再自動出現
-  const stopTourWatch = watchEffectOnce(() => {
+  // 新安裝後第一次進市集時打開側邊欄，讓使用者看到首次使用卡片；之後收合或展開都由使用者決定
+  const stopAutoOpenWatch = watchEffectOnce(() => {
     if (
       toValue(pageRole) !== 'normal' ||
       !toValue(sidebarStateReady) ||
-      !toValue(preferencesReady) ||
-      toValue(isCollapsed) ||
-      !onboarding.value.tourPending
+      !onboarding.value.expandHintPending
     ) {
       return false;
     }
-    updateOnboarding(markTourStarted);
-    void nextTick(() => {
-      if (!disposed) onStartTour();
-    });
+    if (toValue(isCollapsed)) openSidebar();
+    updateOnboarding(markExpandHintSeen);
     return true;
   });
 
@@ -174,11 +134,6 @@ export function useSidebarOnboarding({
         (highlight) => highlight.version && highlight.version !== game,
       );
     updateOnboarding((state) => dismissUpdate(state, { dismissedOn: game, otherVersionPending }));
-  };
-
-  const choosePinning = (pinned: boolean) => {
-    updateOnboarding(markPinChoiceMade);
-    onPinChoice?.(pinned);
   };
 
   const hydrate = () => {
@@ -203,21 +158,20 @@ export function useSidebarOnboarding({
   if (getCurrentScope()) {
     onScopeDispose(() => {
       disposed = true;
-      stopExpandHintWatch();
-      stopTourWatch();
+      stopAutoOpenWatch();
       stopStoreSubscription?.();
       stopStoreSubscription = undefined;
     });
   }
 
   return {
-    showExpandHint,
-    isCollapsedTabExpanded,
+    showWelcome,
+    welcomeMarketAnswered,
+    answerWelcomeMarket: () => updateOnboarding(markMarketAnswered),
+    finishWelcome: () => updateOnboarding(finishWelcome),
     showUpdateNotice,
     updateNoticeVersion,
     updateNoticeHighlights,
     dismissUpdateNotice,
-    showPinChoice,
-    choosePinning,
   };
 }

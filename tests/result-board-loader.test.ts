@@ -37,10 +37,10 @@ function fakeDeps(options: FakeOptions = {}) {
 }
 
 describe('ResultBoardLoader', () => {
-  it('loads one batch on loadNext without pausing', async () => {
+  it('loads one batch without pausing', async () => {
     const deps = fakeDeps();
     const loader = new ResultBoardLoader(deps);
-    expect(await loader.loadNext()).toBeUndefined();
+    expect(await loader.loadBatches(1)).toBeUndefined();
     expect(deps.clickLoadMore).toHaveBeenCalledTimes(1);
     expect(deps.waitForBatch).toHaveBeenCalledWith(BATCH_TIMEOUT_MS);
     expect(deps.pause).not.toHaveBeenCalled();
@@ -72,6 +72,14 @@ describe('ResultBoardLoader', () => {
     const loader = new ResultBoardLoader(deps);
     expect(await loader.loadAll()).toBe(reason);
     expect(deps.clickLoadMore).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits once for the official button to be redrawn', async () => {
+    let checks = 0;
+    const deps = fakeDeps({ hasButton: () => (checks += 1) > 1, outcomes: [{ kind: 'loaded' }] });
+    await new ResultBoardLoader(deps).loadBatches(1);
+    expect(deps.clickLoadMore).toHaveBeenCalledTimes(2);
+    expect(deps.pause).toHaveBeenCalledTimes(1);
   });
 
   it('stops when the official button is gone', async () => {
@@ -106,7 +114,7 @@ describe('ResultBoardLoader', () => {
     const states: boolean[] = [];
     loader.subscribe((state) => states.push(state.running));
     const first = loader.loadAll();
-    expect(await loader.loadNext()).toBeUndefined();
+    expect(await loader.loadBatches(1)).toBeUndefined();
     await first;
     expect(deps.clickLoadMore).toHaveBeenCalledTimes(1);
     expect(states).toEqual([true, false]);
@@ -152,7 +160,7 @@ describe('ResultBoardLoader', () => {
     const deps = fakeDeps();
     deps.waitForBatch = vi.fn(() => new Promise<BatchOutcome>((resolve) => (release = resolve)));
     const loader = new ResultBoardLoader(deps);
-    const pending = loader.loadNext();
+    const pending = loader.loadBatches(1);
     loader.reset();
     release({ kind: 'timeout' });
     expect(await pending).toBe('timeout');
@@ -170,7 +178,7 @@ describe('ResultBoardLoader', () => {
       throw new Error('listener');
     });
     loader.subscribe((state) => seen.push(state.running));
-    expect(await loader.loadNext()).toBe('failed');
+    expect(await loader.loadBatches(1)).toBe('failed');
     expect(loader.getState()).toEqual({ running: false, lastStop: 'failed' });
     expect(seen).toEqual([true, false]);
   });

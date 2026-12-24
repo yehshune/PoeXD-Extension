@@ -4,7 +4,7 @@ import {
 } from '@/utils/event-protocol-types';
 import type { MainWorldBridge } from './bridge-bootstrap';
 import type { HostStaticData, HostVueInstance, HostVuexStore } from './host-types';
-import { runWhenTradeRequestsIdle } from './trade-request-idle';
+import { isAwaitingInitialTradeResults, runWhenTradeRequestsIdle } from './trade-request-idle';
 import { queryTradeAppElement } from '@/utils/trade-page-dom';
 import {
   findTradeStaticFromHost,
@@ -401,8 +401,18 @@ export function initPoeRuntimeReader(bridge: MainWorldBridge) {
   bridge.addListener('poexd-request-known-stats', () => {
     sendLiveTradeData(bridge);
   });
-  // content script 就緒後主動請求即時市集資料：強制重送，避免先前在監聽掛載前就已派發而被略過
+  // content script 就緒後主動請求即時市集資料：強制重送，避免先前在監聽掛載前就已派發而被略過。
+  // 開頁那次請求通常落在官方首批搜尋期間，等閒置再序列化，請求之後已經送過（例如輪詢剛好送出）就不重送；
+  // 首批結果之後的請求（例如編輯篩選快捷列）立即回應
   bridge.addListener('poexd-request-live-trade-data', () => {
-    sendLiveTradeData(bridge, { force: true });
+    if (!isAwaitingInitialTradeResults()) {
+      sendLiveTradeData(bridge, { force: true });
+      return;
+    }
+    // 每次送出都會換一個新的紀錄物件，物件沒變就代表請求之後還沒送過
+    const sentBeforeRequest = sentLiveTradeData;
+    runWhenTradeRequestsIdle(() => {
+      if (sentLiveTradeData === sentBeforeRequest) sendLiveTradeData(bridge, { force: true });
+    });
   });
 }

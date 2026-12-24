@@ -5,15 +5,13 @@
 import { parseLiveTradeFilters } from '../live-trade-data';
 import type { MarketTradeDictionary } from '../market-translation-data';
 import type { MarketLiveDiscItemsRaw, MarketLiveEnglishItems } from '../market-live-cache';
+import { isRecord } from '../is-record';
 
 const MIN_STATS_COUNT = 500;
 const MIN_STATIC_GROUPS = 3;
 const MIN_STATIC_ENTRIES = 20;
 
 const CJK_RE = /[\u4e00-\u9fff]/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function hasAnyCjk(values: Iterable<string>): boolean {
   for (const value of values) {

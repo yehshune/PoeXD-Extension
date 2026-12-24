@@ -5,7 +5,7 @@
  * - 定位、捷徑按鈕與官方過濾橫條委由內部 `ResultBoardDom`
  * - 前往藏身處狀態機與 whisper 配對委由內部 `ResultBoardTravel`
  *
- * 只在一般頁的搜尋模式啟用；側邊欄透過 `getResultBoardRuntime()` 取用。
+ * 只在一般頁的搜尋模式啟用；其他模組透過 `getResultBoardRuntime()` 取用。
  */
 import {
   isSimilarBatchActive,
@@ -13,9 +13,6 @@ import {
   subscribeSimilarBatchActive,
 } from '@/utils/similar-search-ids';
 import { listenPoeEvent, parsePoeFetchResponse } from '@/utils/event-contracts';
-import { resolvePageLocale } from '@/utils/locale-resolution';
-import { capturePinnedCardDom } from '@/utils/pinned-card-dom';
-import { createPinnedItemSnapshot, type PinnedItemSnapshot } from '@/utils/pinned-items';
 import {
   parseFetchFailure,
   parseSearchResultSummary,
@@ -23,15 +20,32 @@ import {
   readGoneFetchIds,
   readMissingFetchIds,
 } from '@/utils/result-board/board-events';
+import { ITEMS_PER_BATCH } from '@/utils/result-board/next-batch';
 import { ResultBoardFilterStore } from '@/utils/result-board/board-filter-store';
 import { ResultBoardLoader, type BatchOutcome } from '@/utils/result-board/board-loader';
 import {
+  listedResultCount,
   ResultBoardSession,
   type BoardState,
   type CurrencyDisplay,
 } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
+import {
+  createContinuationPort,
+  ResultBoardContinuation,
+  type ContinuationInput,
+  type ContinuationOutcome,
+  type ContinuationPort,
+  type ContinuationState,
+} from './result-board-continuation';
+import {
+  isSellerFinderRunning,
+  ResultBoardSellerFinder,
+  type SellerFinderInput,
+  type SellerFinderState,
+  type ShowSellerOutcome,
+} from './result-board-seller-finder';
 import {
   ResultBoardDom,
   findLoadMoreButton,
@@ -43,6 +57,7 @@ import {
   type QuickFilterClickKind,
   type QuickFilterKind,
 } from './result-board-dom';
+import type { NextBatchButtonView } from './result-board-next-batch-button';
 import {
   ResultBoardTravel,
   TRAVEL_COOLDOWN_MS,
@@ -67,8 +82,6 @@ export {
   type TravelStateMap,
 };
 
-/** 官方一次 search 最多回傳的結果 id 數 */
-export const OFFICIAL_RESULT_CAP = 100;
 /** 官方結果列在 fetch 回應後才重繪，稍等再讀通貨圖示 */
 const CURRENCY_SCAN_DELAY_MS = 300;
 
@@ -84,6 +97,8 @@ export class ResultBoardRuntime {
   readonly session: ResultBoardSession;
   readonly filters: ResultBoardFilterStore;
   readonly loader: ResultBoardLoader;
+  private readonly continuation: ResultBoardContinuation;
+  private readonly sellerFinder: ResultBoardSellerFinder;
   private readonly dom: ResultBoardDom;
   private readonly travelController: ResultBoardTravel;
   private readonly quickFilterClickListeners = new Set<
@@ -102,6 +117,7 @@ export class ResultBoardRuntime {
     private readonly cache: TradeResultCache = getTradeResultCache(),
     private readonly doc: Document = document,
     private readonly now: () => number = Date.now,
+    continuationPort?: ContinuationPort,
   ) {
     this.session = new ResultBoardSession(
       (searchId) => this.cache.entriesForSearch(searchId),
@@ -115,6 +131,12 @@ export class ResultBoardRuntime {
       isComplete: () => this.isComplete(),
       currentSearchId: () => this.session.getState().searchId,
     });
+    this.continuation = new ResultBoardContinuation(
+      this.session,
+      () => this.isComplete(),
+      continuationPort,
+    );
+    this.sellerFinder = new ResultBoardSellerFinder(this.session, createContinuationPort());
     this.dom = new ResultBoardDom({
       doc: this.doc,
       isEnabled: () => this.enabled,
@@ -137,6 +159,7 @@ export class ResultBoardRuntime {
     this.session.subscribe((state) => {
       this.travelController.syncMarks(state.marks);
       this.handleSearchChange(state);
+      if (this.enabled) void this.continuation.refresh();
     });
   }
 
@@ -151,11 +174,13 @@ export class ResultBoardRuntime {
     else this.detach();
   }
 
-  /** 已取得官方 search 回傳的全部結果（最多 100） */
+  /** 已取得官方清單列出的全部結果 */
   isComplete(): boolean {
-    const { summary, ledger } = this.session.getState();
-    const retrieved = ledger.entries.length + ledger.skippedIds.length;
-    if (summary) return retrieved >= Math.min(summary.resultCount, OFFICIAL_RESULT_CAP);
+    const state = this.session.getState();
+    const listed = listedResultCount(state);
+    if (listed !== undefined) {
+      return state.ledger.entries.length + state.ledger.skippedIds.length >= listed;
+    }
     return findLoadMoreButton(this.doc) === null;
   }
 
@@ -180,11 +205,6 @@ export class ResultBoardRuntime {
   /** 讀取官方結果列上的顯示文字（含市集漢化後的品名、基底、詞綴與階級）供看板搜尋 */
   readEntrySearchLines(id: string): readonly string[] {
     return this.dom.readEntrySearchLines(id);
-  }
-
-  /** 按下官方結果列上 PoeXD 的釘選按鈕（與在結果列上釘選相同）；沒有按鈕時回傳 false */
-  pin(id: string): boolean {
-    return this.dom.clickPin(id);
   }
 
   /** 官方結果數列的快速篩選按鈕組；結果列重繪後重新放回去並避開官方 layout-btn */
@@ -224,16 +244,103 @@ export class ResultBoardRuntime {
     this.session.showAllSellers();
   }
 
-  loadNext(): void {
-    void this.loader.loadNext();
+  /**
+   * 官方的載入、接續下一批與找大量賣家共用同一份官方額度，一次只做一件；
+   * 介面會停用按鈕，這裡擋住已經送出的點擊。
+   */
+  private canLoad(): boolean {
+    return !isSellerFinderRunning(this.sellerFinder.getState());
+  }
+
+  private canSearch(): boolean {
+    return !this.loader.getState().running && !this.continuation.getState().running;
   }
 
   loadBatches(batches: number): void {
-    void this.loader.loadBatches(batches);
+    if (this.canLoad()) void this.loader.loadBatches(batches);
   }
 
   loadAll(): void {
-    void this.loader.loadAll();
+    if (this.canLoad()) void this.loader.loadAll();
+  }
+
+  getContinuationState(): ContinuationState {
+    return this.continuation.getState();
+  }
+
+  subscribeContinuation(listener: (state: ContinuationState) => void): () => void {
+    return this.continuation.subscribe(listener);
+  }
+
+  /** 從最後一筆的價格再搜尋一次，把後面的結果接到官方清單；不能接續時回傳 undefined */
+  async continueResults(input: ContinuationInput): Promise<ContinuationOutcome | undefined> {
+    if (!this.canLoad()) return undefined;
+    return this.continuation.run(input);
+  }
+
+  getSellerFinderState(): SellerFinderState {
+    return this.sellerFinder.getState();
+  }
+
+  subscribeSellerFinder(listener: (state: SellerFinderState) => void): () => void {
+    return this.sellerFinder.subscribe(listener);
+  }
+
+  /** 抽查幾個價位並查出賣家實際持有的件數；進度與結果由訂閱取得 */
+  async findBulkSellers(input: SellerFinderInput): Promise<void> {
+    if (this.canSearch()) await this.sellerFinder.run(input);
+  }
+
+  /** 接著查還沒查過的候選賣家 */
+  async findMoreBulkSellers(input: SellerFinderInput): Promise<void> {
+    if (this.canSearch()) await this.sellerFinder.more(input);
+  }
+
+  /** 要買的件數變多時補抓價格 */
+  async priceBulkSellers(input: SellerFinderInput): Promise<void> {
+    if (this.canSearch()) await this.sellerFinder.price(input);
+  }
+
+  /** 在目前的官方清單載入這位賣家的物品，不必再搜尋 */
+  async showBulkSeller(account: string): Promise<ShowSellerOutcome> {
+    if (this.loader.getState().running) return 'busy';
+    if (!(await this.sellerFinder.waitForFetchQuota())) return 'rate-limited';
+    // 等額度時使用者可能按了別的載入，等它結束再接著載入這位賣家
+    await this.whenLoaderIdle();
+    const queued = await this.sellerFinder.queueSeller(account);
+    if (queued === undefined) return 'search-changed';
+    if (queued === 0) return 'shown';
+    // 官方清單變長後，「讀取更多」要等下一次重繪才會出現
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const reason = await this.loader.loadBatches(Math.ceil(queued / ITEMS_PER_BATCH));
+    if (reason === undefined || reason === 'complete') return 'shown';
+    if (reason === 'rate-limited') return reason;
+    return reason === 'stopped' || reason === 'search-changed' ? 'interrupted' : 'failed';
+  }
+
+  private async whenLoaderIdle(): Promise<void> {
+    while (this.loader.getState().running) {
+      await new Promise<void>((resolve) => {
+        const unsubscribe = this.loader.subscribe(({ running }) => {
+          if (running) return;
+          unsubscribe();
+          resolve();
+        });
+      });
+    }
+  }
+
+  stopSellerFinder(): void {
+    this.sellerFinder.stop();
+  }
+
+  resetSellerFinder(): void {
+    this.sellerFinder.reset();
+  }
+
+  /** 官方結果清單下方的「接續下一批」按鈕；null 代表收起 */
+  syncNextBatchButton(view: NextBatchButtonView | null): void {
+    this.dom.syncNextBatchButton(view);
   }
 
   stopLoading(): void {
@@ -243,35 +350,6 @@ export class ResultBoardRuntime {
   /** 同步暫時過濾左側官方結果列（純 CSS 隱藏未命中列＋頂部還原橫條） */
   syncOfficialFilter(filter: OfficialFilterSync | null): void {
     this.dom.syncOfficialFilter(filter);
-  }
-
-  /** 讀取結果快取內的原始物品 JSON（供找相似等側邊欄功能取用，避免 UI 直接跨 seam 讀快取） */
-  readEntryItem(id: string): unknown {
-    return this.cache.get(id)?.item;
-  }
-
-  /** 擷取展開檢視用的官方卡片快照（封裝官方 DOM 與快取讀取，避免 UI 直接跨 seam 擷取） */
-  captureCardSnapshot(
-    id: string,
-    version: PoeVersion,
-    resolveLeague: (entryLeague?: string) => string | undefined,
-  ): PinnedItemSnapshot | undefined {
-    const entry = this.cache.get(id);
-    const league = resolveLeague(entry?.league);
-    if (!entry || !league) return undefined;
-    const row = findOfficialRow(id, this.doc);
-    return createPinnedItemSnapshot(
-      entry,
-      {
-        gameVersion: version,
-        origin: window.location.origin,
-        league,
-        sourceSearchId: entry.sourceSearchId,
-        locale: resolvePageLocale(),
-        card: row ? capturePinnedCardDom(row) : undefined,
-      },
-      this.now(),
-    );
   }
 
   cleanup(): void {
@@ -299,6 +377,14 @@ export class ResultBoardRuntime {
       }),
       subscribeSimilarBatchActive((active) => {
         this.dom.setOfficialFilterSuspended(active);
+      }),
+      listenPoeEvent('poexd-results-cleared', () => {
+        // 找相似批次的切換也會換掉結果清單，離開批次時要恢復原本的篩選
+        if (isSimilarBatchActive()) return;
+        this.continuation.reset();
+        this.sellerFinder.reset();
+        this.filters.resetForNewSearch();
+        this.syncOfficialFilter(null);
       }),
       listenPoeEvent('poexd-whisper-outcome', (detail) => {
         const outcome = parseWhisperOutcome(detail);
@@ -380,6 +466,8 @@ export class ResultBoardRuntime {
     const observed = this.observedSearch;
     if (observed?.searchId === searchId && observed.startedAt === startedAt) return;
     this.observedSearch = { searchId, startedAt };
+    this.continuation.cancel();
+    this.sellerFinder.reset();
     this.travelController.reset();
     this.loader.reset();
     this.filters.resetForNewSearch();
@@ -387,9 +475,13 @@ export class ResultBoardRuntime {
   }
 
   private detach(): void {
+    this.continuation.reset();
+    this.sellerFinder.reset();
     this.loader.reset();
     this.travelController.reset();
-    this.filters.setOfficialFilterMode('none');
+    // 再啟用時沿用舊條件或隱藏名單，會默默少掉結果
+    this.session.showAllSellers();
+    this.filters.resetForNewSearch();
     this.dom.cleanup();
     this.cleanups.forEach((cleanup) => cleanup());
     this.cleanups = [];
@@ -432,7 +524,7 @@ export class ResultBoardRuntime {
 
 let shared: ResultBoardRuntime | undefined;
 
-/** runtime 與側邊欄共用的看板接線（同一個 content script 世界） */
+/** runtime 與 Workspace 共用的看板接線（同一個 content script 世界） */
 export function getResultBoardRuntime(): ResultBoardRuntime {
   shared ??= new ResultBoardRuntime();
   return shared;

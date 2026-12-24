@@ -10,7 +10,7 @@
  * 方向規則同官方：同欄位再點一次反向；新欄位時 `price`／`fee` 預設升冪，其餘降冪。沒有值的一律排最後。
  */
 import type { FetchedResult } from './run-types';
-import { isRecord } from './guards';
+import { isRecord } from '../is-record';
 
 export type ResultSortDirection = 'asc' | 'desc';
 

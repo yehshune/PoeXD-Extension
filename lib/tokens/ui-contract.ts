@@ -99,10 +99,6 @@ export const LAYOUT_TOKENS = Object.freeze({
   controlHeightSmVar: '--control-height-sm',
   controlHeightDefaultVar: '--control-height-default',
   controlHeightLgVar: '--control-height-lg',
-  filterNavWidthPx: 85,
-  filterNavWidthVar: '--pxd-filter-nav-width',
-  filterAnchorMinHeightPx: 34,
-  filterAnchorMinHeightVar: '--pxd-filter-anchor-min-height',
   settingsHotkeyWidthPx: 130,
   settingsHotkeyWidthVar: '--pxd-settings-hotkey-width',
   modTierLevelWidthPx: 38,
@@ -697,12 +693,6 @@ export function createUiRuntimeTokenValues(
 
     // 2. Sidebar width token (反映實際使用者設定寬度，不乘 scale)
     [LAYOUT_TOKENS.sidebarWidthVar]: `${sidebarWidth}px`,
-
-    // 2.5 FilterPane semantic layout tokens (baseline * scale, Density invariant)
-    [LAYOUT_TOKENS.filterNavWidthVar]: px(scaleGeometryPx(LAYOUT_TOKENS.filterNavWidthPx, scale)),
-    [LAYOUT_TOKENS.filterAnchorMinHeightVar]: px(
-      scaleGeometryPx(LAYOUT_TOKENS.filterAnchorMinHeightPx, scale),
-    ),
 
     // 2.6 SettingsPane semantic layout tokens (baseline * scale, Density invariant)
     [LAYOUT_TOKENS.settingsHotkeyWidthVar]: px(

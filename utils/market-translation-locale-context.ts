@@ -13,6 +13,7 @@
  * 這支在頁面環境執行，只能 import 不依賴擴充 API 的模組。
  */
 import type { MarketTranslationPayloadLocale } from './market-translation-protocol';
+import { isRecord } from './is-record';
 
 type TranslateFn = (
   msgid: string,
@@ -31,6 +32,8 @@ export interface LocaleContextBridge {
   setUi(strings: Record<string, string>, locale?: MarketTranslationPayloadLocale): void;
   /** 明確停用：不再攔截翻譯、清空已快取的 CDN 目錄，也不抓任何官方 CDN JSON */
   disable(): void;
+  /** 停用後重新啟用（開頁後才開啟漢化）；官網先前註冊的來源會在下次 `setUi` 帶入語系時補抓 */
+  enable(): void;
   /** 合併後的扁平 UI 字典（`activeUi` 優先，官方 CDN 預設 context `""` 補缺，不混入具名 context） */
   getMergedUi(): Record<string, string>;
   /** 還原所有已修補的屬性與方法，並讓既有翻譯閉包退回原函式 */
@@ -46,9 +49,6 @@ export interface LocaleContextBridgeOptions {
 
 const DEFAULT_CDN_BASE = 'https://web.poecdn.com/';
 const DIST_JS_PATH_RE = /\/dist\/js\/[^/?#]+\.js(?:[?#]|$)/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function toOfficialLocaleKey(locale: MarketTranslationPayloadLocale): 'zh_TW' | 'zh_CN' {
   return locale === 'zh-CN' ? 'zh_CN' : 'zh_TW';
@@ -175,7 +175,6 @@ export function installLocaleContextBridge(
     activeUi = null;
     activeLocale = null;
     officialCatalog.clear();
-    recordedSources.length = 0;
     fetchedUrls.clear();
   };
 
@@ -350,6 +349,9 @@ export function installLocaleContextBridge(
       disabled = true;
       clearState();
     },
+    enable() {
+      disabled = false;
+    },
     getMergedUi() {
       return {
         ...(officialCatalog.get('') ?? {}),
@@ -360,6 +362,7 @@ export function installLocaleContextBridge(
       if (disposed) return;
       disposed = true;
       clearState();
+      recordedSources.length = 0;
       for (const cleanup of patchedCleanups.values()) cleanup();
       patchedCleanups.clear();
       if (accessorInstalled) {

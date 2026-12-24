@@ -18,6 +18,8 @@ import {
   PREFERENCE_NAMES,
   PREFERENCE_SCHEMA,
   SIDEBAR_POSITIONS,
+  clampSidebarWidth,
+  resolveMaxSidebarWidth,
   SIDEBAR_WIDTH_BOUNDS,
   SUPPORTED_AFFIX_LOCALES,
   SUPPORTED_LOCALES,
@@ -62,12 +64,12 @@ describe('Preferences Domain Contract', () => {
       filterShortcuts: DEFAULT_FILTER_SHORTCUTS_POE2,
       filterShortcutsPosition: 'bottom',
       filterShortcutsSticky: true,
+      filterShortcutsIconOnly: false,
       fontSizeScale: 1,
       historyClickAction: 'preview',
       hotkeyClear: '\\',
       hotkeyFocus: '/',
-      hotkeyQuickOpen: 'Ctrl+k',
-      hotkeyToggleSidebar: '',
+      hotkeyToggleSidebar: 'F2',
       liveSearchDesktopNotificationEnabled: false,
       liveSearchFetchOrder: 'newest',
       liveSearchMaxDisplayedResults: 100,
@@ -83,7 +85,10 @@ describe('Preferences Domain Contract', () => {
       priceConversionCurrency: 'auto',
       resultModHighlightColor: 'indigo',
       resultModHighlightStyle: 'glow',
+      affixPickerMaximized: false,
+      affixPickerType: '',
       showAffixModTags: true,
+      syncOfficialCategoryOnSelect: false,
       sidebarModuleBookmarks: true,
       sidebarModuleHistory: true,
       sidebarModuleLiveSearch: true,
@@ -153,19 +158,21 @@ describe('Preferences Domain Contract', () => {
       'enableHotkeys',
       'hotkeyFocus',
       'hotkeyClear',
-      'hotkeyQuickOpen',
       'hotkeyToggleSidebar',
       'enableSearchTilde',
       'enableFilterShortcuts',
       'filterShortcutsPosition',
       'filterShortcutsSticky',
+      'filterShortcutsIconOnly',
       'enableFilterTilde',
       'preventNumberInputWheel',
       'addBookmarkBtnPosition',
       'bookmarkClickAction',
       'historyClickAction',
       'enableAffixSelector',
+      'affixPickerMaximized',
       'showAffixModTags',
+      'syncOfficialCategoryOnSelect',
       'enablePriceComparison',
       'enableResultExternalLinks',
       'enableResultModHighlight',
@@ -217,7 +224,13 @@ describe('Preferences Domain Contract', () => {
 
   it('defines frozen numeric bounds', () => {
     expect(Object.isFrozen(SIDEBAR_WIDTH_BOUNDS)).toBe(true);
-    expect(SIDEBAR_WIDTH_BOUNDS).toEqual({ min: 300, max: 800 });
+    expect(SIDEBAR_WIDTH_BOUNDS).toEqual({ min: 300, max: 3200 });
+    expect(resolveMaxSidebarWidth(2560)).toBe(1792);
+    expect(resolveMaxSidebarWidth(1280)).toBe(896);
+    expect(resolveMaxSidebarWidth(360)).toBe(300);
+    expect(resolveMaxSidebarWidth(null)).toBe(3200);
+    expect(clampSidebarWidth(1000, 1280)).toBe(896);
+    expect(clampSidebarWidth(200, 1280)).toBe(300);
 
     expect(Object.isFrozen(TWO_COLUMN_FILTER_WIDTH_BOUNDS)).toBe(true);
     expect(TWO_COLUMN_FILTER_WIDTH_BOUNDS).toEqual({ min: 360, max: 1200 });

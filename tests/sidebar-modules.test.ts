@@ -13,6 +13,7 @@ import {
   resolveVisiblePaneTabs,
   usesSidebarPaneScroll,
 } from '@/utils/sidebar-modules';
+import { featureGuideForSetting } from '@/components/sidebar/feature-guide/feature-guides';
 import {
   SIDEBAR_DESCRIPTOR_ICONS,
   SIDEBAR_MODULE_PRESENTATION,
@@ -42,7 +43,6 @@ describe('Sidebar Modules domain', () => {
       'stat-group-template',
       'pob-build',
       'pinned-items',
-      'result-board',
       'tools',
       'settings',
     ]);
@@ -57,7 +57,6 @@ describe('Sidebar Modules domain', () => {
       'stat-group-template',
       'pob-build',
       'pinned-items',
-      'result-board',
       'tools',
       'settings',
     ]);
@@ -120,7 +119,6 @@ describe('Sidebar Modules domain', () => {
       'stat-group-template',
       'pob-build',
       'pinned-items',
-      'result-board',
       'settings',
     ]) {
       expect(usesSidebarPaneScroll(tab)).toBe(true);
@@ -132,7 +130,7 @@ describe('Sidebar Modules domain', () => {
   });
 
   it('declares all toggleable modules and fixed tabs in one pure non-Vue descriptor table', () => {
-    expect(SIDEBAR_DESCRIPTORS).toHaveLength(10);
+    expect(SIDEBAR_DESCRIPTORS).toHaveLength(9);
     expect(SIDEBAR_FIXED_TAB_IDS).toEqual(['tools', 'settings']);
     expect(SIDEBAR_PANE_TABS.map((tab) => tab.id)).toEqual([
       'bookmark',
@@ -140,7 +138,6 @@ describe('Sidebar Modules domain', () => {
       'stat-group-template',
       'pob-build',
       'pinned-items',
-      'result-board',
       'tools',
       'settings',
     ]);
@@ -160,7 +157,9 @@ describe('Sidebar Modules domain', () => {
     for (const module of SIDEBAR_MODULES) {
       expect(SIDEBAR_MODULE_PRESENTATION[module.id].icon).toBe(SIDEBAR_DESCRIPTOR_ICONS[module.id]);
       expect(getSidebarModuleLabel(module.id).length).toBeGreaterThan(0);
-      expect(getSidebarModuleDescription(module.id).length).toBeGreaterThan(0);
+      expect(getSidebarModuleDescription(module.id)).not.toBe('');
+      // 用途由功能說明帶入，每個模組都要對得上一項
+      expect(featureGuideForSetting(`sidebar-module-${module.id}`), module.id).toBeDefined();
     }
 
     expect(SIDEBAR_NAV_TABS.map((tab) => tab.id)).toEqual(SIDEBAR_PANE_TABS.map((tab) => tab.id));

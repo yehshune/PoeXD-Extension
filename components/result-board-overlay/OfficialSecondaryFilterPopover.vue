@@ -2,10 +2,10 @@
 /**
  * 官方結果數列「二次篩選」按鈕開啟的浮動面板：
  * 提供完整二次篩選（關鍵字、價格區間、只看可直購／隱藏已售出、必含獨立詞綴），
- * 狀態與側邊欄搜尋結果看板共用並直接以 CSS 過濾官方結果列。
+ * 直接以 CSS 過濾官方結果列。
  */
 import { computed, nextTick, onMounted, useTemplateRef } from 'vue';
-import { RotateCcw, Search, X } from '@lucide/vue';
+import { EyeOff, RotateCcw, Search, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -42,6 +42,7 @@ const {
   matchedCount,
   totalCount,
   activeSecondaryCount,
+  hiddenSellerCount,
   maxHeight,
 } = defineProps<{
   conversionAvailable: boolean;
@@ -54,6 +55,8 @@ const {
   matchedCount: number;
   totalCount: number;
   activeSecondaryCount: number;
+  /** 在賣家面板隱藏的賣家數；他們的物品不會出現在篩選結果裡 */
+  hiddenSellerCount: number;
   maxHeight: number;
 }>();
 
@@ -65,6 +68,7 @@ const emit = defineEmits<{
   removeMod: [key: string];
   clearMods: [];
   resetSecondary: [];
+  showAllSellers: [];
   close: [];
 }>();
 
@@ -147,6 +151,18 @@ onMounted(async () => {
         </p>
 
         <template v-else>
+          <Button
+            v-if="hiddenSellerCount > 0"
+            variant="outline"
+            size="sm"
+            class="self-start tabular-nums"
+            data-board-official-show-hidden
+            @click="emit('showAllSellers')"
+          >
+            <EyeOff />
+            {{ t('resultBoard.hidden.restore', { count: hiddenSellerCount }) }}
+          </Button>
+
           <!-- 關鍵字搜尋 -->
           <div class="relative flex items-center">
             <Search
@@ -157,6 +173,7 @@ onMounted(async () => {
               :model-value="keyword"
               size="sm"
               :placeholder="t('resultBoard.filter.keyword')"
+              focus-style="border"
               class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
               data-board-official-keyword
               @update:model-value="keyword = String($event ?? '')"
@@ -189,6 +206,7 @@ onMounted(async () => {
               :model-value="priceMin"
               size="sm"
               inputmode="decimal"
+              focus-style="border"
               class="w-[5.2em] tabular-nums"
               :placeholder="t('resultBoard.filter.priceMin')"
               data-board-official-price-min
@@ -199,6 +217,7 @@ onMounted(async () => {
               :model-value="priceMax"
               size="sm"
               inputmode="decimal"
+              focus-style="border"
               class="w-[5.2em] tabular-nums"
               :placeholder="t('resultBoard.filter.priceMax')"
               data-board-official-price-max
@@ -255,7 +274,7 @@ onMounted(async () => {
 
           <Separator />
 
-          <!-- 必含獨立詞綴篩選 -->
+          <!-- 必須包含的詞綴 -->
           <div class="flex flex-col gap-[var(--pxd-space-xs)]">
             <span class="text-[length:var(--pxd-font-caption)] font-medium text-foreground">
               {{ t('resultBoard.modFilter.title') }}
@@ -263,8 +282,6 @@ onMounted(async () => {
             <ResultBoardModFilterPanel
               v-model:query="modPickerQuery"
               v-model:quick-filter="modQuickFilter"
-              open
-              hide-close-button
               :options="modFilter.filteredOptions"
               :all-option-count="modFilter.options.length"
               :option-by-key="modFilter.optionByKey"

@@ -25,11 +25,26 @@ test.describe('啟動', () => {
   test.describe('全新安裝', () => {
     test.use({ freshInstall: true });
 
-    test('第一次展開側邊欄時開始初始導覽', async ({ page }) => {
+    test('側邊欄自動打開並顯示首次使用卡片，按完成後不再出現', async ({ page }) => {
       await page.goto(TRADE2_SEARCH_URL);
       const sidebar = page.locator('poexd-sidebar-container');
-      await sidebar.getByRole('button', { name: 'Expand panel' }).click();
-      await expect(sidebar.locator('[data-page-guide-blocker]')).toBeVisible();
+      const card = sidebar.locator('[data-onboarding-welcome]');
+      await expect(card).toBeInViewport();
+      await expect(card).toContainText('F2');
+
+      // 重新整理後還在，按完成才結束
+      await page.reload();
+      await expect(card).toBeInViewport();
+      await card.locator('[data-welcome-action="done"]').click();
+      await expect(card).toHaveCount(0);
+
+      // 預設快捷鍵 F2 開關側邊欄
+      const nav = sidebar.locator('[data-sidebar-tab="settings"]');
+      await expect(nav).toBeInViewport();
+      await page.keyboard.press('F2');
+      await expect(nav).not.toBeInViewport();
+      await page.keyboard.press('F2');
+      await expect(nav).toBeInViewport();
     });
   });
 

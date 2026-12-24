@@ -190,7 +190,6 @@ describe('LiveSearch Result Display（結果展示、篩選與來源標籤）', 
     expect(css).toContain('> .left > .searchBy');
     expect(css).toContain('poexd-left-actions--secondary');
     expect(css).toContain('bottom: 34px !important');
-    expect(css).toContain('bottom: 68px !important');
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}/);
 
     // 取消篩選後移除 display:none 隱藏規則，但保留單一 <style> 的靜態標籤樣式

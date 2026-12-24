@@ -14,6 +14,7 @@ import {
   getLocaleStatTextAssetPath,
   type PoeVersion,
 } from './trade-context';
+import { isRecord } from './is-record';
 
 export type PairedLineFile =
   | 'mod-lines'
@@ -41,9 +42,6 @@ export interface PairedLineShard {
   locale: string;
   lines: Record<string, ModLinePairs>;
 }
-
-const isRecord = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** 依位置配對英文與譯文；null 表示該語系沒有這句，長度不同的 hash 視為對不齊而略過 */
 export function joinAlignedLines(

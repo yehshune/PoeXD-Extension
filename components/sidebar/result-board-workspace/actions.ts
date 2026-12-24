@@ -10,11 +10,7 @@ import {
   type StashRegexCopiedEvent,
 } from '@/utils/result-board/board-actions';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
-import {
-  MIN_OFFICIAL_SELLER_COUNT,
-  type BoardFilterState,
-} from '@/utils/result-board/board-filter-store';
-import type { SellerSummary } from '@/utils/result-board/board-projection';
+import type { BoardFilterState } from '@/utils/result-board/board-filter-store';
 import type { BoardState } from '@/utils/result-board/board-session';
 import type { StashRegexResult } from '@/utils/result-board/stash-regex';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -28,20 +24,27 @@ export interface BoardActionsInput {
   version: PoeVersion;
   session: Readonly<Ref<BoardState>>;
   filters: Readonly<Ref<BoardFilterState>>;
-  isPicked: (entry: BoardEntry) => boolean;
-  /** 賣家目前可直購件數（投影結果；未投影時為空） */
-  sellerInstantCount: (account: string) => number;
-  expandSeller: (account: string) => void;
 }
 
 /**
- * 側邊欄與官方內嵌賣家帶共用的結果／賣家動作：定位、釘選、前往藏身處（成功後自動複製倉庫搜尋字串）、
- * 手動複製與「已複製」回饋、隱藏賣家與跳到賣家。所有提示與剪貼簿都經由 host。
+ * 賣家面板的結果與賣家動作：勾選、定位、前往藏身處（成功後自動複製倉庫搜尋字串）、
+ * 手動複製與「已複製」回饋與隱藏賣家。所有提示與剪貼簿都經由 host。
  */
 export function createBoardActions(input: BoardActionsInput) {
-  const { host, version, session, filters, isPicked } = input;
+  const { host, version, session, filters } = input;
   const { board, feedback } = host;
   const store = board.filters;
+
+  /** 預設全選可直購且未售出的物品 */
+  const isPicked = (entry: BoardEntry): boolean =>
+    entry.instantBuyout &&
+    session.value.marks[entry.id] !== 'sold' &&
+    !filters.value.unpickedIds.has(entry.id);
+
+  function togglePicked(entry: BoardEntry): void {
+    if (!entry.instantBuyout || session.value.marks[entry.id] === 'sold') return;
+    store.togglePickedId(entry.id);
+  }
 
   const copiedStash = shallowRef<StashRegexCopiedEvent | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -99,44 +102,23 @@ export function createBoardActions(input: BoardActionsInput) {
     }
   }
 
-  /** 從一組物品挑一筆前往藏身處；確認抵達後自動複製 `regexFor(target)` 的搜尋字串 */
-  async function travelGroup(
-    entries: readonly BoardEntry[],
-    regexFor: (target: BoardEntry) => StashRegexResult,
-  ): Promise<void> {
+  /** 倉庫分頁「前往」：挑一筆前往藏身處，確認抵達後自動複製這個分頁的搜尋字串 */
+  async function travelEntries(entries: readonly BoardEntry[]): Promise<void> {
     const target = pickBoardTravelTarget(entries, session.value.marks, isPicked);
     if (!target) {
       feedback.toast('resultBoard.travelUnavailable', 'error');
       return;
     }
     await travelTo(target.id, () => {
-      void autoCopy(target.id, regexFor(target));
-    });
-  }
-
-  const regexFor = (entries: readonly BoardEntry[]): StashRegexResult =>
-    buildGroupStashRegex(entries, session.value.marks, isPicked, version);
-
-  /** 倉庫分頁「前往分頁」：抵達後複製這個分頁的搜尋字串 */
-  function travelEntries(entries: readonly BoardEntry[]): Promise<void> {
-    return travelGroup(entries, () => regexFor(entries));
-  }
-
-  /** 賣家「前往藏身處」：抵達後複製目標物品所在分頁的搜尋字串 */
-  function travelSeller(seller: SellerSummary): Promise<void> {
-    return travelGroup(seller.entries, (target) => {
-      const targetTab = target.stash?.name ?? '';
-      const tabEntries = seller.entries.filter((entry) => (entry.stash?.name ?? '') === targetTab);
-      return regexFor(tabEntries.length > 0 ? tabEntries : seller.entries);
+      void autoCopy(
+        target.id,
+        buildGroupStashRegex(entries, session.value.marks, isPicked, version),
+      );
     });
   }
 
   function locate(id: string): void {
     if (!board.locate(id)) feedback.toast('resultBoard.locateFailed', 'error');
-  }
-
-  function pin(id: string): void {
-    if (!board.pin(id)) feedback.toast('resultBoard.pinUnavailable', 'error');
   }
 
   /** 隱藏賣家；若正好是鎖定中的賣家一併解除鎖定，避免內嵌賣家帶卡在已隱藏的賣家 */
@@ -145,33 +127,12 @@ export function createBoardActions(input: BoardActionsInput) {
     if (filters.value.selectedSellerAccount === account) store.selectSellerAccount(null);
   }
 
-  /**
-   * 從物品清單跳到某位賣家：開啟賣家分組篩選並展開該賣家。
-   * 賣家件數低於目前記憶門檻時自動調降（最低 2）並以 toast 告知，確保切過去看得到。
-   */
-  function focusSeller(account: string): void {
-    const count = input.sellerInstantCount(account);
-    const current = filters.value.sellerThreshold;
-    const target = count >= MIN_OFFICIAL_SELLER_COUNT && current > count ? count : current;
-    if (target < current) {
-      feedback.toast('resultBoard.minCountLowered', 'default', { count: target });
-    }
-    store.setSellerThreshold(target, 'sidebar');
-    input.expandSeller(account);
-  }
-
   return {
     locate,
-    pin,
-    travel: (id: string) => travelTo(id),
+    togglePicked,
     travelEntries,
-    travelSeller,
     hideSeller,
     showAllSellers: () => board.showAllSellers(),
-    focusSeller,
     stashCopy: { copied: readonly(copiedStash), copy: copyStashRegex } satisfies StashCopyFeedback,
-    canFindSimilar: (id: string) => host.similar.canOpen(board.readEntryItem(id)),
-    openSimilar: (id: string, anchor: Element) =>
-      host.similar.open(board.readEntryItem(id), anchor),
   };
 }

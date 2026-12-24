@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref, shallowRef } from 'vue';
 import { trackMountedApp } from './helpers/vue-test';
-import type { CategoryGroup, ModGroup, SelectedModInfo } from '@/components/sidebar/types';
+import type { CategoryGroup, ModGroup } from '@/components/sidebar/types';
 import {
   sliceCategoryGroup,
   type RenderedCategoryGroup,
@@ -12,7 +12,6 @@ import AffixActiveTagChips from '@/components/sidebar/AffixActiveTagChips.vue';
 import AffixTagFilterControl from '@/components/sidebar/AffixTagFilterControl.vue';
 import FilterAffixSection from '@/components/sidebar/FilterAffixSection.vue';
 import { provideStubFilterAffixListContext } from './helpers/context-stubs';
-import FilterSelectedPanel from '@/components/sidebar/FilterSelectedPanel.vue';
 import {
   collectAvailableModTagGroups,
   getModTagTone,
@@ -389,7 +388,7 @@ describe('useAffixFilter tag filtering and same-category mutex ordering', () => 
   });
 });
 
-describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
+describe('FilterAffixSection UI rendering', () => {
   it('renders mutex cluster wrapper, single-line inline tags, right-click exclude, and non-blocking mutex hints', async () => {
     const spell = makeMod({
       id: 'spell_1_normal',
@@ -498,9 +497,13 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
     await nextTick();
     expect(spellEl.querySelector('[data-mod-tags]')).not.toBeNull();
 
-    // 3. fire 顯示互斥徽章，但仍可自由勾選（不鎖死）
+    // 3. 同組其他列不掛徽章、不變淡，只在組上說明一次；仍可自由勾選
+    expect(clusters[0].textContent).toContain('同組 2 條，物品上只會出現一條');
     const fireEl = mountHost.querySelector('[data-mod-id="fire_1_normal"]')!;
-    expect(fireEl.querySelector('[data-badge="mutex-conflict"]')).not.toBeNull();
+    expect(fireEl.querySelector('[data-badge="mutex-conflict"]')).toBeNull();
+    expect(fireEl.querySelector('.mod-select-zone')?.getAttribute('title')).toContain(
+      '增加 #% 法術傷害',
+    );
     (fireEl.querySelector('.mod-select-zone') as HTMLElement).click();
     expect(onToggleSelect).toHaveBeenCalledTimes(1);
 
@@ -609,74 +612,6 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
     expect(onToggleTag).toHaveBeenCalledWith('fire');
     (mountHost.querySelector('[data-excluded-tag-chip="resistance"]') as HTMLButtonElement).click();
     expect(onToggleExcludeTag).toHaveBeenCalledWith('resistance');
-
-    app.unmount();
-    mountHost.remove();
-  });
-
-  it('shows non-blocking mutex warning banner in FilterSelectedPanel while keeping confirm enabled', async () => {
-    const spell = makeMod({
-      id: 'spell_1_normal',
-      key: '#% increased spell damage',
-      displayTemplate: '增加 #% 法術傷害',
-    });
-    const fire = makeMod({
-      id: 'fire_1_normal',
-      key: '#% increased fire damage',
-      displayTemplate: '增加 #% 火焰傷害',
-    });
-    const onConfirm = vi.fn();
-    const info1: SelectedModInfo = {
-      id: spell.id,
-      officialId: spell.officialId,
-      key: spell.key,
-      displayTemplate: spell.displayTemplate,
-      affinities: ['normal'],
-    };
-    const info2: SelectedModInfo = {
-      id: fire.id,
-      officialId: fire.officialId,
-      key: fire.key,
-      displayTemplate: fire.displayTemplate,
-      affinities: ['normal'],
-    };
-
-    const mountHost = document.createElement('div');
-    document.body.appendChild(mountHost);
-    const app = createApp({
-      render: () =>
-        h(FilterSelectedPanel, {
-          selectedCount: 2,
-          groupedSelectedMods: [
-            {
-              label: '一般',
-              items: [
-                ['spell_1_normal_normal', info1],
-                ['fire_1_normal_normal', info2],
-              ],
-            },
-          ],
-          currentTypeGroups: [spell, fire],
-          selectedConflictsByKey: new Map([
-            ['spell_1_normal_normal', ['增加 #% 火焰傷害']],
-            ['fire_1_normal_normal', ['增加 #% 法術傷害']],
-          ]),
-          conflictGroupCount: 1,
-          onConfirm,
-        }),
-    });
-    app.mount(mountHost);
-    trackMountedApp(app, mountHost);
-    await nextTick();
-
-    expect(mountHost.querySelector('[data-selected-mutex-warning]')).not.toBeNull();
-    expect(mountHost.querySelectorAll('[data-badge="selected-mutex-conflict"]')).toHaveLength(2);
-    const confirmBtn = mountHost.querySelector(
-      '[data-filter-action="confirm-selected"]',
-    ) as HTMLButtonElement;
-    expect(confirmBtn.disabled).toBe(false);
-    confirmBtn.click();
-    expect(onConfirm).toHaveBeenCalledTimes(1);
 
     app.unmount();
     mountHost.remove();

@@ -24,7 +24,9 @@ vi.mock('@/entrypoints/content/logic/filter-shortcut-controller', () => ({
 }));
 
 import {
+  FILTER_SHORTCUT_DOCK_ATTR,
   FILTER_SHORTCUT_HOST_TAG,
+  FILTER_SHORTCUT_STICKY_ATTR,
   mountFilterShortcutHost,
   type FilterShortcutHost,
 } from '@/entrypoints/content/logic/filter-shortcut-host';
@@ -52,6 +54,7 @@ const preferences = {
 } as unknown as PreferencesModule;
 
 const getBar = () => document.querySelector<HTMLElement>(FILTER_SHORTCUT_HOST_TAG);
+const getDock = () => document.documentElement.getAttribute(FILTER_SHORTCUT_DOCK_ATTR);
 const advanced = () => document.querySelector('.search-advanced')!;
 
 describe('filter shortcut bar follows the official hide-filters toggle', () => {
@@ -78,29 +81,39 @@ describe('filter shortcut bar follows the official hide-filters toggle', () => {
     await flush();
   };
 
-  it('hides in single-column mode when the official filters are hidden', async () => {
+  it('docks with the official search buttons while filters are open, and undocks when they are hidden', async () => {
     renderTradePage(false);
     await mount();
     expect(getBar()?.hidden).toBe(false);
+    expect(getBar()?.hasAttribute(FILTER_SHORTCUT_STICKY_ATTR)).toBe(true);
+    expect(getDock()).toBe('bottom');
 
     advanced().classList.add('search-advanced-hidden');
     await flush();
-    expect(getBar()?.hidden).toBe(true);
+    expect(getBar()?.hidden).toBe(false);
+    expect(getBar()?.hasAttribute(FILTER_SHORTCUT_STICKY_ATTR)).toBe(false);
+    expect(getDock()).toBeNull();
 
     advanced().classList.remove('search-advanced-hidden');
     await flush();
-    expect(getBar()?.hidden).toBe(false);
+    expect(getDock()).toBe('bottom');
   });
 
-  it('stays visible in two-column mode, where the filters are always shown', async () => {
+  it('leaves the official search buttons alone in two-column mode', async () => {
     renderTradePage(true);
     document.documentElement.setAttribute(TWO_COLUMN_ATTR, 'active');
     await mount();
     expect(getBar()?.hidden).toBe(false);
+    expect(getDock()).toBeNull();
+  });
 
-    document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
-    await flush();
-    expect(getBar()?.hidden).toBe(true);
+  it('removes the dock marker when disposed', async () => {
+    renderTradePage(false);
+    await mount();
+    expect(getDock()).toBe('bottom');
+    host?.dispose();
+    host = null;
+    expect(getDock()).toBeNull();
   });
 });
 

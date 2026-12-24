@@ -20,17 +20,15 @@ import { markSimilarSearchId, setSimilarBatchActive } from '@/utils/similar-sear
 
 const SEARCH = 's1';
 
+const officialRow = (id: string) =>
+  `<div class="row" data-id="${id}"><div class="right"><button class="direct-btn">Travel</button></div></div>`;
+
 function officialPage(ids: string[], { loadMore = true } = {}) {
   document.body.innerHTML = `
     <div class="results">
       <div class="row row-total">Showing 100 results</div>
       <div class="resultset">
-        ${ids
-          .map(
-            (id) =>
-              `<div class="row" data-id="${id}"><div class="right"><button class="direct-btn">Travel</button></div></div>`,
-          )
-          .join('')}
+        ${ids.map(officialRow).join('')}
       </div>
       ${loadMore ? '<button class="load-more-btn">Load more</button>' : ''}
     </div>`;
@@ -130,7 +128,7 @@ describe('ResultBoardRuntime', () => {
       );
       deliverFetch(cache, ['c']);
     });
-    expect(await runtime.loader.loadNext()).toBeUndefined();
+    expect(await runtime.loader.loadBatches(1)).toBeUndefined();
     expect(runtime.session.getState().ledger.entries.map((entry) => entry.id)).toEqual(['c']);
   });
 
@@ -193,7 +191,7 @@ describe('ResultBoardRuntime', () => {
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
     const button = document.querySelector<HTMLButtonElement>('.load-more-btn')!;
     button.addEventListener('click', () => deliverFetch(cache, ['c']));
-    expect(await runtime.loader.loadNext()).toBeUndefined();
+    expect(await runtime.loader.loadBatches(1)).toBeUndefined();
     expect(runtime.session.getState().ledger.entries.map((entry) => entry.id)).toEqual(['c']);
   });
 
@@ -208,7 +206,7 @@ describe('ResultBoardRuntime', () => {
 
   it('times out when the official page never answers', async () => {
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
-    const pending = runtime.loader.loadNext();
+    const pending = runtime.loader.loadBatches(1);
     await vi.advanceTimersByTimeAsync(15_000);
     expect(await pending).toBe('timeout');
   });
@@ -216,7 +214,9 @@ describe('ResultBoardRuntime', () => {
   it('reports no button when the official button is disabled', async () => {
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
     document.querySelector('.load-more-btn')!.setAttribute('disabled', '');
-    expect(await runtime.loader.loadNext()).toBe('no-button');
+    const pending = runtime.loader.loadBatches(1);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await pending).toBe('no-button');
   });
 
   it('locates and briefly highlights an official row', () => {
@@ -690,12 +690,12 @@ describe('ResultBoardRuntime', () => {
     button.addEventListener('click', () =>
       dispatchPoeEvent('poexd-fetch-response', fetchResponse([])),
     );
-    expect(await runtime.loader.loadNext()).toBeUndefined();
+    expect(await runtime.loader.loadBatches(1)).toBeUndefined();
   });
 
   it('clears the stop reason when disabled mid-load', async () => {
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
-    const pending = runtime.loader.loadNext();
+    const pending = runtime.loader.loadBatches(1);
     runtime.setEnabled(false);
     await pending;
     expect(runtime.loader.getState()).toEqual({ running: false });
@@ -808,7 +808,7 @@ describe('ResultBoardRuntime', () => {
       loadAction: {
         running: false,
         canLoadMore: true,
-        label: '下 20 筆',
+        label: '再載入 20 筆',
         stopLabel: '停止',
         onLoad,
         onStop,
@@ -818,7 +818,7 @@ describe('ResultBoardRuntime', () => {
     const banner = document.querySelector('.poexd-board-sync-banner')!;
     const loadBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-load]')!;
     const resetBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!;
-    expect(loadBtn.textContent).toBe('下 20 筆');
+    expect(loadBtn.textContent).toBe('再載入 20 筆');
     expect(resetBtn).not.toBeNull();
 
     loadBtn.click();
@@ -833,7 +833,7 @@ describe('ResultBoardRuntime', () => {
       loadAction: {
         running: true,
         canLoadMore: true,
-        label: '下 20 筆',
+        label: '再載入 20 筆',
         stopLabel: '停止',
         onLoad,
         onStop,
@@ -851,7 +851,7 @@ describe('ResultBoardRuntime', () => {
       loadAction: {
         running: false,
         canLoadMore: false,
-        label: '下 20 筆',
+        label: '再載入 20 筆',
         stopLabel: '停止',
         onLoad,
         onStop,

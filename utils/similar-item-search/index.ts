@@ -9,7 +9,7 @@ export {
   type CatalystQuality,
   type StatTagsLookup,
 } from './catalyst';
-export { createSimilarSearchDraft, draftEquals, isSimilarSearchEligible } from './draft';
+export { createSimilarSearchDraft, draftEquals, isRare, isSimilarSearchEligible } from './draft';
 export { withDerivedWeaponProperties } from './source-properties';
 export { draftContributionsOfStatId, draftKeysOfStatId, REFERENCE_TIER_LIMIT } from './stats';
 export { createCraftPlanner, type CreateCraftPlannerInput } from './craft';

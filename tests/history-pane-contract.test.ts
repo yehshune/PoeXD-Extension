@@ -196,8 +196,8 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       expect(historyPaneSource).not.toContain('size-5');
     });
 
-    it('uses UI Scale aligned size-[var(--control-height-sm)] thumbnail and delegates checkbox to primitive contract', () => {
-      expect(historyPaneSource).toContain('size-[var(--control-height-sm)]');
+    it('uses UI Scale aligned icon slot (same height as bookmark rows) and delegates checkbox to primitive contract', () => {
+      expect(historyPaneSource).toContain('size-[var(--pxd-folder-icon-slot-height,24px)]');
       expect(historyPaneSource).not.toContain('size-7');
       expect(historyPaneSource).not.toContain('size-4');
     });
@@ -322,9 +322,9 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       );
       expect(itemRows.length).toBe(2);
 
-      // Item 1 has thumbnail size-[var(--control-height-sm)]
-      const thumb = itemRows[0].querySelector('.size-\\[var\\(--control-height-sm\\)\\]');
-      expect(thumb).not.toBeNull();
+      // Item 1 thumbnail fills the shared icon slot
+      const thumb = itemRows[0].querySelector('img');
+      expect(thumb?.parentElement?.className).toContain('--pxd-folder-icon-slot-height');
 
       // Title has body font
       const titleLink = itemRows[0].querySelector('a');
@@ -379,7 +379,7 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       expect(disabledDiv?.className).toContain('text-[length:var(--pxd-font-body)]');
 
       // Status notice is shown without hiding anything
-      expect(container.textContent).toContain('已停止記錄新搜尋，既有歷史仍可查看與清理');
+      expect(container.textContent).toContain('已停止記錄新搜尋');
     });
 
     it('retains existing history entries, action buttons, resume button, and menu when history is disabled', async () => {
@@ -391,7 +391,7 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       await nextTick();
 
       // Status notice & quick resume button are visible
-      expect(container.textContent).toContain('已停止記錄新搜尋，既有歷史仍可查看與清理');
+      expect(container.textContent).toContain('已停止記錄新搜尋');
       const resumeBtn = container.querySelector('[data-history-resume]') as HTMLButtonElement;
       expect(resumeBtn).not.toBeNull();
 
@@ -560,11 +560,8 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       const row0MetaChildren = Array.from(
         rows[0].querySelector('[data-test="history-row-meta"]')?.children ?? [],
       ).map((el) => el.getAttribute('data-test'));
-      expect(row0MetaChildren).toEqual(['history-timestamp', 'history-bookmarked-slot']);
-      expect(rows[1].querySelector('[data-test="history-bookmarked-slot"]')).not.toBeNull();
-      expect(
-        rows[1].querySelector('[data-test="history-bookmarked-slot"]')?.getAttribute('aria-hidden'),
-      ).toBe('true');
+      // 書籤圖示在時間左邊，時間一律靠右；沒收藏的列不留空位
+      expect(row0MetaChildren).toEqual(['history-bookmarked-indicator', 'history-timestamp']);
 
       await openRowMenu(container, 'hist-1');
       const existingAdd = document.body.querySelector<HTMLElement>(
@@ -751,7 +748,10 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       await openRowMenu(container, 'hist-1');
       await clickMenuItem('[data-test="history-delete"]');
       expect(historyEntriesMock.value).toHaveLength(1);
-      const undoBar = container.querySelector('[data-history-undo-bar]');
+      // 浮在底部，不在捲動內容裡，刪除時不推動列表
+      const undoBar = container.querySelector(
+        '[data-slot="sidebar-pane-overlay"] [data-history-undo-bar]',
+      );
       expect(undoBar).not.toBeNull();
       expect(undoBar?.textContent).toContain('獵首 皮革腰帶');
       (container.querySelector('[data-history-undo-btn]') as HTMLButtonElement).click();

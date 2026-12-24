@@ -33,6 +33,14 @@ export function createFakeBookmarkModel(
       case 'add-group':
         state.value = { ...current, groups: [...current.groups, intent.group] };
         break;
+      case 'rename-group':
+        state.value = {
+          ...current,
+          groups: current.groups.map((g) =>
+            g.id === intent.groupId ? { ...g, name: intent.name } : g,
+          ),
+        };
+        break;
       case 'add-bookmark':
         state.value = {
           ...current,
@@ -43,6 +51,14 @@ export function createFakeBookmarkModel(
               order: current.bookmarks.filter((b) => b.groupId === intent.bookmark.groupId).length,
             },
           ],
+        };
+        break;
+      case 'rename-bookmark':
+        state.value = {
+          ...current,
+          bookmarks: current.bookmarks.map((b) =>
+            b.id === intent.bookmarkId ? { ...b, name: intent.name } : b,
+          ),
         };
         break;
       case 'delete-bookmark':

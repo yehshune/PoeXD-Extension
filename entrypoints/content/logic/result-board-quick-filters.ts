@@ -4,6 +4,7 @@
  * - 比照左側 `.poexd-total-controls` 依 `.row.row-total` 實際寬度自動切換精簡純圖示按鈕，
  *   以 `ResizeObserver` 與視窗／側欄寬度事件即時響應雙欄分隔線拖曳、收合與視窗縮放。
  */
+import { restoreOfficialClasses } from '@/utils/official-class-compat';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import {
@@ -28,6 +29,8 @@ export interface QuickFilterButtonStatus {
 
 export const QUICK_FILTERS_CLASS = 'poexd-board-quick-filters';
 export const COMPACT_LABELS_ATTR = 'data-poexd-compact-labels';
+/** 標在 `.row.row-total` 上：按鈕已精簡，供雙欄樣式改用同列排版（不用 `:has()`，避免大量節點重算） */
+export const COMPACT_ROW_ATTR = 'data-poexd-compact-row';
 /**
  * 右側須同時容納官方 3 顆 `.layout-btn`（約 122px）與完整文字按鈕組（約 217–238px），
  * 低於 1020px 時置中的筆數標題會開始逼近右側按鈕，切換為精簡小圖示模式避免重疊。
@@ -132,16 +135,26 @@ export const QUICK_FILTERS_STYLES = `
     right: var(--poexd-board-shortcut-right, 8px);
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 0;
     margin: 0;
   }
   .row.row-total > .${QUICK_FILTERS_CLASS}[hidden] {
     display: none !important;
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${SPLIT_BTN_CLASS} {
+    position: relative;
     display: inline-flex;
     align-items: stretch;
     margin: 0;
+  }
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${SPLIT_BTN_CLASS}::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 1px;
+    height: 14px;
+    background: oklch(0.36 0.02 78);
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS} {
     position: relative;
@@ -153,35 +166,26 @@ export const QUICK_FILTERS_STYLES = `
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border: 1px solid oklch(0.387 0 0);
+    border: 0;
     border-radius: 0;
-    background: oklch(0.245 0.006 250 / 0.96);
-    color: oklch(0.858 0.068 82.8);
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05);
+    background: transparent;
+    color: oklch(0.76 0.02 78);
     font-family: FontinSmallcaps, Verdana, Arial, Helvetica, sans-serif;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     cursor: pointer;
     transition:
-      background-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 140ms cubic-bezier(0.22, 1, 0.36, 1),
       color 140ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.${FILTER_MENU_BTN_CLASS} {
     width: 24px;
     padding: 0;
-    margin-left: -1px;
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:hover {
-    z-index: 1;
-    background: oklch(0.295 0.006 250);
-    border-color: oklch(0.52 0.04 76);
     color: oklch(0.95 0.025 82);
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:active {
-    background: oklch(0.19 0.005 250);
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:focus-visible {
     z-index: 2;
@@ -189,13 +193,8 @@ export const QUICK_FILTERS_STYLES = `
     outline-offset: 1px;
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.poexd-active {
-    background: oklch(0.32 0.035 76 / 0.96);
-    border-color: oklch(0.68 0.08 80);
-    color: oklch(0.97 0.025 82);
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.poexd-active:hover {
-    background: oklch(0.37 0.04 76 / 0.98);
-    border-color: oklch(0.76 0.085 80);
+    color: oklch(0.858 0.068 82.8);
+    box-shadow: inset 0 -2px 0 oklch(0.654 0.055 78);
   }
   .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS} > svg {
     flex-shrink: 0;
@@ -259,8 +258,13 @@ function applyCompactLabelState(container: HTMLElement, rowWidth: number): void 
   if (!Number.isFinite(rowWidth) || rowWidth <= 0) return;
   if (rowWidth < QUICK_FILTER_COMPACT_WIDTH_THRESHOLD_PX) {
     setAttrIfChanged(container, COMPACT_LABELS_ATTR, '1');
-  } else if (container.hasAttribute(COMPACT_LABELS_ATTR)) {
-    container.removeAttribute(COMPACT_LABELS_ATTR);
+    if (container.parentElement) setAttrIfChanged(container.parentElement, COMPACT_ROW_ATTR, '1');
+    return;
+  }
+  if (container.hasAttribute(COMPACT_LABELS_ATTR)) container.removeAttribute(COMPACT_LABELS_ATTR);
+  // 官方重繪可能只移除按鈕組而保留結果列，所以分開清除，避免窄欄標記殘留
+  if (container.parentElement?.hasAttribute(COMPACT_ROW_ATTR)) {
+    container.parentElement.removeAttribute(COMPACT_ROW_ATTR);
   }
 }
 
@@ -319,6 +323,7 @@ export class ResultBoardQuickFiltersController {
 
   /** 掛載或更新官方結果數列的快速篩選按鈕組，並綁定寬度觀測以即時切換小圖示模式 */
   ensure(): void {
+    restoreOfficialClasses(this.doc);
     const rowTotal = this.doc.querySelector<HTMLElement>('.row.row-total');
     if (!rowTotal) {
       this.disconnectRowObserver();
@@ -399,7 +404,10 @@ export class ResultBoardQuickFiltersController {
     this.disconnectRowObserver();
     this.viewportListenersCleanup?.();
     this.viewportListenersCleanup = null;
-    this.doc.querySelectorAll(`.${QUICK_FILTERS_CLASS}`).forEach((element) => element.remove());
+    this.doc.querySelectorAll(`.${QUICK_FILTERS_CLASS}`).forEach((element) => {
+      element.parentElement?.removeAttribute(COMPACT_ROW_ATTR);
+      element.remove();
+    });
   }
 
   private readonly viewportChangeHandler = () => {

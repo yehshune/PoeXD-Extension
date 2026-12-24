@@ -216,6 +216,8 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               gridRow: `${cell.row} / span ${cell.height}`,
             }"
             @click="row && emit('select', row, $event)"
+            @mousedown.middle.prevent
+            @auxclick.middle="row && emit('select', row, $event)"
             @keydown.enter.self.prevent="row && emit('select', row, $event)"
             @keydown.space.self.prevent="row && emit('select', row, $event)"
             @mouseenter="row && emit('hover', row, $event)"
@@ -249,7 +251,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
             <span
               v-if="row?.corrupted"
               data-pob-build-gear-corrupted
-              class="pxd-gear-tile__corrupted"
+              class="sr-only"
               :aria-label="t('pobBuild.corrupted')"
             />
             <span
@@ -265,6 +267,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               :aria-label="t('pobBuild.doneAria', { name: row.label })"
               class="pxd-gear-tile__check"
               @click.stop
+              @auxclick.stop
               @update:model-value="emit('toggleDone', row.key)"
             />
           </div>
@@ -287,6 +290,8 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               { 'is-active': activeKey === row.key, 'pxd-gear-tile--corrupted': row.corrupted },
             ]"
             @click="emit('select', row, $event)"
+            @mousedown.middle.prevent
+            @auxclick.middle="emit('select', row, $event)"
             @keydown.enter.self.prevent="emit('select', row, $event)"
             @keydown.space.self.prevent="emit('select', row, $event)"
             @mouseenter="emit('hover', row, $event)"
@@ -311,7 +316,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
             <span
               v-if="row.corrupted"
               data-pob-build-gear-corrupted
-              class="pxd-gear-tile__corrupted"
+              class="sr-only"
               :aria-label="t('pobBuild.corrupted')"
             />
             <Checkbox
@@ -320,6 +325,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               :aria-label="t('pobBuild.doneAria', { name: row.label })"
               class="pxd-gear-tile__check"
               @click.stop
+              @auxclick.stop
               @update:model-value="emit('toggleDone', row.key)"
             />
           </div>
@@ -357,6 +363,8 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               { 'is-active': activeKey === row.key, 'pxd-gear-tile--corrupted': row.corrupted },
             ]"
             @click="emit('select', row, $event)"
+            @mousedown.middle.prevent
+            @auxclick.middle="emit('select', row, $event)"
             @keydown.enter.self.prevent="emit('select', row, $event)"
             @keydown.space.self.prevent="emit('select', row, $event)"
             @mouseenter="emit('hover', row, $event)"
@@ -381,7 +389,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
             <span
               v-if="row.corrupted"
               data-pob-build-gear-corrupted
-              class="pxd-gear-tile__corrupted"
+              class="sr-only"
               :aria-label="t('pobBuild.corrupted')"
             />
             <Checkbox
@@ -390,6 +398,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               :aria-label="t('pobBuild.doneAria', { name: row.label })"
               class="pxd-gear-tile__check"
               @click.stop
+              @auxclick.stop
               @update:model-value="emit('toggleDone', row.key)"
             />
           </div>
@@ -504,10 +513,28 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
   aspect-ratio: 1;
 }
 
+/*
+ * 已汙染：沿物品輪廓發紅光；格子的邊框與底色只表示稀有度，不混用。
+ * 穢生造型本身也用 filter，由 PobItemImage 把這道光接在後面，才不會互相覆蓋。
+ */
+.pxd-gear-tile--corrupted .pxd-gear-tile__icon {
+  --pxd-item-glow: drop-shadow(0 0 1px color-mix(in srgb, var(--pxd-corrupted) 80%, transparent))
+    drop-shadow(0 0 3px color-mix(in srgb, var(--pxd-corrupted) 65%, transparent));
+}
+
+.pxd-gear-tile--corrupted .pxd-gear-tile__icon:not(.pxd-item--foulborn) {
+  filter: var(--pxd-item-glow);
+}
+
+/* 沒有圖片時以紅字表示 */
+.pxd-gear-tile--corrupted .pxd-gear-tile__name {
+  color: var(--pxd-corrupted);
+}
+
 .pxd-gear-tile[data-done='true'] .pxd-gear-tile__icon,
 .pxd-gear-tile[data-done='true'] .pxd-gear-tile__name {
   opacity: 0.35;
-  filter: grayscale(0.7);
+  filter: var(--pxd-item-glow,) grayscale(0.7);
 }
 
 .pxd-gear-tile__sockets {
@@ -560,26 +587,6 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
   height: 6px;
   border-radius: 9999px;
   background: var(--primary);
-}
-
-.pxd-gear-tile--corrupted {
-  border-color: color-mix(in srgb, var(--pxd-corrupted) 75%, transparent);
-  background:
-    radial-gradient(
-      ellipse at 50% 45%,
-      color-mix(in srgb, var(--pxd-corrupted) 30%, transparent),
-      transparent 80%
-    ),
-    color-mix(in srgb, var(--pxd-corrupted) 12%, var(--card));
-}
-
-/* 已汙染：和 poe.ninja 一樣把整格染成暗紅，外加一圈內光，不另外畫線 */
-.pxd-gear-tile__corrupted {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 10px color-mix(in srgb, var(--pxd-corrupted) 70%, transparent);
-  pointer-events: none;
 }
 
 .pxd-gear-tile :deep(.pxd-gear-tile__check) {

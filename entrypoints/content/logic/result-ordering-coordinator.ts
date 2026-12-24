@@ -239,6 +239,11 @@ export class ResultOrderingCoordinator {
     this.resetSearch(searchId, searchId !== this.activeSearchId);
   }
 
+  /** 官方清空了結果區：移除工具列與橫條，排序方式留給下一次搜尋 */
+  onResultsCleared(): void {
+    removeSortToolbar(this.doc);
+  }
+
   onScopeActiveChange(active: boolean): void {
     if (active === this.scopeActive) return;
     if (!active) this.restoreOriginalOrderAndRemoveToolbar();
@@ -475,7 +480,11 @@ export class ResultOrderingCoordinator {
       buttonLabel: currentSortOpt.shortLabel,
       options: sortOptions.map((opt) => ({
         ...toSortMenuOption(opt),
-        onSelect: () => this.setSortMode(opt.key),
+        // 排序是單選，選完就收起，避免選單蓋住剛排好的前幾筆
+        onSelect: () => {
+          this.setSortMode(opt.key);
+          closeOpenPopovers(this.doc);
+        },
       })),
     });
     return specs;
@@ -525,6 +534,7 @@ export class ResultOrderingCoordinator {
         : baseTitle,
       scopeText: t('normalizer.sortBanner.scope', { count: rowCount }),
       resetLabel: t('normalizer.sortBanner.reset'),
+      clearLabel: t('normalizer.sortBanner.clear'),
       onReset: () => this.setSortMode('default'),
     });
   }

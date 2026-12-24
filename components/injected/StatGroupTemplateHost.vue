@@ -132,7 +132,8 @@ function openManager() {
         class="flex w-[280px] max-h-[min(420px,var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))] flex-col gap-[var(--pxd-space-xs)] overflow-hidden"
       >
         <DropdownMenuLabel
-          class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          v-if="templates.length > 0"
+          class="shrink-0 px-[var(--control-padding-x-sm,10px)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
         >
           {{ t('statGroupTemplate.host.menuLabel') }}
         </DropdownMenuLabel>
@@ -152,13 +153,13 @@ function openManager() {
             <div class="flex flex-col">
               <p
                 v-if="templates.length === 0"
-                class="m-0 px-[var(--pxd-space-sm)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+                class="m-0 px-[var(--control-padding-x-sm,10px)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
               >
                 {{ t('statGroupTemplate.empty.noTemplates') }}
               </p>
               <p
                 v-else-if="filteredTemplates.length === 0"
-                class="m-0 px-[var(--pxd-space-sm)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+                class="m-0 px-[var(--control-padding-x-sm,10px)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
               >
                 {{ t('statGroupTemplate.empty.noMatch', { query: menuFilterQuery.trim() }) }}
               </p>
@@ -192,6 +193,7 @@ function openManager() {
           {{ t('statGroupTemplate.host.saveCurrent') }}
         </DropdownMenuItem>
         <DropdownMenuItem
+          v-if="canUndo || templates.length > 0"
           size="sm"
           data-test="stat-group-template-undo"
           class="shrink-0 cursor-pointer"

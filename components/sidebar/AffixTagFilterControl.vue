@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ChevronDown, Tag } from '@lucide/vue';
+import { ChevronDown, SlidersHorizontal, Tag } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -20,7 +20,15 @@ const props = defineProps<{
   excludedTags: readonly string[];
   tagMatchMode: TagMatchMode;
   showModTags: boolean;
+  /** 放不下時：按鈕改稱「篩選」，並在標籤上方放物品等級 */
+  compact?: boolean;
+  /** 收在這裡的其他篩選已設定幾項 */
+  extraActiveCount?: number;
 }>();
+
+defineOptions({ inheritAttrs: false });
+
+defineSlots<{ 'item-level'?: () => unknown }>();
 
 const emit = defineEmits<{
   'toggle-tag': [tag: string];
@@ -30,9 +38,12 @@ const emit = defineEmits<{
   'update:showModTags': [show: boolean];
 }>();
 
-const totalActiveCount = computed(() => props.selectedTags.length + props.excludedTags.length);
+const activeTagCount = computed(() => props.selectedTags.length + props.excludedTags.length);
+const totalActiveCount = computed(
+  () => activeTagCount.value + (props.compact ? (props.extraActiveCount ?? 0) : 0),
+);
 const hasExcludedOnly = computed(
-  () => props.excludedTags.length > 0 && props.selectedTags.length === 0,
+  () => props.excludedTags.length > 0 && props.excludedTags.length === totalActiveCount.value,
 );
 
 const getTagLabel = getModTagLabel;
@@ -57,7 +68,7 @@ const handleMatchModeChange = (value: unknown) => {
 </script>
 
 <template>
-  <Popover v-if="availableTagGroups.length > 0">
+  <Popover v-if="compact || availableTagGroups.length > 0">
     <PopoverTrigger as-child>
       <Button
         type="button"
@@ -65,10 +76,13 @@ const handleMatchModeChange = (value: unknown) => {
         size="sm"
         data-filter-action="open-tag-filter"
         class="shrink-0 font-normal"
-        :title="t('filterPane.tagFilter.title')"
+        v-bind="$attrs"
+        :title="compact ? t('filterPane.filters.title') : t('filterPane.tagFilter.title')"
       >
-        <Tag class="shrink-0" />
-        <span>{{ t('filterPane.tagFilter.label') }}</span>
+        <component :is="compact ? SlidersHorizontal : Tag" class="shrink-0" />
+        <span :class="{ '@max-[31em]/pane:sr-only': compact }">{{
+          compact ? t('filterPane.filters.label') : t('filterPane.tagFilter.label')
+        }}</span>
         <span
           v-if="totalActiveCount > 0"
           class="inline-flex items-center justify-center min-w-[calc(var(--pxd-font-micro)+5px)] h-[calc(var(--pxd-font-micro)+5px)] px-1 rounded-full text-[length:var(--pxd-font-micro)] font-bold tabular-nums leading-none"
@@ -90,109 +104,117 @@ const handleMatchModeChange = (value: unknown) => {
       class="w-[min(var(--pxd-sidebar-shared-dialog-width),var(--reka-popover-content-available-width,calc(100vw-32px)))]"
     >
       <div
-        class="mb-[var(--pxd-space-sm)] flex items-center justify-between gap-[var(--pxd-space-sm)] border-b border-border pb-[var(--pxd-space-xs)]"
+        v-if="compact"
+        class="mb-[var(--pxd-space-sm)] border-b border-border pb-[var(--pxd-space-sm)]"
       >
-        <span class="text-[length:var(--pxd-font-secondary)] font-semibold text-foreground">
-          {{ t('filterPane.tagFilter.header') }}
-        </span>
-        <div class="flex items-center gap-[var(--pxd-space-xs)]">
-          <ToggleGroup
-            :model-value="tagMatchMode"
-            type="single"
-            variant="outline"
-            size="sm"
-            @update:model-value="handleMatchModeChange"
-          >
-            <ToggleGroupItem
-              value="all"
-              data-tag-match-mode="all"
-              class="select-none data-[state=on]:font-bold"
-            >
-              {{ t('filterPane.tagFilter.matchAll') }}
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="any"
-              data-tag-match-mode="any"
-              class="select-none data-[state=on]:font-bold"
-            >
-              {{ t('filterPane.tagFilter.matchAny') }}
-            </ToggleGroupItem>
-          </ToggleGroup>
-          <Button
-            v-if="totalActiveCount > 0"
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-filter-action="clear-tag-filter"
-            class="text-muted-foreground"
-            @click="emit('clear-tags')"
-          >
-            {{ t('filterPane.tagFilter.clear') }}
-          </Button>
-        </div>
+        <slot name="item-level" />
       </div>
-
-      <div class="flex flex-col gap-[var(--pxd-space-sm)]">
+      <template v-if="availableTagGroups.length > 0">
         <div
-          v-for="group in availableTagGroups"
-          :key="group.id"
-          class="flex flex-col gap-[var(--pxd-space-xs)]"
+          class="mb-[var(--pxd-space-sm)] flex items-center justify-between gap-[var(--pxd-space-sm)] border-b border-border pb-[var(--pxd-space-xs)]"
         >
-          <span
-            class="text-[length:var(--pxd-font-micro)] font-medium text-muted-foreground select-none"
-          >
-            {{ t(`filterPane.tagFilter.group.${group.id}`) }}
+          <span class="text-[length:var(--pxd-font-secondary)] font-semibold text-foreground">
+            {{ t('filterPane.tagFilter.header') }}
           </span>
-          <div class="flex flex-wrap gap-1.5">
-            <button
-              v-for="opt in group.options"
-              :key="opt.tag"
-              type="button"
-              :data-tag-option="opt.tag"
-              :data-mod-tag-tone="getModTagTone(opt.tag)"
-              :data-active="selectedTags.includes(opt.tag) ? 'true' : undefined"
-              :data-excluded="excludedTags.includes(opt.tag) ? 'true' : undefined"
-              :data-empty="isOptionDimmed(opt.tag, opt.count) ? 'true' : undefined"
-              :title="t('filterPane.tagFilter.optionTitle', { tag: getTagLabel(opt.tag) })"
-              class="pxd-mod-tag-chip inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[length:var(--pxd-font-caption)] transition-colors select-none cursor-pointer"
-              :class="isOptionDimmed(opt.tag, opt.count) ? 'opacity-45' : ''"
-              @click="handleTagOptionClick($event, opt.tag)"
-              @contextmenu.prevent="emit('toggle-exclude-tag', opt.tag)"
+          <div class="flex items-center gap-[var(--pxd-space-xs)]">
+            <ToggleGroup
+              :model-value="tagMatchMode"
+              type="single"
+              variant="outline"
+              size="sm"
+              @update:model-value="handleMatchModeChange"
             >
-              <span v-if="excludedTags.includes(opt.tag)" class="leading-none">−</span>
-              <span>{{ getTagLabel(opt.tag) }}</span>
-              <span
-                class="text-[length:var(--pxd-font-micro)] opacity-70 tabular-nums"
-                data-tag-option-count
-                >{{ opt.count }}</span
+              <ToggleGroupItem
+                value="all"
+                data-tag-match-mode="all"
+                class="select-none data-[state=on]:font-bold"
               >
-            </button>
+                {{ t('filterPane.tagFilter.matchAll') }}
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="any"
+                data-tag-match-mode="any"
+                class="select-none data-[state=on]:font-bold"
+              >
+                {{ t('filterPane.tagFilter.matchAny') }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <Button
+              v-if="activeTagCount > 0"
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-filter-action="clear-tag-filter"
+              class="text-muted-foreground"
+              @click="emit('clear-tags')"
+            >
+              {{ t('filterPane.tagFilter.clear') }}
+            </Button>
           </div>
         </div>
-      </div>
 
-      <div
-        class="mt-[var(--pxd-space-sm)] flex items-center justify-between gap-[var(--pxd-space-sm)] border-t border-border pt-[var(--pxd-space-sm)]"
-      >
-        <label
-          for="pxd-affix-show-mod-tags"
-          class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground hover:text-foreground cursor-pointer select-none"
+        <div class="flex flex-col gap-[var(--pxd-space-sm)]">
+          <div
+            v-for="group in availableTagGroups"
+            :key="group.id"
+            class="flex flex-col gap-[var(--pxd-space-xs)]"
+          >
+            <span
+              class="text-[length:var(--pxd-font-micro)] font-medium text-muted-foreground select-none"
+            >
+              {{ t(`filterPane.tagFilter.group.${group.id}`) }}
+            </span>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="opt in group.options"
+                :key="opt.tag"
+                type="button"
+                :data-tag-option="opt.tag"
+                :data-mod-tag-tone="getModTagTone(opt.tag)"
+                :data-active="selectedTags.includes(opt.tag) ? 'true' : undefined"
+                :data-excluded="excludedTags.includes(opt.tag) ? 'true' : undefined"
+                :data-empty="isOptionDimmed(opt.tag, opt.count) ? 'true' : undefined"
+                :title="t('filterPane.tagFilter.optionTitle', { tag: getTagLabel(opt.tag) })"
+                class="pxd-mod-tag-chip inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[length:var(--pxd-font-caption)] transition-colors select-none cursor-pointer"
+                :class="isOptionDimmed(opt.tag, opt.count) ? 'opacity-45' : ''"
+                @click="handleTagOptionClick($event, opt.tag)"
+                @contextmenu.prevent="emit('toggle-exclude-tag', opt.tag)"
+              >
+                <span v-if="excludedTags.includes(opt.tag)" class="leading-none">−</span>
+                <span>{{ getTagLabel(opt.tag) }}</span>
+                <span
+                  class="text-[length:var(--pxd-font-micro)] opacity-70 tabular-nums"
+                  data-tag-option-count
+                  >{{ opt.count }}</span
+                >
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="mt-[var(--pxd-space-sm)] flex items-center justify-between gap-[var(--pxd-space-sm)] border-t border-border pt-[var(--pxd-space-sm)]"
         >
-          <Checkbox
-            id="pxd-affix-show-mod-tags"
-            data-filter-action="toggle-show-mod-tags"
-            :model-value="showModTags"
-            @update:model-value="(val) => emit('update:showModTags', val === true)"
-          />
-          <span>{{ t('filterPane.tagFilter.showTagsOnRows') }}</span>
-        </label>
-        <span
-          class="text-[length:var(--pxd-font-micro)] text-muted-foreground/80 select-none whitespace-nowrap"
-          :title="t('filterPane.tagFilter.excludeHintTitle')"
-        >
-          {{ t('filterPane.tagFilter.excludeHint') }}
-        </span>
-      </div>
+          <label
+            for="pxd-affix-show-mod-tags"
+            class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground hover:text-foreground cursor-pointer select-none"
+          >
+            <Checkbox
+              id="pxd-affix-show-mod-tags"
+              data-filter-action="toggle-show-mod-tags"
+              :model-value="showModTags"
+              @update:model-value="(val) => emit('update:showModTags', val === true)"
+            />
+            <span>{{ t('filterPane.tagFilter.showTagsOnRows') }}</span>
+          </label>
+          <span
+            class="text-[length:var(--pxd-font-micro)] text-muted-foreground/80 select-none whitespace-nowrap"
+            :title="t('filterPane.tagFilter.excludeHintTitle')"
+          >
+            {{ t('filterPane.tagFilter.excludeHint') }}
+          </span>
+        </div>
+      </template>
     </PopoverContent>
   </Popover>
 </template>

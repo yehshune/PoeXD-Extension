@@ -4,7 +4,7 @@
  * 讓動態市場權重、預算階梯、性價比排序與 Pareto 圖不必整個關掉。
  */
 import type { FetchedResult } from './run-types';
-import { isRecord } from './guards';
+import { isRecord } from '../is-record';
 
 /** 判定主要通貨所需的最少帶價樣本數 */
 const MIN_DOMINANT_SAMPLES = 3;

@@ -57,12 +57,18 @@ export interface UseItemTypeSelectorOptions {
   typeNames: Readonly<Record<string, string>>;
   tradeMapping: TradeMapping;
   isOpen: MaybeRefOrGetter<boolean>;
-  affixDemoMode: MaybeRefOrGetter<boolean>;
   getTypeName: (type: string) => string;
   getPopoverPanel: () => ItemTypeSelectorPanelHandle | null;
   getDialogPanel: () => ItemTypeSelectorPanelHandle | null;
   onOpenChange?: (isOpen: boolean) => void;
+  /** 選擇類別時是否同時套用到官方道具過濾（使用者偏好） */
+  syncOfficialOnTypeSelect?: MaybeRefOrGetter<boolean>;
+  /** 從 T 階選單選擇類別後，將該類別套用到官方道具過濾 */
   onSyncOfficialCategory?: (type: string) => void;
+  /** 在選擇器內親手選擇類別後，將目前類別套用到官方道具過濾 */
+  onSyncSelectedType?: () => void;
+  /** 在選擇器內親手選了類別（官方頁帶動的切換不算） */
+  onTypePicked?: (type: string) => void;
 }
 
 const getShortNameWithoutEnglish = (fullName: string) => {
@@ -81,12 +87,14 @@ export function useItemTypeSelector({
   typeNames,
   tradeMapping,
   isOpen,
-  affixDemoMode,
   getTypeName,
   getPopoverPanel,
   getDialogPanel,
   onOpenChange,
+  syncOfficialOnTypeSelect = false,
   onSyncOfficialCategory,
+  onSyncSelectedType,
+  onTypePicked,
 }: UseItemTypeSelectorOptions) {
   const isSelectDropdownOpen = shallowRef(false);
   const typeSearchQuery = shallowRef('');
@@ -94,8 +102,6 @@ export function useItemTypeSelector({
   const poexdSelectingTarget = shallowRef<TierCategorySelectionTarget | null>(null);
   const forceCenteredTypeDialog = shallowRef(false);
   const recentTypes = shallowRef<string[]>([]);
-  // T 階按鈕開啟「選擇物品類別」時，是否同時將選取結果套用到官方道具類別過濾（工作階段內保留勾選狀態）
-  const syncOfficialOnTypeSelect = shallowRef(false);
 
   const useCenteredTypeDialog = computed(
     () => forceCenteredTypeDialog.value || Boolean(poexdSelectingTarget.value) || !toValue(isOpen),
@@ -109,10 +115,6 @@ export function useItemTypeSelector({
 
   const setTypeSearchQuery = (val: string) => {
     typeSearchQuery.value = val;
-  };
-
-  const setSyncOfficialOnTypeSelect = (checked: boolean) => {
-    syncOfficialOnTypeSelect.value = checked;
   };
 
   const recordRecentType = (type: string) => {
@@ -137,7 +139,6 @@ export function useItemTypeSelector({
   };
 
   const handleTypePopoverOpenChange = (open: boolean) => {
-    if (toValue(affixDemoMode)) return;
     setSelectDialogOpen(open);
   };
 
@@ -151,7 +152,6 @@ export function useItemTypeSelector({
     onOpenChange?.(open);
     if (open) {
       poexdSelectingTarget.value = getTierCategorySelectionTarget();
-      if (toValue(affixDemoMode)) return;
       const timerId = setTimeout(() => {
         const panel = useCenteredTypeDialog.value ? getDialogPanel() : getPopoverPanel();
         panel?.focusSearchInput();
@@ -308,7 +308,7 @@ export function useItemTypeSelector({
       });
 
       // 2. 若使用者勾選「同時套用到官方道具過濾」，一併同步官方類別下拉選單
-      if (syncOfficialOnTypeSelect.value) {
+      if (toValue(syncOfficialOnTypeSelect)) {
         onSyncOfficialCategory?.(type);
       }
 
@@ -319,6 +319,8 @@ export function useItemTypeSelector({
     } else {
       recordRecentType(type);
       selectedType.value = type;
+      onTypePicked?.(type);
+      if (toValue(syncOfficialOnTypeSelect)) onSyncSelectedType?.();
     }
   };
 
@@ -355,13 +357,11 @@ export function useItemTypeSelector({
     isTypeDialogOpen,
     typeSearchQuery: readonly(typeSearchQuery),
     poexdSelectingTarget: readonly(poexdSelectingTarget),
-    syncOfficialOnTypeSelect: readonly(syncOfficialOnTypeSelect),
     activeContainerSubtypes,
     groupedAvailableTypes,
     dialogActiveCategory,
     recentTypeOptions,
     setTypeSearchQuery,
-    setSyncOfficialOnTypeSelect,
     setSelectDialogOpen,
     handleTypePopoverOpenChange,
     closeSelectDropdown,

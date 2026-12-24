@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 describe('Result Board Workspace', () => {
-  it('短路：沒有側邊欄、面板或官方過濾時不投影、不載入匯率與字典', async () => {
+  it('短路：沒有面板或官方過濾時不投影、不載入匯率與字典', async () => {
     const { host, ws } = setup();
     host.ingest(sampleEntries());
     await flushPromises();
@@ -58,7 +58,7 @@ describe('Result Board Workspace', () => {
     expect(host.state.rateRequests).toEqual([]);
     expect(host.state.dictionaryLoads).toEqual([]);
 
-    ws.surfaces.attachSidebar();
+    ws.official.showPanel('secondary');
     await flushPromises();
 
     expect(ws.projection.view.value?.filteredEntries.map((entry) => entry.id)).toEqual([
@@ -70,18 +70,15 @@ describe('Result Board Workspace', () => {
     expect(host.state.rateRequests).toEqual([{ version: 'poe1', league: 'Standard' }]);
   });
 
-  it('側邊欄與官方面板共用同一份投影', async () => {
+  it('官方面板與過濾共用同一份投影', async () => {
     const { host, ws } = setup();
     host.ingest(sampleEntries());
     await flushPromises();
-    ws.surfaces.attachSidebar();
     expect(ws.official.showPanel('secondary')).toBe(true);
     await flushPromises();
+    expect(ws.official.secondaryView.value?.matchedCount).toBe(4);
 
-    const view = ws.projection.view.value;
-    expect(ws.official.secondaryView.value?.matchedCount).toBe(view?.filteredEntries.length);
-
-    ws.filters.store.setInstantOnly(true, 'official');
+    ws.filterStore.setInstantOnly(true);
     await flushPromises();
 
     expect(ws.projection.view.value?.filteredEntries.map((entry) => entry.id)).toEqual([
@@ -99,52 +96,44 @@ describe('Result Board Workspace', () => {
     await flushPromises();
     const nullsBefore = nullSyncs(host);
 
-    ws.filters.store.setInstantOnly(true, 'official');
+    ws.filterStore.setInstantOnly(true);
     await flushPromises();
 
-    expect(ws.official.mode.value).toBe('direct');
+    expect(ws.filterStore.getState().officialFilterMode).toBe('direct');
     expect([...(nonNullSyncs(host).at(-1)?.matchedIds ?? [])].sort()).toEqual(['a1', 'a2', 'a3']);
 
-    ws.filters.store.setInstantOnly(false, 'official');
+    ws.filterStore.setInstantOnly(false);
     await flushPromises();
 
-    expect(ws.official.mode.value).toBe('none');
+    expect(ws.filterStore.getState().officialFilterMode).toBe('none');
     expect(nullSyncs(host)).toBe(nullsBefore + 1);
     expect(host.state.officialSyncs.at(-1)).toBeNull();
   });
 
-  it('官方關鍵字仍在防抖時維持 direct，到期才套用；閒置時側邊欄輸入不觸發官方同步', async () => {
+  it('官方關鍵字仍在防抖時維持 direct，到期才套用', async () => {
     const { host, ws } = setup();
     host.ingest([
       rawResult({ id: 'v1', account: 'Alice#1', name: 'Victory Nock' }),
       rawResult({ id: 'g1', account: 'Bob#2', name: 'Gale Horn' }),
     ]);
     await flushPromises();
-    const syncsBefore = host.state.officialSyncs.length;
-
-    ws.filters.store.setKeyword('V', 'sidebar');
-    await nextTick();
-    ws.filters.store.setKeyword('', 'sidebar');
-    await nextTick();
-    expect(host.state.officialSyncs).toHaveLength(syncsBefore);
-
     vi.useFakeTimers();
-    ws.filters.store.setKeyword('Victory', 'official');
+    ws.filterStore.setKeyword('Victory');
     await nextTick();
     vi.advanceTimersByTime(DEFAULT_SEARCH_DEBOUNCE_MS - 50);
     await nextTick();
-    expect(ws.official.mode.value).toBe('direct');
+    expect(ws.filterStore.getState().officialFilterMode).toBe('direct');
     expect(nonNullSyncs(host)).toEqual([]);
 
     vi.advanceTimersByTime(50);
     await nextTick();
-    expect(ws.official.mode.value).toBe('direct');
+    expect(ws.filterStore.getState().officialFilterMode).toBe('direct');
     expect([...(nonNullSyncs(host).at(-1)?.matchedIds ?? [])]).toEqual(['v1']);
 
-    ws.filters.store.setKeyword('', 'official');
+    ws.filterStore.setKeyword('');
     await nextTick();
     await nextTick();
-    expect(ws.official.mode.value).toBe('none');
+    expect(ws.filterStore.getState().officialFilterMode).toBe('none');
     expect(host.state.officialSyncs.at(-1)).toBeNull();
   });
 
@@ -152,15 +141,15 @@ describe('Result Board Workspace', () => {
     const { host, ws } = setup();
     host.ingest(sampleEntries());
     await flushPromises();
-    ws.surfaces.attachSidebar();
+    ws.official.showPanel('secondary');
     await flushPromises();
     const before = ws.projection.view.value;
     expect(before).not.toBeNull();
 
     vi.useFakeTimers();
-    ws.filters.store.setKeyword('Shop', 'sidebar');
-    ws.filters.store.setModPickerQuery('Life');
-    ws.filters.store.togglePickedId('a1');
+    ws.filterStore.setKeyword('Shop');
+    ws.filterStore.setModPickerQuery('Life');
+    ws.filterStore.togglePickedId('a1');
     await nextTick();
     expect(ws.projection.view.value).toBe(before);
 
@@ -169,26 +158,9 @@ describe('Result Board Workspace', () => {
     expect(ws.projection.view.value).not.toBe(before);
     const afterKeyword = ws.projection.view.value;
 
-    ws.filters.store.setInstantOnly(true, 'sidebar');
+    ws.filterStore.setInstantOnly(true);
     await nextTick();
     expect(ws.projection.view.value).not.toBe(afterKeyword);
-  });
-
-  it('側邊欄關閉不影響官方 direct 過濾', async () => {
-    const { host, ws } = setup();
-    host.ingest(sampleEntries());
-    await flushPromises();
-    ws.surfaces.attachSidebar();
-    ws.official.toggleSellerFilter();
-    await flushPromises();
-    const syncsBefore = host.state.officialSyncs.length;
-
-    ws.surfaces.detachSidebar();
-    await flushPromises();
-
-    expect(ws.official.mode.value).toBe('direct');
-    expect(ws.official.sellerStripView.value).not.toBeNull();
-    expect(host.state.officialSyncs.slice(syncsBefore)).not.toContain(null);
   });
 
   it('官方「同賣家」開關啟用賣家數量篩選並顯示內嵌賣家帶', async () => {
@@ -199,8 +171,8 @@ describe('Result Board Workspace', () => {
     ws.official.toggleSellerFilter();
     await flushPromises();
 
-    expect(ws.official.mode.value).toBe('direct');
-    expect(ws.filters.sellerFilterActive.value).toBe(true);
+    expect(ws.filterStore.getState().officialFilterMode).toBe('direct');
+    expect(ws.filterStore.getState().itemMinSellerCount).toBe(2);
     expect(ws.official.sellerStripView.value?.sellers.map((seller) => seller.account)).toEqual([
       'Alice#1',
     ]);
@@ -208,29 +180,6 @@ describe('Result Board Workspace', () => {
       sellerFilterActive: true,
       sellerThreshold: 2,
     });
-  });
-
-  it('側邊欄關閉時解除同步模式與鎖定賣家，官方過濾只清除一次', async () => {
-    const { host, ws } = setup();
-    host.ingest(sampleEntries());
-    ws.surfaces.attachSidebar();
-    ws.filters.store.setInstantOnly(true, 'sidebar');
-    await flushPromises();
-
-    ws.official.toggleSidebarSync();
-    ws.sellers.select('Alice#1');
-    await flushPromises();
-    expect(ws.official.mode.value).toBe('sidebar-sync');
-    expect(nonNullSyncs(host).length).toBeGreaterThan(0);
-    const nullsBefore = nullSyncs(host);
-
-    ws.surfaces.detachSidebar();
-    await flushPromises();
-
-    expect(ws.official.mode.value).toBe('none');
-    expect(ws.state.filters.value.selectedSellerAccount).toBeNull();
-    expect(nullSyncs(host)).toBe(nullsBefore + 1);
-    expect(ws.projection.view.value).toBeNull();
   });
 
   it('找相似合成批次期間不開面板、不切換賣家篩選、隱藏賣家帶', async () => {
@@ -249,140 +198,94 @@ describe('Result Board Workspace', () => {
     expect(ws.official.sellerStripView.value).toBeNull();
     expect(ws.official.showPanel('secondary')).toBe(false);
     ws.official.toggleSellerFilter();
-    expect(ws.filters.sellerFilterActive.value).toBe(true);
+    expect(ws.filterStore.getState().itemMinSellerCount).toBe(2);
 
     host.setSimilarBatchActive(false);
     await flushPromises();
     expect(ws.official.sellerStripView.value).not.toBeNull();
   });
 
-  it('換搜尋時關閉面板並重設展開與勾選', async () => {
+  it('換搜尋時關閉面板並重設勾選', async () => {
     const { host, ws } = setup();
     host.ingest(sampleEntries());
     await flushPromises();
-    ws.surfaces.attachSidebar();
     ws.official.showPanel('secondary');
-    ws.selection.togglePicked(ws.projection.view.value!.filteredEntries[0]!);
+    ws.actions.togglePicked(ws.projection.view.value!.filteredEntries[0]!);
     await flushPromises();
-    expect(ws.state.filters.value.unpickedIds.has('a1')).toBe(true);
+    expect(ws.filterStore.getState().unpickedIds.has('a1')).toBe(true);
 
     host.ingest(sampleEntries('search-2'), 'search-2');
     await flushPromises();
 
     expect(ws.official.openPanel.value).toBeNull();
-    expect(ws.state.filters.value.unpickedIds.size).toBe(0);
-    expect(ws.state.session.value.searchId).toBe('search-2');
+    expect(ws.filterStore.getState().unpickedIds.size).toBe(0);
+    expect(host.board.session.getState().searchId).toBe('search-2');
   });
 
   describe('偏好', () => {
     it('讀回前使用者已選的批次載入量不被儲存值覆寫', async () => {
       const { host, ws } = setup({ deferPrefs: true, storedPrefs: { loadPreset: 'all' } });
 
-      ws.loading.selectPreset(30);
+      ws.official.selectLoadPreset(30);
       host.resolvePrefs();
       await flushPromises();
 
-      expect(ws.state.filters.value.loadPreset).toBe(30);
+      expect(ws.filterStore.getState().loadPreset).toBe(30);
       expect(host.state.savedPrefs).toEqual([{ key: 'loadPreset', value: 30 }]);
       expect(host.state.loads).toEqual([{ batches: 3 }]);
     });
 
-    it('讀回儲存的批次載入量；側邊欄打開時套用隱藏已售出與搜尋列', async () => {
-      const { host, ws } = setup({
-        storedPrefs: { loadPreset: 50, hideSold: true, searchVisible: true },
-      });
+    it('讀回儲存的批次載入量', async () => {
+      const { host, ws } = setup({ storedPrefs: { loadPreset: 50 } });
       await flushPromises();
 
-      expect(ws.state.filters.value.loadPreset).toBe(50);
-      expect(ws.state.filters.value.hideSold).toBe(false);
-      expect(ws.prefs.searchVisible.value).toBe(false);
-
-      ws.surfaces.attachSidebar();
-      expect(ws.state.filters.value.hideSold).toBe(true);
-      expect(ws.prefs.searchVisible.value).toBe(true);
+      expect(ws.filterStore.getState().loadPreset).toBe(50);
       expect(host.state.savedPrefs).toEqual([]);
-    });
-
-    it('每次打開側邊欄重新讀取，反映其他分頁的變更', async () => {
-      const { host, ws } = setup({ storedPrefs: { hideSold: false } });
-      ws.surfaces.attachSidebar();
-      await flushPromises();
-      expect(ws.state.filters.value.hideSold).toBe(false);
-      ws.surfaces.detachSidebar();
-
-      host.state.storedPrefs = { hideSold: true, loadPreset: 20 };
-      ws.surfaces.attachSidebar();
-      await flushPromises();
-
-      expect(ws.state.filters.value.hideSold).toBe(true);
-      expect(ws.state.filters.value.loadPreset).toBe(20);
-    });
-
-    it('官方直接模式下側邊欄打開不覆寫官方面板的隱藏已售出', async () => {
-      const { host, ws } = setup({ storedPrefs: { hideSold: true } });
-      host.ingest(sampleEntries());
-      ws.filters.store.setInstantOnly(true, 'official');
-      await flushPromises();
-
-      ws.surfaces.attachSidebar();
-      expect(ws.state.filters.value.hideSold).toBe(false);
-    });
-
-    it('變更直接寫回儲存', async () => {
-      const { host, ws } = setup();
-      await flushPromises();
-
-      ws.prefs.setHideSold(true);
-      ws.prefs.setSearchVisible(true);
-
-      expect(ws.state.filters.value.hideSold).toBe(true);
-      expect(host.state.savedPrefs).toEqual([
-        { key: 'hideSold', value: true },
-        { key: 'searchVisible', value: true },
-      ]);
     });
   });
 
   describe('動作', () => {
-    it('定位、釘選失敗以錯誤提示告知', () => {
-      const { host, ws } = setup({ locateResult: false, pinResult: false });
+    it('定位失敗以錯誤提示告知', () => {
+      const { host, ws } = setup({ locateResult: false });
 
       ws.actions.locate('a1');
-      ws.actions.pin('a1');
 
       expect(host.state.located).toEqual(['a1']);
-      expect(host.state.pinned).toEqual(['a1']);
-      expect(host.state.toasts).toEqual([
-        { message: 'resultBoard.locateFailed', tone: 'error' },
-        { message: 'resultBoard.pinUnavailable', tone: 'error' },
-      ]);
+      expect(host.state.toasts).toEqual([{ message: 'resultBoard.locateFailed', tone: 'error' }]);
     });
 
     it('隱藏鎖定中的賣家時一併解除鎖定', async () => {
       const { host, ws } = setup();
       host.ingest(sampleEntries());
-      ws.sellers.select('Alice#1');
+      ws.filterStore.selectSellerAccount('Alice#1');
 
-      ws.sellers.hide('Alice#1');
+      ws.actions.hideSeller('Alice#1');
 
-      expect(ws.state.session.value.hiddenAccounts.has('Alice#1')).toBe(true);
-      expect(ws.state.filters.value.selectedSellerAccount).toBeNull();
+      expect(host.board.session.getState().hiddenAccounts.has('Alice#1')).toBe(true);
+      expect(ws.filterStore.getState().selectedSellerAccount).toBeNull();
     });
 
-    it('跳到賣家時把門檻降到該賣家件數並提示', async () => {
+    it('恢復官方結果時，隱藏的賣家一併回來', async () => {
       const { host, ws } = setup();
       host.ingest(sampleEntries());
-      ws.surfaces.attachSidebar();
-      ws.filters.store.setSellerThreshold(5, 'sidebar');
+      await flushPromises();
+      ws.filterStore.setInstantOnly(true);
+      ws.actions.hideSeller('Alice#1');
+      ws.official.showPanel('secondary');
+      await flushPromises();
+      expect(ws.official.secondaryView.value).toMatchObject({
+        matchedCount: 0,
+        hiddenSellerCount: 1,
+      });
+
+      nonNullSyncs(host).at(-1)!.onReset();
       await flushPromises();
 
-      ws.sellers.focus('Alice#1');
-
-      expect(ws.state.filters.value.itemMinSellerCount).toBe(3);
-      expect(host.state.toasts).toEqual([
-        { message: 'resultBoard.minCountLowered', tone: 'default', params: { count: 3 } },
-      ]);
-      expect(ws.expansion.isSellerExpanded('Alice#1')).toBe(true);
+      expect(ws.official.secondaryView.value).toMatchObject({
+        matchedCount: 4,
+        hiddenSellerCount: 0,
+      });
+      expect(ws.filterStore.getState().officialFilterMode).toBe('none');
     });
 
     it('手動複製成功才亮「已複製」，逾時後熄滅；失敗只提示錯誤', async () => {
@@ -390,20 +293,20 @@ describe('Result Board Workspace', () => {
       const { host, ws } = setup();
       const target = { entryId: 'a1', partKey: 'p0' };
 
-      await ws.selection.stashCopy.copy('"Shop"', target);
+      await ws.actions.stashCopy.copy('"Shop"', target);
       expect(host.state.clipboard).toEqual(['"Shop"']);
-      expect(ws.selection.stashCopy.copied.value).toEqual(target);
+      expect(ws.actions.stashCopy.copied.value).toEqual(target);
       expect(host.state.toasts.at(-1)).toEqual({
         message: 'resultBoard.regex.copied',
         tone: 'success',
       });
 
       vi.advanceTimersByTime(STASH_COPY_FEEDBACK_MS);
-      expect(ws.selection.stashCopy.copied.value).toBeNull();
+      expect(ws.actions.stashCopy.copied.value).toBeNull();
 
       host.state.clipboardRejects = true;
-      await ws.selection.stashCopy.copy('"Shop"', target);
-      expect(ws.selection.stashCopy.copied.value).toBeNull();
+      await ws.actions.stashCopy.copy('"Shop"', target);
+      expect(ws.actions.stashCopy.copied.value).toBeNull();
       expect(host.state.toasts.at(-1)).toEqual({
         message: 'resultBoard.regex.copyFailed',
         tone: 'error',
@@ -413,26 +316,24 @@ describe('Result Board Workspace', () => {
     it('前往倉庫分頁抵達後自動複製搜尋字串並亮起「已複製」', async () => {
       const { host, ws } = setup();
       host.ingest(sampleEntries());
-      ws.surfaces.attachSidebar();
-      await flushPromises();
-      const alice = ws.projection.view.value!.filteredEntries.filter(
-        (entry) => entry.seller.account === 'Alice#1',
-      );
+      const alice = host.board.session
+        .getState()
+        .ledger.entries.filter((entry) => entry.seller.account === 'Alice#1');
 
       await ws.actions.travelEntries(alice);
       await flushPromises();
 
       expect(host.state.travelled).toHaveLength(1);
       expect(host.state.clipboard).toHaveLength(1);
-      expect(ws.selection.stashCopy.copied.value?.entryId).toBe(host.state.travelled[0]);
+      expect(ws.actions.stashCopy.copied.value?.entryId).toBe(host.state.travelled[0]);
     });
 
     it('前往失敗時提示原因；剪貼簿被拒絕時改提示手動複製', async () => {
       const { host, ws } = setup({ travelOutcome: 'unavailable' });
       host.ingest(sampleEntries());
-      ws.surfaces.attachSidebar();
-      await flushPromises();
-      const alice = ws.projection.view.value!.filteredEntries.slice(0, 3);
+      const alice = host.board.session
+        .getState()
+        .ledger.entries.filter((entry) => entry.seller.account === 'Alice#1');
 
       await ws.actions.travelEntries(alice);
       expect(host.state.toasts.at(-1)?.tone).toBe('error');
@@ -449,36 +350,16 @@ describe('Result Board Workspace', () => {
     });
   });
 
-  it('側邊欄打開期間才監聽釘選；關閉後從官方排序、全部收合重新開始', async () => {
-    const { host, ws } = setup();
-    host.ingest(sampleEntries());
-    await flushPromises();
-    expect(host.state.pinnedSubscriptions).toBe(0);
-
-    ws.surfaces.attachSidebar();
-    host.setPinnedIds(['a1']);
-    ws.projection.setSortMode('price-desc');
-    ws.expansion.expandSeller('Alice#1');
-    expect(host.state.pinnedSubscriptions).toBe(1);
-    expect(ws.actions.isPinned('a1')).toBe(true);
-
-    ws.surfaces.detachSidebar();
-    expect(host.state.pinnedSubscriptions).toBe(0);
-    expect(ws.actions.isPinned('a1')).toBe(false);
-    expect(ws.projection.sortMode.value).toBe('official');
-    expect(ws.expansion.isSellerExpanded('Alice#1')).toBe(false);
-  });
-
   it('dispose 後取消所有訂閱，不再回應狀態變化', async () => {
     const { host, ws } = setup();
-    ws.surfaces.attachSidebar();
-    expect(host.state.pinnedSubscriptions).toBe(1);
+    ws.filterStore.setInstantOnly(true);
+    await flushPromises();
 
     ws.dispose();
+    const updates = host.state.quickFilterButtons.length;
     host.ingest(sampleEntries());
-    await nextTick();
+    await flushPromises();
 
-    expect(host.state.pinnedSubscriptions).toBe(0);
-    expect(ws.state.session.value.ledger.entries).toEqual([]);
+    expect(host.state.quickFilterButtons).toHaveLength(updates);
   });
 });

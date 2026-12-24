@@ -4,7 +4,6 @@ import {
   ChartColumn,
   CircleHelp,
   History,
-  LayoutList,
   Pin,
   Radio,
   Settings,
@@ -24,7 +23,7 @@ import type { SidebarNavTab } from './layout/SidebarNavRail.vue';
 interface SidebarModulePresentation {
   readonly icon: Component;
   readonly labelKey: I18nKey;
-  readonly descriptionKey: I18nKey;
+  readonly descriptionKey?: I18nKey;
 }
 
 export interface SidebarPaneNavTab extends SidebarNavTab {
@@ -39,7 +38,6 @@ export const SIDEBAR_DESCRIPTOR_ICONS: Readonly<Record<SidebarDescriptorId, Comp
     'stat-group-template': SlidersHorizontal,
     'pob-build': ShoppingCart,
     'pinned-items': Pin,
-    'result-board': LayoutList,
     'live-search': Radio,
     'market-analytics': ChartColumn,
     tools: CircleHelp,
@@ -56,7 +54,7 @@ export const SIDEBAR_MODULE_PRESENTATION: Readonly<
       Object.freeze({
         icon: SIDEBAR_DESCRIPTOR_ICONS[module.id],
         labelKey: module.labelKey,
-        descriptionKey: module.descriptionKey,
+        descriptionKey: 'descriptionKey' in module ? module.descriptionKey : undefined,
       }),
     ]),
   ) as Record<SidebarModuleId, SidebarModulePresentation>,
@@ -77,6 +75,8 @@ export function getSidebarModuleLabel(id: SidebarModuleId): string {
   return t(SIDEBAR_MODULE_PRESENTATION[id].labelKey);
 }
 
-export function getSidebarModuleDescription(id: SidebarModuleId): string {
-  return t(SIDEBAR_MODULE_PRESENTATION[id].descriptionKey);
+/** 關閉模組的影響；沒有其他影響時為 undefined */
+export function getSidebarModuleDescription(id: SidebarModuleId): string | undefined {
+  const { descriptionKey } = SIDEBAR_MODULE_PRESENTATION[id];
+  return descriptionKey && t(descriptionKey);
 }

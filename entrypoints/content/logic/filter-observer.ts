@@ -1,3 +1,4 @@
+import { FILTER_FORM_SELECTOR } from '@/utils/official-page-anchors';
 import { isDropdownOptionsMutation, mutationTargetElement } from '@/utils/smart-search-dom';
 
 /** 詞綴拖曳 overlay 的外層容器屬性（filter-drag-drop 設定，本模組據此忽略 overlay 掛載／移除） */
@@ -77,7 +78,7 @@ export function createFilterObserver(options: FilterObserverOptions): FilterObse
   const start = (generation: number): void => {
     stop();
 
-    const searchAdvanced = document.querySelector('.search-advanced-items');
+    const searchAdvanced = document.querySelector(FILTER_FORM_SELECTOR);
     if (!searchAdvanced) {
       initObserverTimer = setTimeout(() => {
         if (options.isCurrentGeneration(generation)) {

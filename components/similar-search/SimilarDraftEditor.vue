@@ -13,8 +13,10 @@ import {
   STAT_GRID_CARD_CLASS,
   STAT_GRID_SECTION_CLASS,
 } from '@/components/sidebar/item-preview/preview-classes';
+import PreviewBoundActions from '@/components/sidebar/item-preview/PreviewBoundActions.vue';
 import { t, type I18nKey } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
+import { RELAX_PERCENT } from '@/utils/stat-bound-relax';
 import {
   SIMILAR_SEARCH_GOALS,
   SIMILAR_SEARCH_SCOPES,
@@ -158,6 +160,11 @@ function selectTolerancePreset(value: unknown): void {
   if (typeof value !== 'string' || value === '') return;
   const parsed = Number(value);
   if (Number.isFinite(parsed)) emit('update', (draft) => setTolerance(draft, parsed));
+}
+
+/** 和搜尋條件面板的「放寬 10%」同一顆按鈕：容忍度往下調 10%，自訂過的門檻不動 */
+function relaxTolerance(): void {
+  emit('update', (draft) => setTolerance(draft, draft.tolerance - RELAX_PERCENT));
 }
 
 function selectWeaponMode(value: unknown): void {
@@ -450,6 +457,11 @@ function blurTarget(event: Event): void {
           />
           <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground">%</span>
         </label>
+        <PreviewBoundActions
+          :can-relax="!disabled && draft.tolerance > SIMILAR_TOLERANCE_BOUNDS.min"
+          :relax-title="t('similarSearch.relaxTitle')"
+          @relax="relaxTolerance"
+        />
       </div>
 
       <span class="text-muted-foreground">{{ t('similarSearch.budget') }}</span>
@@ -624,11 +636,9 @@ function blurTarget(event: Event): void {
               emit('update', (current) => setPropertyEnabled(current, property.id, value === true))
           "
         />
-        <span
-          class="min-w-0 truncate"
-          :class="property.enabled ? 'text-foreground' : 'opacity-60'"
-          >{{ propertyLabel(property) }}</span
-        >
+        <span class="min-w-0 truncate" :class="property.enabled ? 'text-foreground' : ''">{{
+          propertyLabel(property)
+        }}</span>
         <span
           :class="[
             STAT_GRID_NUMBER_CLASS,

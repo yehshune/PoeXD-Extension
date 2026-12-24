@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
- * 搜尋結果看板的「必含獨立詞綴」篩選面板與已選條件標籤列。
+ * 二次篩選的「必含獨立詞綴」篩選面板與已選條件標籤列。
  *
  * 列出目前結果中實際出現的獨立詞條（自動區分單詞與複合詞），提供快速分類切換、
  * 累積階級（不限 / T1 / T1–T2 / T1–T3）與多條件即時交集件數。
  */
-import { computed, nextTick, useTemplateRef, watch } from 'vue';
-import { ChevronUp, Search, X } from '@lucide/vue';
+import { computed } from 'vue';
+import { Search, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -30,21 +30,11 @@ import {
 const query = defineModel<string>('query', { required: true });
 const quickFilter = defineModel<BoardModQuickFilter>('quickFilter', { required: true });
 
-const {
-  open,
-  options,
-  allOptionCount,
-  optionByKey,
-  conditions,
-  hideCloseButton = false,
-} = defineProps<{
-  open: boolean;
+const { options, allOptionCount, optionByKey, conditions } = defineProps<{
   options: readonly BoardModOption[];
   allOptionCount: number;
   optionByKey: ReadonlyMap<string, BoardModOption>;
   conditions: readonly BoardModCondition[];
-  /** 嵌入外層已具備關閉按鈕的浮動面板時，可隱藏重複的收合鈕 */
-  hideCloseButton?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -54,17 +44,6 @@ const emit = defineEmits<{
   clearAll: [];
   close: [];
 }>();
-
-const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInput');
-
-watch(
-  () => open,
-  async (isOpen) => {
-    if (!isOpen) return;
-    await nextTick();
-    searchInputRef.value?.focus();
-  },
-);
 
 const CATEGORY_LABEL_KEYS: Readonly<Record<string, I18nKey>> = {
   fractured: 'resultBoard.modFilter.category.fractured',
@@ -98,8 +77,19 @@ function optionTooltip(opt: BoardModOption): string {
   return metaParts.length > 0 ? `${opt.label} (${metaParts.join(' · ')})` : opt.label;
 }
 
+/** 已限定階級的條件一律顯示階級，即使其他條件讓各階級都變成 0 件 */
 function hasVisibleTiers(opt: BoardModOption): boolean {
-  return opt.hasTiers && opt.tierCounts[3] > 0;
+  return (
+    opt.hasTiers &&
+    (opt.tierCounts[3] > 0 || conditionByKey.value.get(opt.key)?.maxTier !== undefined)
+  );
+}
+
+/** 沒有物品的階級不列出；已選的階級即使變成 0 件仍保留，才看得到目前條件 */
+function visibleTierCaps(opt: BoardModOption): readonly BoardModTierCap[] {
+  return BOARD_MOD_TIER_CAPS.filter(
+    (cap) => opt.tierCounts[cap] > 0 || isTierSelected(opt.key, cap),
+  );
 }
 
 /** O(1) 查詢已啟用條件，取代模板內每列重複 `.find()` */
@@ -165,7 +155,7 @@ function resetPickerFilters(): void {
 </script>
 
 <template>
-  <div v-if="conditions.length > 0 || open" class="flex flex-col gap-[var(--pxd-space-xs)]">
+  <div class="flex flex-col gap-[var(--pxd-space-xs)]">
     <!-- 已啟用的必含獨立詞綴條件標籤列 -->
     <div
       v-if="conditionChips.length > 0"
@@ -222,51 +212,33 @@ function resetPickerFilters(): void {
       </Button>
     </div>
 
-    <!-- 可收合的獨立詞條選擇器 -->
-    <div
-      v-if="open"
-      class="flex flex-col gap-[var(--pxd-space-xs)] rounded-md border border-border bg-card p-[var(--pxd-space-sm)]"
-      data-board-mod-picker
-    >
-      <div class="flex items-center gap-[var(--pxd-space-xs)]">
-        <div class="relative flex flex-1 items-center min-w-0">
-          <Search
-            class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"
-          />
-          <Input
-            ref="searchInput"
-            :model-value="query"
-            size="sm"
-            :placeholder="t('resultBoard.modFilter.searchPlaceholder')"
-            class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
-            data-board-mod-picker-search
-            @update:model-value="query = String($event ?? '')"
-            @keydown.esc="
-              runIfNotComposing($event, () => emit('close'), { stop: true, prevent: true })
-            "
-          />
-          <Button
-            v-if="query"
-            variant="ghost"
-            size="icon-sm"
-            class="absolute right-[var(--pxd-space-xs)]"
-            :aria-label="t('common.clearSearch')"
-            @click="query = ''"
-          >
-            <X />
-          </Button>
-        </div>
+    <!-- 獨立詞條選擇器 -->
+    <div class="flex flex-col gap-[var(--pxd-space-xs)]" data-board-mod-picker>
+      <div class="relative flex items-center">
+        <Search
+          class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"
+        />
+        <Input
+          :model-value="query"
+          size="sm"
+          :placeholder="t('resultBoard.modFilter.searchPlaceholder')"
+          focus-style="border"
+          class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
+          data-board-mod-picker-search
+          @update:model-value="query = String($event ?? '')"
+          @keydown.esc="
+            runIfNotComposing($event, () => emit('close'), { stop: true, prevent: true })
+          "
+        />
         <Button
-          v-if="!hideCloseButton"
+          v-if="query"
           variant="ghost"
           size="icon-sm"
-          class="shrink-0 text-muted-foreground hover:text-foreground"
-          :title="t('resultBoard.modFilter.close')"
-          :aria-label="t('resultBoard.modFilter.close')"
-          data-board-mod-picker-close
-          @click="emit('close')"
+          class="absolute right-[var(--pxd-space-xs)]"
+          :aria-label="t('common.clearSearch')"
+          @click="query = ''"
         >
-          <ChevronUp />
+          <X />
         </Button>
       </div>
 
@@ -350,10 +322,7 @@ function resetPickerFilters(): void {
                     {{ categoryLabel(opt.category) }}
                   </span>
                   <span
-                    class="rounded-sm px-1.5 py-px text-[length:var(--pxd-font-micro)] font-medium leading-tight"
-                    :class="
-                      opt.isHybrid ? 'bg-muted text-muted-foreground' : 'bg-primary/15 text-primary'
-                    "
+                    class="text-[length:var(--pxd-font-micro)] leading-tight text-muted-foreground/70"
                     data-board-mod-kind
                   >
                     {{
@@ -388,17 +357,14 @@ function resetPickerFilters(): void {
                   {{ t('resultBoard.modFilter.anyTier') }} ({{ opt.itemCount }})
                 </button>
                 <button
-                  v-for="cap in BOARD_MOD_TIER_CAPS"
+                  v-for="cap in visibleTierCaps(opt)"
                   :key="cap"
                   type="button"
-                  :disabled="opt.tierCounts[cap] === 0"
-                  class="rounded-sm border px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] leading-tight tabular-nums transition-colors"
+                  class="cursor-pointer rounded-sm border px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] leading-tight tabular-nums transition-colors"
                   :class="
                     isTierSelected(opt.key, cap)
-                      ? 'cursor-pointer border-primary bg-primary text-primary-foreground'
-                      : opt.tierCounts[cap] === 0
-                        ? 'cursor-not-allowed border-border/50 bg-background/30 text-muted-foreground/45'
-                        : 'cursor-pointer border-border bg-background/60 text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                      ? 'border-primary bg-primary text-primary-foreground'
+                      : 'border-border bg-background/60 text-muted-foreground hover:border-primary/40 hover:text-foreground'
                   "
                   :data-board-mod-tier="String(cap)"
                   @click="emit('select', opt.key, cap)"

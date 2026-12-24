@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { createApp, nextTick } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
@@ -57,6 +58,8 @@ global.fetch = vi.fn().mockImplementation(async () => ({
 
 beforeEach(() => mockModsData(sampleModsData));
 
+useOfficialCategory('body-armour');
+
 describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direct Type Dialog Interaction', () => {
   let app: any = null;
   let host: HTMLElement | null = null;
@@ -100,7 +103,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
         Array.from(portalRoot!.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-          (el) => el.className.includes('inset-x-[5vw]'),
+          (el) => el.dataset.sidebarDialog === 'affix',
         ) ?? null
       );
     };
@@ -235,7 +238,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
         Array.from(portalRoot!.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-          (el) => el.className.includes('inset-x-[5vw]'),
+          (el) => el.dataset.sidebarDialog === 'affix',
         ) ?? null
       );
     };
@@ -263,14 +266,14 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
       modalActiveEvents.push(active);
     });
 
-    // 1. 開啟 Affix Dialog -> 觸發 modal-active = true
+    // 1. 開啟 Affix Dialog -> 不鎖頁面，不觸發 modal-active
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
     await flushPromises();
     await nextTick();
 
     expect(isAffixDialogOpen()).toBe(true);
     expect(isTypeDialogOpen()).toBe(false);
-    expect(modalActiveEvents).toEqual([true]);
+    expect(modalActiveEvents).toEqual([]);
 
     // 2. 在 Affix Dialog 已開啟情況下，喚起 Type Dialog
     setTierCategorySelectionTarget({
@@ -284,7 +287,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     await flushPromises();
     await nextTick();
 
-    // 雙方皆開啟，且不應產生 false 震盪或重複派發
+    // 雙方皆開啟，類別選擇窗鎖住頁面
     expect(isAffixDialogOpen()).toBe(true);
     expect(isTypeDialogOpen()).toBe(true);
     expect(modalActiveEvents).toEqual([true]);
@@ -300,12 +303,12 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     await flushPromises();
     await nextTick();
 
-    // Type Dialog 已關閉，但 Affix Dialog 仍開啟 -> modal-active 仍維持 true，不觸發 false
+    // Type Dialog 已關閉，Affix 面板仍開啟，但頁面解鎖
     expect(isTypeDialogOpen()).toBe(false);
     expect(isAffixDialogOpen()).toBe(true);
-    expect(modalActiveEvents).toEqual([true]);
+    expect(modalActiveEvents).toEqual([true, false]);
 
-    // 4. 最後關閉 Affix Dialog -> modal-active 變為 false
+    // 4. 最後關閉 Affix 面板，不再派發
     dispatchPoeEvent('poexd-close-affix-modal');
     await flushPromises();
     await nextTick();
@@ -324,7 +327,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
         Array.from(portalRoot!.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-          (el) => el.className.includes('inset-x-[5vw]'),
+          (el) => el.dataset.sidebarDialog === 'affix',
         ) ?? null
       );
     };
@@ -359,7 +362,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
 
     expect(isAffixDialogOpen()).toBe(true);
     expect(isTypeDialogOpen()).toBe(false);
-    expect(modalActiveEvents).toEqual([true]);
+    expect(modalActiveEvents).toEqual([]);
 
     // 2. 從 Affix 內開啟 Type Dialog
     setTierCategorySelectionTarget({
@@ -385,11 +388,11 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     await flushPromises();
     await nextTick();
 
-    // 6. 驗證：Type = closed, Affix = open, selecting target 正常清除, modal-active 沒有變 false
+    // 6. 驗證：Type = closed, Affix = open, selecting target 正常清除, 頁面解鎖
     expect(isTypeDialogOpen()).toBe(false);
     expect(isAffixDialogOpen()).toBe(true);
     expect(getTierCategorySelectionTarget()).toBeNull();
-    expect(modalActiveEvents).toEqual([true]);
+    expect(modalActiveEvents).toEqual([true, false]);
 
     // 7. 再送第二次 ESC
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -398,7 +401,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     await flushPromises();
     await nextTick();
 
-    // 8. 驗證：Affix = closed, modal-active 此時才變 false
+    // 8. 驗證：Affix = closed，不再派發 modal-active
     expect(isAffixDialogOpen()).toBe(false);
     expect(modalActiveEvents).toEqual([true, false]);
 
@@ -413,7 +416,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
         Array.from(portalRoot!.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-          (el) => el.className.includes('inset-x-[5vw]'),
+          (el) => el.dataset.sidebarDialog === 'affix',
         ) ?? null
       );
     };
@@ -490,18 +493,15 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     expect(portalRoot!.contains(typeContent)).toBe(true);
     expect(portalRoot!.contains(sharedContent)).toBe(true);
 
-    const affixOverlay = affixContent!.previousElementSibling as HTMLElement | null;
     const typeOverlay = typeContent!.previousElementSibling as HTMLElement | null;
     const sharedOverlay = sharedContent!.previousElementSibling as HTMLElement | null;
 
-    expect(affixOverlay?.getAttribute('data-slot')).toBe('dialog-overlay');
     expect(typeOverlay?.getAttribute('data-slot')).toBe('dialog-overlay');
     expect(sharedOverlay?.getAttribute('data-slot')).toBe('dialog-overlay');
 
     // Semantic Stacking: Overlay and Content share matching layer classes
     // Base layer (Affix Dialog): dialog token
     expect(affixContent!.classList.contains('z-(--pxd-z-dialog)')).toBe(true);
-    expect(affixOverlay!.classList.contains('z-(--pxd-z-dialog)')).toBe(true);
 
     // Nested layer (Type Dialog): dialog-nested token
     expect(typeContent!.classList.contains('z-(--pxd-z-dialog-nested)')).toBe(true);
@@ -529,7 +529,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     expect(isTypeDialogOpen()).toBe(false);
     expect(isAffixDialogOpen()).toBe(true);
     expect(getTierCategorySelectionTarget()).toBeNull();
-    expect(modalActiveEvents).toEqual([true]);
+    expect(modalActiveEvents).toEqual([true, false]);
 
     // ESC #3 -> 關閉 Affix Dialog
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

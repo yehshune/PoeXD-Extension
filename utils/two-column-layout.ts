@@ -27,6 +27,15 @@ export const TWO_COLUMN_SINGLE_ROW_SEARCH_BAR_BREAKPOINT = 560;
 /** 左側篩選欄寬度達到此值時，內部自動切換回官網「左屬性＋右詞綴」雙區並排 */
 export const TWO_COLUMN_WIDE_FILTER_BREAKPOINT = 920;
 
+/** 左側篩選欄窄於此值時，藍區雙欄屬性列改為單欄 */
+export const TWO_COLUMN_NARROW_FILTER_BREAKPOINT = 460;
+
+/**
+ * 右欄達到此值才並排兩張結果卡：實測單卡窄於 530px 時詞綴階級與「最高品質」數值會疊到隔壁卡片，
+ * 兩張卡再加上捲軸與頁框內距約需 1080px。
+ */
+export const TWO_COLUMN_SIDE_BY_SIDE_CARDS_BREAKPOINT = 1080;
+
 export const TWO_COLUMN_DEFAULT_FILTER_WIDTH = DEFAULT_PREFERENCES.twoColumnFilterWidth;
 export const TWO_COLUMN_DEFAULT_MAX_WIDTH: TwoColumnMaxWidth =
   DEFAULT_PREFERENCES.twoColumnMaxWidth;
@@ -116,6 +125,37 @@ export function clampTwoColumnFilterWidth(
   return { clamped, maxFilterWidth };
 }
 
+/** 扣掉左欄與間距後的右欄寬度；版面有最大寬度時以較小者計算 */
+export function resolveTwoColumnResultsWidth(
+  contentWidth: number,
+  leftWidth: number,
+  maxWidth: TwoColumnMaxWidth = 'full',
+): number {
+  const containerWidth = Math.min(contentWidth, resolveTwoColumnMaxWidthPx(maxWidth) ?? Infinity);
+  return Math.max(0, Math.floor(containerWidth - leftWidth - TWO_COLUMN_COLUMN_GAP));
+}
+
+export interface TwoColumnBreakpoints {
+  readonly searchBar: 'single' | 'stacked';
+  readonly controls: 'single' | 'stacked';
+  readonly filters: 'wide' | 'normal' | 'narrow';
+  readonly cards: 'side-by-side' | 'stacked';
+}
+
+/** 依左右欄寬度決定各區塊的響應式排法 */
+export function resolveTwoColumnBreakpoints(
+  leftWidth: number,
+  resultsWidth: number,
+): TwoColumnBreakpoints {
+  const narrowOrNormal = leftWidth < TWO_COLUMN_NARROW_FILTER_BREAKPOINT ? 'narrow' : 'normal';
+  return {
+    searchBar: leftWidth >= TWO_COLUMN_SINGLE_ROW_SEARCH_BAR_BREAKPOINT ? 'single' : 'stacked',
+    controls: leftWidth >= TWO_COLUMN_SINGLE_ROW_CONTROLS_BREAKPOINT ? 'single' : 'stacked',
+    filters: leftWidth >= TWO_COLUMN_WIDE_FILTER_BREAKPOINT ? 'wide' : narrowOrNormal,
+    cards: resultsWidth >= TWO_COLUMN_SIDE_BY_SIDE_CARDS_BREAKPOINT ? 'side-by-side' : 'stacked',
+  };
+}
+
 export function resolveTwoColumnGeometry(input: TwoColumnGeometryInput): TwoColumnGeometry {
   const maxWidth = input.maxWidth ?? TWO_COLUMN_DEFAULT_MAX_WIDTH;
   const maxWidthPx = resolveTwoColumnMaxWidthPx(maxWidth);
@@ -135,13 +175,8 @@ export function resolveTwoColumnGeometry(input: TwoColumnGeometryInput): TwoColu
     input.contentWidth,
     maxWidth,
   );
-  const effectiveContainerWidth =
-    maxWidthPx !== null ? Math.min(input.contentWidth, maxWidthPx) : input.contentWidth;
   const leftWidth = input.filtersCollapsed ? TWO_COLUMN_COLLAPSED_WIDTH : clamped;
-  const resultsWidth = Math.max(
-    0,
-    Math.floor(effectiveContainerWidth - leftWidth - TWO_COLUMN_COLUMN_GAP),
-  );
+  const resultsWidth = resolveTwoColumnResultsWidth(input.contentWidth, leftWidth, maxWidth);
 
   return {
     active: true,

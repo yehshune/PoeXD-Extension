@@ -36,7 +36,10 @@ test.describe('快速書籤', () => {
     await pane.getByRole('button', { name: 'Add current page to this folder' }).click();
     const bookmark = pane.locator('.bookmark-row-item');
     await expect(bookmark).toHaveCount(1);
-    // 官方頁面標題是通用的「Trade - Path of Exile」，書籤名稱改由 search id 解出的搜尋條件推導
+    // 新增書籤後直接進入行內編輯狀態；官方頁面標題是通用的「Trade - Path of Exile」，預設名稱由 search id 解出的搜尋條件推導
+    const bookmarkRename = bookmark.locator('input:focus');
+    await expect(bookmarkRename).toHaveValue('Coronal Leather');
+    await bookmarkRename.press('Enter');
     await expect(bookmark).toContainText('Coronal Leather');
 
     // 在頁面上換成另一個搜尋（SPA，網址換成新的 search id）

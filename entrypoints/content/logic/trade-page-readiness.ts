@@ -7,8 +7,12 @@ export function isTradePageReady(root: Pick<Document, 'querySelector'>) {
 
 export { isCloudflareChallenge } from '@/utils/trade-interstitial-classifier';
 
+/** DOM 就緒後最多再等多久官方頁面容器；官方改掉容器名稱時，側邊欄仍要能用 */
+const PAGE_FRAME_TIMEOUT_MS = 10_000;
+
 export interface WhenTradePageReadyOptions {
   isDisposed?: () => boolean;
+  timeoutMs?: number;
 }
 
 export function whenTradePageReady(
@@ -18,11 +22,16 @@ export function whenTradePageReady(
 ): () => void {
   let tradePageObserver: MutationObserver | null = null;
   let domReadyListener: (() => void) | null = null;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
   let finished = false;
 
   const cleanup = () => {
     if (finished) return;
     finished = true;
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+      timeoutId = null;
+    }
     if (domReadyListener) {
       doc.removeEventListener('DOMContentLoaded', domReadyListener);
       domReadyListener = null;
@@ -44,6 +53,11 @@ export function whenTradePageReady(
       trigger();
       return;
     }
+    timeoutId ??= setTimeout(() => {
+      if (finished || options?.isDisposed?.()) return;
+      console.warn('[PoeXD] 找不到官方頁面容器，先掛載側邊欄');
+      trigger();
+    }, options?.timeoutMs ?? PAGE_FRAME_TIMEOUT_MS);
     if (!tradePageObserver && doc.documentElement) {
       tradePageObserver = new MutationObserver(() => {
         if (finished || options?.isDisposed?.()) {

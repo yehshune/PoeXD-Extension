@@ -1,9 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, provide, ref, shallowRef, type App } from 'vue';
-import { useBoardSelection } from '@/components/sidebar/result-board/useBoardSelection';
-import ResultBoardSellerRow from '@/components/sidebar/result-board/ResultBoardSellerRow.vue';
-import { provideStubResultBoardContext } from './helpers/context-stubs';
 import { useLiveSearchGroups } from '@/components/sidebar/live-search/useLiveSearchGroups';
 import LiveSearchGroupSection from '@/components/sidebar/live-search/LiveSearchGroupSection.vue';
 import { provideLiveSearchConnectionsContext } from '@/components/sidebar/live-search/live-search-connections-context';
@@ -25,34 +22,15 @@ import {
 } from '@/components/sidebar/history-presentation';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';
-import { toBoardEntry } from '@/utils/result-board/board-entry';
-import { projectBoardView } from '@/utils/result-board/board-projection';
-import type { BoardMark } from '@/utils/result-board/board-session';
 import type {
   LiveSearchSourceGroup,
   LiveSearchSourceSnapshot,
 } from '@/entrypoints/content/logic/live-search-sources';
-import { rawResult } from './helpers/result-board-fixtures';
 import type { PobBuild } from '@/utils/pob-build';
 import type { PobBuildStore } from '@/utils/pob-build-store';
 import type { PobDataLoader } from '@/components/sidebar/pob-build/pob-data-loader';
 import type { PobBookmarkBridge } from '@/components/sidebar/pob-build/pob-bookmark-bridge';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
-
-function makeBoardEntry(id: string, account: string) {
-  return toBoardEntry(
-    rawResult({
-      id,
-      account,
-      character: `${account}Char`,
-      amount: 10,
-      currency: 'chaos',
-      typeLine: 'Two-Stone Ring',
-      stash: { name: 'Tab 1', x: 0, y: 0 },
-    }),
-    0,
-  )!;
-}
 
 function makeMinimalPobBuild(_id: string): PobBuild {
   return {
@@ -108,112 +86,6 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
     resetI18nStateForTests();
     vi.restoreAllMocks();
     vi.useRealTimers();
-  });
-
-  it('ResultBoard: toggling a pick or mark on Seller A preserves Seller B references and skips Seller B stash regex recomputation', async () => {
-    const eA1 = makeBoardEntry('a1', 'SellerA');
-    const eA2 = makeBoardEntry('a2', 'SellerA');
-    const eB1 = makeBoardEntry('b1', 'SellerB');
-    const eB2 = makeBoardEntry('b2', 'SellerB');
-    const projected = projectBoardView({
-      entries: [eA1, eA2, eB1, eB2],
-      marks: {},
-      hiddenAccounts: new Set(),
-      sortMode: 'official',
-      instantOnly: false,
-      hideSold: false,
-      keyword: '',
-      priceMin: undefined,
-      priceMax: undefined,
-      itemMinSellerCount: 2,
-      modConditions: [],
-      modPickerQuery: '',
-      modQuickFilter: 'all',
-      rates: undefined,
-      resolveStatLabel: (id: string) => id,
-    });
-
-    const sellers = shallowRef(projected.sellers);
-    const marks = shallowRef<Readonly<Record<string, BoardMark>>>({});
-    const rates = shallowRef(undefined);
-    const unpickedIds = shallowRef<ReadonlySet<string>>(new Set());
-
-    const selection = useBoardSelection({
-      version: 'poe1',
-      sellers,
-      marks,
-      rates,
-      unpickedIds,
-      togglePickedId: (id) => {
-        const next = new Set(unpickedIds.value);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        unpickedIds.value = next;
-      },
-      togglePickedIds: () => {},
-      clearUnpickedIds: () => {
-        unpickedIds.value = new Set();
-      },
-    });
-
-    const initialSellerBState = selection.sellerPickStateByAccount.value.get('SellerB');
-    const initialSellerBMarks = selection.sellerMarksByAccount.value.get('SellerB');
-    expect(initialSellerBState).toBeDefined();
-    expect(initialSellerBMarks).toBeDefined();
-
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const sellerB = projected.sellers.find((s) => s.account === 'SellerB')!;
-    const stashRegexSpy = vi.fn(selection.stashRegexForEntries);
-    const app: App = createApp({
-      setup() {
-        provideStubResultBoardContext({
-          rates,
-          stashRegexForEntries: stashRegexSpy,
-          togglePicked: selection.togglePicked,
-          toggleGroupPicked: selection.toggleGroupPicked,
-        });
-        return () =>
-          h('ul', [
-            h(ResultBoardSellerRow, {
-              seller: sellerB,
-              marks: selection.sellerMarksByAccount.value.get('SellerB') ?? {},
-              pickedEntries: selection.sellerPickStateByAccount.value.get('SellerB')!.pickedEntries,
-              pickedTotal: selection.sellerPickStateByAccount.value.get('SellerB')!.pickedTotal,
-              travelStates: {},
-              expanded: true,
-            }),
-          ]);
-      },
-    });
-    app.mount(container);
-    cleanups.push(() => {
-      app.unmount();
-      container.remove();
-    });
-    await nextTick();
-    const initialCalls = stashRegexSpy.mock.calls.length;
-    expect(initialCalls).toBeGreaterThan(0);
-
-    // Toggle pick on Seller A -> Seller B state/marks stay identical and Seller B stash regex does NOT recompute
-    selection.togglePicked(eA1);
-    await nextTick();
-    expect(selection.sellerPickStateByAccount.value.get('SellerB')).toBe(initialSellerBState);
-    expect(selection.sellerMarksByAccount.value.get('SellerB')).toBe(initialSellerBMarks);
-    expect(stashRegexSpy.mock.calls.length).toBe(initialCalls);
-
-    // Mark Seller A entry visited -> Seller B still unchanged and does NOT recompute stash regex
-    marks.value = { a1: 'visited' };
-    await nextTick();
-    expect(selection.sellerPickStateByAccount.value.get('SellerB')).toBe(initialSellerBState);
-    expect(selection.sellerMarksByAccount.value.get('SellerB')).toBe(initialSellerBMarks);
-    expect(stashRegexSpy.mock.calls.length).toBe(initialCalls);
-
-    // Toggle pick on Seller B itself -> Seller B DOES recompute
-    selection.togglePicked(eB1);
-    await nextTick();
-    expect(selection.sellerPickStateByAccount.value.get('SellerB')).not.toBe(initialSellerBState);
-    expect(stashRegexSpy.mock.calls.length).toBeGreaterThan(initialCalls);
   });
 
   it('LiveSearch: precomputes hasEnableable/hasStopped and scopes activePreviewData only to the previewed row', async () => {
@@ -294,7 +166,8 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
           activeItemMenuId: shallowRef<string | null>(null),
           isGroupCollapsed: () => false,
           toggleGroupCollapse: () => {},
-          openAddConnection: () => {},
+          hitLabel: () => '',
+          isFreshHit: () => false,
           batchEnableGroup: () => {},
           batchStopGroup: () => {},
           clearPreviousConnections: () => {},
@@ -566,6 +439,7 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
       matchedById: new Map(),
       disambiguationIds: new Set(),
       criteriaHintByUrl: {},
+      version: 'poe1',
       currentPageMeta: currentMeta,
       nowMs: 1_000_000 + 120_000,
     });

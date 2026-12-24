@@ -15,7 +15,7 @@ import {
   registerThemeHost,
   cleanupPageThemeBridge,
 } from '@/lib/theme/page-theme-bridge';
-import { applyThemeToHost } from '@/lib/theme/theme-runtime';
+import { applyFixedPageTheme, applyThemeToHost } from '@/lib/theme/theme-runtime';
 
 describe('Page UI Theme Bridge Contract Tests', () => {
   beforeEach(() => {
@@ -210,6 +210,20 @@ describe('Page UI Theme Bridge Contract Tests', () => {
 
       host.remove();
       expect(findThemeHost()).toBeNull();
+    });
+
+    it('keeps following the user theme after a fixed-theme host is mounted', () => {
+      const user = document.createElement('div');
+      applyThemeToHost(user, 'custom', { background: '#f5f5f5' });
+      const fixed = document.createElement('div');
+      document.body.append(fixed, user);
+
+      applyFixedPageTheme(fixed);
+
+      expect(fixed.getAttribute(THEME_ATTRIBUTE)).toBe('ledger');
+      expect(getActiveThemeHost()).toBe(user);
+      cleanupPageThemeBridge();
+      expect(findThemeHost()).toBe(user);
     });
 
     it('safely handles null host or missing DOM without throwing', () => {

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
-import { createApp, defineComponent, h, nextTick, reactive, readonly } from 'vue';
+import { createApp, defineComponent, h, nextTick, readonly } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import TierDropdownHost from '@/components/injected/TierDropdownHost.vue';
 import {
@@ -19,7 +19,6 @@ import {
 } from '@/utils/tier-slot-registry';
 import { createFilterDomEnhancements } from '@/entrypoints/content/logic/common';
 import { setAffixLexiconMockData } from '@/utils/affix-lexicon';
-import type { PageGuideDemoState } from '@/utils/page-guide-demo-state';
 import {
   removeTierSlotArtifacts,
   cleanAllTierSlotArtifacts,
@@ -1673,71 +1672,5 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
     expect(affinityBadges).toHaveLength(2);
     expect(affinityBadges![0].textContent?.trim()).toBe('異界尊師');
     expect(affinityBadges![1].textContent?.trim()).toBe('救贖者');
-  });
-
-  it('locks the T trigger and dropdown menu against interaction and outside dismissal during tour demo', async () => {
-    app.unmount();
-    const demoStateWritable = reactive({
-      tierMenuSlotKey: null as string | null,
-      tierTriggerSlotKey: null as string | null,
-      affixMode: false,
-      affixHoveredModId: null as string | null,
-    });
-    const demoState = readonly(demoStateWritable) as PageGuideDemoState;
-    const IsolatedRoot = defineComponent({
-      setup() {
-        return () =>
-          h(ConfigProvider, { teleportTo: portalRoot, scrollBody: false }, () => [
-            h(TierDropdownHost, { demoState }),
-          ]);
-      },
-    });
-    app = createApp(IsolatedRoot);
-    app.mount(appRoot);
-
-    const items: TierDropdownItemSpec[] = [
-      { id: 't1', type: 'tier', label: 'T1 (10 ~ 20)', valMin: '10', valMax: '20', isRange: true },
-    ];
-    const onSelect = vi.fn();
-
-    syncTierSlots([{ key: 'slot-1', targetEl: slotEl1, items, onSelect }]);
-    await nextTick();
-
-    demoStateWritable.tierTriggerSlotKey = 'slot-1';
-    await nextTick();
-
-    const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger')!;
-    expect(trigger.hasAttribute('inert')).toBe(true);
-    expect(trigger.tabIndex).toBe(-1);
-    expect(trigger.style.pointerEvents).toBe('none');
-
-    demoStateWritable.tierMenuSlotKey = 'slot-1';
-    await flushPromises();
-
-    const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
-    expect(content).not.toBeNull();
-    expect(content?.hasAttribute('inert')).toBe(true);
-    expect(content?.className).toContain('pointer-events-none');
-
-    const EventCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
-    document.dispatchEvent(new EventCtor('pointerdown', { bubbles: true, cancelable: true }));
-    window.dispatchEvent(
-      new KeyboardEvent('keydown', {
-        key: 'Escape',
-        code: 'Escape',
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-    await flushPromises();
-
-    expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
-
-    demoStateWritable.tierMenuSlotKey = null;
-    demoStateWritable.tierTriggerSlotKey = null;
-    await flushPromises();
-
-    expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
-    expect(trigger.hasAttribute('inert')).toBe(false);
   });
 });

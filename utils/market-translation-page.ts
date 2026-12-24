@@ -6,6 +6,7 @@
  * - 收到介面字典後交給 `localeContext` 橋接（官網 `createTranslate()` 每次顯示文字都會查它），
  *   回填 Trade `static_` 裡已求值的英文選項；若 Vue app 已經掛載，對所有元件 `$forceUpdate()` 讓已顯示的文字重新取字。
  *
+ * - 記下讀取搜尋條件的請求是否被限流，供 isolated world 更正官方 toast（search-state-rate-limit.ts）。
  * - payload 帶 data API 字典時，把四份 data API 的回應換成中文版（只換顯示文字，id 不變）。
  *
  * 只改頁面記憶體，不寫入官網的 localStorage / cookie，也不改送往 API 的請求內容。
@@ -18,6 +19,9 @@ import {
   localizeTradeData,
   type TradeDataKind,
 } from './market-translation-data';
+import { localizeCachedUiText, refreshCachedSelects } from './market-translation-cached-text';
+import { localizeLoadedTradeState } from './market-translation-loaded-state';
+import { writeMarketTranslationLiveStatus } from './market-translation-live-status';
 import { installLocaleContextBridge } from './market-translation-locale-context';
 import {
   createRequestMessage,
@@ -25,6 +29,11 @@ import {
   isMarketTranslationPortMessage,
   type MarketTranslationPayload,
 } from './market-translation-protocol';
+import {
+  clearSearchStateRateLimit,
+  isSearchStateRequest,
+  recordSearchStateResponse,
+} from './search-state-rate-limit';
 import { isDropdownOptionsMutation, mutationTargetElement } from './smart-search-dom';
 import {
   findTradeStaticFromHost,
@@ -109,6 +118,8 @@ async function localizeResponse(
 export interface PayloadGate {
   /** 第一次呼叫生效：payload 代表翻譯、null 代表停用 */
   settle(payload: MarketTranslationPayload | null): void;
+  /** 以停用結束後才啟用漢化：之後的 data API 請求改用這份 payload */
+  enableAfterDisabled(payload: MarketTranslationPayload): void;
   /** 回傳已決定的結果；尚未決定時最多等 timeoutMs，逾時回傳 null */
   wait(): Promise<MarketTranslationPayload | null>;
   readonly settled: boolean;
@@ -116,6 +127,7 @@ export interface PayloadGate {
 
 export function createPayloadGate(timeoutMs: number): PayloadGate {
   let settled = false;
+  let late: MarketTranslationPayload | null = null;
   let resolveSettled: (value: MarketTranslationPayload | null) => void = () => {};
   const settledPromise = new Promise<MarketTranslationPayload | null>((resolve) => {
     resolveSettled = resolve;
@@ -127,7 +139,11 @@ export function createPayloadGate(timeoutMs: number): PayloadGate {
       settled = true;
       resolveSettled(payload);
     },
+    enableAfterDisabled(payload) {
+      late = payload;
+    },
     wait() {
+      if (late) return Promise.resolve(late);
       if (settled) return settledPromise;
       return Promise.race([
         settledPromise,
@@ -165,7 +181,14 @@ export function wrapFetchWithGate(
 
   const gatedFetch = async function (this: unknown, ...args: Parameters<typeof fetch>) {
     const kind = getTradeDataRequestKind(args[0], win.location.href);
-    if (!kind) return originalFetch.apply(this, args);
+    if (!kind) {
+      if (!isSearchStateRequest(args, win.location.href)) return originalFetch.apply(this, args);
+      // 這次連不上時不能沿用上一次的限流說明
+      clearSearchStateRateLimit(win.document);
+      const response = await originalFetch.apply(this, args);
+      recordSearchStateResponse(win.document, response);
+      return response;
+    }
     const payload = await gate.wait();
     const url = requestUrl(args[0], win.location.href);
     if (kind === 'items' && url) {
@@ -378,6 +401,8 @@ export function startMarketTranslationPage(
   options: MarketTranslationPageOptions,
 ): () => void {
   const gate = createPayloadGate(options.timeoutMs);
+  /** 以停用結束，之後收到 payload 時可直接套用到已載入的頁面 */
+  let canEnableLive = false;
   let staticUiChecked = false;
   let mountObserver: MutationObserver | null = null;
   let resultsObserver: MutationObserver | null = null;
@@ -452,7 +477,7 @@ export function startMarketTranslationPage(
    * 上面的觸發點全在掛載前跑完而落空。Vue 3 掛載完成時才在容器設 `data-v-app`，
    * 監看這個屬性，掛好後立刻回填 static_。
    *
-   * 不呼叫 forceRerenderVueApps：static_ 是 reactive，原地改欄位 Vue 就只會更新讀到它的元件；
+   * 不呼叫 forceRerenderVueApps：原地改欄位後，官方元件下一次讀取就會拿到中文；
    * 剛掛載完整樹重繪會讓官方首屏再渲染一次（實測官方 Vue flush 由 ~110ms 增至 ~380ms）。
    */
   let pendingStrings: Record<string, string> | null = null;
@@ -481,8 +506,17 @@ export function startMarketTranslationPage(
     ensureResultsAppLocalized(merged);
     forceRerenderVueApps(win.document);
   };
+  /** 開頁後才啟用時，官方已快取的文字不會自己重算 */
+  let isEnabledLive = false;
+  const refreshCachedText = () => {
+    refreshCachedSelects(win.document);
+    localizeCachedUiText(win.document, localeBridge.getMergedUi());
+  };
   const localeBridge = installLocaleContextBridge(win, {
-    onCatalogUpdated: () => applyMergedUiToPage(true),
+    onCatalogUpdated: () => {
+      applyMergedUiToPage(true);
+      if (isEnabledLive) refreshCachedText();
+    },
   });
   const mergeMissingUiStrings = (derived: Record<string, string>, applyNow = true) => {
     const current = localeBridge.getMergedUi();
@@ -510,9 +544,54 @@ export function startMarketTranslationPage(
     mergeMissingUiStrings,
   );
 
+  /** 開頁時停用、之後才開啟漢化：就地換掉官方已載入的資料，不必重新整理 */
+  const enableOnLoadedPage = (payload: MarketTranslationPayload) => {
+    canEnableLive = false;
+    const states = collectTradeStaticStates(win.document);
+    let applied = false;
+    try {
+      const derived = payload.data?.stats
+        ? states.map((state) =>
+            extractStatCategoryUiStrings({ result: state.knownStats }, payload.data!.stats!),
+          )
+        : [];
+      applied = states.map((state) => localizeLoadedTradeState(state, payload)).includes(true);
+      if (applied) {
+        gate.enableAfterDisabled(payload);
+        localeBridge.enable();
+        localeBridge.setUi(payload.ui, payload.locale);
+        [payload.data?.stats?.labels ?? {}, ...derived].forEach((strings) =>
+          mergeMissingUiStrings(strings, false),
+        );
+        applyMergedUiToPage(true);
+        refreshCachedText();
+        // 官方目錄（/dist/zh_*.json）這時多半還沒抓回來，到了再補一次
+        isEnabledLive = true;
+      }
+    } catch (error) {
+      // 官網改版導致結構不符：回報失敗，由側欄請使用者重新整理
+      console.warn('[PoeXD] 市集漢化無法套用到已載入的官方資料:', error);
+      applied = false;
+    }
+    writeMarketTranslationLiveStatus(
+      win.document,
+      applied
+        ? {
+            status: 'applied',
+            locale: payload.locale,
+            bilingual: payload.bilingual,
+          }
+        : { status: 'failed' },
+    );
+  };
+
   const receive = (data: unknown) => {
     if (!isMarketTranslationMessage(data)) return;
     const message = data;
+    if (message.type === 'payload' && canEnableLive) {
+      enableOnLoadedPage(message.payload);
+      return;
+    }
     if (message.type === 'request' || gate.settled) return;
     if (message.type === 'ui') {
       localeBridge.setUi(message.ui, message.locale);
@@ -524,6 +603,7 @@ export function startMarketTranslationPage(
       stopMountObserver();
       stopResultsObserver();
       gate.settle(null);
+      canEnableLive = true;
       return;
     }
     localeBridge.setUi(message.payload.ui, message.payload.locale);

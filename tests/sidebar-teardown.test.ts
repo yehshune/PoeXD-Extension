@@ -45,9 +45,9 @@ vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
   }),
 }));
 
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
   default: defineComponent({
-    name: 'ToolsPane',
+    name: 'FeatureGuidePane',
     setup() {
       return () => h('div', { 'data-test': 'tools-pane' });
     },
@@ -171,17 +171,12 @@ describe('Sidebar Teardown Ownership', () => {
 
     it('retains all essential teardown statements across Sidebar and its owning composables', () => {
       expect(affixModalHostSource).toContain(
-        "document.removeEventListener('mouseup', clearOverlayMousedown)",
-      );
-      expect(affixModalHostSource).toContain(
         "window.removeEventListener('keydown', handleGlobalKeyDown)",
       );
       expect(affixModalHostSource).toContain('removeCloseAffixModalListener()');
       expect(affixModalHostSource).toContain('removeOpenAffixModalListener()');
       expect(sidebarPrefsSyncSource).toContain('stopPreferences?.()');
-      expect(sidebarPrefsSyncSource).toContain(
-        'chrome.storage.onChanged.removeListener(handleStorageChange)',
-      );
+      expect(sidebarPrefsSyncSource).not.toContain('chrome.storage.onChanged');
       expect(sidebarGeometrySource).toContain("document.body.style.removeProperty('user-select')");
       expect(sidebarGeometrySource).toContain("document.body.style.removeProperty('cursor')");
     });
@@ -211,17 +206,14 @@ describe('Sidebar Teardown Ownership', () => {
       expect(matchedRemovals).toHaveLength(1);
     });
 
-    it('removes document and window event listeners on unmount', async () => {
-      const docRemoveSpy = vi.spyOn(document, 'removeEventListener');
+    it('removes window event listeners on unmount', async () => {
       const winRemoveSpy = vi.spyOn(window, 'removeEventListener');
 
       const { app } = await mountSidebar();
       app.unmount();
 
-      expect(docRemoveSpy).toHaveBeenCalledWith('mouseup', expect.any(Function));
       expect(winRemoveSpy).toHaveBeenCalledWith('keydown', expect.any(Function));
 
-      docRemoveSpy.mockRestore();
       winRemoveSpy.mockRestore();
     });
 

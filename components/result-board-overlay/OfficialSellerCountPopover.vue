@@ -51,7 +51,6 @@ const emit = defineEmits<{
     <ResultBoardThresholdControls
       :threshold="minCount"
       :active="active"
-      preset-attr="data-board-official-seller-preset"
       @select="emit('update:minCount', $event)"
     />
 

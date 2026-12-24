@@ -7,10 +7,6 @@
 export const PREVIEW_POPOVER_CLASS =
   'flex flex-col w-[var(--pxd-search-preview-width)] max-w-[var(--reka-popover-content-available-width,calc(100vw-32px))] max-h-[var(--reka-popover-content-available-height,calc(100vh-32px))] overflow-hidden border-border/80 bg-background p-0 text-[length:var(--pxd-font-body)] shadow-2xl';
 
-/** 標題列下方的單行工具列（搜尋、存回、還原、摺疊與疊加）：固定單行不換行，微調時零高度位移 */
-export const PREVIEW_TOOLBAR_CLASS =
-  'flex min-w-0 shrink-0 flex-nowrap items-center gap-[var(--pxd-space-xs)] border-b border-border/60 bg-muted/20 px-[var(--pxd-pane-padding)] py-[var(--pxd-space-xs)]';
-
 /** 標題列的標籤（伺服器、聯盟、種子編號、件數等）：以柔和底色區隔，不加硬邊框 */
 export const PREVIEW_TAG_CLASS = {
   secondary:

@@ -7,7 +7,7 @@
  *   1. 禁止使用 `backdrop-filter: blur(...)`（避免每幀 GPU readback 重繪）。
  *   2. 禁止在捲動容器上使用 `container-type: inline-size`（改由控制器僅於寬度變化時寫入 `data-*` 旗標）。
  *   3. 捲動容器套用 `contain` 與 `overscroll-behavior: contain`（避免對超大內捲動區加 `will-change: scroll-position` 造成 GPU 層重配尖峰）；左篩選欄與 sticky `.row.row-total` 採不透明深色底，右欄 `.results` 則維持透明以保留官方結果卡微透背景的視覺質感。
- *   4. 對 `.resultset > .row` 套用 `content-visibility: auto` 與 `contain-intrinsic-block-size: auto ...`，跳過畫面外結果卡的排版與繪製。
+ *   4. 對 `.resultset > .row:not(.controls)` 套用 `content-visibility: auto` 與 `contain-intrinsic-block-size: auto ...`，跳過畫面外結果卡的排版與繪製。
  */
 import {
   TWO_COLUMN_COLLAPSED_WIDTH,
@@ -19,6 +19,8 @@ import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import { buildAutoHideHeaderCss } from './two-column-header-styles';
 import { buildTwoColumnFrameCss } from './two-column-frame-styles';
+import { buildTwoColumnResultHeaderCss } from './two-column-result-header-styles';
+import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
 import { TRADE_ROOT_SELECTOR as TRADE_ROOT } from '@/utils/trade-page-dom';
 import {
   OFFICIAL_TRADE_NAV_CHILD_SELECTOR,
@@ -33,6 +35,7 @@ import {
   TWO_COLUMN_SEARCH_BAR_ATTR,
   TWO_COLUMN_CONTROLS_ATTR,
   TWO_COLUMN_FILTERS_ATTR,
+  TWO_COLUMN_CARDS_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
   TWO_COLUMN_TOP_BTN_CLASS,
@@ -47,6 +50,7 @@ const SINGLE_SEARCH_BAR_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_SEARCH_BAR_ATTR}="
 const SINGLE_CONTROLS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_CONTROLS_ATTR}="single"]`;
 const WIDE_FILTERS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_FILTERS_ATTR}="wide"]`;
 const NARROW_FILTERS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_FILTERS_ATTR}="narrow"]`;
+const STACKED_CARDS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_CARDS_ATTR}="stacked"]`;
 
 export function buildTwoColumnLayoutCss(): string {
   return `
@@ -518,30 +522,7 @@ export function buildTwoColumnLayoutCss(): string {
       }
     }
 
-    /* 結果頂部總數／排序／看板列：純不透明深色底（避免毛玻璃濾鏡重繪），滿寬固定於右欄頂端，
-       高度對齊左欄單列搜尋列（51px）並將頂部按鈕下移置中，避免操作左上排列／排序鈕時誤觸上方收合 Logo */
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .row.row-total {
-      position: sticky !important;
-      top: 0 !important;
-      z-index: 12 !important;
-      display: flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      width: 100% !important;
-      min-height: 51px !important;
-      max-width: none !important;
-      margin: 0 !important;
-      padding: 10px 0 !important;
-      box-sizing: border-box !important;
-      background: oklch(0.115 0.005 250) !important;
-      border-bottom: 1px solid oklch(0.24 0.008 250) !important;
-    }
-
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .row.row-total > .poexd-total-controls,
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .row.row-total > .poexd-board-quick-filters,
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .row.row-total > .layout-btn {
-      top: 10px !important;
-    }
+    ${buildTwoColumnResultHeaderCss(ACTIVE_SCOPE)}
 
     ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .controls {
       width: 100% !important;
@@ -557,19 +538,19 @@ export function buildTwoColumnLayoutCss(): string {
       margin: 0 auto 12px !important;
     }
 
-    /* 看板官方頁內嵌賣家列：依單／雙欄寬度與結果列對齊 */
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > poexd-result-board-seller-strip {
-      width: 100% !important;
+    /* 狀態列：依單／雙欄寬度與結果列對齊 */
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .${RESULT_STATUS_BAR_CLASS} {
       max-width: 1520px !important;
-      margin: 6px auto !important;
+      margin-inline: auto !important;
       box-sizing: border-box !important;
     }
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.compact:not(.two) > poexd-result-board-seller-strip {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.compact:not(.two) > .${RESULT_STATUS_BAR_CLASS} {
       max-width: 920px !important;
     }
 
-    /* 結果列離屏虛擬化：80～100 筆結果（上萬 DOM 節點）時跳過畫面外卡片的排版與繪製，避免拖慢側邊欄與結果區捲動 */
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row {
+    /* 結果列離屏虛擬化：80～100 筆結果（上萬 DOM 節點）時跳過畫面外卡片的排版與繪製，避免拖慢側邊欄與結果區捲動；
+       不含「載入更多」列，原因見 injected-controls.ts 的同一條規則 */
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row:not(.controls) {
       content-visibility: auto !important;
       contain-intrinsic-block-size: auto 280px !important;
       scroll-margin-top: 52px !important;
@@ -607,7 +588,7 @@ export function buildTwoColumnLayoutCss(): string {
       margin-right: auto !important;
     }
 
-    /* 雙欄 compact-two：一律尊重使用者選擇的 2 欄版面（不因右欄較窄而擅自切回單欄），
+    /* 雙欄 compact-two：右欄放得下兩張完整卡片時並排，放不下時由下方 STACKED_CARDS_SCOPE 暫排成單欄（不改使用者選擇），
        改用 CSS Grid 鎖定左右等寬等高（上限 1520px、單卡最高 760px）；
        停用此模式的 content-visibility 避免雙卡並排捲動時高度重算抖動，並讓 .row.controls（「讀取更多」）橫跨雙欄 */
     ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.two .resultset {
@@ -637,6 +618,18 @@ export function buildTwoColumnLayoutCss(): string {
       margin-right: 0 !important;
       border-left: none !important;
       content-visibility: visible !important;
+    }
+
+    ${STACKED_CARDS_SCOPE} ${TRADE_ROOT} .results.two .resultset {
+      grid-template-columns: minmax(0, 760px) !important;
+      justify-content: center !important;
+    }
+    /* 官方在偶數卡片左側畫的欄間分隔線，單欄時不需要 */
+    ${STACKED_CARDS_SCOPE} ${TRADE_ROOT} .results.two .resultset > .row {
+      border-left: none !important;
+    }
+    ${STACKED_CARDS_SCOPE} ${TRADE_ROOT} .results.two > .${RESULT_STATUS_BAR_CLASS} {
+      max-width: 760px !important;
     }
 
     /* 右下角「回到結果頂端」按鈕（市集原生暗黑方角＋暖金風格，不跟隨 PoeXD 主題） */
@@ -699,7 +692,7 @@ export function buildTwoColumnLayoutCss(): string {
       left: 50% !important;
       width: 2px !important;
       transform: translateX(-50%) !important;
-      background: transparent !important;
+      background: oklch(0.28 0.01 250) !important;
       transition: background-color 0.15s ease !important;
     }
 
@@ -757,8 +750,19 @@ export function buildTwoColumnLayoutCss(): string {
 
     ${COLLAPSED_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS} {
       margin-top: 8px !important;
-      width: 22px !important;
-      height: 36px !important;
+      width: 24px !important;
+      height: auto !important;
+      padding-block: 8px !important;
+      flex-direction: column !important;
+      gap: 4px !important;
+    }
+
+    ${COLLAPSED_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS}::after {
+      content: attr(data-label) !important;
+      writing-mode: vertical-rl !important;
+      font-size: 13px !important;
+      line-height: 1 !important;
+      white-space: nowrap !important;
     }
   `;
 }

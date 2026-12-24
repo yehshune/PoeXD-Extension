@@ -18,8 +18,8 @@ export {
 
 /**
  * 工具列位置：`primary` 在左上角（官方重新整理鈕右側，放釘選、找相似等主要動作）；
- * `secondary` 在左欄底部、官方複製／以此搜尋鈕正上方（放 PoB、外部連結等次要動作）。
- * 分成兩排是因為 compact-two 的左欄只有 100px，四顆按鈕排成一排會蓋到物品名稱。
+ * `secondary` 在左下角（官方複製／以此搜尋鈕右側，放 PoB、外部連結等次要動作）。
+ * 兩排都與官方 30px 圖示同高；分成兩排是因為最窄的左欄約 135px，一排放不下全部按鈕。
  */
 export type LeftActionPlacement = 'primary' | 'secondary';
 

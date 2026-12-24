@@ -21,7 +21,9 @@ import {
 } from '@/entrypoints/content/logic/similar-search-panel-host';
 import type { SimilarSearchSession } from '@/entrypoints/content/logic/similar-search-session';
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session-state';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
+import { SIDEBAR_INSET_LEFT_VAR } from '@/utils/sidebar-viewport-insets';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { RAW_BASE_STATS } from './helpers/local-craft-fixtures';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
@@ -42,20 +44,20 @@ describe('找相似面板位置（方案 D：預設貼靠側邊欄外側上緣�
     });
   });
 
-  it('側邊欄收合時依停靠側貼齊視窗右上角或左上角，並尊重縮放後寬度', () => {
+  it('側邊欄收合時依停靠側貼齊視窗上緣並讓出收合標籤，尊重縮放後寬度', () => {
     expect(panelPosition(viewport, 440, { left: 0, right: 0 }, 'right')).toEqual({
       top: 12,
-      left: 1152,
+      left: 1132,
       maxHeight: 980,
     });
     expect(panelPosition(viewport, 528, { left: 0, right: 0 }, 'right')).toEqual({
       top: 12,
-      left: 1064,
+      left: 1044,
       maxHeight: 980,
     });
     expect(panelPosition(viewport, 440, { left: 0, right: 0 }, 'left')).toEqual({
       top: 12,
-      left: 8,
+      left: 28,
       maxHeight: 980,
     });
   });
@@ -449,6 +451,25 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       expect([...(bounds ?? [])].map((input) => input.dataset.bound)).toEqual(['min', 'max']);
       expect(shadow?.querySelector('[data-similar-tier]')?.textContent?.trim()).toBe('T1');
 
+      // 側邊欄沒佔版面時（收合、或未釘住浮動展開）排在它下方；釘住展開時排在上方
+      const isBelowSidebar = () =>
+        document.querySelector(SIMILAR_PANEL_HOST_TAG)?.hasAttribute('data-below-sidebar');
+      expect(isBelowSidebar()).toBe(true);
+      dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
+      expect(isBelowSidebar()).toBe(true);
+      document.documentElement.style.setProperty(SIDEBAR_INSET_LEFT_VAR, '380px');
+      dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
+      expect(isBelowSidebar()).toBe(false);
+      document.documentElement.style.removeProperty(SIDEBAR_INSET_LEFT_VAR);
+      dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
+      expect(isBelowSidebar()).toBe(true);
+
+      // 從浮動的側邊欄裡開啟時停在它旁邊，不是底下
+      host.syncAppearance({ sidebarPosition: 'left' });
+      host.dockBesideSidebar(380);
+      await nextTick();
+      expect(shadow?.querySelector('[style*="left: 388px"]')).not.toBeNull();
+
       // 拖曳標題列脫離停靠位置，點擊一鍵歸位鈕恢復停靠
       const panelEl = () => shadow?.querySelector('[data-similar-panel]');
       const handleEl = shadow?.querySelector<HTMLElement>('[data-similar-drag-handle]');
@@ -480,9 +501,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       );
       await flush();
       expect(panelEl()?.getAttribute('data-detached')).toBe('true');
-      const redockBtn = shadow?.querySelector<HTMLButtonElement>('[data-similar-redock]');
-      expect(redockBtn).not.toBeNull();
-      redockBtn?.click();
+      shadow!.querySelector<HTMLButtonElement>('[data-similar-redock]')!.click();
       await flush();
       expect(panelEl()?.getAttribute('data-detached')).toBe('false');
 

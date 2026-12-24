@@ -11,6 +11,7 @@ import { shallowRef } from 'vue';
 import type { SupportedLocale } from './preferences-contract';
 import { getActiveDisplayLocale, getActiveUiLocale } from './i18n';
 import { loadExtensionJson, resetExtensionJsonCacheForTests } from './extension-json-cache';
+import { isRecord } from './is-record';
 
 export type MercenarySupportSlots = 'none' | 'low' | 'medium' | 'high';
 
@@ -76,9 +77,6 @@ export interface MercenaryCatalog {
 
 const DATA_PATH = 'json/poe1/mercenary.json';
 const namesPath = (locale: string) => `json/poe1/locales/${locale}/mercenary.json`;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function isDataFile(value: unknown): value is MercenaryDataFile {
   return (

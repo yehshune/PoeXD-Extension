@@ -18,7 +18,6 @@ import { t } from '@/utils/i18n';
 import {
   catalogFieldKey,
   getCatalogFieldLabel,
-  getCatalogGroupLabel,
   getCatalogOptionLabel,
   getFilterShortcutCatalog,
   type FilterCatalogField,
@@ -27,9 +26,13 @@ import {
 } from '@/utils/filter-shortcut-catalog';
 import { resolveShortcutIcon } from '@/utils/filter-shortcut-icons';
 import {
+  formatShortcutChipLabel,
+  getShortcutShortLabel,
+  type ShortcutChipLabel,
+} from '@/utils/filter-shortcut-label';
+import {
   expandNumericRange,
   filterShortcutKey,
-  formatShortcutBadge,
   getShortcutDefaultValue,
   isFilterShortcutNumericValue,
   isFilterShortcutRange,
@@ -40,6 +43,7 @@ import {
   type FilterShortcutValue,
 } from '@/utils/filter-shortcuts';
 import type { CriteriaOverlayPageChannel } from './criteria-overlay-manager';
+import { isRecord } from '@/utils/is-record';
 
 export type ShortcutStatus = 'on' | 'off' | 'disabled';
 
@@ -48,18 +52,17 @@ export interface FilterShortcutListOption {
   readonly label: string;
 }
 
-export interface FilterShortcutViewEntry {
+/** `chipText` 等標籤：目前的值，沒有時是按下去會套用的值 */
+export interface FilterShortcutViewEntry extends ShortcutChipLabel {
   readonly key: string;
   readonly definition: FilterShortcutDefinition;
   readonly kind: FilterFieldKind;
-  readonly groupLabel: string;
   readonly fieldLabel: string;
-  readonly shortLabel: string;
   readonly iconUrl: string | null;
   readonly status: ShortcutStatus;
   readonly hasRememberedValue: boolean;
-  readonly badge: string | null;
-  readonly tooltip: string;
+  /** 停用（欄位目錄沒有此欄位）時的說明，其餘為 null */
+  readonly unavailableReason: string | null;
   readonly options: readonly FilterShortcutListOption[];
   /** 數值欄位目前顯示中的 `{ min?, max? }`（on 讀表單、off 讀記憶值） */
   readonly activeNumeric: FilterShortcutNumericValue | null;
@@ -99,9 +102,6 @@ type RawFiltersMap = Record<
   string,
   { disabled?: boolean; filters?: Record<string, Record<string, unknown>> }
 >;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function getSnapshotFilters(snapshot: Record<string, unknown>): RawFiltersMap {
   if (!isRecord(snapshot.filters)) return {};
@@ -214,34 +214,9 @@ function buildOptionsForShortcut(
   }));
 }
 
-function formatFullValueText(
-  kind: FilterFieldKind,
-  value: StoredShortcutValue,
-  fieldId: string,
-  version: PoeVersion,
-  yesLabel: string,
-  noLabel: string,
-): string {
-  if (kind === 'numeric' && isFilterShortcutNumericValue(value)) {
-    const { min, max } = value;
-    if (min !== undefined && max !== undefined) {
-      return min === max ? `= ${min}` : `${min} – ${max}`;
-    }
-    if (min !== undefined) return `≥ ${min}`;
-    if (max !== undefined) return `≤ ${max}`;
-    return '';
-  }
-  if (kind === 'boolean') {
-    return value === 'true' ? yesLabel : noLabel;
-  }
-  return getCatalogOptionLabel(String(value), fieldId, version);
-}
-
 interface ShortcutLabels {
   readonly key: string;
-  readonly groupLabel: string;
   readonly fieldLabel: string;
-  readonly shortLabel: string;
   readonly iconUrl: string | null;
 }
 
@@ -251,12 +226,9 @@ interface YesNoLabels {
 }
 
 function resolveShortcutLabels(def: FilterShortcutDefinition, version: PoeVersion): ShortcutLabels {
-  const fieldLabel = getCatalogFieldLabel(def.field, version);
   return {
     key: filterShortcutKey(def),
-    groupLabel: getCatalogGroupLabel(def.group, version),
-    fieldLabel,
-    shortLabel: def.shortName?.trim() || fieldLabel,
+    fieldLabel: getCatalogFieldLabel(def.field, version),
     iconUrl: resolveShortcutIcon(def.field, def.icon, version)?.url ?? null,
   };
 }
@@ -265,6 +237,7 @@ function resolveShortcutLabels(def: FilterShortcutDefinition, version: PoeVersio
 function buildUnavailableEntry(
   def: FilterShortcutDefinition,
   labels: ShortcutLabels,
+  version: PoeVersion,
 ): FilterShortcutViewEntry {
   return {
     ...labels,
@@ -272,37 +245,14 @@ function buildUnavailableEntry(
     kind: resolveFilterShortcutKind(def, undefined),
     status: 'disabled',
     hasRememberedValue: false,
-    badge: null,
-    tooltip: `${labels.fieldLabel} (${t('filterShortcuts.unavailable')})`,
+    chipText: getShortcutShortLabel(def, version),
+    valueText: null,
+    conditionText: null,
+    unavailableReason: `${labels.fieldLabel} (${t('filterShortcuts.unavailable')})`,
     options: [],
     activeNumeric: null,
     activeOption: null,
   };
-}
-
-function formatShortcutValueBadge(
-  kind: FilterFieldKind,
-  value: StoredShortcutValue,
-  fieldId: string,
-  version: PoeVersion,
-  yesNo: YesNoLabels,
-): string {
-  if (kind === 'numeric' && isFilterShortcutNumericValue(value)) {
-    return formatShortcutBadge({ kind: 'numeric', value });
-  }
-  if (kind === 'boolean') {
-    return formatShortcutBadge({
-      kind: 'boolean',
-      value: value === 'true' ? 'true' : 'false',
-      yesLabel: yesNo.yes,
-      noLabel: yesNo.no,
-    });
-  }
-  return formatShortcutBadge({
-    kind: 'option',
-    value: String(value),
-    optionLabel: getCatalogOptionLabel(String(value), fieldId, version),
-  });
 }
 
 interface ShortcutDisplayState {
@@ -321,21 +271,19 @@ function buildAvailableEntry(
 ): FilterShortcutViewEntry {
   const { kind } = catalogField;
   const { displayValue } = state;
-  const fullText =
-    displayValue === null
-      ? ''
-      : formatFullValueText(kind, displayValue, def.field, version, yesNo.yes, yesNo.no);
   return {
     ...labels,
     definition: def,
     kind,
     status: state.status,
     hasRememberedValue: state.hasRememberedValue,
-    badge:
-      displayValue === null
-        ? null
-        : formatShortcutValueBadge(kind, displayValue, def.field, version, yesNo),
-    tooltip: fullText ? `${labels.fieldLabel}: ${fullText}` : labels.fieldLabel,
+    ...formatShortcutChipLabel(
+      def,
+      kind,
+      displayValue ?? getShortcutDefaultValue(def, kind),
+      version,
+    ),
+    unavailableReason: null,
     options: buildOptionsForShortcut(def, catalogField, version, yesNo.yes, yesNo.no),
     activeNumeric:
       kind === 'numeric' && isFilterShortcutNumericValue(displayValue) ? displayValue : null,
@@ -350,6 +298,7 @@ export function createFilterShortcutController(
   const getCatalog = deps.getCatalog ?? (() => getFilterShortcutCatalog(version));
 
   const rememberedValues = new Map<string, StoredShortcutValue>();
+  const lastDefaults = new Map<string, string>();
   let latestSnapshot: Record<string, unknown> = { filters: {} };
   let disposed = false;
   let stopPrefs: (() => void) | null = null;
@@ -369,6 +318,10 @@ export function createFilterShortcutController(
       kind,
       readRawFieldValue(latestSnapshot, def.group, def.field),
     );
+    // 改了點擊預設後，按鈕要套用新預設，不再沿用舊的記憶值
+    const defaults = JSON.stringify(getShortcutDefaultValue(def, kind));
+    if (lastDefaults.has(key) && lastDefaults.get(key) !== defaults) rememberedValues.delete(key);
+    lastDefaults.set(key, defaults);
     if (formValue !== null) rememberedValues.set(key, formValue);
     const status: ShortcutStatus =
       formValue !== null && !isGroupDisabled(latestSnapshot, def.group) ? 'on' : 'off';
@@ -389,7 +342,7 @@ export function createFilterShortcutController(
     entries.value = defs.map((def) => {
       const labels = resolveShortcutLabels(def, version);
       const catalogField = catalog.byKey.get(catalogFieldKey(def.group, def.field));
-      if (!catalogField) return buildUnavailableEntry(def, labels);
+      if (!catalogField) return buildUnavailableEntry(def, labels, version);
       const state = readDisplayState(def, catalogField.kind, labels.key);
       return buildAvailableEntry(def, labels, catalogField, state, version, yesNo);
     });

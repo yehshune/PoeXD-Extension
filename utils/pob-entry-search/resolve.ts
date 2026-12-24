@@ -1,6 +1,13 @@
 /**
  * 內部實作：將 PoB 條目、使用者調整與 build 整體設定解析成有效搜尋條件與官方市集 query。
  */
+import {
+  normalizeTradePrice,
+  PRICE_FIELD,
+  PRICE_SECTION,
+  tradePriceFilterValue,
+  type TradePrice,
+} from '../trade-price-filter';
 import type { PobBuildItem, PobDefence } from '../pob-build';
 import { statDomainOf, withStatDomain } from '../stat-domain-order';
 import type { PoeVersion } from '../trade-context';
@@ -377,6 +384,20 @@ function withDefenceMins(
   };
 }
 
+/** 加上直購價條件；不限時原樣回傳 */
+function withPrice(
+  query: Record<string, unknown> | null,
+  price: TradePrice | undefined,
+): Record<string, unknown> | null {
+  const value = tradePriceFilterValue(price);
+  if (!query || !value) return query;
+  const filters = (query.filters ?? {}) as Record<string, unknown>;
+  return {
+    ...query,
+    filters: { ...filters, [PRICE_SECTION]: { filters: { [PRICE_FIELD]: value } } },
+  };
+}
+
 function gemMiscFilters(
   gem: GemFilters,
   qualitySection: GemQualitySection = 'misc_filters',
@@ -454,6 +475,7 @@ export function resolveEntrySearch(
   const linksMin = effectiveLinks(entry, selection, defaults);
   const searchBy = effectiveSearchBy(entry, selection, defaults);
   const gem = effectiveGemFilters(entry, selection);
+  const price = normalizeTradePrice(selection?.price);
 
   let query: Record<string, unknown> | null;
   if (entry.kind === 'gem') {
@@ -511,7 +533,8 @@ export function resolveEntrySearch(
     ...(gem.level !== undefined ? { gemLevelMin: gem.level } : {}),
     ...(gem.quality !== undefined ? { gemQualityMin: gem.quality } : {}),
     ...(gem.sockets !== undefined ? { gemSocketsMin: gem.sockets } : {}),
-    query,
+    ...(price ? { price } : {}),
+    query: withPrice(query, price),
   };
 }
 
@@ -526,6 +549,7 @@ export function applyResolvedEntrySearch<T extends Partial<ResolvedEntrySearch>>
     gemLevelMin: _gemLevelMin,
     gemQualityMin: _gemQualityMin,
     gemSocketsMin: _gemSocketsMin,
+    price: _price,
     ...rest
   } = target;
   return { ...(rest as T), ...resolved };

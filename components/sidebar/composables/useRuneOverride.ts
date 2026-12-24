@@ -1,5 +1,5 @@
 /**
- * 側邊欄（搜尋結果看板、釘選物品）使用的 PoE 2 符文覆寫（Rune Override）Vue adapter（ADR-0027）。
+ * 側邊欄（釘選物品）使用的 PoE 2 符文覆寫（Rune Override）Vue adapter（ADR-0027）。
  *
  * 只是頁面共用執行期的薄包裝：與結果頁共用同一份選擇、規格表與模組開關。
  * 立即初始化並透過 `onScopeDispose` 取消訂閱，確保在 Vue 元件與無元件掛載的 `effectScope()` 中都能使用。

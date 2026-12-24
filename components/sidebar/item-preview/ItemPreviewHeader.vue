@@ -3,7 +3,7 @@ import { Pin, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 
-/** 物品預覽固定的標題列：名稱、標籤（slot）與關閉鈕，不隨內容捲動。 */
+/** 搜尋條件面板固定的標題列：名稱、標籤與操作（slot）、關閉鈕，不隨內容捲動。 */
 const {
   title = '',
   titleClass = '',
@@ -55,6 +55,7 @@ const emit = defineEmits<{ close: [] }>();
     >
       <slot name="tags" />
     </div>
+    <slot name="actions" />
     <Button
       v-if="closable"
       variant="ghost"

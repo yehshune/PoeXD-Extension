@@ -7,10 +7,16 @@
  * - 統一透過 `ResultEnhancementHostPort` 隔離所有外部副作用
  * - 驅動各結果增強 adapter，並在模式切換與釋放時一致清理
  */
-import { parsePoeFetchResultBatch } from '@/utils/event-contracts';
+import { dispatchPoeEvent, parsePoeFetchResultBatch } from '@/utils/event-contracts';
 import { isSameCurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import { createPobItemExporter } from '@/utils/pob-item-export';
+import { restoreOfficialClasses } from '@/utils/official-class-compat';
+import {
+  createFeatureGuard,
+  type FeatureRunOptions,
+  type PageFeatureId,
+} from '@/utils/page-feature-health';
 import type { Preferences } from '@/utils/preferences';
 import { isSimilarBatchActive, subscribeSimilarBatchActive } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -42,12 +48,13 @@ import {
 import { RESULT_SIMILAR_BADGE_CLASS } from './similar-search-styles';
 import { ResultOrderingCoordinator } from './result-ordering-coordinator';
 import { ResultPricePresenterAdapter } from './result-price-presenter';
+import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
 
 const IGNORED_EXTENSION_SELECTORS = [
   '.poexd-price-comparison',
   '.poexd-result-mod-actions',
   '.poexd-total-controls',
-  '.poexd-sort-banner',
+  `.${RESULT_STATUS_BAR_CLASS}`,
   '.poexd-left-badges',
   '.poexd-inline-override',
   '.poexd-inline-lock',
@@ -64,6 +71,8 @@ function isIgnoredExtensionElement(element: Element): boolean {
 export type ResultEnhancementScope = 'search-normal' | 'always';
 
 interface ResultEnhancer {
+  /** 出錯時以這個功能為單位停用，不影響其他增強 */
+  readonly feature: PageFeatureId;
   readonly scope: ResultEnhancementScope;
   apply(target: Element): void;
   applyBatch?(rows: Element[]): void;
@@ -103,6 +112,8 @@ export class ResultEnhancementHost {
   private readonly similarButtonAdapter: ResultSimilarButtonAdapter;
   private readonly similarMarksAdapter: ResultSimilarMarksAdapter;
   private readonly enhancers: readonly ResultEnhancer[];
+  private readonly guard = createFeatureGuard();
+  private resultListRemoved = false;
 
   constructor(
     private readonly version: PoeVersion,
@@ -143,6 +154,7 @@ export class ResultEnhancementHost {
 
     this.enhancers = [
       {
+        feature: 'result-price',
         scope: 'search-normal',
         apply: (target) => this.priceAdapter.apply(target),
         applyPreferences: async (snapshot) => {
@@ -156,6 +168,7 @@ export class ResultEnhancementHost {
         cleanup: () => this.priceAdapter.cleanup(),
       },
       {
+        feature: 'result-ordering',
         scope: 'search-normal',
         apply: (target) => this.orderingCoordinator.apply(target),
         applyBatch: (rows) => this.orderingCoordinator.applyBatch(rows),
@@ -169,6 +182,7 @@ export class ResultEnhancementHost {
         cleanup: () => this.orderingCoordinator.cleanup(),
       },
       {
+        feature: 'result-mod-quick-filter',
         scope: 'search-normal',
         apply: (target) => this.modQuickFilterAdapter.apply(target),
         applyPreferences: (snapshot) => {
@@ -179,29 +193,28 @@ export class ResultEnhancementHost {
         cleanup: () => this.modQuickFilterAdapter.cleanup(),
       },
       {
+        // 階級與範圍、懸停對齊、詞綴名浮動：都只切換頁面屬性與樣式
+        feature: 'result-mod-display',
         scope: 'always',
-        apply: () => this.modRangesAdapter.apply(),
+        apply: () => {
+          this.modRangesAdapter.apply();
+          this.modHoverGuideAdapter.apply();
+          ensureResultEnhancementStyle('mod-affix-popover', port.doc);
+        },
         applyPreferences: (snapshot) => {
           this.modRangesAdapter.setEnabled(snapshot.enableResultModRanges);
-        },
-        cleanup: () => this.modRangesAdapter.cleanup(),
-      },
-      {
-        scope: 'always',
-        apply: () => this.modHoverGuideAdapter.apply(),
-        applyPreferences: (snapshot) => {
           this.modHoverGuideAdapter.setEnabled(snapshot.enableResultModHoverGuide);
+          ensureResultEnhancementStyle('mod-affix-popover', port.doc);
         },
-        cleanup: () => this.modHoverGuideAdapter.cleanup(),
-      },
-      {
-        scope: 'always',
-        apply: () => ensureResultEnhancementStyle('mod-affix-popover', port.doc),
-        applyPreferences: () => ensureResultEnhancementStyle('mod-affix-popover', port.doc),
-        cleanup: () => removeResultEnhancementStyle('mod-affix-popover', port.doc),
+        cleanup: () => {
+          this.modRangesAdapter.cleanup();
+          this.modHoverGuideAdapter.cleanup();
+          removeResultEnhancementStyle('mod-affix-popover', port.doc);
+        },
       },
       {
         // PoB 複製在一般搜尋、即時搜尋與主控台皆提供（共用 TradeResultCache，見 ADR-0017）
+        feature: 'result-pob-copy',
         scope: 'always',
         apply: (target) => this.pobCopyAdapter.apply(target),
         applyPreferences: (snapshot) => {
@@ -212,6 +225,7 @@ export class ResultEnhancementHost {
       },
       {
         // PoEDB 外部連結在一般搜尋、即時搜尋與主控台皆提供
+        feature: 'result-links',
         scope: 'always',
         apply: (target) => this.externalLinksAdapter.apply(target),
         applyPreferences: (snapshot) => {
@@ -221,6 +235,7 @@ export class ResultEnhancementHost {
         cleanup: () => this.externalLinksAdapter.cleanup(),
       },
       {
+        feature: 'result-mod-highlight',
         scope: 'always',
         apply: (target) => this.modHighlighterAdapter.apply(target),
         applyPreferences: (snapshot) => {
@@ -234,6 +249,7 @@ export class ResultEnhancementHost {
       },
       {
         // 釘選在主控台與即時搜尋也提供
+        feature: 'result-pin',
         scope: 'always',
         apply: (target) => this.pinAdapter.apply(target),
         applyPreferences: (snapshot) => {
@@ -244,6 +260,7 @@ export class ResultEnhancementHost {
       },
       {
         // 找相似（ADR-0020）在一般搜尋、即時搜尋與主控台皆提供
+        feature: 'result-similar',
         scope: 'always',
         apply: (target) => {
           this.similarButtonAdapter.apply(target);
@@ -288,13 +305,21 @@ export class ResultEnhancementHost {
     this.activeSearchId = undefined;
     this.hasSimilarMarksView = false;
     for (const enhancer of this.enhancers) {
-      enhancer.cleanup();
+      try {
+        enhancer.cleanup();
+      } catch (error) {
+        console.error(`[PoeXD] 清理「${enhancer.feature}」失敗:`, error);
+      }
     }
   }
 
   async applyPreferences(snapshot: Readonly<Preferences>): Promise<void> {
     for (const enhancer of this.enhancers) {
-      await enhancer.applyPreferences?.(snapshot);
+      await this.guard.runAsync(
+        enhancer.feature,
+        () => enhancer.applyPreferences?.(snapshot),
+        this.stepOptions(enhancer.feature, 'preferences'),
+      );
     }
   }
 
@@ -332,22 +357,30 @@ export class ResultEnhancementHost {
       };
       // 先用已快取的匯率立即渲染；匯率載入後只有快照真的變了才再同步一次
       const cachedRates = this.priceAdapter.getLatestRates(league);
-      this.orderingCoordinator.onFetchBatch(batch, cachedRates);
-      await this.priceAdapter.onFetchBatch(batch);
+      this.runStep('result-ordering', 'fetch', () =>
+        this.orderingCoordinator.onFetchBatch(batch, cachedRates),
+      );
+      await this.guard.runAsync(
+        'result-price',
+        () => this.priceAdapter.onFetchBatch(batch),
+        this.stepOptions('result-price', 'fetch'),
+      );
       // 等待匯率期間若已換成別的搜尋（可能是別的聯盟），由那一批自行同步，避免把舊聯盟的結果推給新搜尋
       const nextRates = this.priceAdapter.getLatestRates(league);
       if (
         this.activeSearchId === parsed.searchId &&
         !isSameCurrencyRateSnapshot(cachedRates, nextRates)
       ) {
-        this.orderingCoordinator.onRatesUpdated(nextRates);
+        this.runStep('result-ordering', 'rates', () =>
+          this.orderingCoordinator.onRatesUpdated(nextRates),
+        );
       }
     }
 
-    this.pobCopyAdapter.refresh();
-    this.externalLinksAdapter.refresh();
-    this.pinAdapter.refresh();
-    this.similarButtonAdapter.refresh();
+    this.runStep('result-pob-copy', 'refresh', () => this.pobCopyAdapter.refresh());
+    this.runStep('result-links', 'refresh', () => this.externalLinksAdapter.refresh());
+    this.runStep('result-pin', 'refresh', () => this.pinAdapter.refresh());
+    this.runStep('result-similar', 'refresh', () => this.similarButtonAdapter.refresh());
   }
 
   /** 結果列「相似」按鈕的動作；未設定時不顯示按鈕 */
@@ -392,7 +425,7 @@ export class ResultEnhancementHost {
   private notifySearchNormalScopeChange(active: boolean): void {
     for (const enhancer of this.enhancers) {
       if (enhancer.scope === 'search-normal') {
-        enhancer.onScopeActiveChange?.(active);
+        this.runStep(enhancer.feature, 'scope', () => enhancer.onScopeActiveChange?.(active));
       }
     }
   }
@@ -407,6 +440,7 @@ export class ResultEnhancementHost {
     }
     this.pendingRoots.clear();
     this.pendingRows.clear();
+    this.resultListRemoved = false;
     this.observerCleanups.forEach((cleanup) => cleanup());
     this.observerCleanups = [];
   }
@@ -430,6 +464,10 @@ export class ResultEnhancementHost {
         ) {
           return;
         }
+        if (Array.from(mutation.removedNodes).some((node) => this.isResultList(node))) {
+          this.resultListRemoved = true;
+          this.scheduleFlush();
+        }
         mutation.addedNodes.forEach((node) => {
           if (this.orderingCoordinator.isRecentlyMovedRow(node)) return;
           this.collectAddedNode(node);
@@ -441,6 +479,20 @@ export class ResultEnhancementHost {
     observer.observe(body, { childList: true, subtree: true });
     const root = this.port.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root) this.queueRoot(root);
+  }
+
+  private isResultList(node: Node): boolean {
+    const ElementCtor = this.port.doc.defaultView?.Element ?? Element;
+    return node instanceof ElementCtor && node.matches('.resultset');
+  }
+
+  /** 官方只會移除自己的元素；結果清單沒了就通知各功能收掉插在結果區的東西。重繪換新清單時不算 */
+  private handleResultListRemoval(): void {
+    if (!this.resultListRemoved) return;
+    this.resultListRemoved = false;
+    if (this.port.doc.querySelector(`${TRADE_RESULTS_SELECTOR} .resultset`)) return;
+    this.runStep('result-ordering', 'cleared', () => this.orderingCoordinator.onResultsCleared());
+    dispatchPoeEvent('poexd-results-cleared');
   }
 
   private collectAddedNode(node: Node): void {
@@ -490,19 +542,34 @@ export class ResultEnhancementHost {
     });
   }
 
+  private stepOptions(feature: PageFeatureId, step: string): FeatureRunOptions {
+    return {
+      step,
+      cleanup: () => this.enhancers.find((item) => item.feature === feature)?.cleanup(),
+    };
+  }
+
+  private runStep(feature: PageFeatureId, step: string, action: () => void): void {
+    this.guard.run(feature, action, this.stepOptions(feature, step));
+  }
+
   private flushPendingResults(): void {
     const roots = [...this.pendingRoots];
     const rows = [...this.pendingRows];
     this.pendingRoots.clear();
     this.pendingRows.clear();
 
+    this.handleResultListRemoval();
+    restoreOfficialClasses(this.port.doc);
     const isSearchNormal = this.isSearchNormal();
     const active = this.enhancers.filter(
       (enhancer) => isSearchNormal || enhancer.scope === 'always',
     );
 
     roots.forEach((root) => {
-      active.forEach((enhancer) => enhancer.apply(root));
+      active.forEach((enhancer) =>
+        this.runStep(enhancer.feature, 'root', () => enhancer.apply(root)),
+      );
     });
 
     const unrootedRows = rows.filter((row) => !roots.some((root) => root.contains(row)));
@@ -512,9 +579,13 @@ export class ResultEnhancementHost {
     const batched = active.filter((enhancer) => typeof enhancer.applyBatch === 'function');
 
     unrootedRows.forEach((row) => {
-      perRow.forEach((enhancer) => enhancer.apply(row));
+      perRow.forEach((enhancer) =>
+        this.runStep(enhancer.feature, 'row', () => enhancer.apply(row)),
+      );
     });
-    batched.forEach((enhancer) => enhancer.applyBatch?.(unrootedRows));
+    batched.forEach((enhancer) =>
+      this.runStep(enhancer.feature, 'batch', () => enhancer.applyBatch?.(unrootedRows)),
+    );
   }
 }
 

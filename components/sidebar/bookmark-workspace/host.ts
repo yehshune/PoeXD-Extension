@@ -36,6 +36,8 @@ export interface BookmarkFeedbackHost {
   confirm(message: string, title: string): Promise<boolean>;
   alert(message: string, title: string): Promise<void>;
   toast(message: string, tone?: BookmarkToastTone): void;
+  /** 寫入剪貼簿；被拒絕（例如視窗失焦或權限不足）時 reject。 */
+  writeClipboard(text: string): Promise<void>;
 }
 
 export interface BookmarkSourcesHost {

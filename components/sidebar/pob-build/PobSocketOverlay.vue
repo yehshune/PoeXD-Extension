@@ -158,6 +158,7 @@ const leave = (index: number) => {
           @focus="enter(index, $event)"
           @blur="leave(index)"
           @click="select(index, $event)"
+          @auxclick="contentAt(index) && $event.stopPropagation()"
           @keydown.enter.stop.prevent="select(index, $event)"
           @keydown.space.stop.prevent="select(index, $event)"
         >

@@ -31,6 +31,11 @@ export interface TradeSearchPreviewContext {
   readonly onUndo: () => void;
   readonly onOpenSearch: (mode: 'current' | 'new-tab') => void;
   readonly onSetStatus: (status: string) => void;
+  readonly onSetFilterField: (
+    section: string,
+    field: string,
+    value: Record<string, unknown> | null,
+  ) => void;
   readonly onSetStatGroupDisabled: (groupIndex: number, disabled: boolean) => void;
   readonly onSetStatGroupBound: (
     groupIndex: number,
@@ -55,6 +60,8 @@ export interface TradeSearchPreviewContext {
     domain: string,
     allowed: readonly string[],
   ) => void;
+  readonly onRelaxBounds: () => void;
+  readonly onClearBounds: () => void;
   readonly onResetTune: () => void;
   readonly onOverwriteBookmark: () => void;
 }

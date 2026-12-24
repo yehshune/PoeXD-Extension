@@ -23,6 +23,8 @@ export interface FakeBookmarkWorkspaceHost extends BookmarkWorkspaceHost {
     confirms: Array<{ message: string; title: string }>;
     alerts: Array<{ message: string; title: string }>;
     toasts: Array<{ message: string; tone: BookmarkToastTone }>;
+    clipboard: string[];
+    clipboardRejects?: boolean;
     enqueues: Array<{ request: BookmarkEnqueueRequest; options: BookmarkEnqueueOptions }>;
     coverCaptureRequests: number;
   };
@@ -48,6 +50,7 @@ export function createFakeBookmarkWorkspaceHost(
     confirms: [],
     alerts: [],
     toasts: [],
+    clipboard: [],
     enqueues: [],
     coverCaptureRequests: 0,
     ...overrides,
@@ -82,6 +85,10 @@ export function createFakeBookmarkWorkspaceHost(
       },
       toast: (message, tone = 'default') => {
         state.toasts.push({ message, tone });
+      },
+      writeClipboard: async (text) => {
+        if (state.clipboardRejects) throw new Error('clipboard rejected');
+        state.clipboard.push(text);
       },
     },
     sources: {

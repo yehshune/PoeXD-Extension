@@ -48,7 +48,7 @@ function render(props: Record<string, unknown>) {
 }
 
 describe('TradeSearchPreviewContent 標題列', () => {
-  it('第一行顯示來源名稱與標籤，第二行放單行操作按鈕', () => {
+  it('標題列顯示來源名稱、標籤與全部收合，底部放單行操作按鈕', () => {
     const container = render({ sourceName: '二元性 庇護細杖', canOverlay: true });
     const titleRow = container.querySelector('.preview-title-row')!;
     expect(titleRow.querySelector('[data-test="preview-source-name"]')?.textContent).toBe(
@@ -82,11 +82,10 @@ describe('TradeSearchPreviewContent 標題列', () => {
       canUndo: true,
     });
     const multiButtons = Array.from(multi.querySelectorAll('.preview-action-row button'));
-    expect(multiButtons.map((b) => b.textContent?.trim())).toEqual([
-      '全部收合',
-      '全部加到目前搜尋',
-      '復原',
-    ]);
+    expect(multiButtons.map((b) => b.textContent?.trim())).toEqual(['復原', '全部加到目前搜尋']);
+    expect(
+      multi.querySelector('.preview-title-row .preview-toggle-all')?.getAttribute('aria-label'),
+    ).toBe('全部收合');
   });
 
   it('標題列比照詞綴選擇器：固定高度、本文字級，內容區可捲動', () => {
@@ -105,7 +104,7 @@ describe('TradeSearchPreviewContent 標題列', () => {
   it('沒有來源名稱時標題列顯示預設名稱', () => {
     const container = render({});
     expect(container.querySelector('[data-test="preview-source-name"]')?.textContent).toBe(
-      '搜尋預覽',
+      '搜尋條件',
     );
   });
 
@@ -177,7 +176,8 @@ describe('TradeSearchPreviewContent 詞綴群組卡片', () => {
       canOpenSearch: true,
       onOpenSearch: (mode: 'current' | 'new-tab') => modes.push(mode),
     });
-    expect(container.querySelector('.preview-search-row')).not.toBeNull();
+    const footer = container.querySelector('.preview-body + [data-test="preview-footer"]')!;
+    expect(footer.querySelector('.preview-search-row')).not.toBeNull();
     (container.querySelector('[data-test="preview-open-current"]') as HTMLButtonElement).click();
     (container.querySelector('[data-test="preview-open-new-tab"]') as HTMLButtonElement).click();
     expect(modes).toEqual(['current', 'new-tab']);

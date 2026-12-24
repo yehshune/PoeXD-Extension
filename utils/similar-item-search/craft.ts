@@ -53,7 +53,8 @@ import { readSourceLines, type SourceLine } from './source-lines';
 import { draftContributionsOfStatId } from './stats';
 import type { DraftProperty, DraftStat, PropertyId, SimilarSearchDraft } from './types';
 import { anchorTierOf, tierWeightOf } from './weights';
-import { isRecord, statHashOf } from './guards';
+import { isRecord } from '../is-record';
+import { statHashOf } from '../stat-domain-order';
 
 /** 稀有物品的前綴 / 後綴上限 */
 const MAX_AFFIXES = 3;
@@ -544,24 +545,18 @@ class DeterministicCraftPlanner implements CraftPlanner {
       let cached = lineFamiliesCache.get(line);
       if (cached) return cached;
       cached = new Set<string>();
-      const rules = this.bench.modFamilyRulesByHash.get(statHashOf(line.statId));
-      if (rules) {
-        for (const rule of rules) {
-          if (line.affix !== undefined && rule.affix !== line.affix) continue;
-          if (
-            rule.influences.length > 0 &&
-            !rule.influences.some((inf) => itemInfluences.has(inf))
-          ) {
-            continue;
-          }
-          if (
-            rule.requiredHashes.length > 1 &&
-            !rule.requiredHashes.every((hash) => existingHashes.has(hash))
-          ) {
-            continue;
-          }
-          for (const fam of rule.modFamilies) cached.add(fam);
+      for (const rule of this.bench.modFamilyRulesByHash.get(statHashOf(line.statId)) ?? []) {
+        if (line.affix !== undefined && rule.affix !== line.affix) continue;
+        if (rule.influences.length > 0 && !rule.influences.some((inf) => itemInfluences.has(inf))) {
+          continue;
         }
+        if (
+          rule.requiredHashes.length > 1 &&
+          !rule.requiredHashes.every((hash) => existingHashes.has(hash))
+        ) {
+          continue;
+        }
+        for (const fam of rule.modFamilies) cached.add(fam);
       }
       lineFamiliesCache.set(line, cached);
       return cached;

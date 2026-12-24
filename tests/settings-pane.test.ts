@@ -65,7 +65,7 @@ describe('SettingsHotkeyInput Unit & Recording Semantics', () => {
           return () =>
             h(SettingsHotkeyInput, {
               modelValue: hotkey.value,
-              ariaLabel: '測試快捷鍵',
+              ariaLabel: '測試',
               'onUpdate:modelValue': (val: string) => {
                 hotkey.value = val;
               },
@@ -243,6 +243,11 @@ describe('SettingsHotkeyInput Unit & Recording Semantics', () => {
   });
 });
 
+/** 設定區塊；底部「狀態與關於」的唯讀區塊不算 */
+const SETTING_SECTIONS = '[data-settings-section]:not([data-settings-section^="tools-"])';
+const SECTION_TITLES =
+  '語言與市集漢化,官網版面與頁面,搜尋表單與快捷鍵,搜尋結果增強,側邊欄外觀,側邊欄模組'.split(',');
+
 describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
   let container: HTMLElement;
   let app: ReturnType<typeof createApp>;
@@ -410,18 +415,11 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const groupHeadings = Array.from(
       container.querySelectorAll<HTMLElement>('[data-settings-group-heading]'),
     ).map((el) => el.getAttribute('data-settings-group-heading'));
-    expect(groupHeadings).toEqual(['officialPage', 'sidebar']);
-    const triggers = container.querySelectorAll('[data-settings-section] > header h3');
+    expect(groupHeadings).toEqual(['officialPage', 'sidebar', 'systemInfo']);
+    const triggers = container.querySelectorAll(`${SETTING_SECTIONS} > header h3`);
     expect(triggers.length).toBe(6);
     const sectionTitles = Array.from(triggers).map((t) => t.textContent?.trim());
-    expect(sectionTitles).toEqual([
-      '語言與市集漢化',
-      '官網版面與頁面',
-      '搜尋表單與快捷鍵',
-      '搜尋結果增強',
-      '側邊欄外觀',
-      '側邊欄模組',
-    ]);
+    expect(sectionTitles).toEqual(SECTION_TITLES);
     expect(sectionTitles).not.toContain('桌面連接器');
     expect(container.textContent).not.toContain('桌面連接器');
 
@@ -478,15 +476,8 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(container.textContent).not.toContain('詞綴顯示語系');
 
     // Default zh-TW rendering
-    const sectionTriggers = container.querySelectorAll('[data-settings-section] > header h3');
-    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual([
-      '語言與市集漢化',
-      '官網版面與頁面',
-      '搜尋表單與快捷鍵',
-      '搜尋結果增強',
-      '側邊欄外觀',
-      '側邊欄模組',
-    ]);
+    const sectionTriggers = container.querySelectorAll(`${SETTING_SECTIONS} > header h3`);
+    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual(SECTION_TITLES);
 
     // Switch displayLocale to zh-CN via Language Select
     await changeSelectValue(container, 'displayLocale', 'zh-CN');
@@ -875,9 +866,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
   it('shows every settings section in priority order with quick-jump section pills and collapsible headers', async () => {
     const { container } = await mountSettingsPane();
-    const visibleSections = Array.from(
-      container.querySelectorAll<HTMLElement>('[data-settings-section]'),
-    )
+    const visibleSections = Array.from(container.querySelectorAll<HTMLElement>(SETTING_SECTIONS))
       .filter((el) => el.style.display !== 'none')
       .map((el) => el.getAttribute('data-settings-section'));
     expect(visibleSections).toEqual([
@@ -1239,7 +1228,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(input).not.toBeNull();
 
     const visibleSections = () =>
-      Array.from(container.querySelectorAll<HTMLElement>('[data-settings-section]'))
+      Array.from(container.querySelectorAll<HTMLElement>(SETTING_SECTIONS))
         .filter((el) => el.style.display !== 'none')
         .map((el) => el.getAttribute('data-settings-section'));
 
@@ -1314,7 +1303,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const { container } = await mountSettingsPane();
     const count = () =>
       container.querySelector('[data-settings-modules-count]')?.textContent?.trim();
-    expect(count()).toBe('已開啟 8 / 8');
+    expect(count()).toBe('已開啟 7 / 7');
 
     const historySwitch = container.querySelector<HTMLElement>('#sidebar-module-history')!;
     expect(historySwitch.getAttribute('data-state')).toBe('checked');
@@ -1323,7 +1312,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(currentModule?.read().sidebarModuleHistory).toBe(false);
     expect(storage.inspect()['sidebarModuleHistory_poe1']).toBe(false);
     expect(historySwitch.getAttribute('data-state')).toBe('unchecked');
-    expect(count()).toBe('已開啟 7 / 8');
+    expect(count()).toBe('已開啟 6 / 7');
 
     // Module-local settings live in their own panes, so no module row shows a related-settings jump button
     const bookmarkRow = container.querySelector('[data-sidebar-module="bookmark"]');
@@ -1425,20 +1414,18 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(quickFilterCheckbox).not.toBeNull();
     expect(currentModule?.read().enableResultModQuickFilter).toBe(true);
 
-    const quickFilterRow = quickFilterCheckbox.closest('[data-settings-row]')!;
-    quickFilterRow.querySelector<HTMLButtonElement>('[data-settings-details-toggle]')?.click();
-    await flushAsync();
-    const quickFilterGuideBtn =
-      quickFilterRow.querySelector<HTMLButtonElement>('[data-settings-guide]')!;
-    expect(quickFilterGuideBtn.disabled).toBe(false);
-    expect(quickFilterRow.querySelector('[data-settings-guide-hint]')).toBeNull();
-
     quickFilterCheckbox.click();
     await flushAsync();
-
     expect(currentModule?.read().enableResultModQuickFilter).toBe(false);
-    expect(quickFilterGuideBtn.disabled).toBe(true);
-    expect(quickFilterRow.querySelector('[data-settings-guide-hint]')).not.toBeNull();
+
+    // 功能說明裡沒有的設定，仍在設定頁提供「在頁面上指出」；關閉時停用
+    const hoverGuide = container.querySelector<HTMLElement>('#enable-result-mod-hover-guide')!;
+    const hoverGuideRow = hoverGuide.closest('[data-settings-row]')!;
+    const pointBtn = hoverGuideRow.querySelector<HTMLButtonElement>('[data-settings-guide]')!;
+    expect(pointBtn.disabled).toBe(!currentModule?.read().enableResultModHoverGuide);
+    hoverGuide.click();
+    await flushAsync();
+    expect(pointBtn.disabled).toBe(!currentModule?.read().enableResultModHoverGuide);
 
     // 市集漢化：預設關閉，勾選後寫入全域偏好
     const marketCheckbox = container.querySelector('#enable-market-translation') as HTMLElement;
@@ -1693,7 +1680,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
     // 3. Hotkey preference: hotkeyClear recording
     const clearInput = container.querySelector(
-      'input[aria-label="清除並聚焦搜尋欄快捷鍵"]',
+      'input[aria-label="清除並聚焦搜尋欄"]',
     ) as HTMLInputElement;
     expect(clearInput).not.toBeNull();
     clearInput.dispatchEvent(
@@ -1949,7 +1936,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
     const { container } = await mountSettingsPane();
 
-    // Thirteen theme buttons (12 presets + custom) and controls are always visible
+    // Thirteen theme buttons (12 presets + custom) and controls stay mounted while collapsed
     expect(container.querySelectorAll('[data-custom-preset]')).toHaveLength(13);
     const group = container.querySelector('[data-settings-group="theme-custom-colors"]');
     expect(group).not.toBeNull();
@@ -2017,7 +2004,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const toggle = group.querySelector<HTMLButtonElement>('[data-test="theme-custom-toggle"]')!;
     const body = group.querySelector<HTMLElement>('[data-test="theme-custom-body"]')!;
 
-    // Collapsed by default
+    container.querySelector<HTMLButtonElement>('[data-test="theme-picker-toggle"]')!.click();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(group.getAttribute('data-expanded')).toBe('false');
     expect(body.style.display).toBe('none');
@@ -2070,11 +2057,9 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
   it('clears the conflicting hotkey and dispatches a toast when focus and clear hotkeys collide', async () => {
     const { container } = await mountSettingsPane();
 
-    const focusInput = container.querySelector<HTMLInputElement>(
-      'input[aria-label="聚焦搜尋欄快捷鍵"]',
-    )!;
+    const focusInput = container.querySelector<HTMLInputElement>('input[aria-label="聚焦搜尋欄"]')!;
     const clearInput = container.querySelector<HTMLInputElement>(
-      'input[aria-label="清除並聚焦搜尋欄快捷鍵"]',
+      'input[aria-label="清除並聚焦搜尋欄"]',
     )!;
 
     const { listenPoeEvent } = await import('@/utils/event-contracts');

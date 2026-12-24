@@ -6,7 +6,7 @@
  */
 import { deriveDraftStats } from './stats';
 import type { DraftStat, SimilarSearchDraft } from './types';
-import { isRecord } from './guards';
+import { isRecord } from '../is-record';
 
 /** 各階級的基礎權重倍率（1 = T1） */
 const TIER_WEIGHTS: readonly number[] = [1.3, 1.15, 1.0];

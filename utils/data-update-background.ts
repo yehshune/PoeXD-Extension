@@ -14,7 +14,7 @@ import {
   type DataUpdate,
   type DataUpdateStorage,
 } from './data-update';
-import { isRecord } from './data-update-store';
+import { isRecord } from './is-record';
 import type { PoeVersion } from './trade-context';
 
 /** 主要來源在前；兩邊的檔案結構相同 */

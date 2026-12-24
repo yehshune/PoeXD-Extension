@@ -15,10 +15,8 @@ import { useModifierKeyHeld } from '@/components/sidebar/composables/useModifier
 import { useFilterData } from '@/components/sidebar/composables/useFilterData';
 import { useAffixFilter } from '@/components/sidebar/composables/useAffixFilter';
 import { useFilterNavigation } from '@/components/sidebar/composables/useFilterNavigation';
-import { useModSelection } from '@/components/sidebar/composables/useModSelection';
 import { useSidebarDialog } from '@/components/sidebar/composables/useSidebarDialog';
 import { useLiveSearchGroups } from '@/components/sidebar/live-search/useLiveSearchGroups';
-import { useBoardExpansion } from '@/components/sidebar/result-board/useBoardExpansion';
 import {
   provideSettingsSearch,
   useSettingsRow,
@@ -26,13 +24,11 @@ import {
 } from '@/components/sidebar/settings/settings-search';
 import { useFilterAffixListContext } from '@/components/sidebar/filter-affix-context';
 import { useLiveSearchConnectionsContext } from '@/components/sidebar/live-search/live-search-connections-context';
-import { useResultBoardContext } from '@/components/sidebar/result-board/result-board-context';
 import { useBookmarkPaneContext } from '@/components/sidebar/bookmark-tree';
 import { createBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace';
 import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
 import MercenarySupportPanel from '@/components/injected/mercenary/MercenarySupportPanel.vue';
 import type { ModGroup, ModTier } from '@/components/sidebar/types';
-import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { MercenarySkill } from '@/utils/mercenary-data';
 import type { MercenarySupportFamily } from '@/utils/mercenary-query';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
@@ -284,26 +280,6 @@ describe('Issue #68: Composable contracts & narrow InjectionKey boundaries', () 
       expect(filter.selectedTags.value).toEqual(['life']);
     });
 
-    it('useBoardExpansion accepts a getter for filteredEntries and toggles expansion cleanly', () => {
-      const entries = shallowRef<readonly BoardEntry[]>([
-        { id: 'e1' } as BoardEntry,
-        { id: 'e2' } as BoardEntry,
-      ]);
-      const expansion = useBoardExpansion({
-        filteredEntries: () => entries.value,
-        captureCardSnapshot: () => undefined,
-      });
-
-      expect(expansion.hasAnyExpanded.value).toBe(false);
-      expansion.toggleExpandAll();
-      expect(expansion.isExpanded('e1')).toBe(true);
-      expect(expansion.isExpanded('e2')).toBe(true);
-      expect(expansion.hasAnyExpanded.value).toBe(true);
-
-      expansion.toggleExpandAll();
-      expect(expansion.hasAnyExpanded.value).toBe(false);
-    });
-
     it('settings-search accepts getter inputs reactively across provide/section/row', async () => {
       const query = shallowRef('');
       let sectionVisible!: { value: boolean };
@@ -347,47 +323,6 @@ describe('Issue #68: Composable contracts & narrow InjectionKey boundaries', () 
   });
 
   describe('3. Readonly state contracts with explicit action mutators', () => {
-    it('useModSelection exposes shallowReadonly selectedModsMap and mutates only via actions', () => {
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const selection = useModSelection();
-      const tier: ModTier = {
-        affinities: ['normal'],
-        generation_type: '1',
-        key: '+# 最大生命',
-        displayKey: '+# 最大生命',
-        displayTemplate: '+# 最大生命',
-        level: '1',
-        values: [['50', '60']],
-        types: ['Ring'],
-        officialId: 'explicit.life',
-      };
-      const mod: ModGroup = {
-        id: 'life_1',
-        officialId: 'explicit.life',
-        generation_type: '1',
-        affinities: ['normal'],
-        key: '+# 最大生命',
-        displayKey: '+# 最大生命',
-        displayTemplate: '+# 最大生命',
-        details: '',
-        tiers: [tier],
-      };
-
-      (selection.selectedModsMap as unknown as { value: Map<string, unknown> }).value = new Map([
-        ['fake', {}],
-      ]);
-      expect(selection.selectedModsMap.value.size).toBe(0);
-      expect(warnSpy).toHaveBeenCalled();
-
-      selection.toggleTierSelection(mod, tier, 0, 'normal');
-      const key = `${mod.id}_normal`;
-      expect(selection.selectedModsMap.value.has(key)).toBe(true);
-      selection.toggleMaxLimit(key, [mod]);
-      expect(selection.selectedModsMap.value.get(key)?.maxs).toBeDefined();
-      selection.removeSelection(key);
-      expect(selection.selectedModsMap.value.size).toBe(0);
-    });
-
     it('useSidebarDialog exposes readonly dialogState and updates prompt input via setDialogInputValue', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       let dialog!: ReturnType<typeof useSidebarDialog>;
@@ -507,7 +442,6 @@ describe('Issue #68: Composable contracts & narrow InjectionKey boundaries', () 
 
       expect(runOutsideProvider(() => useFilterAffixListContext())).toBeInstanceOf(Error);
       expect(runOutsideProvider(() => useLiveSearchConnectionsContext())).toBeInstanceOf(Error);
-      expect(runOutsideProvider(() => useResultBoardContext())).toBeInstanceOf(Error);
       expect(runOutsideProvider(() => useBookmarkPaneContext('TestNode'))).toBeInstanceOf(Error);
     });
   });

@@ -1,10 +1,10 @@
 import '@/assets/main.css';
 import { getPoeVersion } from '@/utils/trade-context';
-import { isPoe2OnlyTradeHost, TRADE_PAGE_MATCH_PATTERNS } from '@/utils/trade-realms';
+import { isPoe2OnlyTradeHost } from '@/utils/trade-realms';
 import { runLogic } from './logic/runtime';
 import { waitForDocumentBoundary } from '@/utils/trade-interstitial-classifier';
 import { listenPoeEvent } from '@/utils/event-contracts';
-import { watchTradeRouteBoundary } from '@/utils/trade-route-boundary';
+import { TRADE_PAGE_MATCH_PATTERNS, watchTradeRouteBoundary } from '@/utils/trade-route-boundary';
 
 export default defineContentScript({
   matches: [...TRADE_PAGE_MATCH_PATTERNS],

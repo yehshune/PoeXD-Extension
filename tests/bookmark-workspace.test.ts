@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import { createBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace';
 import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
+import { DEFAULT_SEARCH_DEBOUNCE_MS } from '@/components/sidebar/composables/useDebouncedSearch';
 import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';
+import { runInScope } from './helpers/vue-test';
 import type { Bookmark, BookmarkGroup } from '@/components/sidebar/bookmark-types';
 
 const group: BookmarkGroup = { id: 'g1', name: 'Folder', order: 0 };
@@ -100,7 +103,7 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
     }
   });
 
-  it('addBookmarkToGroup syncs URL via host, strips /live, attaches cover, and toasts', async () => {
+  it('addBookmarkToGroup syncs URL via host, strips /live, attaches cover, toasts, and starts inline rename', async () => {
     const coverUrl = 'https://web.poecdn.com/gen/image/item.png';
     const host = createFakeBookmarkWorkspaceHost({
       location: {
@@ -116,7 +119,8 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
     await workspace.actions.addBookmarkToGroup('g1');
 
     expect(model.intents).toHaveLength(1);
-    expect(model.intents[0]).toMatchObject({
+    const addedIntent = model.intents[0];
+    expect(addedIntent).toMatchObject({
       type: 'add-bookmark',
       bookmark: {
         groupId: 'g1',
@@ -125,9 +129,70 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
         coverImageUrl: coverUrl,
       },
     });
+    if (addedIntent?.type === 'add-bookmark') {
+      expect(workspace.editing.editingBookmarkId.value).toBe(addedIntent.bookmark.id);
+      expect(workspace.editing.editingBookmarkName.value).toBe('Mageblood Belt');
+    }
     expect(host.state.coverCaptureRequests).toBeGreaterThanOrEqual(1);
     expect(host.state.toasts).toHaveLength(1);
     expect(host.state.toasts[0]?.tone).toBe('default');
+  });
+
+  it('addBookmarkToGroup reveals a collapsed folder before starting inline rename', async () => {
+    const host = createFakeBookmarkWorkspaceHost({
+      location: {
+        url: 'https://www.pathofexile.com/trade/search/Settlers/xyz123',
+        title: 'Mageblood Belt',
+      },
+      syncedUrl: 'https://www.pathofexile.com/trade/search/Settlers/xyz123',
+    });
+    const model = createFakeBookmarkModel({ groups: [group] });
+    const workspace = createBookmarkWorkspace(host, { version: 'poe1', model });
+
+    await workspace.tree.toggleGroupCollapse('g1');
+    expect(workspace.tree.isGroupCollapsed('g1')).toBe(true);
+
+    await workspace.actions.addBookmarkToGroup('g1');
+
+    expect(workspace.tree.isGroupCollapsed('g1')).toBe(false);
+    const addedIntent = model.intents[0];
+    expect(addedIntent?.type).toBe('add-bookmark');
+    if (addedIntent?.type === 'add-bookmark') {
+      expect(workspace.editing.editingBookmarkId.value).toBe(addedIntent.bookmark.id);
+    }
+  });
+
+  it('addBookmarkToGroup does not enter inline rename when the active search filter hides the new bookmark', async () => {
+    vi.useFakeTimers();
+    try {
+      const host = createFakeBookmarkWorkspaceHost({
+        location: {
+          url: 'https://www.pathofexile.com/trade/search/Settlers/xyz123',
+          title: 'Mageblood Belt',
+        },
+        syncedUrl: 'https://www.pathofexile.com/trade/search/Settlers/xyz123',
+      });
+      const model = createFakeBookmarkModel({ groups: [group] });
+      const { result: workspace, stop } = runInScope(() =>
+        createBookmarkWorkspace(host, { version: 'poe1', model }),
+      );
+      try {
+        workspace.tree.search.query.value = 'Folder';
+        await nextTick();
+        vi.advanceTimersByTime(DEFAULT_SEARCH_DEBOUNCE_MS);
+        await nextTick();
+
+        await workspace.actions.addBookmarkToGroup('g1');
+
+        expect(model.intents).toHaveLength(1);
+        expect(workspace.editing.editingBookmarkId.value).toBeNull();
+      } finally {
+        workspace.dispose();
+        stop();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('addBookmarkToGroup shows an error toast and skips write when syncUrl fails', async () => {
@@ -383,6 +448,47 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
         target: 'new-tab',
       },
     ]);
+  });
+
+  it('copyBookmarkLink resolves URL against current host/league, writes to clipboard, closes menu, and handles failures', async () => {
+    const host = createFakeBookmarkWorkspaceHost({
+      location: {
+        url: 'https://poe.game.qq.com/trade/search/Settlers/current',
+        title: 'Trade',
+      },
+    });
+    const pinnedBookmark: Bookmark = { ...bookmark, id: 'b2', leaguePinned: true };
+    const emptyUrlBookmark: Bookmark = { ...bookmark, id: 'b3', url: '' };
+    const workspace = createBookmarkWorkspace(host, {
+      version: 'poe1',
+      model: createFakeBookmarkModel({
+        groups: [group],
+        bookmarks: [bookmark, pinnedBookmark, emptyUrlBookmark],
+      }),
+    });
+
+    // Auto league bookmark copies resolved URL on current realm + league
+    workspace.menus.setBookmarkMenuOpen(bookmark.id, true);
+    await workspace.actions.copyBookmarkLink(bookmark);
+    expect(workspace.menus.activeBookmarkMenuId.value).toBeNull();
+    expect(host.state.clipboard).toEqual(['https://poe.game.qq.com/trade/search/Settlers/abc']);
+    expect(host.state.toasts.at(-1)?.tone).toBe('default');
+
+    // Pinned league bookmark preserves its pinned league on current realm
+    await workspace.actions.copyBookmarkLink(pinnedBookmark);
+    expect(host.state.clipboard.at(-1)).toBe('https://poe.game.qq.com/trade/search/Standard/abc');
+
+    // Clipboard write failure -> error toast
+    host.state.clipboardRejects = true;
+    await workspace.actions.copyBookmarkLink(bookmark);
+    expect(host.state.toasts.at(-1)?.tone).toBe('error');
+
+    // Empty URL -> error toast without calling clipboard
+    host.state.clipboardRejects = false;
+    const countBeforeEmpty = host.state.clipboard.length;
+    await workspace.actions.copyBookmarkLink(emptyUrlBookmark);
+    expect(host.state.clipboard).toHaveLength(countBeforeEmpty);
+    expect(host.state.toasts.at(-1)?.tone).toBe('error');
   });
 
   it('sendBookmarkToLiveSearchConsole and sendFolderToLiveSearchConsole enqueue resolved items and toast', async () => {

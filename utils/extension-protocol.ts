@@ -119,6 +119,8 @@ export interface ExtensionProtocolMap {
   'marketAnalytics:change': (change: MarketAnalyticsChange) => void;
   /** 開啟或切換到市集統計頁 */
   'marketAnalytics:openPage': () => boolean;
+  /** Background → 市集分頁：點擊瀏覽器工具列擴充圖示時切換該分頁的側邊欄 */
+  'sidebar:toggle': () => void;
 }
 
 export const extensionMessaging = defineExtensionMessaging<ExtensionProtocolMap>();

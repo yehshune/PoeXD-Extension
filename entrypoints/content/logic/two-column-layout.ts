@@ -11,18 +11,20 @@ import type { TradePageRole } from '@/utils/live-search-contract';
 import type { TwoColumnMaxWidth } from '@/utils/preferences-contract';
 import { createSvgIcon, setAttrIfChanged } from '@/utils/safe-dom';
 import { OFFICIAL_TRADE_NAV_CHILD_SELECTOR } from '@/utils/trade-navigation-selectors';
+import { readSellerPanelWidth, shouldCollapseForSellerPanel } from '@/utils/seller-panel-layout';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import * as pageDom from '@/utils/trade-page-dom';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
+import { createHeaderAutoHide, setRootAttr } from './two-column-header';
 import { createTwoColumnResultsHostTracker } from './two-column-results-host';
 import {
+  TWO_COLUMN_COLLAPSED_WIDTH,
   TWO_COLUMN_DEFAULT_FILTER_WIDTH,
   TWO_COLUMN_DEFAULT_MAX_WIDTH,
-  TWO_COLUMN_SINGLE_ROW_CONTROLS_BREAKPOINT,
-  TWO_COLUMN_SINGLE_ROW_SEARCH_BAR_BREAKPOINT,
-  TWO_COLUMN_WIDE_FILTER_BREAKPOINT,
   clampTwoColumnFilterWidth,
+  resolveTwoColumnBreakpoints,
   resolveTwoColumnGeometry,
+  resolveTwoColumnResultsWidth,
   type TwoColumnGeometry,
 } from '@/utils/two-column-layout';
 import {
@@ -30,6 +32,7 @@ import {
   TWO_COLUMN_NARROW_ATTR,
   TWO_COLUMN_COLLAPSED_ATTR,
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
+  TWO_COLUMN_CARDS_ATTR,
   TWO_COLUMN_CONTROLS_ATTR,
   TWO_COLUMN_FILTERS_ATTR,
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
@@ -47,6 +50,7 @@ export {
   TWO_COLUMN_NARROW_ATTR,
   TWO_COLUMN_COLLAPSED_ATTR,
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
+  TWO_COLUMN_CARDS_ATTR,
   TWO_COLUMN_CONTROLS_ATTR,
   TWO_COLUMN_FILTERS_ATTR,
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
@@ -66,8 +70,6 @@ export {
  */
 const OFFICIAL_BOTTOM_TOAST_CLASS = 'poe-toast-container--position-bottom-center';
 const BOTTOM_TOAST_ANCHOR_PROPS = ['left', 'right', 'width', 'margin'] as const;
-const OFFICIAL_HEADER_TRIGGER_SELECTOR = `.wrapper > .logo, ${pageDom.NEXT_FRAME_NAV_SELECTOR} > .poe2-nav__logo-container`;
-const OFFICIAL_HEADER_OVERLAY_SELECTOR = `.wrapper > :is(#statusBar, .linkBack, .language-select), ${pageDom.NEXT_FRAME_ACCOUNT_BAR_SELECTOR}`;
 const RESULTS_SELECTOR = `${pageDom.TRADE_ROOT_SELECTOR} .results:not([${PAGE_GUIDE_MOCK_ATTR}])`;
 const SEARCH_PANEL_SELECTOR = `${pageDom.TRADE_ROOT_SELECTOR} > .top > .search-panel`;
 const LOAD_MORE_BTN_SELECTOR = '.results .controls .load-more-btn, .results .load-more-btn';
@@ -75,9 +77,6 @@ const LOAD_MORE_TRIGGER_MARGIN_PX = 240;
 const LOAD_MORE_COOLDOWN_MS = 1200;
 const LOCATE_LOAD_MORE_SUPPRESS_MS = 450;
 const SCROLL_TOP_SHOW_THRESHOLD_PX = 320;
-const NARROW_FILTER_PANE_BREAKPOINT = 460;
-const HEADER_OPEN_DELAY_MS = 120;
-const HEADER_CLOSE_DELAY_MS = 240;
 
 const CHEVRON_SVG_ATTRS = {
   width: '14',
@@ -130,13 +129,18 @@ export function createTwoColumnLayoutController(
   let maxWidth: TwoColumnMaxWidth = TWO_COLUMN_DEFAULT_MAX_WIDTH;
   let autoHideHeader = false;
   let filtersCollapsed = false;
+  /** 為了騰出賣家面板的位置而暫時收合；不影響使用者自己的收合狀態 */
+  let collapsedForPanel = false;
+  /** 使用者在面板開著時自己展開條件欄，之後直到面板關閉都不再代為收合 */
+  let keepFiltersOpen = false;
+  /** 「指出位置」期間暫時展開，結束後回到原本的收合狀態 */
+  let revealedForGuide = false;
   let draggingWidth: number | null = null;
   let disposed = false;
 
   let styleEl: HTMLStyleElement | null = null;
   let splitterEl: HTMLDivElement | null = null;
   let collapseBtnEl: HTMLButtonElement | null = null;
-  let headerBackdropEl: HTMLDivElement | null = null;
   let topBtnEl: HTMLButtonElement | null = null;
   let topBtnVisible = false;
   /** 收合鈕目前畫的是哪個方向的箭頭；null 表示尚未繪製（新建按鈕時重設） */
@@ -169,16 +173,12 @@ export function createTwoColumnLayoutController(
   let suppressLoadMoreUntil = 0;
   let scrollCheckRafId: number | null = null;
 
-  // 頂部官方標頭自動收合 hover 狀態
-  let headerOpenTimer: ReturnType<typeof setTimeout> | null = null;
-  let headerCloseTimer: ReturnType<typeof setTimeout> | null = null;
-  let headerHoverCleanups: (() => void)[] = [];
-  const attachedHeaderEls = new Set<HTMLElement>();
-
   // 官方底部置中 toast 對齊右欄（僅淺層監看 body 直屬子節點）
   let bottomToastObserver: MutationObserver | null = null;
   let observedToastBody: HTMLElement | null = null;
   let anchoredToastEl: HTMLElement | null = null;
+
+  const headerAutoHide = createHeaderAutoHide(doc);
 
   let eventCleanups: (() => void)[] = [];
   let listenersAttached = false;
@@ -200,41 +200,20 @@ export function createTwoColumnLayoutController(
     }
   };
 
-  const setRootAttr = (name: string, value: string | null) => {
-    const root = doc.documentElement;
-    if (value === null) {
-      if (root.hasAttribute(name)) root.removeAttribute(name);
-      return;
-    }
-    if (root.getAttribute(name) !== value) {
-      root.setAttribute(name, value);
-    }
-  };
-
-  /** 僅於左欄寬度變動時同步響應式斷點旗標，避免在捲動容器上使用 container-type 影響合成捲動 */
-  const syncResponsiveBreakpointAttrs = (leftWidth: number) => {
-    setRootAttr(
-      TWO_COLUMN_SEARCH_BAR_ATTR,
-      leftWidth >= TWO_COLUMN_SINGLE_ROW_SEARCH_BAR_BREAKPOINT ? 'single' : 'stacked',
-    );
-    setRootAttr(
-      TWO_COLUMN_CONTROLS_ATTR,
-      leftWidth >= TWO_COLUMN_SINGLE_ROW_CONTROLS_BREAKPOINT ? 'single' : 'stacked',
-    );
-    setRootAttr(
-      TWO_COLUMN_FILTERS_ATTR,
-      leftWidth >= TWO_COLUMN_WIDE_FILTER_BREAKPOINT
-        ? 'wide'
-        : leftWidth < NARROW_FILTER_PANE_BREAKPOINT
-          ? 'narrow'
-          : 'normal',
-    );
+  /** 僅於欄寬變動時同步響應式斷點旗標，避免在捲動容器上使用 container-type 影響合成捲動 */
+  const syncResponsiveBreakpointAttrs = (leftWidth: number, resultsWidth: number) => {
+    const breakpoints = resolveTwoColumnBreakpoints(leftWidth, resultsWidth);
+    setRootAttr(doc, TWO_COLUMN_SEARCH_BAR_ATTR, breakpoints.searchBar);
+    setRootAttr(doc, TWO_COLUMN_CONTROLS_ATTR, breakpoints.controls);
+    setRootAttr(doc, TWO_COLUMN_FILTERS_ATTR, breakpoints.filters);
+    setRootAttr(doc, TWO_COLUMN_CARDS_ATTR, breakpoints.cards);
   };
 
   const clearResponsiveBreakpointAttrs = () => {
-    setRootAttr(TWO_COLUMN_SEARCH_BAR_ATTR, null);
-    setRootAttr(TWO_COLUMN_CONTROLS_ATTR, null);
-    setRootAttr(TWO_COLUMN_FILTERS_ATTR, null);
+    setRootAttr(doc, TWO_COLUMN_SEARCH_BAR_ATTR, null);
+    setRootAttr(doc, TWO_COLUMN_CONTROLS_ATTR, null);
+    setRootAttr(doc, TWO_COLUMN_FILTERS_ATTR, null);
+    setRootAttr(doc, TWO_COLUMN_CARDS_ATTR, null);
   };
 
   const ensureStyle = () => {
@@ -262,24 +241,54 @@ export function createTwoColumnLayoutController(
     setAttrIfChanged(el, 'aria-label', label);
   };
 
+  const isCollapsed = () => !revealedForGuide && (filtersCollapsed || collapsedForPanel);
+
+  const setCollapsedByUser = (collapsed: boolean) => {
+    revealedForGuide = false;
+    filtersCollapsed = collapsed;
+    keepFiltersOpen = !collapsed && readSellerPanelWidth(doc) !== null;
+    sync();
+  };
+
+  /** 使用者自己調整條件欄寬度：賣家面板開著時不再自動收合，否則一放開就整欄不見 */
+  const commitFilterWidth = (width: number) => {
+    preferredFilterWidth = width;
+    keepFiltersOpen = readSellerPanelWidth(doc) !== null;
+    onFilterWidthCommit?.(width);
+    sync();
+  };
+
+  /** 展開條件欄時放不下賣家面板，就暫時收合；面板關閉後恢復 */
+  const resolvePanelCollapse = (contentWidth: number): boolean => {
+    const panelWidth = readSellerPanelWidth(doc);
+    if (panelWidth === null) keepFiltersOpen = false;
+    if (panelWidth === null || keepFiltersOpen) return false;
+    const { clamped } = clampTwoColumnFilterWidth(
+      draggingWidth ?? preferredFilterWidth,
+      contentWidth,
+      maxWidth,
+    );
+    return shouldCollapseForSellerPanel(
+      panelWidth,
+      resolveTwoColumnResultsWidth(contentWidth, clamped, maxWidth),
+      resolveTwoColumnResultsWidth(contentWidth, TWO_COLUMN_COLLAPSED_WIDTH, maxWidth),
+    );
+  };
+
   const updateCollapseButtonUi = () => {
     if (!collapseBtnEl) return;
-    const label = filtersCollapsed
+    const collapsed = isCollapsed();
+    const label = collapsed
       ? t('twoColumnLayout.expand.tooltip')
       : t('twoColumnLayout.collapse.tooltip');
     setLabelIfChanged(collapseBtnEl, label);
-    setAttrIfChanged(collapseBtnEl, 'aria-expanded', String(!filtersCollapsed));
-    if (renderedCollapseState === filtersCollapsed) return;
-    renderedCollapseState = filtersCollapsed;
-    collapseBtnEl.replaceChildren(
-      createSvgIcon(
-        {
-          attrs: CHEVRON_SVG_ATTRS,
-          paths: filtersCollapsed ? CHEVRON_RIGHT_PATHS : CHEVRON_LEFT_PATHS,
-        },
-        doc,
-      ),
-    );
+    // 收合後由樣式以直式文字顯示，和側邊欄的收合標籤區分
+    setAttrIfChanged(collapseBtnEl, 'data-label', t('twoColumnLayout.expand.label'));
+    setAttrIfChanged(collapseBtnEl, 'aria-expanded', String(!collapsed));
+    if (renderedCollapseState === collapsed) return;
+    renderedCollapseState = collapsed;
+    const paths = collapsed ? CHEVRON_RIGHT_PATHS : CHEVRON_LEFT_PATHS;
+    collapseBtnEl.replaceChildren(createSvgIcon({ attrs: CHEVRON_SVG_ATTRS, paths }, doc));
   };
 
   const updateControlsLocale = () => {
@@ -300,119 +309,6 @@ export function createTwoColumnLayoutController(
     splitterEl = null;
     collapseBtnEl = null;
     renderedCollapseState = null;
-  };
-
-  const clearHeaderTimers = () => {
-    if (headerOpenTimer !== null) {
-      clearTimeout(headerOpenTimer);
-      headerOpenTimer = null;
-    }
-    if (headerCloseTimer !== null) {
-      clearTimeout(headerCloseTimer);
-      headerCloseTimer = null;
-    }
-  };
-
-  const isHeaderRevealed = () =>
-    doc.documentElement.getAttribute(TWO_COLUMN_HEADER_OPEN_ATTR) === 'true';
-
-  const setHeaderRevealed = (open: boolean) => {
-    setRootAttr(TWO_COLUMN_HEADER_OPEN_ATTR, open ? 'true' : null);
-  };
-
-  const scheduleHeaderOpen = (immediate = false) => {
-    clearHeaderTimers();
-    if (immediate) {
-      setHeaderRevealed(true);
-      return;
-    }
-    headerOpenTimer = setTimeout(() => {
-      headerOpenTimer = null;
-      if (!disposed) setHeaderRevealed(true);
-    }, HEADER_OPEN_DELAY_MS);
-  };
-
-  const scheduleHeaderClose = () => {
-    clearHeaderTimers();
-    headerCloseTimer = setTimeout(() => {
-      headerCloseTimer = null;
-      if (!disposed) setHeaderRevealed(false);
-    }, HEADER_CLOSE_DELAY_MS);
-  };
-
-  const onOverlayEnter = () => {
-    clearHeaderTimers();
-    setHeaderRevealed(true);
-  };
-  const onOverlayLeave = () => scheduleHeaderClose();
-  const onLogoEnter = () => {
-    if (isHeaderRevealed()) {
-      onOverlayEnter();
-    } else {
-      scheduleHeaderOpen(false);
-    }
-  };
-
-  const detachHeaderControls = () => {
-    clearHeaderTimers();
-    setHeaderRevealed(false);
-    headerHoverCleanups.forEach((fn) => fn());
-    headerHoverCleanups = [];
-    attachedHeaderEls.clear();
-    headerBackdropEl?.remove();
-    headerBackdropEl = null;
-  };
-
-  const ensureHeaderControlsMounted = () => {
-    if (!autoHideHeader) {
-      setRootAttr(TWO_COLUMN_HIDE_HEADER_ATTR, null);
-      detachHeaderControls();
-      return;
-    }
-
-    const headerHost = doc.querySelector<HTMLElement>(pageDom.HEADER_HOST_SELECTOR);
-    if (!headerHost) {
-      detachHeaderControls();
-      return;
-    }
-
-    setRootAttr(TWO_COLUMN_HIDE_HEADER_ATTR, 'true');
-
-    if (!headerBackdropEl || headerBackdropEl.parentElement !== headerHost) {
-      detachHeaderControls();
-      const backdrop = doc.createElement('div');
-      backdrop.className = TWO_COLUMN_HEADER_BACKDROP_CLASS;
-      backdrop.addEventListener('pointerenter', onOverlayEnter);
-      backdrop.addEventListener('pointerleave', onOverlayLeave);
-      headerHoverCleanups.push(
-        () => backdrop.removeEventListener('pointerenter', onOverlayEnter),
-        () => backdrop.removeEventListener('pointerleave', onOverlayLeave),
-      );
-      headerHost.prepend(backdrop);
-      headerBackdropEl = backdrop;
-    }
-
-    const logoEl = doc.querySelector<HTMLElement>(OFFICIAL_HEADER_TRIGGER_SELECTOR);
-    if (logoEl && !attachedHeaderEls.has(logoEl)) {
-      logoEl.addEventListener('pointerenter', onLogoEnter);
-      logoEl.addEventListener('pointerleave', onOverlayLeave);
-      attachedHeaderEls.add(logoEl);
-      headerHoverCleanups.push(() => {
-        logoEl.removeEventListener('pointerenter', onLogoEnter);
-        logoEl.removeEventListener('pointerleave', onOverlayLeave);
-      });
-    }
-
-    doc.querySelectorAll<HTMLElement>(OFFICIAL_HEADER_OVERLAY_SELECTOR).forEach((el) => {
-      if (attachedHeaderEls.has(el)) return;
-      el.addEventListener('pointerenter', onOverlayEnter);
-      el.addEventListener('pointerleave', onOverlayLeave);
-      attachedHeaderEls.add(el);
-      headerHoverCleanups.push(() => {
-        el.removeEventListener('pointerenter', onOverlayEnter);
-        el.removeEventListener('pointerleave', onOverlayLeave);
-      });
-    });
   };
 
   const cancelPendingScrollRaf = () => {
@@ -763,10 +659,11 @@ export function createTwoColumnLayoutController(
     appliedNavPaddingRight = null;
   };
 
+  const isOnCollapseBtn = ({ target }: Event) =>
+    Boolean((target as Element | null)?.closest(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`));
+
   const startResizeDrag = (event: PointerEvent) => {
-    if (filtersCollapsed || event.button !== 0) return;
-    const target = event.target as Element | null;
-    if (target?.closest(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`)) return;
+    if (isCollapsed() || event.button !== 0 || isOnCollapseBtn(event)) return;
     event.preventDefault();
 
     const startX = event.clientX;
@@ -794,7 +691,10 @@ export function createTwoColumnLayoutController(
       if (clamped === draggingWidth) return;
       draggingWidth = clamped;
       applyLeftColumnWidth(clamped);
-      syncResponsiveBreakpointAttrs(clamped);
+      syncResponsiveBreakpointAttrs(
+        clamped,
+        resolveTwoColumnResultsWidth(dragContentWidth, clamped, maxWidth),
+      );
       anchorBottomToastToResults();
     };
 
@@ -835,10 +735,10 @@ export function createTwoColumnLayoutController(
         doc.body.style.userSelect = prevUserSelect;
       }
       if (commit && finalWidth !== null && finalWidth !== preferredFilterWidth) {
-        preferredFilterWidth = finalWidth;
-        onFilterWidthCommit?.(finalWidth);
+        commitFilterWidth(finalWidth);
+      } else {
+        sync();
       }
-      sync();
     };
 
     const handleUp = () => finishDrag(true);
@@ -882,28 +782,23 @@ export function createTwoColumnLayoutController(
     collapseBtn.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      filtersCollapsed = !filtersCollapsed;
-      sync();
+      setCollapsedByUser(!isCollapsed());
     });
 
     splitter.addEventListener('pointerdown', startResizeDrag);
     splitter.addEventListener('dblclick', (event) => {
-      if ((event.target as Element | null)?.closest(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`)) return;
+      if (isOnCollapseBtn(event)) return;
       event.preventDefault();
-      if (filtersCollapsed) {
-        filtersCollapsed = false;
-      } else {
-        preferredFilterWidth = TWO_COLUMN_DEFAULT_FILTER_WIDTH;
-        onFilterWidthCommit?.(TWO_COLUMN_DEFAULT_FILTER_WIDTH);
+      if (isCollapsed()) {
+        setCollapsedByUser(false);
+        return;
       }
-      sync();
+      commitFilterWidth(TWO_COLUMN_DEFAULT_FILTER_WIDTH);
     });
     splitter.addEventListener('click', (event) => {
-      if (!filtersCollapsed) return;
-      if ((event.target as Element | null)?.closest(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`)) return;
+      if (!isCollapsed() || isOnCollapseBtn(event)) return;
       event.preventDefault();
-      filtersCollapsed = false;
-      sync();
+      setCollapsedByUser(false);
     });
 
     splitter.appendChild(collapseBtn);
@@ -958,9 +853,7 @@ export function createTwoColumnLayoutController(
         const targetReady = enabled
           ? Boolean(pageDom.queryTradeRoot(doc))
           : Boolean(doc.querySelector(pageDom.HEADER_HOST_SELECTOR));
-        if (targetReady) {
-          sync();
-        }
+        if (targetReady) sync();
       });
       bootstrapObserver.observe(doc.body, { childList: true, subtree: true });
     }
@@ -981,28 +874,22 @@ export function createTwoColumnLayoutController(
     };
     win.addEventListener('resize', handleContentGeometryEvent);
     win.addEventListener('popstate', handleSync);
-    const stopHistory = listenPoeEvent('poexd-history-changed', handleSync);
-    const stopCollapsed = listenPoeEvent(
-      'poexd-sidebar-collapsed-changed',
-      handleContentGeometryEvent,
-    );
-    const stopWidthPreview = listenPoeEvent(
-      'poexd-sidebar-width-preview',
-      handleContentGeometryEvent,
-    );
-    const stopLocateResult = listenPoeEvent('poexd-locate-result-row', () => {
-      if (disposed) return;
-      suppressLoadMoreUntil = now() + LOCATE_LOAD_MORE_SUPPRESS_MS;
-      allowLoadMoreFromScroll = false;
-    });
-
     eventCleanups = [
       () => win.removeEventListener('resize', handleContentGeometryEvent),
       () => win.removeEventListener('popstate', handleSync),
-      stopHistory,
-      stopCollapsed,
-      stopWidthPreview,
-      stopLocateResult,
+      listenPoeEvent('poexd-history-changed', handleSync),
+      listenPoeEvent('poexd-sidebar-collapsed-changed', handleContentGeometryEvent),
+      listenPoeEvent('poexd-sidebar-width-preview', handleContentGeometryEvent),
+      listenPoeEvent('poexd-seller-panel-changed', handleSync),
+      listenPoeEvent('poexd-reveal-two-column-filters', (revealed) => {
+        revealedForGuide = revealed;
+        handleSync();
+      }),
+      listenPoeEvent('poexd-locate-result-row', () => {
+        if (disposed) return;
+        suppressLoadMoreUntil = now() + LOCATE_LOAD_MORE_SUPPRESS_MS;
+        allowLoadMoreFromScroll = false;
+      }),
     ];
   };
 
@@ -1023,9 +910,9 @@ export function createTwoColumnLayoutController(
   };
 
   const clearTwoColumnHostState = () => {
-    setRootAttr(TWO_COLUMN_ATTR, null);
-    setRootAttr(TWO_COLUMN_NARROW_ATTR, null);
-    setRootAttr(TWO_COLUMN_COLLAPSED_ATTR, null);
+    setRootAttr(doc, TWO_COLUMN_ATTR, null);
+    setRootAttr(doc, TWO_COLUMN_NARROW_ATTR, null);
+    setRootAttr(doc, TWO_COLUMN_COLLAPSED_ATTR, null);
     clearResponsiveBreakpointAttrs();
     clearDirectGridGeometry();
     detachSplitter();
@@ -1033,15 +920,9 @@ export function createTwoColumnLayoutController(
     detachBottomToastAnchor();
   };
 
-  const clearHeaderHostState = () => {
-    setRootAttr(TWO_COLUMN_HIDE_HEADER_ATTR, null);
-    setRootAttr(TWO_COLUMN_HEADER_OPEN_ATTR, null);
-    detachHeaderControls();
-  };
-
   const clearHostState = () => {
     clearTwoColumnHostState();
-    clearHeaderHostState();
+    headerAutoHide.clear();
   };
 
   const sync = (measuredContentWidth?: number): TwoColumnGeometry => {
@@ -1067,9 +948,9 @@ export function createTwoColumnLayoutController(
 
     if (shouldHideHeader) {
       ensureStyle();
-      ensureHeaderControlsMounted();
+      headerAutoHide.mount();
     } else {
-      clearHeaderHostState();
+      headerAutoHide.clear();
     }
 
     const contentWidth =
@@ -1080,6 +961,7 @@ export function createTwoColumnLayoutController(
         : readPageFrameWidth();
 
     const hasSearchPanel = Boolean(doc.querySelector(SEARCH_PANEL_SELECTOR));
+    collapsedForPanel = resolvePanelCollapse(contentWidth);
     const geometry = resolveTwoColumnGeometry({
       enabled: enabled && hasSearchPanel,
       pageRole,
@@ -1087,27 +969,23 @@ export function createTwoColumnLayoutController(
       contentWidth,
       preferredFilterWidth: draggingWidth ?? preferredFilterWidth,
       maxWidth,
-      filtersCollapsed,
+      filtersCollapsed: isCollapsed(),
     });
 
     if (!geometry.active) {
       clearTwoColumnHostState();
-      if (enabled && geometry.reason === 'narrow') {
-        setRootAttr(TWO_COLUMN_NARROW_ATTR, 'true');
-      }
-      if (!shouldHideHeader) {
-        removeStyle();
-      }
+      if (enabled && geometry.reason === 'narrow') setRootAttr(doc, TWO_COLUMN_NARROW_ATTR, 'true');
+      if (!shouldHideHeader) removeStyle();
       return geometry;
     }
 
     ensureStyle();
-    setRootAttr(TWO_COLUMN_NARROW_ATTR, null);
-    setRootAttr(TWO_COLUMN_ATTR, 'active');
-    setRootAttr(TWO_COLUMN_COLLAPSED_ATTR, geometry.filtersCollapsed ? 'true' : null);
+    setRootAttr(doc, TWO_COLUMN_NARROW_ATTR, null);
+    setRootAttr(doc, TWO_COLUMN_ATTR, 'active');
+    setRootAttr(doc, TWO_COLUMN_COLLAPSED_ATTR, geometry.filtersCollapsed ? 'true' : null);
     applyLeftColumnWidth(geometry.leftWidth);
     applyWrapperMaxWidth(geometry.maxWidthCss);
-    syncResponsiveBreakpointAttrs(geometry.leftWidth);
+    syncResponsiveBreakpointAttrs(geometry.leftWidth, geometry.resultsWidth);
     ensureSplitterMounted();
     ensureResultsBridgeMounted();
     syncNavigationScrollbarInset();
@@ -1129,7 +1007,7 @@ export function createTwoColumnLayoutController(
       if (config.autoHideHeader !== undefined) autoHideHeader = config.autoHideHeader;
       if (config.enabled !== undefined) {
         enabled = config.enabled;
-        if (!enabled) filtersCollapsed = false;
+        if (!enabled) filtersCollapsed = revealedForGuide = false;
       }
       return sync();
     },

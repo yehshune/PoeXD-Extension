@@ -13,8 +13,8 @@ import {
   TRADE_ITEM_MOD_FIELDS,
   unwrapItemMarkup,
 } from '../trade-item-mods';
-import { isRecord } from './guards';
-import type { CraftAffix } from './types';
+import { isRecord } from '../is-record';
+import type { CraftAffix, RollRange } from './types';
 
 const MAX_LINE_LENGTH = 300;
 /** 第 1 組是可能的負號；只有在行首或空白、括號後才算負號，`7-14` 的 `-` 是範圍 */
@@ -31,13 +31,10 @@ export interface SourceLine {
   value: number;
   valueless?: boolean;
   tier?: number;
+  /** 只由一條詞綴的一個數值構成時，該階的數值範圍（絕對值） */
+  rollRange?: RollRange;
   /** 詞綴位置（讀自 `mods[].tier` 的 `P` / `S`）；讀不到時省略 */
   affix?: CraftAffix;
-}
-
-interface MagnitudeRange {
-  lo: number;
-  hi: number;
 }
 
 interface ParsedNumber {
@@ -58,8 +55,8 @@ function numbersOf(text: string): ParsedNumber[] {
 }
 
 /** 彙整各 mod 同位置的 `magnitudes` 絕對值區間（多條同 stat 詞綴相加），用來避開詞綴裡的固定常數 */
-function magnitudeSlotsOf(mods: readonly unknown[]): MagnitudeRange[] {
-  const slots: MagnitudeRange[] = [];
+function magnitudeSlotsOf(mods: readonly unknown[]): RollRange[] {
+  const slots: RollRange[] = [];
   for (const entry of mods) {
     if (!isRecord(entry) || !Array.isArray(entry.magnitudes)) continue;
     entry.magnitudes.forEach((range, index) => {
@@ -79,7 +76,7 @@ function magnitudeSlotsOf(mods: readonly unknown[]): MagnitudeRange[] {
 /** 當文字中的數字多於實際浮動欄位數（例如 `per 10 Intelligence`、`within 6 metres`）時，挑出落在數值區間的數字 */
 function pickRolledNumbers(
   numbers: readonly ParsedNumber[],
-  slots: readonly MagnitudeRange[],
+  slots: readonly RollRange[],
 ): ParsedNumber[] {
   if (slots.length === 0 || numbers.length <= slots.length) return [...numbers];
   const remaining = [...numbers];
@@ -141,6 +138,12 @@ function bestTier(mods: readonly unknown[]): number | undefined {
   return tiers.length > 0 ? Math.min(...tiers) : undefined;
 }
 
+function rollRangeOf(mods: readonly unknown[]): RollRange | undefined {
+  if (mods.length !== 1) return undefined;
+  const slots = magnitudeSlotsOf(mods);
+  return slots.length === 1 ? slots[0] : undefined;
+}
+
 function readStructuredLine(
   entry: Record<string, unknown>,
   fieldCategory: string,
@@ -154,6 +157,7 @@ function readStructuredLine(
   const parsed = parseValueOf(text, mods);
   const tier = bestTier(mods);
   const affix = affixOf(mods);
+  const rollRange = rollRangeOf(mods);
   return {
     category: resolveEntryCategory(entry, fieldCategory),
     text,
@@ -163,6 +167,7 @@ function readStructuredLine(
     ...(parsed.valueless ? { valueless: true } : {}),
     ...(tier !== undefined ? { tier } : {}),
     ...(affix ? { affix } : {}),
+    ...(rollRange ? { rollRange } : {}),
   };
 }
 

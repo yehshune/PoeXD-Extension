@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
-import { Check, Plus, Search, X } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
+import { Plus, Search } from '@lucide/vue';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { t } from '@/utils/i18n';
@@ -12,10 +11,13 @@ import {
   getCatalogGroupLabel,
   getFilterShortcutCatalog,
   type FilterCatalogField,
-  type FilterFieldKind,
 } from '@/utils/filter-shortcut-catalog';
 import { resolveShortcutIcon } from '@/utils/filter-shortcut-icons';
-import { filterShortcutKey, type FilterShortcutDefinition } from '@/utils/filter-shortcuts';
+import {
+  COMMON_FILTER_SHORTCUT_FIELDS,
+  filterShortcutKey,
+  type FilterShortcutDefinition,
+} from '@/utils/filter-shortcuts';
 
 const { gameVersion, existing } = defineProps<{
   gameVersion: PoeVersion;
@@ -24,8 +26,6 @@ const { gameVersion, existing } = defineProps<{
 
 const emit = defineEmits<{
   addField: [field: FilterCatalogField];
-  selectExisting: [key: string];
-  removeField: [key: string];
 }>();
 
 const searchText = shallowRef('');
@@ -33,168 +33,120 @@ const catalog = computed(() => getFilterShortcutCatalog(gameVersion));
 
 const existingKeySet = computed(() => new Set(existing.map((item) => filterShortcutKey(item))));
 
-const kindLabel = (kind: FilterFieldKind): string => {
-  if (kind === 'numeric') return t('filterShortcuts.editor.kindNumeric');
-  if (kind === 'boolean') return t('filterShortcuts.editor.kindBoolean');
-  return t('filterShortcuts.editor.kindOption');
+interface FieldGroup {
+  readonly id: string;
+  readonly label: string;
+  readonly fields: ReadonlyArray<ReturnType<typeof toFieldItem>>;
+}
+
+const COMMON_GROUP_ID = 'common';
+/** 打開面板前就已加入的欄位；之後加入的留在原位，連點才不會誤加遞補上來的下一項 */
+const initiallyAddedKeys = new Set(existing.map((item) => filterShortcutKey(item)));
+
+const toFieldItem = (field: FilterCatalogField) => {
+  const key = catalogFieldKey(field.group, field.field);
+  return {
+    field,
+    key,
+    fieldLabel: getCatalogFieldLabel(field.field, gameVersion),
+    added: existingKeySet.value.has(key),
+    iconUrl: resolveShortcutIcon(field.field, undefined, gameVersion)?.url ?? null,
+  };
 };
 
-const filteredGroups = computed(() => {
+/** 打開面板時尚未加入的常用欄位排在最前面；搜尋時只列符合的官方群組，避免同一欄位出現兩次。 */
+const commonGroup = computed<FieldGroup>(() => {
+  const fields = catalog.value.groups.flatMap((group) => group.fields);
+  return {
+    id: COMMON_GROUP_ID,
+    label: t('filterShortcuts.edit.common'),
+    fields: COMMON_FILTER_SHORTCUT_FIELDS.flatMap((id) => {
+      const field = fields.find((candidate) => candidate.field === id);
+      return field ? [toFieldItem(field)] : [];
+    }).filter((item) => !initiallyAddedKeys.has(item.key)),
+  };
+});
+
+const visibleGroups = computed<FieldGroup[]>(() => {
   const keyword = searchText.value.trim().toLowerCase();
-  return catalog.value.groups
-    .map((group) => {
-      const groupLabel = getCatalogGroupLabel(group.id, gameVersion);
-      const fields = group.fields
-        .map((field) => {
-          const fieldLabel = getCatalogFieldLabel(field.field, gameVersion);
-          const key = catalogFieldKey(field.group, field.field);
-          return {
-            field,
-            fieldLabel,
-            key,
-            added: existingKeySet.value.has(key),
-            iconUrl: resolveShortcutIcon(field.field, undefined, gameVersion)?.url ?? null,
-          };
-        })
-        .filter((item) => {
-          if (!keyword) return true;
-          return (
-            item.fieldLabel.toLowerCase().includes(keyword) ||
-            item.field.field.toLowerCase().includes(keyword) ||
-            groupLabel.toLowerCase().includes(keyword)
-          );
-        });
-      return { id: group.id, label: groupLabel, fields };
-    })
-    .filter((group) => group.fields.length > 0);
+  const official = catalog.value.groups.map((group): FieldGroup => {
+    const label = getCatalogGroupLabel(group.id, gameVersion);
+    const fields = group.fields
+      .map(toFieldItem)
+      .filter((item) =>
+        [item.fieldLabel, item.field.field, label].some((text) =>
+          text.toLowerCase().includes(keyword),
+        ),
+      );
+    return { id: group.id, label, fields };
+  });
+  return (keyword ? official : [commonGroup.value, ...official]).filter(
+    (group) => group.fields.length > 0,
+  );
 });
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col" data-testid="shortcut-field-browser">
-    <div
-      class="flex shrink-0 flex-col gap-[var(--pxd-space-md)] border-b border-border bg-background px-[var(--pxd-pane-padding)] py-[var(--pxd-space-lg)]"
-    >
-      <h4 class="m-0 text-[length:var(--pxd-font-heading)] font-medium text-foreground">
-        {{ t('filterShortcuts.settings.addTitle') }}
-      </h4>
-      <div class="relative">
-        <Search
-          class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-          :stroke-width="1.5"
-        />
-        <Input
-          v-model="searchText"
-          size="sm"
-          class="pl-8"
-          :placeholder="t('filterShortcuts.editor.fieldSearchPlaceholder')"
-          data-testid="shortcut-browser-search"
-        />
-      </div>
+    <div class="relative shrink-0 border-b border-border p-[var(--pxd-space-md)]">
+      <Search
+        class="pointer-events-none absolute top-1/2 left-[calc(var(--pxd-space-md)+8px)] size-4 -translate-y-1/2 text-muted-foreground"
+        :stroke-width="1.5"
+      />
+      <Input
+        v-model="searchText"
+        size="sm"
+        class="pl-8"
+        :placeholder="t('filterShortcuts.editor.fieldSearchPlaceholder')"
+        :aria-label="t('filterShortcuts.editor.fieldSearchPlaceholder')"
+        data-testid="shortcut-browser-search"
+      />
     </div>
 
-    <ScrollArea class="min-h-0 flex-1" viewport-class="p-[var(--pxd-pane-padding)]">
-      <div
-        v-if="filteredGroups.length === 0"
-        class="border border-dashed border-border bg-muted/20 px-[var(--pxd-pane-padding)] py-[var(--pxd-space-xl)] text-center text-[length:var(--pxd-font-caption)] text-muted-foreground"
+    <ScrollArea class="min-h-0 flex-1" viewport-class="p-[var(--pxd-space-sm)]">
+      <p
+        v-if="visibleGroups.length === 0"
+        class="m-0 px-[var(--pxd-space-md)] py-[var(--pxd-space-xl)] text-center text-[length:var(--pxd-font-caption)] text-muted-foreground"
       >
         {{ t('filterShortcuts.editor.fieldNoMatch') }}
-      </div>
+      </p>
 
-      <div v-else class="flex flex-col gap-[var(--pxd-space-xl)]">
-        <section
-          v-for="group in filteredGroups"
-          :key="group.id"
-          class="flex flex-col gap-[var(--pxd-space-md)]"
+      <section v-for="group in visibleGroups" :key="group.id" :data-field-group="group.id">
+        <h5
+          class="m-0 px-[var(--pxd-space-md)] pt-[var(--pxd-space-lg)] pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-normal text-muted-foreground"
         >
-          <h5
-            class="m-0 border-b border-border/60 pb-1 text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground"
-          >
-            {{ group.label }}
-          </h5>
-          <div class="grid grid-cols-2 gap-[var(--pxd-space-md)]">
-            <div
-              v-for="item in group.fields"
-              :key="item.key"
-              class="group flex items-center gap-2 border px-2.5 py-2 transition-colors"
-              :class="
-                item.added
-                  ? 'border-primary/45 bg-primary/8 text-foreground hover:bg-primary/14'
-                  : 'border-border bg-card text-foreground hover:border-border/80 hover:bg-accent/50'
-              "
-            >
-              <button
-                type="button"
-                class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
-                :data-testid="`shortcut-browse-field-${item.field.field}`"
-                @click="
-                  item.added ? emit('selectExisting', item.key) : emit('addField', item.field)
-                "
-              >
-                <span
-                  class="flex size-8 shrink-0 items-center justify-center border border-border/70 bg-muted/40"
-                >
-                  <img
-                    v-if="item.iconUrl"
-                    :src="item.iconUrl"
-                    alt=""
-                    class="size-6 object-contain"
-                    loading="lazy"
-                  />
-                  <span
-                    v-else
-                    class="whitespace-nowrap text-[length:var(--pxd-font-micro)] leading-none text-muted-foreground"
-                  >
-                    {{ item.fieldLabel.slice(0, 2) }}
-                  </span>
-                </span>
-
-                <span class="min-w-0 flex-1">
-                  <span
-                    class="block truncate text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
-                  >
-                    {{ item.fieldLabel }}
-                  </span>
-                  <span
-                    class="mt-0.5 block text-[length:var(--pxd-font-micro)] text-muted-foreground"
-                  >
-                    {{ kindLabel(item.field.kind) }}
-                  </span>
-                </span>
-
-                <span
-                  v-if="!item.added"
-                  class="flex size-6 shrink-0 items-center justify-center text-muted-foreground transition-colors group-hover:text-foreground"
-                >
-                  <Plus class="size-4" :stroke-width="1.5" aria-hidden="true" />
-                </span>
-              </button>
-
-              <div
-                v-if="item.added"
-                class="relative flex size-6 shrink-0 items-center justify-center"
-              >
-                <Check
-                  class="pointer-events-none size-4 text-primary transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
-                  :stroke-width="1.5"
-                  :aria-label="t('filterShortcuts.editor.fieldAdded')"
-                />
-                <Button
-                  type="button"
-                  variant="ghost-destructive"
-                  size="icon-sm"
-                  class="pointer-events-none absolute inset-0 size-6 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
-                  :title="t('filterShortcuts.settings.removeField')"
-                  :aria-label="t('filterShortcuts.settings.removeField')"
-                  @click.stop="emit('removeField', item.key)"
-                >
-                  <X class="size-3.5" :stroke-width="1.5" />
-                </Button>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
+          {{ group.label }}
+        </h5>
+        <button
+          v-for="item in group.fields"
+          :key="item.key"
+          type="button"
+          class="flex h-[var(--control-height-default,32px)] w-full cursor-pointer items-center gap-[var(--pxd-space-md)] px-[var(--pxd-space-md)] text-left text-[length:var(--pxd-font-secondary)] text-foreground transition-colors hover:bg-accent/50 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default disabled:bg-transparent disabled:text-muted-foreground"
+          :disabled="item.added"
+          :data-testid="`shortcut-browse-field-${item.field.field}`"
+          @click="emit('addField', item.field)"
+        >
+          <span class="flex size-5 shrink-0 items-center justify-center">
+            <img
+              v-if="item.iconUrl"
+              :src="item.iconUrl"
+              alt=""
+              class="size-5 object-contain"
+              loading="lazy"
+            />
+          </span>
+          <span class="min-w-0 flex-1 truncate">{{ item.fieldLabel }}</span>
+          <span v-if="item.added" class="shrink-0 text-[length:var(--pxd-font-micro)]">
+            {{ t('filterShortcuts.editor.fieldAdded') }}
+          </span>
+          <Plus
+            v-else
+            class="size-4 shrink-0 text-muted-foreground"
+            :stroke-width="1.5"
+            aria-hidden="true"
+          />
+        </button>
+      </section>
     </ScrollArea>
   </div>
 </template>

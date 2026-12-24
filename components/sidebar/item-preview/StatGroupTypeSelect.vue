@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/select';
 import { STAT_GROUP_TYPE_LABELS } from '@/components/injected/criteria-overlay-labels';
 import { isStatGroupType, type StatGroupType } from '@/utils/trade-query-tuning';
+import { useNestedMenu } from '../stat-domain/useNestedMenu';
 import { PREVIEW_COMPACT_SELECT_CLASS } from './preview-classes';
 
 /**
@@ -28,6 +29,8 @@ const {
 
 const emit = defineEmits<{ select: [type: StatGroupType] }>();
 
+const onMenuOpenChange = useNestedMenu();
+
 const labelOf = (groupType: string) => STAT_GROUP_TYPE_LABELS[groupType] ?? groupType;
 
 function onSelect(value: unknown): void {
@@ -39,7 +42,12 @@ function onSelect(value: unknown): void {
 </script>
 
 <template>
-  <Select :model-value="type" :disabled="disabled" @update:model-value="onSelect">
+  <Select
+    :model-value="type"
+    :disabled="disabled"
+    @update:open="onMenuOpenChange"
+    @update:model-value="onSelect"
+  >
     <SelectTrigger
       size="sm"
       :class="[PREVIEW_COMPACT_SELECT_CLASS, 'font-semibold']"

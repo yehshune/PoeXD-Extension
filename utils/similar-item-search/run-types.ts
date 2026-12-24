@@ -71,7 +71,14 @@ export interface CandidateEvaluator {
 
 export type TransportOutcome<T> =
   | { ok: true; data: T }
-  | { ok: false; rateLimited: boolean; error: string; status?: number };
+  | {
+      ok: false;
+      rateLimited: boolean;
+      error: string;
+      status?: number;
+      /** 被限速時，大約幾秒後可以再試 */
+      retryAfterSeconds?: number;
+    };
 
 export interface SimilarSearchResponse {
   id: string;
@@ -164,7 +171,7 @@ export interface SimilarPriceProbe {
 }
 
 /** 供「深入搜尋（Search Deeper）」承接的執行狀態，不重複 fetch 已取過的物品 */
-/** 嚴格搜尋的官方結果清單（最多 100 筆 ID）與條件摘要，深入時可直接往後取 */
+/** 嚴格搜尋的官方結果清單（官方一次只回一部分 ID）與條件摘要，深入時可直接往後取 */
 export interface SimilarStrictResult {
   id: string;
   result: string[];
@@ -200,7 +207,7 @@ export interface SimilarRunContinuation {
  * - `enough`：已完成該階段策略並取得足夠結果
  * - `search-limit`：用完本次搜尋上限
  * - `exhausted`：沒有可以再放寬或深入探測的條件
- * - `rate-limited`：官方回 429
+ * - `rate-limited`：官方回 429，或已知要等太久而沒有送出
  * - `aborted`：使用者停止、開始官方搜尋或關閉面板
  * - `error`：其他請求失敗
  */

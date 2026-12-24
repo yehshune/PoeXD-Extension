@@ -5,6 +5,7 @@ import type { ResultEnhancementPipeline } from '@/entrypoints/content/logic/resu
 import type { ContentPageRuntimeDeps } from '@/entrypoints/content/logic/runtime';
 import type { TwoColumnLayoutController } from '@/entrypoints/content/logic/two-column-layout';
 import { DEFAULT_PREFERENCES, type Preferences, type PreferencesModule } from '@/utils/preferences';
+import { createPageFeatureHealth } from '@/utils/page-feature-health';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 
 export function createDeferred<T = void>() {
@@ -158,12 +159,15 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     getHostname: vi.fn(() => 'www.pathofexile.com'),
     getTradeLeague: vi.fn(() => 'Keepers'),
     installSimilarSearch: vi.fn(() => () => order.push('cleanup:similarSearch')),
+    installTwoColumnHint: vi.fn(() => () => order.push('cleanup:twoColumnHint')),
     mountResultBoardQuickFilterHost: vi.fn(() => ({
       syncAppearance: vi.fn(),
       close: vi.fn(),
       dispose: vi.fn(() => order.push('cleanup:resultBoardQuickFilter')),
     })),
     installSaleHistoryCapture: vi.fn(() => () => {}),
+    pageFeatureHealth: createPageFeatureHealth(),
+    startOfficialAnchorMonitor: vi.fn(() => ({ check: vi.fn(), stop: vi.fn() })),
     mountFilterShortcutHost: vi.fn(() => ({
       sync: vi.fn(),
       syncPreferences: vi.fn(),
@@ -182,6 +186,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     injectApiInterceptor: vi.fn(async () => {
       order.push('inject:interceptor');
     }),
+    observeOfficialSearchQuota: () => () => {},
     startPoeEventBuffer: vi.fn(() => {
       order.push('start:earlyBuffer');
       return earlyBufferRelease;
@@ -205,6 +210,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     }),
     rememberPageLoadPreferences: vi.fn(),
     setActiveDisplayLocalePreference: vi.fn(() => 'en' as const),
+    isAffixLexiconReady: vi.fn(() => true),
     ensureAffixLexiconLoaded: vi.fn(async () => {
       order.push('load:affixLexicon');
     }),
@@ -216,6 +222,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
       order.push('prewarm:affixSelector');
     }),
     connectSearchObservationSession: vi.fn(async () => searchSessionCleanup),
+    installSearchPageTitle: vi.fn(() => () => {}),
     watchTradePageMode: vi.fn((cb) => {
       cb('search');
       return pageModeCleanup;
@@ -227,6 +234,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     notifyTradePageOpened: vi.fn(),
     initHotkeysAndTildeListeners: vi.fn(() => hotkeysCleanup),
     installNumberInputWheelGuard: vi.fn(() => () => undefined),
+    installResultScrollAnchorGuard: vi.fn(() => () => undefined),
     syncSmartSearchEnabled: vi.fn(),
     whenTradePageReady: vi.fn((onReady) => {
       tradePageReadyTrigger = onReady;

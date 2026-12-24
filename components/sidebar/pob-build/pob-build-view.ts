@@ -23,9 +23,13 @@ import {
 import type { ModLineTranslator } from '@/utils/pob-mod-translator';
 import type { StatMatcher } from '@/utils/pob-stat-matcher';
 import type { PoeVersion } from '@/utils/trade-context';
+import type { TradePrice } from '@/utils/trade-price-filter';
+import { fixedSlotSize } from './pob-gear-layout';
 
 export interface ShoppingRow extends ShoppingEntry {
   done: boolean;
+  /** 搜尋條件的基底名稱（顯示語系）；條件沒有指定基底時省略 */
+  baseLabel?: string;
   /** 物品圖片（官方 CDN）；對照表沒有時省略 */
   icon?: string;
   /** 圖片的背包格數（畫孔洞用） */
@@ -53,6 +57,8 @@ export interface ShoppingRow extends ShoppingEntry {
   gemQualityMin?: number;
   /** PoE 2 寶石實際帶入的插槽數下限 */
   gemSocketsMin?: number;
+  /** 帶入搜尋的直購價條件；不限時省略 */
+  price?: TradePrice;
   /** 使用者調整過這一項的搜尋條件，或存回了市集搜尋 */
   searchCustomized: boolean;
   /** 目前已儲存的條件調整（供 Popover 建立暫存草稿使用） */
@@ -225,7 +231,8 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
     if (!image) return {};
     return {
       icon: image.url,
-      iconSize: { width: image.width, height: image.height },
+      // 傳奇的尺寸要靠底材補，PoB 的底材名稱可能不在圖片資料裡；部位固定的不必依賴它
+      iconSize: fixedSlotSize(entry.slot) ?? { width: image.width, height: image.height },
       ...(image.layers ? { iconLayers: image.layers } : {}),
       ...(image.foulborn ? { iconFoulborn: true } : {}),
     };
@@ -363,9 +370,13 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
   const toRow = (session: Session, entry: ShoppingEntry, sockets: SocketLookup): ShoppingRow => {
     const selection = session.searchSelections[entry.key];
     const resolved = resolveEntrySearch(entry, selection, session.searchDefaults);
+    const baseType = resolved.query?.type;
     return {
       ...entry,
       ...resolved,
+      ...(typeof baseType === 'string' && baseType.trim()
+        ? { baseLabel: displayName(baseType.trim()) }
+        : {}),
       label:
         entry.visceraBundle || entry.visceraPart
           ? t('pobBuild.viscera.bundle')

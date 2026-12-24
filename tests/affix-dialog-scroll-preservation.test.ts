@@ -38,8 +38,8 @@ vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
 vi.mock('@/components/sidebar/SettingsPane.vue', () => ({
   default: { name: 'SettingsPane', template: '<div data-test="settings-pane"></div>' },
 }));
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
-  default: { name: 'ToolsPane', template: '<div data-test="tools-pane"></div>' },
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
+  default: { name: 'FeatureGuidePane', template: '<div data-test="tools-pane"></div>' },
 }));
 
 (globalThis as any).chrome = {
@@ -58,7 +58,7 @@ vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
   },
 };
 
-describe('Affix & Type Dialog Host Scroll Preservation & Restoration', () => {
+describe('Affix Panel & Type Dialog Host Scroll Preservation & Restoration', () => {
   let app: any = null;
   let host: HTMLElement | null = null;
   let portalRoot: HTMLElement | null = null;
@@ -94,7 +94,7 @@ describe('Affix & Type Dialog Host Scroll Preservation & Restoration', () => {
     vi.restoreAllMocks();
   });
 
-  it('1. preserves and restores host scroll position when Affix Modal opens and closes', async () => {
+  it('1. leaves the page scroll alone when only the affix panel opens and closes', async () => {
     app = createApp(Sidebar, { portalTarget: portalRoot });
     app.mount(host!);
     await nextTick();
@@ -107,24 +107,14 @@ describe('Affix & Type Dialog Host Scroll Preservation & Restoration', () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
     await nextTick();
 
-    // Simulate something (browser or internal event) resetting scroll while modal is active
-    mockScrollY = 0;
-
-    // Close Affix Modal
+    // The page stays usable next to the panel, so the user may scroll it
+    mockScrollY = 400;
     dispatchPoeEvent('poexd-close-affix-modal');
     await nextTick();
-
-    // Fast-forward microtasks and timeouts
     await new Promise((resolve) => setTimeout(resolve, 60));
 
-    expect(window.scrollTo).toHaveBeenCalledWith(
-      expect.objectContaining({
-        top: 1250,
-        left: 0,
-        behavior: 'instant',
-      }),
-    );
-    expect(window.scrollY).toBe(1250);
+    expect(window.scrollTo).not.toHaveBeenCalled();
+    expect(window.scrollY).toBe(400);
   });
 
   it('2. preserves initial scroll across nested type dialog and restores on final modal close', async () => {

@@ -3,10 +3,8 @@ import {
   DEFAULT_ACTION_POPUP,
   registerActionSidebarToggle,
   resolveActionPopupForUrl,
-  toggleSidebarCollapsedForVersion,
   type ActionApiLike,
   type ActionRuntimeApiLike,
-  type ActionSidebarStorage,
   type ActionTabLike,
   type ActionTabsApiLike,
 } from '@/utils/action-sidebar-toggle';
@@ -31,9 +29,8 @@ function createListenerRegistry<T extends (...args: any[]) => void>() {
 
 function createHarness(
   initialTabs: ActionTabLike[] = [],
-  initialStorage: Record<string, any> = {},
+  sendToggle: (tabId: number) => Promise<void> | void = vi.fn(async () => {}),
 ) {
-  const store: Record<string, any> = { ...initialStorage };
   const tabMap = new Map<number, ActionTabLike>();
   for (const t of initialTabs) {
     if (t.id !== undefined) tabMap.set(t.id, t);
@@ -52,8 +49,11 @@ function createHarness(
 
   const setPopup = vi.fn(async (_details: { tabId?: number; popup: string }) => {});
 
+  const openPopup = vi.fn(async () => {});
+
   const action: ActionApiLike = {
     setPopup,
+    openPopup,
     onClicked,
   };
 
@@ -66,31 +66,18 @@ function createHarness(
     onReplaced,
   };
 
-  const storage: ActionSidebarStorage = {
-    get: vi.fn(async (keys: string | string[]) => {
-      const list = typeof keys === 'string' ? [keys] : keys;
-      const out: Record<string, any> = {};
-      for (const k of list) {
-        if (k in store) out[k] = store[k];
-      }
-      return out;
-    }),
-    set: vi.fn(async (items: Record<string, any>) => {
-      Object.assign(store, items);
-    }),
-  };
-
   const runtime: ActionRuntimeApiLike = {
     onInstalled,
     onStartup,
   };
 
-  const cleanup = registerActionSidebarToggle({ action, tabs, storage, runtime });
+  const cleanup = registerActionSidebarToggle({ action, tabs, runtime, sendToggle });
 
   return {
-    store,
     tabMap,
     setPopup,
+    openPopup,
+    sendToggle,
     onClicked,
     onCreated,
     onUpdated,
@@ -98,7 +85,6 @@ function createHarness(
     onReplaced,
     onInstalled,
     onStartup,
-    storage,
     cleanup,
   };
 }
@@ -176,107 +162,74 @@ describe('Action Sidebar Toggle', () => {
     expect(h.setPopup).toHaveBeenCalledWith({ tabId: 6, popup: '' });
   });
 
-  it('toggles versioned sidebar collapsed state when clicking extension icon on trade tabs', async () => {
-    const h = createHarness([], { isCollapsed: false });
+  it('sends sidebar toggle only to the clicked trade tab', async () => {
+    const sendToggle = vi.fn(async () => {});
+    const h = createHarness([], sendToggle);
 
-    // Default collapsed=true for poe2 (no poe2 key, falls back to legacy isCollapsed=false)
     h.onClicked.emit({ id: 10, url: 'https://www.pathofexile.com/trade2/search/poe2' });
-    await flush();
-    expect(h.store.isCollapsed_poe2).toBe(true);
-
-    // Click again -> expands (false)
-    h.onClicked.emit({ id: 10, url: 'https://www.pathofexile.com/trade2/search/poe2' });
-    await flush();
-    expect(h.store.isCollapsed_poe2).toBe(false);
-
-    // PoE 1 has its own independent key
     h.onClicked.emit({ id: 11, url: 'https://www.pathofexile.com/trade/search/Standard' });
     await flush();
-    expect(h.store.isCollapsed_poe1).toBe(true);
-    expect(h.store.isCollapsed_poe2).toBe(false);
+
+    expect(sendToggle).toHaveBeenCalledTimes(2);
+    expect(sendToggle).toHaveBeenNthCalledWith(1, 10);
+    expect(sendToggle).toHaveBeenNthCalledWith(2, 11);
   });
 
-  it('serializes rapid consecutive clicks so no toggle is lost', async () => {
-    let pendingGet: (() => void) | null = null;
-    const store: Record<string, any> = { isCollapsed_poe2: true };
-    const storage: ActionSidebarStorage = {
-      get: vi.fn(
-        () =>
-          new Promise<Record<string, any>>((resolve) => {
-            if (!pendingGet) {
-              pendingGet = () => resolve({ ...store });
-            } else {
-              resolve({ ...store });
-            }
-          }),
-      ),
-      set: vi.fn(async (items: Record<string, any>) => {
-        Object.assign(store, items);
-      }),
-    };
-
-    const h = createHarness([], {});
-    h.cleanup();
-
-    const onClicked = createListenerRegistry<(tab: ActionTabLike) => void>();
-    const onCreated = createListenerRegistry<(tab: ActionTabLike) => void>();
-    const onUpdated = createListenerRegistry<any>();
-    const onActivated = createListenerRegistry<any>();
-
-    const cleanup = registerActionSidebarToggle({
-      action: { setPopup: vi.fn(), onClicked },
-      tabs: {
-        get: vi.fn(),
-        query: vi.fn(async () => []),
-        onCreated,
-        onUpdated,
-        onActivated,
-      },
-      storage,
+  it('ignores clicks without a tab id and falls back to the popup when the tab has no content script', async () => {
+    const sendToggle = vi.fn(async () => {
+      throw new Error('Could not establish connection. Receiving end does not exist.');
     });
-
-    onClicked.emit({ id: 1, url: 'https://www.pathofexile.com/trade2' });
-    onClicked.emit({ id: 1, url: 'https://www.pathofexile.com/trade2' });
+    const h = createHarness([], sendToggle);
     await flush();
-    // Only first storage.get should have been called while waiting
-    expect(storage.get).toHaveBeenCalledTimes(1);
+    h.setPopup.mockClear();
 
-    pendingGet!();
-    await flush();
-    await flush();
+    h.onClicked.emit({ url: 'https://www.pathofexile.com/trade2/search/poe2' });
+    expect(sendToggle).not.toHaveBeenCalled();
 
-    expect(storage.get).toHaveBeenCalledTimes(2);
-    expect(store.isCollapsed_poe2).toBe(true);
-    cleanup();
+    h.onClicked.emit({ id: 12, url: 'https://www.pathofexile.com/trade2/search/poe2' });
+    await flush();
+    expect(sendToggle).toHaveBeenCalledWith(12);
+    expect(h.setPopup).toHaveBeenCalledWith({ tabId: 12, popup: DEFAULT_ACTION_POPUP });
+    expect(h.openPopup).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the sidebar toggle when PoeXD is loaded but has not answered yet', async () => {
+    const sendToggle = vi.fn(async () => {
+      throw new Error('No response');
+    });
+    const h = createHarness([], sendToggle);
+    await flush();
+    h.setPopup.mockClear();
+
+    h.onClicked.emit({ id: 14, url: 'https://www.pathofexile.com/trade2/search/poe2' });
+    await flush();
+    expect(h.setPopup).not.toHaveBeenCalled();
+    expect(h.openPopup).not.toHaveBeenCalled();
+  });
+
+  it('does not open the popup when the sidebar toggle reaches the tab', async () => {
+    const h = createHarness([]);
+    await flush();
+    h.setPopup.mockClear();
+
+    h.onClicked.emit({ id: 13, url: 'https://www.pathofexile.com/trade2/search/poe2' });
+    await flush();
+    expect(h.sendToggle).toHaveBeenCalledWith(13);
+    expect(h.setPopup).not.toHaveBeenCalled();
+    expect(h.openPopup).not.toHaveBeenCalled();
   });
 
   it('does not toggle sidebar when clicked on non-trade tab and restores popup', async () => {
-    const h = createHarness([], { isCollapsed_poe1: true, isCollapsed_poe2: true });
+    const sendToggle = vi.fn(async () => {});
+    const h = createHarness([], sendToggle);
     await flush();
     h.setPopup.mockClear();
 
     h.onClicked.emit({ id: 99, url: 'https://www.pathofexile.com/forum' });
     await flush();
 
-    expect(h.store.isCollapsed_poe1).toBe(true);
-    expect(h.store.isCollapsed_poe2).toBe(true);
+    expect(sendToggle).not.toHaveBeenCalled();
     expect(h.setPopup).toHaveBeenCalledWith({ tabId: 99, popup: DEFAULT_ACTION_POPUP });
-  });
-
-  it('toggleSidebarCollapsedForVersion defaults to collapsed=true when storage is empty', async () => {
-    const store: Record<string, any> = {};
-    const storage: ActionSidebarStorage = {
-      get: async () => ({ ...store }),
-      set: async (items) => {
-        Object.assign(store, items);
-      },
-    };
-
-    expect(await toggleSidebarCollapsedForVersion('poe2', storage)).toBe(false);
-    expect(store.isCollapsed_poe2).toBe(false);
-
-    expect(await toggleSidebarCollapsedForVersion('poe2', storage)).toBe(true);
-    expect(store.isCollapsed_poe2).toBe(true);
   });
 
   it('removes all registered listeners on cleanup', () => {

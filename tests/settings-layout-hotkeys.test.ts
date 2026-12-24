@@ -48,7 +48,7 @@ describe('PageWidthSettings', () => {
 });
 
 describe('SearchHotkeysSettings', () => {
-  it('clears the other hotkey bound to the same keys, including Quick Open', async () => {
+  it('clears the other hotkey bound to the same keys', async () => {
     const onUpdate = vi.fn();
     const toasts = vi.fn();
     const stopToasts = listenPoeEvent('poexd-toast', toasts);
@@ -57,8 +57,7 @@ describe('SearchHotkeysSettings', () => {
         enableHotkeys: true,
         hotkeyFocus: '/',
         hotkeyClear: '\\',
-        hotkeyQuickOpen: 'Ctrl+k',
-        hotkeyToggleSidebar: '',
+        hotkeyToggleSidebar: 'Alt+s',
         enableSearchTilde: true,
         enableFilterTilde: true,
         preferenceState: DEFAULT_PREFERENCES,
@@ -68,16 +67,16 @@ describe('SearchHotkeysSettings', () => {
     await nextTick();
     const inputs = container.querySelectorAll<HTMLInputElement>('input');
     const focusInput = [...inputs].find(
-      (input) => input.getAttribute('aria-label') === '聚焦搜尋欄快捷鍵',
+      (input) => input.getAttribute('aria-label') === '聚焦搜尋欄',
     )!;
     focusInput.focus();
     focusInput.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }),
+      new KeyboardEvent('keydown', { key: 's', altKey: true, bubbles: true }),
     );
     await nextTick();
-    expect(onUpdate).toHaveBeenCalledWith({ hotkeyFocus: 'Ctrl+k', hotkeyQuickOpen: '' });
+    expect(onUpdate).toHaveBeenCalledWith({ hotkeyFocus: 'Alt+s', hotkeyToggleSidebar: '' });
     expect(toasts).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('快速開啟快捷鍵') }),
+      expect.objectContaining({ message: expect.stringContaining('展開／收合側邊欄') }),
     );
     stopToasts();
   });

@@ -85,7 +85,7 @@ const checkSprite = (event: Event) => {
 <style scoped>
 .pxd-item--foulborn {
   filter: saturate(0.35) brightness(0.9) drop-shadow(0 0 1px oklch(0.62 0.26 305))
-    drop-shadow(0 0 3px oklch(0.55 0.25 300 / 0.8));
+    drop-shadow(0 0 3px oklch(0.55 0.25 300 / 0.8)) var(--pxd-item-glow,);
 }
 
 .pxd-item-sprite {

@@ -12,8 +12,12 @@ import type {
   TierLadder,
   WeaponModePreference,
 } from '@/utils/similar-item-search';
+import { isRare } from '@/utils/similar-item-search';
+import type { PoeVersion } from '@/utils/trade-context';
+import { translateItemName } from '@/utils/trade-stat-dictionary';
 import type { SimilarSessionPreferences } from './similar-search-host';
 import { HOME_BATCH_KEY } from './similar-search-store-presenter';
+import { isRecord } from '@/utils/is-record';
 
 export type SimilarSessionPhase = 'editing' | 'running' | 'done';
 
@@ -97,14 +101,25 @@ export const batchOfKey = (
 ): SimilarBatch | undefined =>
   key === HOME_BATCH_KEY ? undefined : batches.find((batch) => batch.key === key);
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-export function nameOf(item: unknown): string {
+/**
+ * 面板標題的來源物品名稱，用顯示語系書寫。`typeLine` 可能帶品質或魔法詞綴（`Superior …`），
+ * 整串查不到時改用基底名稱；基底也沒有翻譯才維持原文。
+ * 稀有物品的隨機名稱沒有翻譯，基底已翻譯時略過，避免中英混排。
+ */
+export function nameOf(item: unknown, version: PoeVersion): string {
   if (!isRecord(item)) return '';
-  return [item.name, item.typeLine]
-    .filter((part): part is string => typeof part === 'string' && part.length > 0)
-    .join(' ');
+  const textOf = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const typeLine = textOf(item.typeLine);
+  const baseType = textOf(item.baseType);
+  const translatedLine = translateItemName(typeLine, version);
+  const translatedBase = translateItemName(baseType, version);
+  const typeLabel =
+    translatedLine === typeLine && translatedBase !== baseType ? translatedBase : translatedLine;
+  const name = textOf(item.name);
+  const translatedName = translateItemName(name, version);
+  const isUntranslatedRareName =
+    isRare(item) && translatedName === name && typeLabel !== typeLine && typeLabel !== baseType;
+  return [isUntranslatedRareName ? '' : translatedName, typeLabel].filter(Boolean).join(' ');
 }
 
 /** 草稿目前的武器比較偏好：不比較時是 `none` */

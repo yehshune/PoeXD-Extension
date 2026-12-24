@@ -83,10 +83,8 @@ export interface SortModeOptionSpec {
   key: SortMode;
   label: string;
   shortLabel: string;
-  /** 排序下拉選單內使用的精簡標籤（省去重複的「覆寫」前綴，供 2 欄矩陣排版） */
+  /** 排序下拉選單內使用的精簡標籤（省去重複的「試算」前綴，供 2 欄矩陣排版） */
   menuLabel?: string;
-  /** 排序下拉選單內顯示的右欄補充（僅價格項顯示方向，數值項方向由分組標題統一標示） */
-  menuMeta?: string;
   meta?: string;
   group?: string;
   groupLabel?: string;
@@ -123,12 +121,11 @@ export const WEAPON_SORT_MODES: readonly SortMode[] = STAT_SORT_SPECS.filter(
   ([, group]) => group === 'weapon',
 ).map(([key]) => key);
 
-/** 排序選項轉為下拉選單項目（選單內改用精簡標籤與右欄補充） */
+/** 排序選項轉為下拉選單項目（選單內改用精簡標籤，方向寫在名稱或分組標題） */
 export function toSortMenuOption(opt: SortModeOptionSpec): ToolbarDropdownOptionState {
   return {
     key: opt.key,
     label: opt.menuLabel ?? opt.label,
-    meta: opt.menuMeta,
     group: opt.group,
     groupLabel: opt.groupLabel,
   };
@@ -156,8 +153,7 @@ export function getSortModeOptions(includeStatModes: boolean): SortModeOptionSpe
       key: 'price_asc',
       label: t('normalizer.sort.price_asc'),
       shortLabel: t('normalizer.sortShort.price_asc'),
-      menuLabel: t('normalizer.sortShort.price_asc'),
-      menuMeta: ascMeta,
+      menuLabel: t('normalizer.sortMenu.price_asc'),
       meta: ascMeta,
       group: 'general',
     },
@@ -165,8 +161,7 @@ export function getSortModeOptions(includeStatModes: boolean): SortModeOptionSpe
       key: 'price_desc',
       label: t('normalizer.sort.price_desc'),
       shortLabel: t('normalizer.sortShort.price_desc'),
-      menuLabel: t('normalizer.sortShort.price_desc'),
-      menuMeta: descMeta,
+      menuLabel: t('normalizer.sortMenu.price_desc'),
       meta: descMeta,
       group: 'general',
     },

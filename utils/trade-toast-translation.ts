@@ -10,6 +10,7 @@
  * - 釘選物品前往藏身處（`usePinnedItems.ts`）回報官方 API 錯誤時同步中文化。
  */
 import type { MarketTranslationLocale } from './market-translation';
+import { describeRateLimitedSearchState } from './search-state-rate-limit';
 import { queryTradeRoot } from './trade-page-dom';
 
 export interface TradeToastTranslateOptions {
@@ -244,7 +245,9 @@ function translateTextNode(
 ): void {
   const current = node.nodeValue;
   if (!current || !current.trim()) return;
-  const next = translateTradeApiMessage(current, locale, options);
+  const next =
+    describeRateLimitedSearchState(node.ownerDocument, current, locale, options.ui) ??
+    translateTradeApiMessage(current, locale, options);
   if (next !== current) {
     node.nodeValue = next;
   }

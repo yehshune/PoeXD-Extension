@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { useOfficialCategory } from './helpers/official-category';
 import { trackMountedApp } from './helpers/vue-test';
 import { ref, computed, nextTick, defineComponent, h, createApp } from 'vue';
 import fs from 'fs';
@@ -64,6 +65,8 @@ global.fetch = vi.fn().mockImplementation(async () => ({
 }));
 
 beforeEach(() => mockModsData(sampleModsData));
+
+useOfficialCategory('body-armour');
 
 describe('useFilterNavigation Composable (Unit Contracts)', () => {
   it('A. initial state has empty currentActiveCategory', () => {
@@ -373,6 +376,21 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
     nav.handleScroll();
 
     expect(nav.currentActiveCategory.value).toBe('一般');
+  });
+
+  it('C5. 清單內容改變後，目前大類改成畫面上的第一類，不留在已消失的大類', async () => {
+    const groupedAffixes = ref([{ label: '一般' }, { label: '塑界者' }]);
+    const nav = useFilterNavigation({ groupedAffixes, getCategoryLabel: (aff: string) => aff });
+    nav.scrollContainerRef.value = document.createElement('div');
+    nav.setCurrentActiveCategory('一般');
+
+    groupedAffixes.value = [{ label: '塑界者' }];
+    await nextTick();
+    expect(nav.currentActiveCategory.value).toBe('塑界者');
+
+    groupedAffixes.value = [];
+    await nextTick();
+    expect(nav.currentActiveCategory.value).toBe('');
   });
 
   it('D. handleScroll bottom: activates the last group label when scrolled to bottom', () => {

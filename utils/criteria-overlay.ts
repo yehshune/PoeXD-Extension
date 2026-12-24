@@ -7,6 +7,7 @@
  *
  * 本模組不碰 DOM、Vuex 或 chrome.*，所有輸入輸出皆為可序列化的純資料。
  */
+import { isRecord } from './is-record';
 
 const WEIGHTED_STAT_GROUP_TYPES = new Set(['weight', 'weight2']);
 
@@ -122,10 +123,6 @@ export interface CriteriaOverlayPart {
 // -------------------------------------------------------------
 // Normalization helpers
 // -------------------------------------------------------------
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || value === '';
@@ -287,7 +284,9 @@ export type OverlayTarget =
   | { kind: 'all' }
   | { kind: 'stats' }
   | { kind: 'stat-group'; index: number }
-  | { kind: 'section'; section: string }
+  /** 整個篩選區塊；`except` 為已經另外顯示、不隨區塊疊加的欄位 */
+  | { kind: 'section'; section: string; except?: readonly string[] }
+  | { kind: 'field'; section: string; field: string }
   | { kind: 'item' }
   | { kind: 'status' };
 
@@ -301,7 +300,13 @@ function overlayTargetKeys(criteria: OverlayCriteria, target: OverlayTarget) {
     case 'stat-group':
       return [statGroupPartKey(target.index)];
     case 'section':
-      return criteria.fields.filter((f) => f.section === target.section).map(fieldPartKey);
+      return criteria.fields
+        .filter((f) => f.section === target.section && !target.except?.includes(f.field))
+        .map(fieldPartKey);
+    case 'field':
+      return criteria.fields
+        .filter((f) => f.section === target.section && f.field === target.field)
+        .map(fieldPartKey);
     case 'item':
       return ['item'];
     case 'status':

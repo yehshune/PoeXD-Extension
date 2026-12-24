@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 物品結果列的灰色資訊行（釘選與看板共用）：以「 · 」串接片段，狀態片段依 tone 上色。
+ * 物品結果列的灰色資訊行：以「 · 」串接片段，狀態片段依 tone 上色。
  * 結尾可放額外的行內元素（例如「同賣家 ×N」）。
  */
 import { META_TONE_CLASSES, type MetaPart } from './result-meta';

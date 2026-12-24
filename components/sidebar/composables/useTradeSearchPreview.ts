@@ -26,7 +26,10 @@ import {
 } from '@/utils/criteria-overlay';
 import {
   areTradeQueriesEqual,
+  clearTradeStatBounds,
   cloneTradeQuery,
+  relaxTradeStatBounds,
+  setTradeFilterField,
   setTradeQueryStatus,
   setTradeStatFilterBound,
   setTradeStatFilterDisabled,
@@ -346,6 +349,7 @@ export function useSearchPreviewDraft(options: UseSearchPreviewDraftOptions) {
     return {
       ...base,
       criteria: criteriaFromTradeQuery(draftQuery.value),
+      meta: extractQueryMetadata(draftQuery.value, base.gameVersion),
     };
   });
 
@@ -419,6 +423,10 @@ export function useSearchPreviewDraft(options: UseSearchPreviewDraftOptions) {
     getModifiedQuery,
     consumeDraftForOverwrite,
     overlay,
+    relaxBounds: () => applyTune(relaxTradeStatBounds),
+    clearBounds: () => applyTune(clearTradeStatBounds),
+    setFilterField: (section: string, field: string, value: Record<string, unknown> | null) =>
+      applyTune((q) => setTradeFilterField(q, section, field, value)),
     setStatus: (status: string) => applyTune((q) => setTradeQueryStatus(q, status)),
     setStatGroupDisabled: (idx: number, disabled: boolean) =>
       applyTune((q) => setTradeStatGroupDisabled(q, idx, disabled)),

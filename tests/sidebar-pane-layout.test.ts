@@ -76,7 +76,7 @@ vi.mock('@/utils/bookmark-messaging', () => ({
 const historyPaneSource = readFileSync('components/sidebar/HistoryPane.vue', 'utf8');
 const bookmarkPaneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
 const settingsPaneSource = readFileSync('components/sidebar/SettingsPane.vue', 'utf8');
-const toolsPaneSource = readFileSync('components/sidebar/ToolsPane.vue', 'utf8');
+const featureGuidePaneSource = readFileSync('components/sidebar/FeatureGuidePane.vue', 'utf8');
 const sidebarSource = readFileSync('components/Sidebar.vue', 'utf8');
 const sidebarPaneSource = readFileSync('components/sidebar/layout/SidebarPane.vue', 'utf8');
 const mainCssSource = readFileSync('assets/main.css', 'utf8');
@@ -251,7 +251,7 @@ describe('Sidebar Header activeTabName and scroll ownership contract', () => {
     expect(sidebarSource).toContain('p-0');
   });
 
-  it('ensures BookmarkPane, SettingsPane, ToolsPane, and HistoryPane do not contain in-page titles', () => {
+  it('ensures BookmarkPane, SettingsPane, FeatureGuidePane, and HistoryPane do not contain in-page titles', () => {
     // HistoryPane
     expect(historyPaneSource).not.toContain('<h3 class="section-title">');
     expect(historyPaneSource).not.toContain('.section-title');
@@ -264,8 +264,8 @@ describe('Sidebar Header activeTabName and scroll ownership contract', () => {
     // SettingsPane
     expect(settingsPaneSource).not.toContain('系統設定');
 
-    // ToolsPane
-    expect(toolsPaneSource).not.toContain('工具與資訊');
+    // FeatureGuidePane
+    expect(featureGuidePaneSource).not.toContain('功能說明</');
   });
 });
 
@@ -458,7 +458,7 @@ describe('BookmarkPane SidebarPane integration and SortableJS contract', () => {
     expect(freshBookmarkSource).toContain('gap-[var(--pxd-space-sm)]');
     expect(freshBookmarkSource).toContain('pb-[var(--pxd-space-md)]');
     // "新建資料夾" button uses size="sm" without density geometry
-    expect(freshBookmarkSource).toContain('variant="default"');
+    expect(freshBookmarkSource).toContain('variant="outline"');
     expect(freshBookmarkSource).toContain('size="sm"');
     // "全部展開" button uses standard sm size without min-width override
     expect(freshBookmarkSource).not.toContain('min-w-[calc(72px');

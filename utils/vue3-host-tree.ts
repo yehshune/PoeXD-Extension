@@ -2,6 +2,7 @@
  * 官方 Vue 3 頁面（`poe-next` 的 `#trade` 與新版頁框 `pathofexile2.com` 的 `#app`）的
  * 元件樹走訪與 `static_` 查找共用工具（供 Main World 模組與市集漢化共用）。
  */
+import { isRecord } from './is-record';
 
 export interface Vue3VNodeLike {
   component?: Vue3ComponentLike | null;
@@ -16,6 +17,8 @@ export interface Vue3ComponentLike {
     static_?: unknown;
     [key: string]: unknown;
   } | null;
+  /** Vue 內部的 shallowReactive props；改寫欄位會觸發元件重算 */
+  props?: Record<string, unknown> | null;
   subTree?: unknown;
 }
 
@@ -81,9 +84,6 @@ function walkVNode(vnode: unknown, visit: Vue3ComponentVisitor, visited: Set<unk
   return false;
 }
 
-const isRecordObject = (value: unknown): value is Record<string, unknown> =>
-  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-
 /**
  * 從 Vue 3 容器取得官方 Trade 的靜態資料 `static_`：
  * - `poe-next`（`#trade`）：優先讀取 `app._context.provides.static_`。
@@ -96,13 +96,13 @@ export function findTradeStaticFromHost(
   if (!host) return null;
   const vueHost = host as Vue3HostLike;
   const fromProvides = vueHost.__vue_app__?._context?.provides?.static_;
-  if (isRecordObject(fromProvides)) return fromProvides;
+  if (isRecord(fromProvides)) return fromProvides;
   const root = getVue3RootComponent(vueHost);
   if (!root) return null;
   let found: Record<string, unknown> | null = null;
   walkVue3ComponentTree(root, (instance) => {
     const candidate = instance.proxy?.static_;
-    if (!isRecordObject(candidate)) return false;
+    if (!isRecord(candidate)) return false;
     found = candidate;
     return true;
   });

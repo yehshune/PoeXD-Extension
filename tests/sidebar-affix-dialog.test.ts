@@ -118,8 +118,8 @@ describe('Sidebar Affix Selector Modal (Static & Stacking Contracts)', () => {
   it('enforces portalRoot + Dialog primitive as stacking SSOT without custom business z-index ladders', () => {
     // Affix Dialog retains inset placement and geometry without custom z-index
     expect(sidebarSource).toContain('placement="inset"');
-    expect(sidebarSource).toContain('inset-x-[5vw]');
-    expect(sidebarSource).toContain('inset-y-[5vh]');
+    expect(sidebarSource).toContain('left-[var(--poexd-affix-panel-left,0px)]');
+    expect(sidebarSource).toContain('w-[var(--poexd-affix-panel-width,100vw)]');
     expect(sidebarSource).not.toContain('z-[999999998]');
     expect(sidebarSource).not.toContain('z-[999999999]');
 
@@ -304,19 +304,9 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
   const getAffixContent = (): HTMLElement | null => {
     return (
       Array.from(portalRoot.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')).find(
-        (el) => el.className.includes('inset-x-[5vw]'),
+        (el) => el.dataset.sidebarDialog === 'affix',
       ) ?? null
     );
-  };
-
-  const getAffixOverlay = (): HTMLElement | null => {
-    const content = getAffixContent();
-    if (!content) return null;
-    return (content.previousElementSibling as HTMLElement | null)?.matches(
-      '[data-slot="dialog-overlay"]',
-    )
-      ? (content.previousElementSibling as HTMLElement)
-      : portalRoot.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
   };
 
   const mountSidebar = async () => {
@@ -434,12 +424,10 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
     await flushPromises();
 
     const content = getAffixContent();
-    const overlay = getAffixOverlay();
     expect(content).toBeTruthy();
-    expect(overlay).toBeTruthy();
+    // 面板與官方表單並排，不蓋遮罩
+    expect(content!.previousElementSibling?.getAttribute('data-slot')).not.toBe('dialog-overlay');
     expect(content!.getAttribute('data-state')).toBe('open');
-    expect(content!.className).toContain('inset-x-[5vw]');
-    expect(content!.className).toContain('inset-y-[5vh]');
     expect(content!.className).not.toContain('-translate-x-1/2');
     expect(content!.className).not.toContain('-translate-y-1/2');
     expect(content!.className).not.toContain('zoom-in-95');
@@ -464,79 +452,54 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
     expect(filterPaneLifecycle.unmountCount).toBe(0);
   });
 
-  it('28. closes modal on mousedown Overlay + mouseup Overlay (Case A)', async () => {
+  it('28. 再按同一組的「詞綴表」關閉；按另一組只換目標群組', async () => {
+    const panelChanges: Array<{ groupIndex: number } | null> = [];
+    const stop = listenPoeEvent('poexd-affix-panel-changed', (detail) => panelChanges.push(detail));
+
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
     await flushPromises();
-
-    const overlay = getAffixOverlay();
-    expect(overlay).toBeTruthy();
-
-    overlay!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    overlay!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 1 });
     await flushPromises();
+    expect(getAffixContent()!.getAttribute('data-state')).toBe('open');
+    expect(filterPaneLifecycle.lastProps.targetGroupIndex).toBe(1);
 
+    dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 1 });
+    await flushPromises();
     expect(getAffixContent()!.getAttribute('data-state')).toBe('closed');
-    expect(filterPaneLifecycle.lastProps.isOpen).toBe(false);
+    expect(panelChanges).toEqual([{ groupIndex: 0 }, { groupIndex: 1 }, null]);
+    stop();
   });
 
-  it('29. does NOT close on mousedown Overlay + mouseup Content (Case B) and clears flag on document mouseup', async () => {
+  it('29. 操作面板以外的官方頁面時保持開啟', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
     await flushPromises();
 
-    const overlay = getAffixOverlay();
-    const content = getAffixContent();
-
-    overlay!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    content!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) {
+      document.body.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    }
     await flushPromises();
-
-    // Must remain open
-    expect(content!.getAttribute('data-state')).toBe('open');
-
-    // Document mouseup clears mousedown flag
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-
-    // Subsequent mouseup on overlay without prior mousedown on overlay must NOT close
-    overlay!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    await flushPromises();
-
-    expect(content!.getAttribute('data-state')).toBe('open');
-
+    expect(getAffixContent()!.getAttribute('data-state')).toBe('open');
     dispatchPoeEvent('poexd-close-affix-modal');
   });
 
-  it('30. does NOT close on mousedown Content + mouseup Overlay (Case C)', async () => {
+  it('30. 焦點在官方輸入欄時 Escape 不關閉面板', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
     await flushPromises();
+    const officialInput = document.createElement('input');
+    document.body.appendChild(officialInput);
+    const pressEscape = (target: EventTarget) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
 
-    const overlay = getAffixOverlay();
-    const content = getAffixContent();
-
-    content!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    overlay!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    pressEscape(officialInput);
     await flushPromises();
+    expect(getAffixContent()!.getAttribute('data-state')).toBe('open');
 
-    // Must remain open
-    expect(content!.getAttribute('data-state')).toBe('open');
-
-    dispatchPoeEvent('poexd-close-affix-modal');
-  });
-
-  it('31. keeps Dialog open on pointerdown outside / overlay alone without mouseup', async () => {
-    dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
+    officialInput.remove();
+    pressEscape(document.body);
     await flushPromises();
-
-    const overlay = getAffixOverlay();
-    const content = getAffixContent();
-
-    // Reka pointerdown outside event simulation
-    overlay!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
-    await flushPromises();
-
-    // Must remain open
-    expect(content!.getAttribute('data-state')).toBe('open');
-
-    dispatchPoeEvent('poexd-close-affix-modal');
+    expect(getAffixContent()!.getAttribute('data-state')).toBe('closed');
   });
 
   it('32. closes modal via built-in close button exactly once without unmounting FilterPane', async () => {
@@ -591,7 +554,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
     expect(getAffixContent()!.getAttribute('data-state')).toBe('closed');
   });
 
-  it('34. dispatches poexd-modal-active-changed exactly once on open and close', async () => {
+  it('34. 面板本身不鎖頁面；共用對話框開啟時才鎖', async () => {
     const activeStates: boolean[] = [];
     const removeListener = listenPoeEvent('poexd-modal-active-changed', (detail) => {
       activeStates.push(detail);
@@ -599,42 +562,20 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
     await flushPromises();
-
-    expect(activeStates).toEqual([true]);
-
-    dispatchPoeEvent('poexd-close-affix-modal');
-    await flushPromises();
-
-    expect(activeStates).toEqual([true, false]);
-
-    removeListener();
-  });
-
-  it('35. does not dispatch duplicate modal-active-changed when Shared Dialog opens while Affix is open', async () => {
-    dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await flushPromises();
-
-    const activeStates: boolean[] = [];
-    const removeListener = listenPoeEvent('poexd-modal-active-changed', (detail) => {
-      activeStates.push(detail);
-    });
-
-    // Open Shared Dialog
-    let confirmPromise = (window as any).poexdConfirm('訊息');
-    await flushPromises();
-
-    // Since Affix is already active, active-changed must NOT be dispatched again
     expect(activeStates).toEqual([]);
 
-    // Close Shared Dialog
+    const confirmPromise = (window as any).poexdConfirm('訊息');
+    await flushPromises();
+    expect(activeStates).toEqual([true]);
+
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await confirmPromise;
     await flushPromises();
+    expect(activeStates).toEqual([true, false]);
 
-    // Still empty (modal is still active because Affix is open)
-    expect(activeStates).toEqual([]);
-
-    removeListener();
     dispatchPoeEvent('poexd-close-affix-modal');
+    await flushPromises();
+    expect(activeStates).toEqual([true, false]);
+    removeListener();
   });
 });

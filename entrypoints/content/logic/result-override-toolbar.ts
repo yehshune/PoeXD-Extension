@@ -173,19 +173,28 @@ function labelWithMeta(opt: { label: string; meta?: string }): string {
   return opt.meta ? `${opt.label} (${opt.meta})` : opt.label;
 }
 
+/** 單看「物傷 20%」會被誤認為篩選條件，按鈕加上用途前綴；「無符文」本身已說明用途 */
+function toolbarButtonLabel(
+  key: 'normalizer.btn.runeLabel' | 'normalizer.btn.augmentLabel',
+  label: string,
+  isNone: boolean,
+): string {
+  return isNone ? label : t(key, { label });
+}
+
 function toOptionStates(
   options: readonly {
     key: string;
-    label: string;
-    meta?: string;
+    menuLabel: string;
+    menuMeta?: string;
     group?: string;
     groupLabel?: string;
   }[],
 ) {
-  return options.map(({ key, label, meta, group, groupLabel }) => ({
+  return options.map(({ key, menuLabel, menuMeta, group, groupLabel }) => ({
     key,
-    label,
-    meta,
+    label: menuLabel,
+    meta: menuMeta,
     group,
     groupLabel,
   }));
@@ -206,7 +215,11 @@ function projectWeaponState(view: OverrideToolbarView): ToolbarDropdownState {
     headerText: t('normalizer.btn.weaponHeader'),
     helpLabel: t('normalizer.help.label'),
     helpTooltip: formatWeaponRuneHelpText(tier, view.socketables),
-    buttonLabel: formatWeaponTargetLabel(selection),
+    buttonLabel: toolbarButtonLabel(
+      'normalizer.btn.runeLabel',
+      formatWeaponTargetLabel(selection),
+      isNone,
+    ),
     isActive: false,
     isMuted: isNone,
     hidden: (view.hasFetchedBatch || presence.total > 0) && !presence.hasWeapons,
@@ -254,7 +267,11 @@ function projectArmourState(view: OverrideToolbarView): ToolbarDropdownState {
     headerText: t('normalizer.btn.armourHeader'),
     helpLabel: t('normalizer.help.label'),
     helpTooltip: formatArmourRuneHelpText(tier, view.socketables),
-    buttonLabel: formatArmourTargetLabel(selection),
+    buttonLabel: toolbarButtonLabel(
+      'normalizer.btn.runeLabel',
+      formatArmourTargetLabel(selection),
+      isNone,
+    ),
     isActive: false,
     isMuted: isNone,
     hidden: (view.hasFetchedBatch || presence.total > 0) && !presence.hasArmours,
@@ -273,7 +290,11 @@ function projectSceptreState(view: OverrideToolbarView): ToolbarDropdownState {
     options: toOptionStates(options),
     titleText: t('normalizer.activeSceptreRune', { label: labelWithMeta(currentOpt) }),
     headerText: t('normalizer.btn.sceptreHeader'),
-    buttonLabel: currentOpt.shortLabel,
+    buttonLabel: toolbarButtonLabel(
+      'normalizer.btn.augmentLabel',
+      currentOpt.shortLabel,
+      currentKey === 'none',
+    ),
     isActive: false,
     isMuted: currentKey === 'none',
     hidden: !view.presence.hasSceptres,

@@ -2,6 +2,11 @@ import { inject, provide, type InjectionKey, type Ref } from 'vue';
 import type { GenerationFilter } from './composables/useAffixFilter';
 import type { ModGroup, ModTier } from './types';
 
+export interface ExistingNote {
+  text: string;
+  title: string;
+}
+
 /** 詞綴選擇器清單區塊（FilterAffixSection / ModItem）共用的精簡唯讀注入契約 */
 export interface FilterAffixListContext {
   readonly generationFilter: Readonly<Ref<GenerationFilter>>;
@@ -19,8 +24,12 @@ export interface FilterAffixListContext {
   readonly toggleExpand: (key: string) => void;
   readonly toggleSelect: (mod: ModGroup, affinity: string) => void;
   readonly toggleTierSelect: (mod: ModGroup, tier: ModTier, idx: number, affinity: string) => void;
-  readonly addFilter: (mod: ModGroup, affinity: string) => void;
-  readonly addTierFilter: (mod: ModGroup, tier: ModTier, affinity: string) => void;
+  /** 已加入的詞綴再加一條相同的 */
+  readonly addAgain: (mod: ModGroup, affinity: string) => void;
+  /** 沒有官方 ID 的詞綴或階級：把文字填進官方搜尋框 */
+  readonly fillSearchBox: (mod: ModGroup, tier?: ModTier) => void;
+  /** 目標群組裡同詞綴條件的補充說明；沒有需要提醒時為 null */
+  readonly getExistingNote: (modId: string, affinity: string) => ExistingNote | null;
   readonly toggleTag: (tag: string) => void;
   readonly toggleExcludeTag: (tag: string) => void;
 }

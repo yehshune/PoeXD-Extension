@@ -22,6 +22,9 @@ export interface RuneOptionSpec<TConfig> {
   label: string;
   shortLabel: string;
   meta?: string;
+  /** 選單內用的名稱與補充：階級由下方切換列表示，不在每一項重複 */
+  menuLabel: string;
+  menuMeta?: string;
   group?: string;
   groupLabel?: string;
   config: TConfig;
@@ -38,6 +41,8 @@ interface TieredRuneOptionDef<TConfig> {
   readonly key: string;
   readonly group: string;
   readonly groupLabelKey?: I18nKey;
+  /** 選單內不帶階級的補充；省略時沿用該階級的補充 */
+  readonly menuMetaKey?: I18nKey;
   readonly perfect: TierVariantSpec<TConfig>;
   readonly greater?: TierVariantSpec<TConfig>;
   readonly normal?: TierVariantSpec<TConfig>;
@@ -55,6 +60,7 @@ function makeAutoDef<TKey extends string, TConfig extends { type: TKey; tier?: R
     key,
     group: 'auto',
     groupLabelKey: 'normalizer.runeGroup.auto',
+    menuMetaKey: `normalizer.runeMenuMeta.${key}` as I18nKey,
     perfect: {
       labelKey,
       shortLabelKey,
@@ -177,7 +183,7 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneSelection>
   },
   {
     key: 'none',
-    group: 'clean',
+    group: 'manual',
     perfect: {
       labelKey: 'normalizer.rune.none',
       shortLabelKey: 'normalizer.runeShort.none',
@@ -269,7 +275,7 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneSelection>
   },
   {
     key: 'none',
-    group: 'clean',
+    group: 'manual',
     perfect: {
       labelKey: 'normalizer.rune.none',
       shortLabelKey: 'normalizer.runeShort.none',
@@ -291,7 +297,7 @@ export const SCEPTRE_RUNE_DEFS: readonly TieredRuneOptionDef<SceptreRuneSelectio
   },
   {
     key: 'none',
-    group: 'clean',
+    group: 'sceptre',
     perfect: {
       labelKey: 'normalizer.rune.none',
       shortLabelKey: 'normalizer.runeShort.none',
@@ -315,11 +321,15 @@ function materializeTieredOptions<TConfig>(
 ): RuneOptionSpec<TConfig>[] {
   return defs.map((def) => {
     const variant = pickTierVariant(def, tier);
+    const menuMetaKey = def.menuMetaKey ?? variant.metaKey;
     return {
       key: def.key,
       label: t(variant.labelKey),
       shortLabel: t(variant.shortLabelKey),
       meta: variant.metaKey ? t(variant.metaKey) : undefined,
+      // 普通階級的名稱就是不帶階級的符文名
+      menuLabel: t((def.normal ?? def.perfect).labelKey),
+      menuMeta: menuMetaKey ? t(menuMetaKey) : undefined,
       group: def.group,
       groupLabel: def.groupLabelKey ? t(def.groupLabelKey) : undefined,
       config: { ...variant.config },

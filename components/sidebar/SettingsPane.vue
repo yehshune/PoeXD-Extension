@@ -7,6 +7,7 @@ import {
   shallowRef,
   toRefs,
   useTemplateRef,
+  watch,
 } from 'vue';
 import {
   Keyboard,
@@ -24,6 +25,7 @@ import SettingsRow from './settings/SettingsRow.vue';
 import SettingsSection from './settings/SettingsSection.vue';
 import SettingsBackupMenu from './settings/SettingsBackupMenu.vue';
 import SidebarModuleSettings from './settings/SidebarModuleSettings.vue';
+import PageFeatureHealthNotice from './settings/PageFeatureHealthNotice.vue';
 import DataUpdateSettings from './settings/DataUpdateSettings.vue';
 import ResultModHighlightSettings from './settings/ResultModHighlightSettings.vue';
 import PriceConversionCurrencySettings from './settings/PriceConversionCurrencySettings.vue';
@@ -31,6 +33,8 @@ import ThemeCustomColorsSettings from './settings/ThemeCustomColorsSettings.vue'
 import MarketTranslationSettings from './settings/MarketTranslationSettings.vue';
 import SearchHotkeysSettings from './settings/SearchHotkeysSettings.vue';
 import PageWidthSettings from './settings/PageWidthSettings.vue';
+import SystemInfoSections from './settings/SystemInfoSections.vue';
+import { useMarketTranslationNotice } from './composables/useMarketTranslationNotice';
 import { useSettingsNavigation } from './settings/useSettingsNavigation';
 import {
   RESULT_TOGGLE_ROWS,
@@ -69,23 +73,27 @@ import type { SettingsFocusRequest } from '@/utils/release-highlights';
 import { runIfNotComposing } from '@/utils/ime';
 import { setActiveDisplayLocalePreference, t } from '@/utils/i18n';
 import { clampFontSizeScale } from '@/utils/appearance-preferences';
-import { detectBrowserLocale } from '@/utils/locale-resolution';
-import {
-  buildMarketTranslationTogglePatch,
-  isMarketTranslationReloadRequired,
-} from '@/utils/market-translation';
+import { buildMarketTranslationTogglePatch } from '@/utils/market-translation';
 import { getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
-import { getPageLoadPreferences } from '@/utils/page-load-preferences';
 import { extensionMessaging } from '@/utils/extension-protocol';
 
-const { focusRequest = null } = defineProps<{
+const {
+  focusRequest = null,
+  active = true,
+  featureStatusRequest = 0,
+} = defineProps<{
   /** 由 Sidebar 發出的區塊跳轉請求（例如改版提示的新功能按鈕） */
   focusRequest?: SettingsFocusRequest | null;
+  /** 使用者是否正在看設定頁；看不到時不重讀功能狀態 */
+  active?: boolean;
+  /** 遞增時捲到底部的功能狀態並展開 */
+  featureStatusRequest?: number;
 }>();
 
 const emit = defineEmits<{
   ready: [];
+  'open-feature-status': [];
 }>();
 
 const version = getPoeVersion();
@@ -104,7 +112,6 @@ const {
   densityScale,
   hotkeyFocus,
   hotkeyClear,
-  hotkeyQuickOpen,
   hotkeyToggleSidebar,
   enableHotkeys,
   enableSearchTilde,
@@ -124,8 +131,8 @@ const {
   enableDataUpdate,
 } = toRefs(preferenceState);
 
-let pageLoadMarketBaseline: Readonly<Preferences> | null = null;
-const marketTranslationReloadRequired = shallowRef(false);
+const currentPreferences = shallowRef<Readonly<Preferences> | null>(null);
+const marketTranslationNotice = useMarketTranslationNotice(currentPreferences);
 
 const reloadPage = () => {
   window.location.reload();
@@ -138,19 +145,7 @@ let isUnmounted = false;
 const applyPreferences = (snapshot: Readonly<Preferences>) => {
   Object.assign(preferenceState, snapshot);
   setActiveDisplayLocalePreference(snapshot.displayLocale);
-  if (pageLoadMarketBaseline === null) {
-    // 設定分頁第一次打開才掛載：基準要用開頁時的偏好，不是掛載當下的
-    pageLoadMarketBaseline = getPageLoadPreferences() ?? snapshot;
-  }
-  marketTranslationReloadRequired.value = isMarketTranslationReloadRequired(
-    pageLoadMarketBaseline,
-    snapshot,
-    {
-      hostname: typeof window !== 'undefined' ? window.location.hostname : '',
-      pathname: typeof window !== 'undefined' ? window.location.pathname : undefined,
-      browserLocale: detectBrowserLocale(),
-    },
-  );
+  currentPreferences.value = snapshot;
 };
 
 const updatePreferences = async (changes: Partial<Preferences>) => {
@@ -191,6 +186,12 @@ const {
   focusSearchInput: () => searchInputRef.value?.focus(),
   focusRequest: () => focusRequest,
 });
+
+// 功能狀態會被設定搜尋一起過濾掉，先結束搜尋才看得到
+watch(
+  () => featureStatusRequest,
+  () => closeSearch(),
+);
 
 onMounted(async () => {
   const outcome = await getPreferences(version);
@@ -350,7 +351,7 @@ const openPobSharePermissionPage = () => {
           v-else
           data-settings-nav
           :aria-label="t('settings.nav.ariaLabel')"
-          class="flex min-w-0 flex-1 flex-wrap items-center gap-[var(--pxd-space-xs)]"
+          class="flex min-w-0 flex-1 flex-wrap items-center gap-x-[2px] gap-y-[var(--pxd-space-xs)]"
         >
           <button
             v-for="item in SECTION_NAV_ITEMS"
@@ -394,6 +395,10 @@ const openPobSharePermissionPage = () => {
 
     <template #scroll>
       <div ref="sectionsRef" class="flex flex-col gap-[var(--pxd-section-gap)]">
+        <PageFeatureHealthNotice
+          v-if="!isSearching"
+          @open-feature-status="emit('open-feature-status')"
+        />
         <!-- 群組一：官方交易頁 -->
         <div
           v-show="!isSearching"
@@ -445,7 +450,7 @@ const openPobSharePermissionPage = () => {
             :market-translation-bilingual="marketTranslationBilingual"
             :market-translation-result-bilingual="marketTranslationResultBilingual"
             :market-translation-pobbin="marketTranslationPobbin"
-            :reload-required="marketTranslationReloadRequired"
+            :notice="marketTranslationNotice"
             @update:market-translation="
               (value) => {
                 marketTranslation = value;
@@ -569,7 +574,6 @@ const openPobSharePermissionPage = () => {
             :enable-hotkeys="enableHotkeys"
             :hotkey-focus="hotkeyFocus"
             :hotkey-clear="hotkeyClear"
-            :hotkey-quick-open="hotkeyQuickOpen"
             :hotkey-toggle-sidebar="hotkeyToggleSidebar"
             :enable-search-tilde="enableSearchTilde"
             :enable-filter-tilde="enableFilterTilde"
@@ -591,7 +595,7 @@ const openPobSharePermissionPage = () => {
           <template v-for="row in resultToggleRows" :key="row.id">
             <SettingsRow
               :label="t(row.labelKey)"
-              :details="t(row.detailsKey)"
+              :details="row.detailsKey && t(row.detailsKey)"
               :keywords="row.keywordsKey ? [t(row.keywordsKey)] : []"
               :guide-target="row.guideTarget"
               :guide-disabled="!preferenceState[row.key]"
@@ -711,6 +715,21 @@ const openPobSharePermissionPage = () => {
             @open-pob-share-permission="openPobSharePermissionPage"
           />
         </SettingsSection>
+
+        <!-- 群組三：狀態與關於。很少用到且沒有可調整的設定，所以放在最底、不列入分類列 -->
+        <div
+          v-show="!isSearching"
+          data-settings-group-heading="systemInfo"
+          class="mt-[var(--pxd-space-sm)] flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-medium text-muted-foreground"
+        >
+          <span class="shrink-0">{{ t('settings.group.systemInfo') }}</span>
+          <span class="h-px flex-1 bg-border/60" aria-hidden="true" />
+        </div>
+        <SystemInfoSections
+          :active="active"
+          :feature-status-request="featureStatusRequest"
+          @open-setting="openSection($event.section, $event.rowId)"
+        />
 
         <!-- 搜尋無結果 -->
         <div

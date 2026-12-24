@@ -4,7 +4,7 @@
  */
 import { thresholdFor } from './threshold';
 import type { DraftProperty, PropertyId, WeaponMode, WeaponModePreference } from './types';
-import { isRecord } from './guards';
+import { isRecord } from '../is-record';
 
 const PROPERTY_TYPE = { crit: 12, aps: 13 } as const;
 /** 某一種傷害佔總 DPS 的比例達到這個值時，預設只比該種傷害 */

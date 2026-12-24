@@ -6,6 +6,7 @@ import {
 } from './live-trade-data';
 import type {
   FetchFailure,
+  RateLimitObservation,
   SearchResultSummary,
   WhisperOutcome,
 } from './result-board/board-events';
@@ -137,7 +138,7 @@ export interface PoeLiveSearchConsoleGuardPayload {
 // -------------------------------------------------------------
 
 /**
- * Main World -> Content World (12 個事件)
+ * Main World -> Content World (13 個事件)
  * 帶有 JSON 結構之事件在 CustomEvent 傳輸時採用 serialized JSON string 以維持 wire 相容。
  */
 export interface PoeMainToContentEventMap {
@@ -150,6 +151,7 @@ export interface PoeMainToContentEventMap {
   'poexd-equipment-type-changed': { type: string | null };
   'poexd-search-result-summary': string; // Wire format: serialized JSON of SearchResultSummary
   'poexd-fetch-failed': string; // Wire format: serialized JSON of FetchFailure
+  'poexd-search-rate-limit': string; // Wire format: serialized JSON of RateLimitObservation
   'poexd-whisper-outcome': string; // Wire format: serialized JSON of WhisperOutcome
   'poexd-rpc-response': string; // Wire format: serialized JSON of Cross-World RPC response envelope
   'poexd-trade-history-observed': string; // Wire format: serialized JSON of TradeHistoryObservedPayload
@@ -172,7 +174,7 @@ export interface PoeContentToMainEventMap {
 }
 
 /**
- * 22 個跨世界通訊事件合約（Main World <-> Content World）
+ * 23 個跨世界通訊事件合約（Main World <-> Content World）
  */
 export type PoeCrossWorldEventMap = PoeMainToContentEventMap & PoeContentToMainEventMap;
 
@@ -197,6 +199,7 @@ export interface PoeCrossWorldPayloadMap {
   'poexd-livesearch-console-guard': PoeLiveSearchConsoleGuardPayload;
   'poexd-search-result-summary': SearchResultSummary;
   'poexd-fetch-failed': FetchFailure;
+  'poexd-search-rate-limit': RateLimitObservation;
   'poexd-whisper-outcome': WhisperOutcome;
   'poexd-rpc-request': string;
   'poexd-rpc-response': string;
@@ -205,13 +208,15 @@ export interface PoeCrossWorldPayloadMap {
 }
 
 // -------------------------------------------------------------
-// Content World Internal Event Map (15 個事件)
+// Content World Internal Event Map
 // -------------------------------------------------------------
 
 /**
- * 15 個 Content World 內部解耦事件（Content Script <-> Injected Controls / Vue）
+ * Content World 內部解耦事件（Content Script <-> Injected Controls / Vue）
  */
 export interface PoeContentInternalEventMap {
+  /** 詞綴選擇器面板開啟時的目標群組；關閉時為 null */
+  'poexd-affix-panel-changed': { groupIndex: number } | null;
   'poexd-close-affix-modal': void;
   'poexd-modal-active-changed': boolean;
   'poexd-open-affix-modal': { groupIndex: number };
@@ -219,6 +224,10 @@ export interface PoeContentInternalEventMap {
   'poexd-open-mercenary-picker': { groupIndex: number; condition?: boolean };
   'poexd-request-result-images': void;
   'poexd-result-images': { url: string; images: string[] };
+  /** 「指出位置」期間暫時展開雙欄收合的條件欄（true），結束時還原（false）；不改使用者的收合狀態 */
+  'poexd-reveal-two-column-filters': boolean;
+  /** 賣家面板開啟、關閉或改變寬度；雙欄版面據此決定要不要暫時收合條件欄 */
+  'poexd-seller-panel-changed': void;
   'poexd-sidebar-collapsed-changed': boolean;
   /** 拖曳收合標籤時即時預覽的 top（px），放開後才寫入 collapsedTabTop 偏好 */
   'poexd-sidebar-collapsed-top-preview': number;
@@ -227,14 +236,12 @@ export interface PoeContentInternalEventMap {
   'poexd-toast': PoeToastDetail;
   'poexd-trigger-dialog': DialogEventDetail;
   'poexd-trigger-select-type-modal': void;
-  /** 官方結果數旁的捷徑按鈕：展開側邊欄並切到搜尋結果看板 */
-  'poexd-open-result-board': void;
-  /** 快捷鍵或其他入口要求開啟快速開啟（Quick Open） */
-  'poexd-open-quick-open': void;
   /** 快捷鍵要求展開或收合側邊欄 */
   'poexd-toggle-sidebar': void;
   /** 程式化定位官方結果列（看板／找相似）：通知雙欄捲動橋接暫時抑制自動載入更多 */
   'poexd-locate-result-row': void;
+  /** 官方清空了結果區（例如按「清除」）；擴充插在結果區的東西應一併收掉 */
+  'poexd-results-cleared': void;
 }
 
 /**
@@ -243,12 +250,15 @@ export interface PoeContentInternalEventMap {
  * 網頁腳本既看不到也無法偽造（例如假 toast、假對話框或注入書籤封面網址）。
  */
 export const POE_CONTENT_INTERNAL_EVENT_TYPES = [
+  'poexd-affix-panel-changed',
   'poexd-close-affix-modal',
   'poexd-modal-active-changed',
   'poexd-open-affix-modal',
   'poexd-open-mercenary-picker',
   'poexd-request-result-images',
   'poexd-result-images',
+  'poexd-reveal-two-column-filters',
+  'poexd-seller-panel-changed',
   'poexd-sidebar-collapsed-changed',
   'poexd-sidebar-collapsed-top-preview',
   'poexd-sidebar-resizing-changed',
@@ -256,10 +266,9 @@ export const POE_CONTENT_INTERNAL_EVENT_TYPES = [
   'poexd-toast',
   'poexd-trigger-dialog',
   'poexd-trigger-select-type-modal',
-  'poexd-open-result-board',
-  'poexd-open-quick-open',
   'poexd-toggle-sidebar',
   'poexd-locate-result-row',
+  'poexd-results-cleared',
 ] as const satisfies readonly (keyof PoeContentInternalEventMap)[];
 
 type MissingInternalEventType = Exclude<

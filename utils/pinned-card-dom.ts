@@ -14,6 +14,7 @@
  * 建立快照與從儲存讀回都走同一套驗證（`sanitizePinnedCardDom`）。
  */
 import { isValidPoeCdnImageUrl } from './poe-cdn-url';
+import { isRecord } from './is-record';
 
 export type PinnedCardNode = string | PinnedCardElement;
 
@@ -75,9 +76,6 @@ const DATA_FIELD = /^[A-Za-z0-9_.|+-]{1,160}$/;
 /** `var(--x)`、hex，以及瀏覽器正規化後的 `rgb()` / `rgba()` */
 const COLOR_VALUE =
   /^(?:var\(--[A-Za-z0-9-]{1,64}\)|#[0-9A-Fa-f]{3,8}|rgba?\(\d{1,3}, \d{1,3}, \d{1,3}(?:, (?:0|1|0?\.\d{1,4}))?\))$/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const isAllowedTag = (value: unknown): value is PinnedCardTag =>
   typeof value === 'string' && (ALLOWED_TAGS as readonly string[]).includes(value);

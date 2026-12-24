@@ -94,7 +94,7 @@ describe('ResultEnhancementHost', () => {
     );
 
     const priceStyle = document.getElementById('poexd-price-comparison-style');
-    expect(priceStyle?.textContent).toContain('background-color: oklch(0.2393 0 0)');
+    expect(priceStyle?.textContent).toContain('color: oklch(0.72 0.045 80)');
     expect(priceStyle?.textContent).not.toMatch(/#[0-9a-fA-F]{3,8}/);
   });
 
@@ -476,7 +476,7 @@ describe('ResultEnhancementHost', () => {
     expect(harness.pinnedItems.unpin).toHaveBeenCalledWith('r1');
   });
 
-  it('詞綴快篩支援 +和 / -不、不冒泡、already-exists 使用 default tone、非搜尋表單網址停用並相容雙語副標', async () => {
+  it('詞綴快篩支援 + / −、不冒泡、already-exists 使用 default tone、非搜尋表單網址停用並相容雙語副標', async () => {
     const harness = createFakeHostHarness();
     activeHost = harness.host;
     mountTradeDom(makeRowHtml('m1'), { compact: true });
@@ -488,17 +488,16 @@ describe('ResultEnhancementHost', () => {
     expect(styleEl?.textContent).toContain(
       `:has(> .${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}) > .${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS}`,
     );
-    expect(styleEl?.textContent).toContain('line-height: normal !important;');
 
     const hostEl = document.querySelector(`.${RESULT_MOD_QUICK_FILTER_HOST_CLASS}`) as HTMLElement;
     expect(
       hostEl.querySelector(`.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="and"]`)
         ?.textContent,
-    ).toBe('+和');
+    ).toBe('+');
     expect(
       hostEl.querySelector(`.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="not"]`)
         ?.textContent,
-    ).toBe('-不');
+    ).toBe('−');
     const parentClick = vi.fn();
     hostEl.addEventListener('click', parentClick);
 
@@ -542,7 +541,7 @@ describe('ResultEnhancementHost', () => {
     expect(document.querySelectorAll(`.${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS}`)).toHaveLength(0);
   });
 
-  it('詞綴快篩依實際按鈕寬度／語系更新推開偏移變數，停用與清理時移除', async () => {
+  it('詞綴快篩依實際按鈕寬度更新推開偏移變數，各語系顯示相同符號，停用與清理時移除', async () => {
     const harness = createFakeHostHarness();
     activeHost = harness.host;
     mountTradeDom(makeRowHtml('m-offset'), { compact: true });
@@ -551,39 +550,26 @@ describe('ResultEnhancementHost', () => {
     await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
 
     const styleEl = document.getElementById('poexd-result-mod-quick-filter-style');
-    expect(styleEl?.textContent).toContain(`var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 78px)`);
+    expect(styleEl?.textContent).toContain(`var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 74px)`);
     expect(styleEl?.textContent).not.toContain('112px');
     expect(
       document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
-    ).toBe('78px');
+    ).toBe('74px');
 
-    // 切換成簡中（+与 / -非）維持窄版回退值，英文（+AND / -NOT）更新為較寬的回退值
-    setActiveDisplayLocale('zh-CN');
-    await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
-    expect(
-      document.querySelector(
-        `.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="and"]`,
-      )?.textContent,
-    ).toBe('+与');
-    expect(
+    // 符號不隨語系改變，說明文字放在 title
+    const readNotButton = () =>
       document.querySelector(
         `.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="not"]`,
-      )?.textContent,
-    ).toBe('-非');
-    expect(
-      document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
-    ).toBe('78px');
-
+      );
+    const zhTwTitle = readNotButton()?.getAttribute('title');
     setActiveDisplayLocale('en');
     await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
-    expect(
-      document.querySelector(
-        `.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="not"]`,
-      )?.textContent,
-    ).toBe('-NOT');
+    expect(readNotButton()?.textContent).toBe('−');
+    expect(readNotButton()?.getAttribute('title')).toBeTruthy();
+    expect(readNotButton()?.getAttribute('title')).not.toBe(zhTwTitle);
     expect(
       document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
-    ).toBe('102px');
+    ).toBe('74px');
 
     // 有實際量測寬度時以 ceil(width) + 12 精準計算
     const sample = document.querySelector<HTMLElement>(

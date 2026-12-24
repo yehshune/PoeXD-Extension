@@ -6,7 +6,7 @@ import { loadModsTiersArtifact } from '@/utils/affix-lexicon';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
-import { t } from '@/utils/i18n';
+import { getActiveDisplayLocale, t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import type { Preferences } from '@/utils/preferences';
 import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
@@ -24,8 +24,8 @@ import { pageSimilarBatchVisibility } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';
 import { isPriceConversionSupported } from '@/utils/trade-realms';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
+import { ensureItemShardLoaded } from '@/utils/trade-stat-dictionary';
 import { createPoeEventCriteriaOverlayChannel } from './criteria-overlay-manager';
-import { LiveSearchFetchRateGate } from './live-search-fetch-rate-gate';
 import { createOfficialRowLocator } from './result-board-dom';
 import { fetchCurrencyRates } from './result-enhancement-host-port';
 import type {
@@ -37,6 +37,7 @@ import type {
 } from './similar-search-host';
 import { RESULT_SIMILAR_LOCATE_CLASS } from './similar-search-styles';
 import { createSimilarTradeTransport } from './similar-search-transport';
+import { tradeFetchGate, tradeSearchGate } from './trade-search-quota';
 
 const RPC_TIMEOUT_MS = 5000;
 
@@ -195,7 +196,14 @@ function createAssets(input: ChromeSimilarHostInput): SimilarSearchAssets {
   );
   let baseStatsPromise: Promise<Poe1BaseStats | undefined> | undefined;
   return {
-    loadEnglishStats: () => loadEnglishStatText(version),
+    // 面板標題要顯示翻譯後的物品名稱：名稱分片和詞綴文字一起在開啟前備妥（載入失敗時維持原文）
+    loadEnglishStats: async () => {
+      const [statText] = await Promise.all([
+        loadEnglishStatText(version),
+        ensureItemShardLoaded(version, getActiveDisplayLocale()),
+      ]);
+      return statText;
+    },
     loadPriceInDivine: async (league) => {
       // 與結果列「價格換算」偏好解綁：國際服只要能取得匯率就提供性價比／價格排序
       if (!supportsPriceConversion()) return undefined;
@@ -257,14 +265,12 @@ function createPage(
   };
 }
 
-/** 建立正式環境的 host；`dispose` 釋放限速閘門與結果列定位 */
+/** 建立正式環境的 host；`dispose` 釋放結果列定位 */
 export function createChromeSimilarHost(input: ChromeSimilarHostInput): {
   host: SimilarSearchHost;
   dispose(): void;
 } {
   const { version } = input;
-  const searchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
-  const fetchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const rowLocator = createOfficialRowLocator(document, RESULT_SIMILAR_LOCATE_CLASS);
   return {
     host: {
@@ -276,17 +282,13 @@ export function createChromeSimilarHost(input: ChromeSimilarHostInput): {
             origin: window.location.origin,
             version,
             league,
-            searchGate,
-            fetchGate,
+            searchGate: tradeSearchGate,
+            fetchGate: tradeFetchGate,
           }),
       },
       assets: createAssets(input),
       page: createPage(input, (id) => rowLocator.locate(id)),
     },
-    dispose: () => {
-      rowLocator.clear();
-      searchGate.dispose();
-      fetchGate.dispose();
-    },
+    dispose: () => rowLocator.clear(),
   };
 }

@@ -1,8 +1,8 @@
+import { TRADE_PAGE_MATCH_PATTERNS } from '@/utils/trade-route-boundary';
 import { describe, expect, it } from 'vitest';
 import { resolveBookmarkUrl } from '@/utils/bookmark-target';
 import { readTradeUrlLeague } from '@/utils/trade-context';
 import {
-  TRADE_PAGE_MATCH_PATTERNS,
   findTradeRealm,
   getSupportedTradeOrigin,
   isPriceConversionSupported,

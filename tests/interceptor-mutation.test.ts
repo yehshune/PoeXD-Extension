@@ -57,6 +57,26 @@ describe('initPoeRuntimeMutation runtime regression', () => {
     sessionStorage.clear();
   });
 
+  it.each([
+    ['官方類別還在', 'filter filter-padded'],
+    ['官方類別改名', 'filter last'],
+  ])('%s：填搜尋框時略過正在改選的詞綴列，填進新增列', (_, addClass) => {
+    vi.useFakeTimers();
+    tradeEl.innerHTML = `<div class="search-advanced-pane brown"><div class="filter-group">
+      <div class="filter-group-body">
+        <div class="filter"><div class="multiselect filter-select-mutate"><input id="editing"
+          class="multiselect__input" placeholder="+# 最大生命" value="原本的詞綴" /></div>
+          <button class="remove-btn"></button></div>
+        <div class="${addClass}"><div class="multiselect filter-select-mutate"><input id="add"
+          class="multiselect__input" placeholder="+ 新增數值過濾" /></div></div>
+      </div></div></div>`;
+    listeners.get('poexd-add-stat-filter')!({ statId: null, groupIndex: 0, fallbackQuery: 'fire' });
+    vi.advanceTimersByTime(50);
+    vi.useRealTimers();
+    const valueOf = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
+    expect([valueOf('editing'), valueOf('add')]).toEqual(['原本的詞綴', 'fire']);
+  });
+
   it('adds stat filter via _withCommit and setStatFilter with non-enumerable poexdCategory', () => {
     const addHandler = listeners.get('poexd-add-stat-filter');
     expect(addHandler).toBeDefined();

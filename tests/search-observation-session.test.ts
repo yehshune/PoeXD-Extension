@@ -4,7 +4,6 @@ import {
   type SearchObservationSessionDependencies,
 } from '@/entrypoints/content/logic/search-observation-session';
 import { dispatchPoeEvent, initPoeEventNonce, listenPoeEvent } from '@/utils/event-contracts';
-import { getTradeVersionProfile } from '@/utils/trade-context';
 
 const sessionCleanups: Array<() => void> = [];
 
@@ -18,27 +17,15 @@ afterEach(() => {
 });
 
 describe('Search Observation Session interface', () => {
-  it('connects listeners before Bookmark hydration and owns their cleanup', async () => {
-    const order: string[] = [];
+  it('records observed searches and stops after cleanup', async () => {
     const execute = vi.fn().mockResolvedValue({ ok: true, changed: true });
     const page = installPage('https://www.pathofexile.com/trade/search/Standard');
     const criteria = vi.fn();
     const cleanup = await connect({
       execute,
       consumeCriteria: criteria,
-      bookmarks: createBookmarks({
-        subscribe: () => {
-          order.push('subscribe');
-          return () => order.push('unsubscribe');
-        },
-        readCollection: async () => {
-          order.push('read');
-          return emptyCollection();
-        },
-      }),
     });
 
-    expect(order.slice(0, 2)).toEqual(['subscribe', 'read']);
     emitQuery('search-1', { type: 'Ring' });
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     expect(criteria).toHaveBeenCalledWith('search-1', { type: 'Ring' });
@@ -49,7 +36,6 @@ describe('Search Observation Session interface', () => {
     emitQuery('search-2');
     await flush();
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(order).toContain('unsubscribe');
   });
 
   it('classifies enrichment in FIFO order and refreshes A after A to B to A reuse', async () => {
@@ -259,7 +245,7 @@ describe('Search Observation Session interface', () => {
     });
   });
 
-  it('keeps capture alive when Bookmark hydration or criteria consumption fails', async () => {
+  it('keeps capture alive when criteria consumption fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const execute = vi.fn().mockResolvedValue({ ok: true, changed: true });
     installPage('https://www.pathofexile.com/trade/search/Standard');
@@ -268,9 +254,6 @@ describe('Search Observation Session interface', () => {
       consumeCriteria: () => {
         throw new Error('highlighter unavailable');
       },
-      bookmarks: createBookmarks({
-        readCollection: () => Promise.reject(new Error('background unavailable')),
-      }),
     });
 
     emitQuery('still-recorded');
@@ -294,11 +277,6 @@ describe('Search Observation Session interface', () => {
     await connect({
       execute,
       preferences,
-      bookmarks: createBookmarks({
-        subscribe: () => {
-          throw new Error('Bookmark subscribe unavailable');
-        },
-      }),
     });
     page.failEvent('poexd-result-images');
 
@@ -311,15 +289,14 @@ describe('Search Observation Session interface', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const execute = vi.fn().mockResolvedValue({ ok: true, changed: true });
     installPage('https://www.pathofexile.com/trade/search/Standard');
-    const removeEventListener = vi.spyOn(window, 'removeEventListener');
-    const cleanup = await connect({
-      execute,
-      bookmarks: createBookmarks({
-        subscribe: () => () => {
-          throw new Error('Bookmark cleanup unavailable');
-        },
-      }),
-    });
+    const originalRemove = window.removeEventListener.bind(window);
+    const removeEventListener = vi
+      .spyOn(window, 'removeEventListener')
+      .mockImplementation((type: string, listener: any) => {
+        if (type === 'poexd-request-result-images') throw new Error('cleanup unavailable');
+        originalRemove(type, listener);
+      });
+    const cleanup = await connect({ execute });
 
     cleanup();
     expect(removeEventListener).toHaveBeenCalledWith(
@@ -331,37 +308,6 @@ describe('Search Observation Session interface', () => {
     await flush();
 
     expect(execute).not.toHaveBeenCalled();
-  });
-
-  it('keeps the newest Bookmark title read and applies auto-title Preference changes', async () => {
-    const firstRead = deferred<ReturnType<typeof collectionWithBookmark>>();
-    const changedRead = deferred<ReturnType<typeof collectionWithBookmark>>();
-    let notifyBookmarkChange: () => void = () => undefined;
-    const preferences = createPreferenceHarness();
-    const page = installPage('https://www.pathofexile.com/trade/search/Standard/A');
-    await connect({
-      preferences: preferences.module,
-      bookmarks: createBookmarks({
-        subscribe(listener: () => void) {
-          notifyBookmarkChange = listener;
-          return () => undefined;
-        },
-        readCollection: vi
-          .fn()
-          .mockReturnValueOnce(firstRead.promise)
-          .mockReturnValueOnce(changedRead.promise),
-      }),
-    });
-
-    notifyBookmarkChange();
-    changedRead.resolve(collectionWithBookmark('New title'));
-    await vi.waitFor(() => expect(page.title.innerText).toBe('New title'));
-    firstRead.resolve(collectionWithBookmark('Stale title'));
-    await flush();
-    expect(page.title.innerText).toBe('New title');
-
-    preferences.setAutoTitle(false);
-    expect(page.title.innerText).toBe(getTradeVersionProfile('poe1').defaultTitle);
   });
 
   it('keeps updating the Search Record but adds no history entry while the history module is off', async () => {
@@ -489,6 +435,31 @@ describe('Search Observation Session interface', () => {
     );
   });
 
+  it('names the record after the item the new official dropdown shows beside its empty input', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, changed: true });
+    const searchLeft = {
+      querySelector: (selector: string) =>
+        selector === '.multiselect__single'
+          ? { textContent: ' Headhunter ' }
+          : selector === 'input'
+            ? { value: '' }
+            : null,
+    };
+    installPage('https://www.pathofexile.com/trade/search/Standard', {
+      '.search-panel .search-bar .search-left': searchLeft,
+    });
+    await connect({ execute });
+
+    emitQuery('named');
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    expect(execute.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        type: 'record-history',
+        entry: expect.objectContaining({ name: 'Headhunter' }),
+      }),
+    );
+  });
+
   it('rejects arbitrary external icon in forged poexd-fetch-response and retains legitimate PoE CDN icon', async () => {
     const execute = vi.fn().mockResolvedValue({ ok: true, changed: true });
     installPage('https://www.pathofexile.com/trade/search/Standard');
@@ -537,7 +508,6 @@ async function connect(
   options: {
     execute?: ReturnType<typeof vi.fn>;
     consumeCriteria?: SearchObservationSessionDependencies['consumeCriteria'];
-    bookmarks?: SearchObservationSessionDependencies['bookmarks'];
     preferences?: SearchObservationSessionDependencies['preferences'];
   } = {},
 ) {
@@ -550,13 +520,12 @@ async function connect(
       read: vi.fn(),
       subscribe: vi.fn(),
     },
-    bookmarks: options.bookmarks ?? createBookmarks(),
   });
   sessionCleanups.push(cleanup);
   return cleanup;
 }
 
-function installPage(initialUrl: string) {
+function installPage(initialUrl: string, elements: Record<string, unknown> = {}) {
   const eventTarget = new EventTarget() as EventTarget & { location: Record<string, string> };
   const title = { innerText: '' };
   let failedEventType = '';
@@ -571,7 +540,9 @@ function installPage(initialUrl: string) {
   setLocation(initialUrl);
   vi.stubGlobal('window', eventTarget);
   vi.stubGlobal('document', {
-    querySelector: vi.fn((selector: string) => (selector === 'title' ? title : null)),
+    querySelector: vi.fn((selector: string) =>
+      selector === 'title' ? title : (elements[selector] ?? null),
+    ),
   });
   vi.stubGlobal(
     'CustomEvent',
@@ -618,46 +589,6 @@ function createPreferenceHarness(enableAutoTitle = true) {
       listeners.forEach((listener) => listener(snapshot));
     },
   };
-}
-
-function createBookmarks(overrides: Partial<any> = {}) {
-  return {
-    readCollection: vi.fn(async () => emptyCollection()),
-    subscribe: vi.fn(() => () => undefined),
-    ...overrides,
-  } as any;
-}
-
-function emptyCollection() {
-  return { ok: true as const, value: { groups: [], bookmarks: [] } };
-}
-
-function collectionWithBookmark(name: string) {
-  return {
-    ok: true as const,
-    value: {
-      groups: [],
-      bookmarks: [
-        {
-          id: 'bookmark-1',
-          searchRecordId: 'record-1',
-          name,
-          url: 'https://www.pathofexile.com/trade/search/Standard/A',
-          groupId: 'group-1',
-          order: 0,
-          createdAt: 1,
-        },
-      ],
-    },
-  };
-}
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((next) => {
-    resolve = next;
-  });
-  return { promise, resolve };
 }
 
 function emitQuery(searchId: string, criteria: unknown = {}, source?: string) {

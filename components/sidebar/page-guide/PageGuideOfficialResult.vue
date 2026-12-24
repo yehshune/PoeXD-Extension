@@ -15,10 +15,6 @@ import {
   RESULT_MOD_HIGHLIGHT_COLOR_ATTR,
   RESULT_MOD_HIGHLIGHT_STYLE_ATTR,
 } from '@/utils/result-mod-highlight';
-import type {
-  ResultModHighlightColor,
-  ResultModHighlightStyle,
-} from '@/utils/preferences-contract';
 import {
   RESULT_MOD_HOVER_GUIDE_ATTR,
   RESULT_MOD_QUICK_FILTER_HOST_CLASS,
@@ -26,7 +22,11 @@ import {
   RESULT_MOD_RANGES_ATTR,
   ensureResultEnhancementStyles,
 } from '@/entrypoints/content/logic/result-enhancement-styles';
-import { resolveQuickFilterActionsOffsetPx } from '@/entrypoints/content/logic/result-mod-quick-filter';
+import {
+  QUICK_FILTER_GLYPHS,
+  resolveQuickFilterActionsOffsetPx,
+} from '@/entrypoints/content/logic/result-mod-quick-filter';
+import { SIMILAR_ICON_PATHS } from '@/entrypoints/content/logic/similar-search-styles';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
 import {
   SIDEBAR_INSET_LEFT_ATTR,
@@ -34,43 +34,18 @@ import {
   SIDEBAR_LAYOUT_STYLE_ID,
   readSidebarViewportInsets,
 } from '@/utils/sidebar-viewport-insets';
-import {
-  computeCenteredMockBounds,
-  resolveMockShowcaseLayout,
-  type MockShowcaseLayoutMode,
-} from './page-guide-layout';
-import { RESULT_FEATURE_KEYS, type ResultFeatureFlags } from './page-guide-setup';
-import type { PageGuideDemoFocus } from './page-guide-tour';
+import { RESULT_FEATURE_KEYS, type ResultPreviewSettings } from './page-guide-result-preview';
 import { queryTradeRoot } from '@/utils/trade-page-dom';
 
 /**
- * 導覽用的示意結果列：沿用官方結果列的 DOM 結構與 class，放進官方市集根元素（`#trade` 或 `main.trade__main`）底下讓官方樣式直接套用，
+ * 設定頁預覽用的示意結果列：沿用官方結果列的 DOM 結構與 class，放進官方市集根元素（`#trade` 或 `main.trade__main`）底下讓官方樣式直接套用，
  * 外觀與真的結果一致。標上 `data-poexd-guide-mock`，結果強化功能與官方搜尋都不會處理它；
  * 按鈕都不能點。哪些按鈕出現跟著目前的功能開關走。
  */
-const props = defineProps<{
-  features: ResultFeatureFlags;
-  /** 是否在譯文下方附上英文原文副標（對應導覽步驟二的結果中英並列選項） */
-  resultBilingual?: boolean;
-  /** 結果詞綴高亮樣式與顏色（與設定面板即時協作） */
-  highlightStyle?: ResultModHighlightStyle;
-  highlightColor?: ResultModHighlightColor;
-  /** 導覽模式中需與說明框協調上下或左右排版；設定預覽模式維持置中 */
-  tourMode?: boolean;
-  /** 導覽步驟目前聚焦的結果區（供估算配套說明框高度） */
-  demoFocus?: PageGuideDemoFocus | null;
-  /** 介面縮放比例（供導覽模式估算說明框高度並決定上下或並排） */
-  fontSizeScale?: number;
-}>();
-
-const emit = defineEmits<{
-  layoutModeChange: [mode: MockShowcaseLayoutMode];
-}>();
+const { settings } = defineProps<{ settings: ResultPreviewSettings }>();
+const features = computed(() => settings.features);
 
 const frameEl = useTemplateRef<HTMLElement>('frameEl');
-const DEFAULT_MOCK_HEIGHT = 292;
-let lastEmittedLayoutMode: MockShowcaseLayoutMode | null = null;
-
 /** 精簡與雙欄精簡版面的一筆示意結果寬度 */
 const MOCK_WIDTH_COMPACT = 620;
 /** 官方預設（Default）三欄版面需要至少 ~820px 才能讓 400px 物品彈窗不擠到右側價格欄 */
@@ -132,12 +107,25 @@ function readCompactMode(): boolean {
   return realResults ? realResults.classList.contains('compact') : true;
 }
 
+/** 側邊欄佔用的寬度；未釘住時它浮在頁面上，版面邊距為 0，要看實際位置 */
+function readSidebarInsets() {
+  const insets = readSidebarViewportInsets();
+  const wrapper = document
+    .querySelector('poexd-sidebar-container')
+    ?.shadowRoot?.querySelector<HTMLElement>('.pxd-sidebar-floating');
+  if (!wrapper) return insets;
+  const rect = wrapper.getBoundingClientRect();
+  return wrapper.dataset.sidebarPosition === 'right'
+    ? { ...insets, right: Math.max(insets.right, window.innerWidth - rect.left) }
+    : { ...insets, left: Math.max(insets.left, rect.right) };
+}
+
 function measure() {
   const trade = queryTradeRoot();
   const rect = trade?.getBoundingClientRect();
   const hasTradeBox = Boolean(rect && rect.width > 0);
   const viewportWidth = window.innerWidth;
-  const insets = readSidebarViewportInsets();
+  const insets = readSidebarInsets();
   const rawLeft = hasTradeBox ? rect!.left : 0;
   const rawRight = hasTradeBox ? rect!.right : viewportWidth;
   const safeLeft = Math.max(0, rawLeft, insets.left);
@@ -153,34 +141,13 @@ function measure() {
       ? Math.min(targetWidth, maxWidth)
       : Math.min(targetWidth, Math.max(320, viewportWidth - EDGE_GAP * 2));
 
-  if (props.tourMode) {
-    const measuredHeight = frameEl.value?.offsetHeight || DEFAULT_MOCK_HEIGHT;
-    const tourAreaLeft = Math.max(0, insets.left);
-    const tourAreaRight = Math.min(viewportWidth, viewportWidth - insets.right);
-    const layoutAreaLeft = tourAreaRight > tourAreaLeft ? tourAreaLeft : areaLeft;
-    const layoutAreaRight = tourAreaRight > tourAreaLeft ? tourAreaRight : areaRight;
-    const layout = resolveMockShowcaseLayout({
-      areaLeft: layoutAreaLeft,
-      areaRight: layoutAreaRight,
-      viewportHeight: window.innerHeight,
-      mockWidth: width,
-      mockHeight: measuredHeight,
-      demoFocus: props.demoFocus,
-      fontSizeScale: props.fontSizeScale,
-      highlightExpanded: props.features.enableResultModHighlight,
-      edgeGap: EDGE_GAP,
-    });
-    if (layout.mode !== lastEmittedLayoutMode) {
-      lastEmittedLayoutMode = layout.mode;
-      emit('layoutModeChange', layout.mode);
-    }
-    position.value = { left: layout.left, top: layout.top, width };
-    return;
-  }
-
-  const { centeredLeft } = computeCenteredMockBounds(areaLeft, areaRight, width, EDGE_GAP);
+  // 可用寬度夠時左右各留一點空隙，再置中
+  const gap = areaWidth >= width + EDGE_GAP * 2 ? EDGE_GAP : 0;
+  const minLeft = areaLeft + gap;
+  const maxLeft = Math.max(minLeft, areaRight - width - gap);
+  const centeredLeft = Math.round(areaLeft + (areaWidth - width) / 2);
   position.value = {
-    left: centeredLeft,
+    left: Math.max(minLeft, Math.min(centeredLeft, maxLeft)),
     top: Math.round(Math.min(160, window.innerHeight * 0.18)),
     width,
   };
@@ -247,17 +214,8 @@ watch(frameEl, (el, prev) => {
 });
 
 watch(
-  () =>
-    [
-      props.tourMode,
-      props.demoFocus,
-      props.resultBilingual,
-      props.fontSizeScale,
-      props.features.enableResultModHighlight,
-    ] as const,
-  () => {
-    void nextTick(measure);
-  },
+  () => settings,
+  () => void nextTick(measure),
 );
 
 onBeforeUnmount(() => {
@@ -275,7 +233,7 @@ onBeforeUnmount(() => {
 
 /** 功能開關變動時確保樣式存在並重建示意列，避免外部狀態殘留影響預覽 */
 const featureKey = computed(() =>
-  RESULT_FEATURE_KEYS.map((key) => (props.features[key] ? '1' : '0')).join(''),
+  RESULT_FEATURE_KEYS.map((key) => (features.value[key] ? '1' : '0')).join(''),
 );
 watch(featureKey, () => {
   ensureResultEnhancementStyles();
@@ -283,14 +241,14 @@ watch(featureKey, () => {
 
 const mockAttrs = computed(() => ({
   [PAGE_GUIDE_MOCK_ATTR]: '',
-  ...(props.features.enableResultModRanges ? { [RESULT_MOD_RANGES_ATTR]: 'on' } : {}),
-  ...(props.features.enableResultModHoverGuide ? { [RESULT_MOD_HOVER_GUIDE_ATTR]: 'on' } : {}),
+  ...(features.value.enableResultModRanges ? { [RESULT_MOD_RANGES_ATTR]: 'on' } : {}),
+  ...(features.value.enableResultModHoverGuide ? { [RESULT_MOD_HOVER_GUIDE_ATTR]: 'on' } : {}),
 }));
 const quickFilterFallbackOffset = computed(() => `${resolveQuickFilterActionsOffsetPx(null)}px`);
 const revealAttrs = { [PAGE_GUIDE_REVEAL_ATTR]: '' };
 const highlightAttrs = computed(() => ({
-  ...(props.highlightStyle ? { [RESULT_MOD_HIGHLIGHT_STYLE_ATTR]: props.highlightStyle } : {}),
-  ...(props.highlightColor ? { [RESULT_MOD_HIGHLIGHT_COLOR_ATTR]: props.highlightColor } : {}),
+  [RESULT_MOD_HIGHLIGHT_STYLE_ATTR]: settings.highlightStyle,
+  [RESULT_MOD_HIGHLIGHT_COLOR_ATTR]: settings.highlightColor,
 }));
 </script>
 
@@ -340,10 +298,7 @@ const highlightAttrs = computed(() => ({
                 </div>
               </div>
               <!-- 與真實結果列相同：左上角主要列（釘選、找相似），左欄底部次要列（PoB、外部連結） -->
-              <div
-                data-mock-actions
-                style="position: absolute; top: 0; bottom: 0; left: 0; width: 200px"
-              >
+              <div style="position: absolute; top: 0; bottom: 0; left: 0; width: 200px">
                 <div class="poexd-left-actions">
                   <button
                     v-if="features.sidebarModulePinnedItems"
@@ -354,11 +309,11 @@ const highlightAttrs = computed(() => ({
                   >
                     <svg
                       viewBox="0 0 24 24"
-                      width="12"
-                      height="12"
+                      width="18"
+                      height="18"
                       fill="none"
                       stroke="currentColor"
-                      stroke-width="2"
+                      stroke-width="1.75"
                       stroke-linecap="round"
                       stroke-linejoin="round"
                     >
@@ -371,7 +326,16 @@ const highlightAttrs = computed(() => ({
                     tabindex="-1"
                     class="poexd-left-actions-btn poexd-similar-btn"
                   >
-                    {{ t('similarSearch.button') }}
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.75"
+                    >
+                      <path v-for="d in SIMILAR_ICON_PATHS" :key="d" :d="d" />
+                    </svg>
                   </button>
                 </div>
                 <div
@@ -444,9 +408,9 @@ const highlightAttrs = computed(() => ({
                     >
                   </div>
                   <hr class="item-popup__separator" />
-                  <!-- 整塊詞綴區由 data-mock-mods 包裹供第 10 步導覽外框定位，與單行高亮外框／左側暖金線保持外圍淨空；
+                  <!-- 整塊詞綴區多留邊距，與單行高亮外框／左側暖金線保持外圍淨空；
                        三行分工：第 1 行示範詞綴高亮、第 2 行示範懸停對齊與快篩、第 3 行示範非懸停常駐數值範圍 -->
-                  <div data-mock-mods style="margin: 0 -4px; padding: 4px">
+                  <div style="margin: 0 -4px; padding: 4px">
                     <div
                       v-for="mod in mods"
                       :key="mod.key"
@@ -457,14 +421,11 @@ const highlightAttrs = computed(() => ({
                           mod.highlight && features.enableResultModHighlight,
                       }"
                       v-bind="mod.hoverDemo ? revealAttrs : {}"
-                      :data-mock-mod="
-                        mod.highlight ? 'highlight' : mod.hoverDemo ? 'hover' : undefined
-                      "
                     >
                       <span class="s lc"
                         ><span>{{ t(mod.key) }}</span
                         ><span
-                          v-if="resultBilingual && t(mod.key) !== t(mod.enKey)"
+                          v-if="settings.bilingual && t(mod.key) !== t(mod.enKey)"
                           class="poexd-result-mod-en"
                           >{{ t(mod.enKey) }}</span
                         ></span
@@ -479,14 +440,14 @@ const highlightAttrs = computed(() => ({
                           class="poexd-result-mod-btn"
                           data-poexd-quick-group="and"
                         >
-                          {{ t('resultModQuickFilter.andButton') }}</button
+                          {{ QUICK_FILTER_GLYPHS.and }}</button
                         ><button
                           type="button"
                           tabindex="-1"
                           class="poexd-result-mod-btn"
                           data-poexd-quick-group="not"
                         >
-                          {{ t('resultModQuickFilter.notButton') }}
+                          {{ QUICK_FILTER_GLYPHS.not }}
                         </button></span
                       >
                     </div>

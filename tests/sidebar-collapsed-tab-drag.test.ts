@@ -3,7 +3,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, onMounted } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
-import { listenPoeEvent } from '@/utils/event-contracts';
+import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 
 vi.mock('@/components/sidebar/FilterPane.vue', () => ({
   default: defineComponent({ name: 'FilterPane', setup: () => () => h('div') }),
@@ -17,8 +17,8 @@ vi.mock('@/components/sidebar/BookmarkPane.vue', () => ({
 vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
   default: defineComponent({ name: 'HistoryPane', setup: () => () => h('div') }),
 }));
-vi.mock('@/components/sidebar/ToolsPane.vue', () => ({
-  default: defineComponent({ name: 'ToolsPane', setup: () => () => h('div') }),
+vi.mock('@/components/sidebar/FeatureGuidePane.vue', () => ({
+  default: defineComponent({ name: 'FeatureGuidePane', setup: () => () => h('div') }),
 }));
 vi.mock('@/components/sidebar/SettingsPane.vue', () => ({
   default: defineComponent({
@@ -92,6 +92,7 @@ describe('Sidebar collapsed tab drag', () => {
   let app: ReturnType<typeof createApp> | null = null;
 
   beforeEach(() => {
+    window.sessionStorage.clear();
     mockStorage = {};
     storageListeners.clear();
     snapshot = {
@@ -143,6 +144,25 @@ describe('Sidebar collapsed tab drag', () => {
     expect(tab().classList.contains('pxd-collapsed-tab')).toBe(true);
     expect(tab().getAttribute('data-edge')).toBe('right');
     expect(tab().querySelector('.pxd-collapsed-tab-grip')).not.toBeNull();
+  });
+
+  it('shows the toggle shortcut on the tab, and only in the tooltip when the combo is long', async () => {
+    snapshot.hotkeyToggleSidebar = 'F2';
+    await mountSidebar();
+    expect(tab().querySelector('kbd')?.textContent?.trim()).toBe('F2');
+    expect(tab().title).toContain('F2');
+
+    app?.unmount();
+    snapshot = { ...snapshot, hotkeyToggleSidebar: 'Ctrl+Shift+K' };
+    await mountSidebar();
+    expect(tab().querySelector('kbd')).toBeNull();
+    expect(tab().title).toContain('Ctrl+Shift+K');
+
+    app?.unmount();
+    snapshot = { ...snapshot, hotkeyToggleSidebar: 'F2', enableHotkeys: false };
+    await mountSidebar();
+    expect(tab().querySelector('kbd')).toBeNull();
+    expect(tab().title).not.toContain('F2');
   });
 
   it('moves the tab vertically, previews live and saves on release without expanding', async () => {
@@ -197,10 +217,10 @@ describe('Sidebar collapsed tab drag', () => {
     await nextTick();
     expect(tab().getAttribute('data-dragging')).toBe('true');
 
-    // 模擬外部（例如擴充圖示或跨分頁同步）展開側邊欄
-    await (globalThis as any).chrome.storage.local.set({ isCollapsed_poe2: false });
+    // 模擬外部指令（快捷鍵或擴充圖示）展開再收合側邊欄
+    dispatchPoeEvent('poexd-toggle-sidebar');
     await settle();
-    await (globalThis as any).chrome.storage.local.set({ isCollapsed_poe2: true });
+    dispatchPoeEvent('poexd-toggle-sidebar');
     await settle();
 
     expect(tab().getAttribute('data-dragging')).toBeNull();

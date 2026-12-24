@@ -1,7 +1,9 @@
 /**
  * 內部實作：PoB 單筆搜尋調整（`EntrySearchSelection`）的草稿複製、正規化、比對與批次上下限調整。
  */
+import { isRelaxableBounds, relaxNumericBounds } from '../stat-bound-relax';
 import { statDomainOf } from '../stat-domain-order';
+import { isSameTradePrice, normalizeTradePrice } from '../trade-price-filter';
 import {
   effectiveCountMin,
   effectiveGemFilters,
@@ -39,6 +41,7 @@ export function cloneEntrySearchSelection(selection?: EntrySearchSelection): Ent
     ...('gemLevel' in selection ? { gemLevel: selection.gemLevel ?? null } : {}),
     ...('gemQuality' in selection ? { gemQuality: selection.gemQuality ?? null } : {}),
     ...('gemSockets' in selection ? { gemSockets: selection.gemSockets ?? null } : {}),
+    ...(selection.price ? { price: { ...selection.price } } : {}),
   };
 }
 
@@ -82,6 +85,7 @@ export function selectionFromRowState(
     ...(defaultGem && row.gemSocketsMin !== defaultGem.sockets
       ? { gemSockets: row.gemSocketsMin ?? null }
       : {}),
+    ...(row.price ? { price: { ...row.price } } : {}),
   };
 }
 
@@ -147,6 +151,7 @@ export function normalizeSelectionForEntry(
     }
     if (Object.keys(change).length > 0) stats[id] = change;
   }
+  const price = normalizeTradePrice(selection.price);
   const normalized: EntrySearchSelection = {
     ...(Object.keys(stats).length > 0 ? { stats } : {}),
     ...(selection.countMin !== undefined &&
@@ -171,6 +176,7 @@ export function normalizeSelectionForEntry(
       ? { searchBy: selection.searchBy }
       : {}),
     ...gemSelectionChanges(entry, selection),
+    ...(price ? { price } : {}),
   };
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
@@ -185,6 +191,7 @@ type DraftSnapshot = Pick<
   | 'gemLevelMin'
   | 'gemQualityMin'
   | 'gemSocketsMin'
+  | 'price'
 >;
 
 /** 比較兩個搜尋條件快照，判斷暫存微調是否與已儲存狀態不同。 */
@@ -192,6 +199,7 @@ export function isSelectionDraftModified(saved: DraftSnapshot, draft: DraftSnaps
   if (saved.gemLevelMin !== draft.gemLevelMin) return true;
   if (saved.gemQualityMin !== draft.gemQualityMin) return true;
   if (saved.gemSocketsMin !== draft.gemSocketsMin) return true;
+  if (!isSameTradePrice(saved.price, draft.price)) return true;
   if (Boolean(saved.pseudo) !== Boolean(draft.pseudo)) return true;
   if ((saved.searchBy ?? 'base') !== (draft.searchBy ?? 'base')) return true;
   if (saved.linksMin !== draft.linksMin) return true;
@@ -211,11 +219,6 @@ export function isSelectionDraftModified(saved: DraftSnapshot, draft: DraftSnaps
   });
 }
 
-/** 上下限鎖定為同一個精確值（如星團天賦數、插槽數、永恆珠寶種子碼）不應被「-10%」放寬 */
-function isExactLockedBound(filter: { min?: number; max?: number }): boolean {
-  return filter.min !== undefined && filter.max !== undefined && filter.min === filter.max;
-}
-
 function hasNumericBounds(filter: ShoppingStatFilter): boolean {
   return (
     filter.enabled &&
@@ -225,7 +228,7 @@ function hasNumericBounds(filter: ShoppingStatFilter): boolean {
 }
 
 function isRelaxableFilter(filter: ShoppingStatFilter): boolean {
-  return hasNumericBounds(filter) && !isExactLockedBound(filter);
+  return hasNumericBounds(filter) && isRelaxableBounds(filter);
 }
 
 /** 檢查是否至少有一個已啟用且帶數值上下限的詞綴條件 */
@@ -233,7 +236,7 @@ export function hasEnabledNumericBounds(filters: readonly ShoppingStatFilter[]):
   return filters.some(hasNumericBounds);
 }
 
-/** 檢查是否至少有一個可被「-10%」放寬的已啟用數值條件（排除精確鎖定） */
+/** 檢查是否至少有一個可被「放寬 10%」的已啟用數值條件（排除精確鎖定） */
 export function hasRelaxableNumericBounds(filters: readonly ShoppingStatFilter[]): boolean {
   return filters.some(isRelaxableFilter);
 }
@@ -246,24 +249,7 @@ export function relaxSelectionBounds(
   const nextStats: Record<string, StatSelection> = { ...draft.stats };
   for (const filter of filters) {
     if (!isRelaxableFilter(filter)) continue;
-    const entry: StatSelection = { ...nextStats[filter.key] };
-    if (filter.min !== undefined) {
-      entry.min =
-        filter.min > 0
-          ? Math.floor(filter.min * 0.9)
-          : filter.min < 0
-            ? Math.floor(filter.min * 1.1)
-            : 0;
-    }
-    if (filter.max !== undefined) {
-      entry.max =
-        filter.max < 0
-          ? Math.ceil(filter.max * 0.9)
-          : filter.max > 0
-            ? Math.ceil(filter.max * 1.1)
-            : 0;
-    }
-    nextStats[filter.key] = entry;
+    nextStats[filter.key] = { ...nextStats[filter.key], ...relaxNumericBounds(filter) };
   }
   return { ...draft, stats: nextStats };
 }

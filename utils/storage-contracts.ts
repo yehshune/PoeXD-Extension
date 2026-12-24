@@ -7,9 +7,8 @@ export function createVersionedStorageKeys(version: PoeVersion) {
     activeTab: key('activeTab'),
     bookmarkCollapsedGroups: key('bookmarkCollapsedGroups'),
     isCollapsed: key('isCollapsed'),
-    resultBoardSearchVisible: key('resultBoardSearchVisible'),
-    resultBoardHideSold: key('resultBoardHideSold'),
     resultBoardLoadPreset: key('resultBoardLoadPreset'),
+    resultBoardBuyQuantity: key('resultBoardBuyQuantity'),
     itemNormalizerRunes: key('itemNormalizerRunes'),
   } as const;
 }

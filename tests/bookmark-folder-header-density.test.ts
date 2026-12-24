@@ -24,13 +24,13 @@ const mockBookmarkCollection = {
   bookmarks: [
     {
       id: 'bm-1',
-      title: '崇高石',
+      name: '崇高石',
       url: 'https://www.pathofexile.com/trade/search/Standard/exalt',
       groupId: 'group-1',
     },
     {
       id: 'bm-2',
-      title: '神聖石',
+      name: '神聖石',
       url: 'https://www.pathofexile.com/trade/search/Standard/divine',
       groupId: 'group-2',
     },
@@ -124,9 +124,9 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       expect(titleWrapper.className).toContain('min-w-0');
 
       // Title text has truncate
-      const titleSpan = titleWrapper.querySelector('span.truncate');
-      expect(titleSpan).not.toBeNull();
-      expect(titleSpan?.textContent).toBe('通貨');
+      const titleButton = titleWrapper.querySelector('button.truncate');
+      expect(titleButton).not.toBeNull();
+      expect(titleButton?.textContent?.trim()).toBe('通貨');
     });
 
     it('conditionally hides group-actions completely from DOM during group rename (editing)', async () => {

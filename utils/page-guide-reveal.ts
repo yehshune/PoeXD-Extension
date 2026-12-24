@@ -17,12 +17,26 @@ export function clearResultReveal(root: ParentNode = document): void {
   });
 }
 
+/** 頁面上有搜尋結果（不含導覽示意列） */
+export function hasSearchResults(root: ParentNode = document): boolean {
+  return root.querySelector(RESULT_ROW_SELECTOR) !== null;
+}
+
+/** 篩選中被隱藏的結果列不能拿來指 */
+const isShown = (row: Element) => getComputedStyle(row).display !== 'none';
+
 /**
- * 固定顯示第一筆結果的工具列與第一行可快篩的詞綴；沒有結果時回傳 false。
+ * 固定顯示一筆結果的工具列與第一行可快篩的詞綴；沒有看得到的結果時回傳 false。
+ * 挑第一筆含有 `selectors` 要指的東西的結果（不是每件物品都有同樣的按鈕），都沒有就用第一筆；
  * 優先挑被高亮的詞綴行，示範效果比較完整。
  */
-export function revealFirstResult(root: ParentNode = document): boolean {
-  const row = root.querySelector(RESULT_ROW_SELECTOR);
+export function revealResultWith(
+  selectors: readonly string[],
+  root: ParentNode = document,
+): boolean {
+  const rows = Array.from(root.querySelectorAll(RESULT_ROW_SELECTOR)).filter(isShown);
+  const rowWith = (selector: string) => rows.find((row) => row.querySelector(selector));
+  const row = selectors.map(rowWith).find(Boolean) ?? rows[0];
   if (!row) return false;
   if (row.hasAttribute(PAGE_GUIDE_REVEAL_ATTR)) return true;
   clearResultReveal(root);
