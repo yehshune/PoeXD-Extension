@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options {"url": "https://www.pathofexile.com/trade2/search/poe2/Standard"}
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   installTwoColumnHint,
   TWO_COLUMN_HINT_CLASS,
@@ -13,6 +13,7 @@ import {
   createPreferencesModule,
   type Preferences,
 } from '@/utils/preferences';
+import { setDocumentVisibility } from './helpers/document-visibility';
 
 let stop: (() => void) | undefined;
 afterEach(() => {
@@ -20,18 +21,25 @@ afterEach(() => {
   stop = undefined;
   resetI18nStateForTests();
   document.body.innerHTML = '';
-  setVisibility('visible');
+  setDocumentVisibility('visible');
 });
 
-const setVisibility = (value: DocumentVisibilityState) => {
-  Object.defineProperty(document, 'visibilityState', { configurable: true, value });
-  document.dispatchEvent(new Event('visibilitychange'));
-};
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const hint = () => document.querySelector<HTMLElement>(`.${TWO_COLUMN_HINT_CLASS}`);
 const click = async (action: string) => {
   hint()!.querySelector<HTMLElement>(`[data-two-column-hint="${action}"]`)!.click();
   await flush();
+  await flush();
+};
+
+const loadMore = () =>
+  dispatchPoeEvent('poexd-fetch-response', '{"url":"/api/trade2/fetch/a","data":{}}' as never);
+const search = async () => {
+  dispatchPoeEvent(
+    'poexd-search-result-summary',
+    JSON.stringify({ searchId: 'a', total: 2, resultCount: 2, inexact: false }) as never,
+  );
+  loadMore();
   await flush();
 };
 
@@ -43,12 +51,14 @@ async function setup({
   hasState = true,
   prefs = {},
   width = 1500,
+  getContentWidth = () => width,
   html = RESULTS,
 }: {
   onboarding?: Partial<OnboardingState>;
   hasState?: boolean;
   prefs?: Partial<Preferences>;
   width?: number;
+  getContentWidth?: () => number;
   html?: string;
 } = {}) {
   setActiveDisplayLocalePreference('zh-TW');
@@ -77,7 +87,7 @@ async function setup({
   stop = installTwoColumnHint({
     preferences: outcome.value,
     store,
-    getContentWidth: () => width,
+    getContentWidth,
   });
   await flush();
   return { preferences: outcome.value, store, read: () => state };
@@ -185,14 +195,6 @@ describe('installTwoColumnHint', () => {
 
   it('同一次搜尋只算一次，第三次仍沒回答，下次搜尋就不再出現', async () => {
     const { read } = await setup();
-    const search = async () => {
-      dispatchPoeEvent(
-        'poexd-search-result-summary',
-        JSON.stringify({ searchId: 'a', total: 2, resultCount: 2, inexact: false }) as never,
-      );
-      dispatchPoeEvent('poexd-fetch-response', '{"url":"/api/trade2/fetch/a","data":{}}' as never);
-      await flush();
-    };
     dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
     await flush();
     expect(read().twoColumnHintSearches).toBe(1);
@@ -207,15 +209,77 @@ describe('installTwoColumnHint', () => {
     expect(read().twoColumnHintSearches).toBe(3);
   });
 
+  it('試用後的「保留／還原」最多跟著三次搜尋出現，之後視為保留', async () => {
+    const { preferences } = await setup();
+    await click('try');
+    for (const isShown of [true, true, false, false]) {
+      await search();
+      expect(hint() !== null).toBe(isShown);
+    }
+    expect(preferences.read().enableTwoColumnLayout).toBe(true);
+  });
+
+  it('同一次搜尋載入更多結果時不重算版面也不重建提示，官方重畫標題後補回', async () => {
+    const getContentWidth = vi.fn(() => 1500);
+    await setup({ getContentWidth });
+    await search();
+    const measured = getContentWidth.mock.calls.length;
+    const button = hint()!.querySelector('button');
+    loadMore();
+    await flush();
+    expect(getContentWidth).toHaveBeenCalledTimes(measured);
+    expect(hint()!.querySelector('button')).toBe(button);
+
+    hint()!.remove();
+    loadMore();
+    await flush();
+    expect(hint()).not.toBeNull();
+  });
+
+  it('原本太窄，收合側邊欄或放大視窗後，載入更多結果就會提示', async () => {
+    const getContentWidth = vi.fn(() => 900);
+    await setup({ getContentWidth });
+    await search();
+    expect(hint()).toBeNull();
+
+    getContentWidth.mockReturnValue(1500);
+    loadMore();
+    await flush();
+    expect(hint()).not.toBeNull();
+  });
+
+  it('沒有結果或在背景分頁的搜尋不算看過「保留／還原」，收起頂部後重新計算', async () => {
+    await setup();
+    await click('try');
+    const results = document.body.innerHTML;
+    for (let i = 0; i < 4; i += 1) {
+      document.body.innerHTML = '<div class="results"></div>';
+      await search();
+    }
+    document.body.innerHTML = results;
+    hint()!.remove();
+    setDocumentVisibility('hidden');
+    await search();
+    await search();
+    setDocumentVisibility('visible');
+    expect(hint()).not.toBeNull();
+
+    await click('hideHeader');
+    for (const isShown of [true, true, false]) {
+      await search();
+      expect(hint() !== null).toBe(isShown);
+    }
+  });
+
   it('在背景分頁畫出來的提示，切到該分頁才計次', async () => {
-    setVisibility('hidden');
+    setDocumentVisibility('hidden');
     const { read } = await setup();
     expect(hint()).not.toBeNull();
     expect(read().twoColumnHintSearches).toBeUndefined();
 
-    setVisibility('visible');
-    setVisibility('hidden');
-    setVisibility('visible');
+    setDocumentVisibility('visible');
+    setDocumentVisibility('hidden');
+    setDocumentVisibility('visible');
     await flush();
     expect(read().twoColumnHintSearches).toBe(1);
   });
