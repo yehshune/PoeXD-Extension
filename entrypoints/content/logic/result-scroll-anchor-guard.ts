@@ -11,11 +11,12 @@ const OVERFLOW_ANCHOR = 'overflow-anchor';
  * 排除該列後，從頁面最底部搜尋時仍會發生，而只排除頁尾等個別元素沒有用，所以沒有結果列時整頁停用錨定。
  *
  * 有結果列時必須恢復：結果列啟用 `content-visibility: auto`，捲動中高度會改變，要靠錨定避免跳動。
+ *
+ * 官方可能整個換掉市集根元素，所以監看 `<body>` 並每次重新查詢；只盯著安裝時的根元素，換掉後就不會再恢復。
  */
 export function installResultScrollAnchorGuard(doc: Document = document): () => void {
   const win = doc.defaultView;
-  const tradeRoot = queryTradeRoot(doc);
-  if (!win || !tradeRoot) return () => {};
+  if (!win) return () => {};
 
   const { style } = doc.documentElement;
   let suppressed = false;
@@ -41,7 +42,7 @@ export function installResultScrollAnchorGuard(doc: Document = document): () => 
   };
 
   const sync = () => {
-    if (tradeRoot.querySelector(RESULT_ROW_SELECTOR)) {
+    if (queryTradeRoot(doc)?.querySelector(RESULT_ROW_SELECTOR)) {
       if (suppressed) scheduleRelease();
       return;
     }
@@ -53,7 +54,7 @@ export function installResultScrollAnchorGuard(doc: Document = document): () => 
 
   // MutationObserver 的回呼在下一次排版前執行，結果列一移除就能停用錨定
   const observer = new MutationObserver(sync);
-  observer.observe(tradeRoot, { childList: true, subtree: true });
+  observer.observe(doc.body, { childList: true, subtree: true });
   sync();
 
   return () => {

@@ -84,6 +84,40 @@ describe('installResultScrollAnchorGuard', () => {
     expect(anchor()).toBe('none');
   });
 
+  it('官方換掉市集根元素後，改看新的結果列', async () => {
+    mount('');
+    const replaceRoot = async (rows: string) => {
+      const next = document.createElement('main');
+      next.className = 'trade__main';
+      next.innerHTML = `<div class="results"><div class="resultset">${rows}</div></div>`;
+      document.querySelector('.trade__main')!.replaceWith(next);
+      await flushMutations();
+    };
+
+    await replaceRoot(ROW);
+    runFrame();
+    runFrame();
+    expect(anchor()).toBe('');
+
+    await replaceRoot('');
+    expect(anchor()).toBe('none');
+  });
+
+  it('根元素先移除、稍後才帶著結果列回來時，也等排版後才恢復', async () => {
+    mount(ROW);
+    const root = document.querySelector('.trade__main')!;
+    root.remove();
+    await flushMutations();
+    expect(anchor()).toBe('none');
+
+    document.querySelector('#app')!.prepend(root);
+    await flushMutations();
+    expect(anchor()).toBe('none');
+    runFrame();
+    runFrame();
+    expect(anchor()).toBe('');
+  });
+
   it('清理後還原樣式並停止監看', async () => {
     mount('');
     cleanup();
