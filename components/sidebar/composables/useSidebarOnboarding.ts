@@ -8,6 +8,7 @@ import {
   toValue,
   type MaybeRefOrGetter,
 } from 'vue';
+import { useDocumentVisibility } from '@vueuse/core';
 import { watchEffectOnce } from './watch-effect-once';
 import { getReleaseHighlights, MAX_RELEASE_HIGHLIGHTS } from '@/utils/release-highlights';
 import {
@@ -112,11 +113,15 @@ export function useSidebarOnboarding({
       });
   };
 
-  // 新安裝後第一次進市集時打開側邊欄，讓使用者看到首次使用卡片；之後收合或展開都由使用者決定
+  const visibility = useDocumentVisibility();
+
+  // 新安裝後第一次進市集時打開側邊欄，讓使用者看到首次使用卡片；之後收合或展開都由使用者決定。
+  // 只在看得到的分頁打開：一次還原多個分頁時，其他分頁切過去才判斷，那時已由第一個分頁標記看過
   const stopAutoOpenWatch = watchEffectOnce(() => {
     if (
       toValue(pageRole) !== 'normal' ||
       !toValue(sidebarStateReady) ||
+      visibility.value !== 'visible' ||
       !onboarding.value.expandHintPending
     ) {
       return false;

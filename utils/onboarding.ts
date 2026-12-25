@@ -121,13 +121,15 @@ export interface UpdateOnboardingInput {
 
 /**
  * 依 `runtime.onInstalled` 的 `reason === 'update'` 決定要寫入的改版提示狀態；
- * 同版本重載（dev reload）或未提供版本號時回傳 null（不寫入）。
+ * 未提供版本號時回傳 null（不寫入）；同版本重載（dev reload）不疊加改版提示，只補記已選過雙欄。
  * 若首次使用卡片尚未結束，則僅更新版本號、不疊加改版提示。
  */
 export function createUpdateOnboardingState(input: UpdateOnboardingInput): OnboardingState | null {
   const { reason, version, previousVersion, current = NO_ONBOARDING, twoColumnChosen } = input;
   if (reason !== 'update' || !version) return null;
-  if (previousVersion === version || current.lastSeenVersion === version) return null;
+  if (previousVersion === version || current.lastSeenVersion === version) {
+    return twoColumnChosen && shouldOfferTwoColumn(current) ? markTwoColumnHintDone(current) : null;
+  }
   const setupProgress = {
     ...pickSetupProgress(current),
     ...(twoColumnChosen ? { twoColumnHintDone: true } : {}),

@@ -251,7 +251,7 @@ const {
   sidebarStateReady,
   preferencesReady,
   isCollapsed,
-  openSidebar: toggleCollapse,
+  openSidebar: () => toggleSidebarCollapse(playCollapseAnimation, { rememberAsDefault: false }),
   appVersion,
   gameVersion: version,
 });
@@ -267,7 +267,7 @@ const selectTab = (tab: string) => {
 // 改版提示的新功能按鈕：切到系統設定分頁並捲到對應區塊或設定列
 const settingsFocusRequest = shallowRef<SettingsFocusRequest | null>(null);
 const openSettingsSection = (section: SettingsSectionId, rowId?: string) => {
-  setActiveTab('settings');
+  selectTab('settings');
   settingsFocusRequest.value = {
     section,
     rowId,
@@ -278,14 +278,14 @@ const openSettingsSection = (section: SettingsSectionId, rowId?: string) => {
 // 功能說明與設定頁的暫停提示：切到系統設定並捲到底部的功能狀態
 const featureStatusRequest = shallowRef(0);
 const openFeatureStatus = () => {
-  setActiveTab('settings');
+  selectTab('settings');
   featureStatusRequest.value += 1;
 };
 
 // 設定頁的「看用法」：切到功能說明並展開該項
 const featureGuideRequest = shallowRef<FeatureGuideRequest | null>(null);
 provide(OPEN_FEATURE_GUIDE_KEY, (id) => {
-  setActiveTab('tools');
+  selectTab('tools');
   featureGuideRequest.value = { id, seq: (featureGuideRequest.value?.seq ?? 0) + 1 };
 });
 
@@ -313,7 +313,7 @@ const handleOpenMarketAnalytics = async () => {
 };
 
 const openGuideDestination = (destination: FeatureGuideDestination) => {
-  if (destination.kind === 'tab') setActiveTab(destination.tab);
+  if (destination.kind === 'tab') selectTab(destination.tab);
   else if (destination.page === 'live-search') void handleOpenLiveSearch();
   else void handleOpenMarketAnalytics();
 };

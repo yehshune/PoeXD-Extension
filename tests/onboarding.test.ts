@@ -83,6 +83,25 @@ describe('createUpdateOnboardingState', () => {
     ).toMatchObject({ updatePending: true, highlightsSinceVersion: '1.11.0' });
   });
 
+  it('records the two-column choice even when the version did not change', () => {
+    const reload = { reason: 'update', version: '2.0.0', previousVersion: '2.0.0' };
+    const current = { tourPending: false, expandHintPending: false, lastSeenVersion: '2.0.0' };
+    expect(createUpdateOnboardingState({ ...reload, current, twoColumnChosen: true })).toEqual({
+      ...current,
+      twoColumnHintDone: true,
+    });
+    expect(createUpdateOnboardingState({ ...reload, current })).toBeNull();
+    expect(
+      createUpdateOnboardingState({
+        ...reload,
+        current: { ...current, twoColumnHintDone: true },
+        twoColumnChosen: true,
+      }),
+    ).toBeNull();
+    // 還沒有狀態的舊使用者本來就不提示，不建立新的記錄
+    expect(createUpdateOnboardingState({ ...reload, twoColumnChosen: true })).toBeNull();
+  });
+
   it('keeps the oldest unseen version when the previous notice was not dismissed', () => {
     const pending = {
       tourPending: false,
