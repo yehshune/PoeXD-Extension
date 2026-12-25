@@ -103,7 +103,7 @@ const {
   liveSearchSoundEnabled,
   isSoundBlocked,
   activeSubscriptionCount,
-  connectedSubscriptionCount,
+  connectedSubscriptions,
   errorSubscriptionCount,
   droppedGroups,
   currentSelectedLeague,
@@ -215,7 +215,7 @@ const stage = useLiveSearchStage({
   isReady: () =>
     Boolean(controller && sourceSnapshot.value) &&
     (hasAnySources.value || !(sourceSnapshot.value?.loading || sourceSnapshot.value?.error)),
-  snapshot,
+  connectedSubscriptions,
   displayedResultCount,
   activeSubscriptionCount,
   normalizedGroups,
@@ -480,7 +480,7 @@ const isDevBuild = import.meta.env.DEV;
           :is-switching-league="isSwitchingLeague"
           :is-batch-running="isBatchRunning"
           :active-subscription-count="activeSubscriptionCount"
-          :connected-subscription-count="connectedSubscriptionCount"
+          :connected-subscription-count="connectedSubscriptions.length"
           :error-subscription-count="errorSubscriptionCount"
           :is-sound-blocked="isSoundBlocked"
           :is-sound-enabled="liveSearchSoundEnabled"

@@ -46,6 +46,7 @@ class FakeTestWebSocket {
 describe('LiveSearchConnectionSession Tests', () => {
   function createTestHarness(options?: {
     random?: () => number;
+    now?: () => number;
     policy?: Partial<typeof DEFAULT_RECONNECT_POLICY>;
   }) {
     const socketsCreated: FakeTestWebSocket[] = [];
@@ -134,6 +135,7 @@ describe('LiveSearchConnectionSession Tests', () => {
       },
       policy: options?.policy,
       random: options?.random ?? (() => 0.5), // 0.5 代表 jitter = 0 (因為 0.5 * 2 - 1 = 0)
+      now: options?.now,
       scheduler: fakeTimerScheduler,
     });
 
@@ -217,8 +219,8 @@ describe('LiveSearchConnectionSession Tests', () => {
   });
 
   it('resets failed attempts budget only after the connection stayed open long enough', async () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(0);
-    const harness = createTestHarness();
+    const now = vi.fn(() => 0);
+    const harness = createTestHarness({ now });
     harness.session.start();
     await harness.flushOpenQueue();
 
@@ -240,7 +242,6 @@ describe('LiveSearchConnectionSession Tests', () => {
     now.mockReturnValue(STABLE_CONNECTION_MS * 2);
     harness.socketsCreated[2].triggerClose();
     expect(harness.session.getFailedAttempts()).toBe(1);
-    now.mockRestore();
   });
 
   it('stops after the retry budget when the server accepts and immediately closes every connection', async () => {

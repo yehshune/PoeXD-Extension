@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { isHiddenByFilter, readHiddenSelector } from './helpers/live-result-filter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   syncDisplayTotal,
@@ -150,10 +151,10 @@ describe('LiveSearch Result Display（結果展示、篩選與來源標籤）', 
   it('記錄結果、預估與讀取顯示筆數、以單一 <style> 依連線隱藏非目標列（含跳脫與排除導覽示意列）', () => {
     const { addRow } = createTradeResultsDom();
     const mockDom = createTradeResultsDom(document.body, { guideMock: true });
-    addRow('a1');
-    addRow('b1');
-    addRow('a"2');
-    mockDom.addRow('b1');
+    const { row: rowA1 } = addRow('a1');
+    const { row: rowB1 } = addRow('b1');
+    const { row: rowA2 } = addRow('a"2');
+    const { row: mockRow } = mockDom.addRow('a1');
 
     const display = createLiveSearchResultDisplay({ document });
     expect(display.totalCount()).toBe(0);
@@ -183,9 +184,12 @@ describe('LiveSearch Result Display（結果展示、篩選與來源標籤）', 
     expect(style).not.toBeNull();
     const css = style?.textContent ?? '';
     expect(css).toContain(TRADE_RESULTS_SELECTOR);
-    expect(css).toContain('.row[data-id="a1"]');
-    expect(css).toContain('.row[data-id="a\\"2"]');
-    expect(css).not.toContain('.row[data-id="b1"]');
+    expect([rowA1, rowB1, rowA2, mockRow].map(isHiddenByFilter)).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
     expect(css).toContain('> .left > .copy');
     expect(css).toContain('> .left > .searchBy');
     expect(css).toContain('poexd-left-actions--secondary');
@@ -242,9 +246,8 @@ describe('LiveSearch Result Display（結果展示、篩選與來源標籤）', 
     expect(onSelectOwner).toHaveBeenCalledWith('k1');
     expect(badgeA?.getAttribute('data-active')).toBe('true');
     expect(badgeB?.hasAttribute('data-active')).toBe(false);
-    const styleText = document.getElementById(RESULT_DISPLAY_STYLE_ID)?.textContent ?? '';
-    expect(styleText).toContain('.row[data-id="item-2"]');
-    expect(styleText).not.toContain('.row[data-id="item-1"]');
+    expect(isHiddenByFilter(rowB)).toBe(true);
+    expect(isHiddenByFilter(rowA)).toBe(false);
 
     // 再點一次取消篩選，data-active 與隱藏規則同步解除
     badgeA?.click();
@@ -293,7 +296,8 @@ describe('LiveSearch Result Display（結果展示、篩選與來源標籤）', 
     expect(display.countFor('k2')).toBe(0);
     expect(display.totalCount()).toBe(2);
     expect(rowA.querySelector(`.${RESULT_SOURCE_BADGE_CLASS}`)).toBeNull();
-    expect(document.getElementById(RESULT_DISPLAY_STYLE_ID)?.textContent).not.toContain('item-a');
+    expect(isHiddenByFilter(rowA)).toBe(false);
+    expect(isHiddenByFilter(rowB)).toBe(false);
     expect(rowC.querySelector(`.${RESULT_SOURCE_BADGE_CLASS}`)?.textContent).toBe('連線三');
     expect(rowC.querySelector(`.${RESULT_SOURCE_BADGE_CLASS}`)?.getAttribute('data-active')).toBe(
       'true',
@@ -648,12 +652,7 @@ describe('Runtime 假結果渲染與篩選', () => {
 
     runtime.setResultFilter(owners[0].canonicalKey);
     expect(runtime.getSnapshot().resultFilterKey).toBe(owners[0].canonicalKey);
-    expect(document.getElementById(RESULT_DISPLAY_STYLE_ID)?.textContent).toContain(
-      String(
-        hostClient.renderCalls[1].itemData &&
-          (hostClient.renderCalls[1].itemData as { id: string }).id,
-      ),
-    );
+    expect(readHiddenSelector()).toContain(owners[0].canonicalKey);
 
     runtime.setResultFilter(null);
     expect(runtime.getSnapshot()).not.toHaveProperty('resultFilterKey');
@@ -725,9 +724,8 @@ describe('Runtime 假結果渲染與篩選', () => {
     expect(hostClient.syncCalls.at(-1)?.total).toBe(2);
     expect(owner2Badge?.getAttribute('data-active')).toBe('true');
     expect(owner0Badge?.hasAttribute('data-active')).toBe(false);
-    const filterCss = document.getElementById(RESULT_DISPLAY_STYLE_ID)?.textContent ?? '';
-    expect(filterCss).toContain(`.row[data-id="${fakeItems[3].itemData.id}"]`);
-    expect(filterCss).not.toContain(`.row[data-id="${fakeItems[2].itemData.id}"]`);
+    expect(isHiddenByFilter(owner0Row!)).toBe(true);
+    expect(isHiddenByFilter(owner2Row!)).toBe(false);
 
     // 再次點擊同標籤取消篩選
     owner2Badge?.click();

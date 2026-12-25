@@ -80,7 +80,7 @@ test.describe('線上搜尋主控台', () => {
       'data-fresh',
       'true',
     );
-    await expect(rows.first()).toHaveAttribute('data-poexd-live-fresh', 'true');
+    await expect(rows.first()).toHaveAttribute('data-poexd-live-fresh', '');
     await expect(rows.first()).toHaveAttribute('data-id', first.id);
     await expect(rows.first().locator('.left .poexd-left-actions .poexd-pin-btn')).toBeAttached();
 

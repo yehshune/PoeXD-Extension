@@ -18,7 +18,7 @@
   "tests/live-search-fetch-rate-gate.test.ts": 1443,
   "tests/live-search-primary-runtime.test.ts": 1296,
   "tests/live-search-primary-view.test.ts": 5607,
-  "tests/live-search-result-display.test.ts": 960,
+  "tests/live-search-result-display.test.ts": 958,
   "tests/live-search-source-integration.test.ts": 3284,
   "tests/live-search-startup-resume.test.ts": 887,
   "tests/market-result-translator.test.ts": 1631,

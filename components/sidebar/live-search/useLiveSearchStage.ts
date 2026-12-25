@@ -5,7 +5,7 @@ import {
   type LiveSearchSourceGroup,
   type LiveSearchSourceItem,
 } from '@/entrypoints/content/logic/live-search-sources';
-import type { LiveSearchPrimaryViewSnapshot } from '@/utils/live-search-contract';
+import type { LiveSearchSubscription } from '@/utils/live-search-contract';
 
 /**
  * watching：監聽中但還沒有結果；connecting：都還沒連上；error：沒有監聽，且有搜尋因錯誤停止；
@@ -31,7 +31,7 @@ export interface LiveSearchStage {
 /** 結果區沒有東西時，決定右側要顯示正在監聽還是可恢復的搜尋；有結果或尚未載入時為 null */
 export function useLiveSearchStage(options: {
   isReady: () => boolean;
-  snapshot: Readonly<Ref<Readonly<LiveSearchPrimaryViewSnapshot> | null>>;
+  connectedSubscriptions: Readonly<Ref<readonly LiveSearchSubscription[]>>;
   displayedResultCount: Readonly<Ref<number>>;
   activeSubscriptionCount: Readonly<Ref<number>>;
   normalizedGroups: Readonly<Ref<readonly LiveSearchSourceGroup[]>>;
@@ -44,9 +44,9 @@ export function useLiveSearchStage(options: {
     const session = itemsOf(SESSION_CONNECTIONS_GROUP_ID);
 
     if (options.activeSubscriptionCount.value > 0) {
-      const activeSinces = (options.snapshot.value?.subscriptions ?? [])
-        .filter((sub) => sub.status === 'active')
-        .map((sub) => sub.activeSince ?? sub.createdAt);
+      const activeSinces = options.connectedSubscriptions.value.map(
+        (sub) => sub.activeSince ?? sub.createdAt,
+      );
       return {
         mode: activeSinces.length > 0 ? 'watching' : 'connecting',
         groupId: SESSION_CONNECTIONS_GROUP_ID,

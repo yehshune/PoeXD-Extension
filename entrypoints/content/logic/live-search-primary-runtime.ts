@@ -720,13 +720,14 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
       processedTokens: new Set<string>(),
     };
 
-    const session = this.sessionFactory({
+    subCtx.session = this.sessionFactory({
       wsUrl,
       webSocketFactory: this.webSocketFactory,
       openScheduler: this.openScheduler,
       policy: this.reconnectPolicy,
       scheduler: this.scheduler,
       random: this.random,
+      now: this.now,
       handlers: {
         onStatusChange: (status, metadata) => {
           subCtx.subscription.status = status;
@@ -741,12 +742,11 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
       },
     });
 
-    subCtx.session = session;
     this.subscriptions.set(subscription.id, subCtx);
     this.notifyListeners();
 
     // 3. 啟動 Connection Session (非同步進入 shared openScheduler)
-    session.start();
+    subCtx.session.start();
 
     return { success: true };
   }
