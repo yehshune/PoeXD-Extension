@@ -20,6 +20,7 @@ import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import { buildAutoHideHeaderCss } from './two-column-header-styles';
 import { buildTwoColumnFrameCss } from './two-column-frame-styles';
 import { buildTwoColumnResultHeaderCss } from './two-column-result-header-styles';
+import { SCROLL_ANCHOR_SUPPRESSED_ATTR } from './result-scroll-anchor-guard';
 import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
 import { TRADE_ROOT_SELECTOR as TRADE_ROOT } from '@/utils/trade-page-dom';
 import {
@@ -495,6 +496,11 @@ export function buildTwoColumnLayoutCss(): string {
       overscroll-behavior: contain !important;
       scrollbar-gutter: stable !important;
       contain: strict !important;
+    }
+
+    /* 搜尋清空結果到新結果排版完之間停用錨定，避免結果欄自己捲到最底，原因見 result-scroll-anchor-guard.ts */
+    ${ACTIVE_SCOPE}[${SCROLL_ANCHOR_SUPPRESSED_ATTR}] ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) {
+      overflow-anchor: none !important;
     }
 
     ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar {

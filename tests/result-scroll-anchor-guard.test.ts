@@ -1,6 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installResultScrollAnchorGuard } from '@/entrypoints/content/logic/result-scroll-anchor-guard';
+import {
+  installResultScrollAnchorGuard,
+  SCROLL_ANCHOR_SUPPRESSED_ATTR,
+} from '@/entrypoints/content/logic/result-scroll-anchor-guard';
+import { buildTwoColumnLayoutCss } from '@/entrypoints/content/logic/two-column-layout-styles';
 
 const ROW = '<div class="row" data-id="a"></div>';
 
@@ -125,5 +129,24 @@ describe('installResultScrollAnchorGuard', () => {
     await setRows(ROW);
     await setRows('');
     expect(anchor()).toBe('');
+  });
+
+  it('雙欄的結果欄自成捲動區，樣式依 <html> 的標記一起停用與恢復', async () => {
+    const isMarked = () => document.documentElement.hasAttribute(SCROLL_ANCHOR_SUPPRESSED_ATTR);
+    expect(buildTwoColumnLayoutCss()).toMatch(
+      new RegExp(
+        `\\[${SCROLL_ANCHOR_SUPPRESSED_ATTR}\\] [^{]*\\.results[^{]*\\{\\s*overflow-anchor: none`,
+      ),
+    );
+    mount(ROW);
+    expect(isMarked()).toBe(false);
+
+    await setRows('');
+    expect(isMarked()).toBe(true);
+
+    await setRows(ROW);
+    runFrame();
+    runFrame();
+    expect(isMarked()).toBe(false);
   });
 });
