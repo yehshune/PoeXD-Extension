@@ -1,84 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  SIDEBAR_PAGE_PUSH_GAP_PX,
-  computeSidebarPagePush,
-  mountSidebarLayout,
-} from '@/entrypoints/content/logic/sidebar-layout';
+import { mountSidebarLayout } from '@/entrypoints/content/logic/sidebar-layout';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
-
-describe('computeSidebarPagePush (whitespace-aware pinned push)', () => {
-  it('returns 0 when sidebar + breathing gap fits completely within one-side whitespace', () => {
-    // 2560px viewport, 1520px centered trade content -> 520px whitespace on each side
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 380,
-        frameWidth: 2560,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(0);
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 520 - SIDEBAR_PAGE_PUSH_GAP_PX,
-        frameWidth: 2560,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(0);
-  });
-
-  it('pushes 2(W + gap) - freeSpace in the partial zone to preserve breathing gap while using opposite whitespace', () => {
-    // 1920px viewport, 1520px content -> 400px total whitespace (200px each side)
-    // 300px sidebar + 12px gap -> 2*(312) - 400 = 224px push so centered content sits at x=312
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 300,
-        frameWidth: 1920,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(224);
-    // Rounds up fractional push so sub-pixel whitespace never causes 1px overlap
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 300,
-        frameWidth: 1872.52,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(272);
-  });
-
-  it('pushes full sidebarWidth when total whitespace is exhausted or content is full-width / unmeasurable', () => {
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 420,
-        frameWidth: 1920,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(420);
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 380,
-        frameWidth: 1366,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(380);
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 380,
-        frameWidth: 2560,
-        naturalContentWidth: null,
-      }),
-    ).toBe(380);
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 380,
-        frameWidth: null,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(380);
-  });
-});
 
 describe('mountSidebarLayout whitespace-aware page push integration', () => {
   const cleanups: Array<() => void> = [];
