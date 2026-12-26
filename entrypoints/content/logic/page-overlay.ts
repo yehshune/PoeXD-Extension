@@ -18,7 +18,7 @@ export interface PageOverlay {
 }
 
 export interface PageOverlayOptions {
-  /** WXT content script context；省略時改用一般 Shadow DOM（測試） */
+  /** WXT content script context；沒有它或不在 WXT 環境時（測試）改用一般 Shadow DOM */
   ctx: unknown;
   doc: Document;
   tagName: string;
@@ -28,7 +28,7 @@ export interface PageOverlayOptions {
   isDisposed: () => boolean;
   /** 建立並掛載 Vue app */
   mountApp: (container: HTMLElement, shadow: ShadowRoot, host: HTMLElement) => App;
-  /** 掛載完成；已清除時不會呼叫 */
+  /** 掛載完成；擁有者已清除，或頁面還沒有 body 而無法掛載時不會呼叫 */
   onMounted: (overlay: PageOverlay) => void;
 }
 

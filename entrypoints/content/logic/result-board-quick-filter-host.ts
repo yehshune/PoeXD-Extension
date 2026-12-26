@@ -52,9 +52,6 @@ import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime
 export {
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
-  computePopoverPlacement,
-  type PopoverAnchorRect,
-  type PopoverPlacement,
 } from './result-board-overlay-placement';
 
 export interface ResultBoardQuickFilterHost {
