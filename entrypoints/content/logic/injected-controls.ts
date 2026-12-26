@@ -7,13 +7,13 @@ import {
 import { type PoeVersion } from '@/utils/trade-context';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
-import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { NEXT_FRAME_APP_CSS_SELECTOR, TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 import {
   ADD_STAT_FILTER_SELECTOR,
   STAT_FILTER_GROUP_SELECTOR,
 } from '@/utils/official-page-anchors';
 import { TWO_COLUMN_HIDE_HEADER_ATTR } from '@/utils/two-column-dom-contract';
+import { buildResultRowVirtualizationCss } from './result-virtualization-styles';
 
 /**
  * 「類別過濾」群組標題：國際服英文、台服，以及市集漢化（ADR-0012）改寫後的繁中／簡中
@@ -276,17 +276,7 @@ export function injectCustomStyles(): void {
       border: 1px solid var(--border) !important;
       border-radius: var(--radius) !important;
     }
-
-    /* 官方結果列離屏虛擬化：80～100 筆結果時跳過畫面外卡片排版與繪製，避免調整側欄或視窗寬度時卡頓。
-       不含「載入更多」列（.controls）：清空結果時只剩這一列，先以 280px 估算再縮回實際高度，
-       會讓瀏覽器的捲動錨定在新結果插入後把頁面帶到最下方 */
-    ${TRADE_ROOT_SELECTOR} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row:not(.controls) {
-      content-visibility: auto !important;
-      contain-intrinsic-block-size: auto 280px !important;
-    }
-    ${TRADE_ROOT_SELECTOR} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset.exchange > .row.exchange {
-      contain-intrinsic-block-size: auto 81px !important;
-    }
+    ${buildResultRowVirtualizationCss()}
   `;
 }
 

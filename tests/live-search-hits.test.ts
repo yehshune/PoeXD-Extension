@@ -1,18 +1,15 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
-import {
-  FRESH_HIT_MS,
-  useLiveSearchHits,
-} from '@/components/sidebar/live-search/useLiveSearchHits';
+import { useLiveSearchHits } from '@/components/sidebar/live-search/useLiveSearchHits';
 import {
   createLiveSearchHitTracker,
+  FRESH_HIT_MS,
   type LiveSearchHitTracker,
 } from '@/entrypoints/content/logic/live-search-hit-tracker';
 import {
   createLiveSearchResultDisplay,
   RESULT_FRESH_ATTR,
-  RESULT_FRESH_MS,
 } from '@/entrypoints/content/logic/live-search-result-display';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import { flushPromises, runInScope } from './helpers/vue-test';
@@ -128,8 +125,33 @@ describe('新結果的金線', () => {
     display.record('item-1', 'owner', 100);
     expect(row.hasAttribute(RESULT_FRESH_ATTR)).toBe(true);
 
-    vi.advanceTimersByTime(RESULT_FRESH_MS);
+    vi.advanceTimersByTime(FRESH_HIT_MS);
     expect(row.hasAttribute(RESULT_FRESH_ATTR)).toBe(false);
+    display.dispose();
+  });
+
+  it('多筆結果共用一個計時器，各自到期熄滅；同一筆再次命中會重新計時', () => {
+    document.body.innerHTML = `<div class="results"><div class="resultset">${['a', 'b', 'c']
+      .map((id) => `<div class="row" data-id="${id}"></div>`)
+      .join('')}</div></div>`;
+    const fresh = () =>
+      [...document.querySelectorAll<HTMLElement>(`[${RESULT_FRESH_ATTR}]`)].map(
+        (row) => row.dataset.id,
+      );
+    const display = createLiveSearchResultDisplay();
+    display.record('a', 'owner', 100);
+    display.record('b', 'owner', 100);
+    vi.advanceTimersByTime(2_000);
+    display.record('c', 'owner', 100);
+    display.record('a', 'owner', 100, 'again#a');
+    expect(vi.getTimerCount()).toBe(1);
+    expect(fresh()).toEqual(['a', 'b', 'c']);
+
+    vi.advanceTimersByTime(FRESH_HIT_MS - 2_000);
+    expect(fresh()).toEqual(['a', 'c']);
+    vi.advanceTimersByTime(2_000);
+    expect(fresh()).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
     display.dispose();
   });
 

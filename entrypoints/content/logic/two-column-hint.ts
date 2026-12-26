@@ -8,6 +8,7 @@ import {
   countTwoColumnHintSearch,
   createChromeOnboardingStore,
   markTwoColumnHintDone,
+  MAX_TWO_COLUMN_HINT_SEARCHES,
   NO_ONBOARDING,
   shouldOfferTwoColumn,
   type OnboardingState,
@@ -117,6 +118,10 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
   let disposed = false;
   /** 目前這次搜尋已計入提示次數；計滿的那一次仍顯示到下次搜尋 */
   let isSearchCounted = false;
+  /** 試用後「保留／還原」看過幾次搜尋；和提示一樣到上限仍沒回答就收起，視為保留 */
+  let appliedSearches = 0;
+  /** 提示已依目前這次搜尋畫好；載入更多結果時不必重算版面與重建按鈕 */
+  let isHintCurrent = false;
   /** 側邊欄回報收合前先當作展開，免得和首次使用卡片同時出現 */
   let isSidebarOpen = true;
 
@@ -152,6 +157,7 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
   const act = async (action: HintAction) => {
     if (action === 'try') {
       phase = 'applied';
+      appliedSearches = 1;
       if (await updateLayout({ enableTwoColumnLayout: true })) updateState(markTwoColumnHintDone);
       else phase = 'offer';
       render();
@@ -160,6 +166,7 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
     if (action === 'hideHeader') {
       if (!(await updateLayout({ enableAutoHideOfficialHeader: true })) || disposed) return;
       phase = 'headerHidden';
+      appliedSearches = 1;
       render();
       return;
     }
@@ -217,16 +224,18 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
     );
     hint.replaceChildren(message, buttons);
     if (!hint.isConnected) heading.after(hint);
+    isHintCurrent = true;
     countSearchWhenSeen();
     return true;
   };
 
   /** 在背景分頁畫出來的不算看過，切到這個分頁才計次 */
   const countSearchWhenSeen = () => {
-    if (phase !== 'offer' || isSearchCounted || !findHint()) return;
+    if (isSearchCounted || !findHint()) return;
     if (doc.visibilityState === 'hidden') return;
     isSearchCounted = true;
-    updateState(countTwoColumnHintSearch);
+    if (phase === 'offer') updateState(countTwoColumnHintSearch);
+    else appliedSearches += 1;
   };
 
   const renderWhenReady = (retries = RENDER_RETRIES) => {
@@ -253,9 +262,16 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
   doc.addEventListener('visibilitychange', countSearchWhenSeen);
   const cleanups = [
     () => doc.removeEventListener('visibilitychange', countSearchWhenSeen),
-    listenPoeEvent('poexd-fetch-response', () => renderWhenReady()),
+    listenPoeEvent('poexd-fetch-response', () => {
+      // 官方可能重畫結果標題而連提示一起移除，這時要補回來
+      if (!isHintCurrent || !findHint()) renderWhenReady();
+    }),
     listenPoeEvent('poexd-search-result-summary', () => {
       isSearchCounted = false;
+      isHintCurrent = false;
+      if (appliedSearches < MAX_TWO_COLUMN_HINT_SEARCHES) return;
+      phase = 'done';
+      findHint()?.remove();
     }),
     listenPoeEvent('poexd-sidebar-collapsed-changed', (collapsed) => {
       isSidebarOpen = !collapsed;

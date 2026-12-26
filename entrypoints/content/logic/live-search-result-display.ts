@@ -4,12 +4,13 @@
  * 統一負責 LiveSearch Primary Page 已渲染結果的歸屬追蹤、上限淘汰、保留筆數計算、
  * CSS 結果列篩選與每列來源標籤（Source Badge）：
  * - 單一 `entries` Map 為所有計數、隱藏規則與來源標籤歸屬的唯一真相來源，與官方展示區共用同一上限。
- * - 不修改官方 Vuex state 與結果 DOM 內容，僅透過單一 `<style>` 管理標籤版面與依連線篩選隱藏規則。
+ * - 不修改官方 Vuex state 與結果 DOM 內容；結果列只加上歸屬與來源標籤，版面與依連線篩選由單一 `<style>` 管理。
  * - 嚴格限定作用於真實官方結果區（`TRADE_RESULTS_SELECTOR`），排除導覽示意列。
  * - 只使用安全 DOM API（createElement / textContent），絕不使用 innerHTML，CSS 亦不含硬編碼 hex 色票。
  */
 
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
+import { FRESH_HIT_MS } from './live-search-hit-tracker';
 import { RESULT_LEFT_ACTIONS_SECONDARY_CLASS } from './result-enhancement-styles';
 
 export const RESULT_DISPLAY_STYLE_ID = 'poexd-live-search-result-display-style';
@@ -17,7 +18,9 @@ export const RESULT_SOURCE_BADGE_CLASS = 'poexd-live-source-badge';
 
 /** 剛送達的結果列，左側短暫顯示金線 */
 export const RESULT_FRESH_ATTR = 'data-poexd-live-fresh';
-export const RESULT_FRESH_MS = 6_000;
+
+/** 結果列歸屬的連線；依連線篩選時用它隱藏其他連線的列 */
+export const RESULT_OWNER_ATTR = 'data-poexd-live-owner';
 
 const DEFAULT_MAX_TRACKED = 2000;
 
@@ -157,16 +160,13 @@ function buildItemOwnersMap(entries: Iterable<ResultEntry>): Map<string, string>
   return owners;
 }
 
-function buildFilterCss(entries: Iterable<ResultEntry>, filterKey: string | null): string {
+function readRowId(row: Element): string {
+  return row.getAttribute('data-id')?.trim() ?? '';
+}
+
+function buildFilterCss(filterKey: string | null): string {
   if (!filterKey) return '';
-  const hidden: string[] = [];
-  for (const [itemId, owner] of buildItemOwnersMap(entries)) {
-    if (owner !== filterKey) {
-      hidden.push(`.row[data-id="${escapeAttributeValue(itemId)}"]`);
-    }
-  }
-  if (hidden.length === 0) return '';
-  const hiddenRows = `:is(${hidden.join(',')})`;
+  const hiddenRows = `.row[${RESULT_OWNER_ATTR}]:not([${RESULT_OWNER_ATTR}="${escapeAttributeValue(filterKey)}"])`;
   // 每筆命中自成一個官方批次；只隱藏列會留下批次的下方間距，所以連同批次一起隱藏
   return `${TRADE_RESULTS_SELECTOR} ${hiddenRows},${TRADE_RESULTS_SELECTOR} .resultset:has(> ${hiddenRows}:only-child){display:none !important;}`;
 }
@@ -196,7 +196,9 @@ export function createLiveSearchResultDisplay(
   let ancestorDetachObserver: MutationObserver | null = null;
   let bootstrapObserver: MutationObserver | null = null;
   const pendingRows = new Set<Element>();
-  const freshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** 仍亮著金線的物品與熄滅時間（performance.now，不受系統校時影響），依熄滅先後排列 */
+  const freshUntil = new Map<string, number>();
+  let freshTimer: ReturnType<typeof setTimeout> | undefined;
   let flushScheduled = false;
   let disposed = false;
 
@@ -254,7 +256,7 @@ export function createLiveSearchResultDisplay(
       removeStyle();
       return;
     }
-    const filterCss = buildFilterCss(entries.values(), filterKey);
+    const filterCss = buildFilterCss(filterKey);
     const css = filterCss ? `${BADGE_CSS}\n${filterCss}` : BADGE_CSS;
     if (!styleEl || !styleEl.isConnected) {
       const existing = doc.getElementById(RESULT_DISPLAY_STYLE_ID);
@@ -271,34 +273,55 @@ export function createLiveSearchResultDisplay(
     }
   };
 
-  const findRowsByItemId = (itemId: string): Element[] =>
-    Array.from(getActiveResultsRoot()?.querySelectorAll('.row[data-id]') ?? []).filter(
-      (row) => row.getAttribute('data-id')?.trim() === itemId,
-    );
+  const removeBadgeFromRow = (row: Element) => {
+    row.querySelector(`:scope > .${RESULT_SOURCE_BADGE_CLASS}`)?.remove();
+  };
 
-  const endFresh = (itemId: string) => {
-    clearTimeout(freshTimers.get(itemId));
-    freshTimers.delete(itemId);
-    for (const row of findRowsByItemId(itemId)) row.removeAttribute(RESULT_FRESH_ATTR);
+  const syncFreshAttr = (row: Element) => {
+    row.toggleAttribute(RESULT_FRESH_ATTR, freshUntil.has(readRowId(row)));
+  };
+
+  const unstampRow = (row: Element) => {
+    row.removeAttribute(RESULT_OWNER_ATTR);
+    row.removeAttribute(RESULT_FRESH_ATTR);
+    removeBadgeFromRow(row);
+  };
+
+  /** 所有結果共用一個計時器，熄滅時只看還亮著的列 */
+  const scheduleFreshEnd = () => {
+    const next = freshUntil.values().next().value;
+    if (freshTimer !== undefined || next === undefined) return;
+    freshTimer = setTimeout(
+      () => {
+        freshTimer = undefined;
+        const now = performance.now();
+        const litBefore = freshUntil.size;
+        for (const [itemId, until] of freshUntil) {
+          if (until > now) break;
+          freshUntil.delete(itemId);
+        }
+        if (freshUntil.size < litBefore) {
+          getActiveResultsRoot()?.querySelectorAll(`[${RESULT_FRESH_ATTR}]`).forEach(syncFreshAttr);
+        }
+        scheduleFreshEnd();
+      },
+      // setTimeout 會捨去小數，不進位會提早觸發
+      Math.ceil(next - performance.now()),
+    );
   };
 
   const beginFresh = (itemId: string) => {
-    clearTimeout(freshTimers.get(itemId));
-    freshTimers.set(
-      itemId,
-      setTimeout(() => endFresh(itemId), RESULT_FRESH_MS),
-    );
-  };
-
-  const removeBadgeFromRow = (row: Element) => {
-    row.querySelector(`:scope > .${RESULT_SOURCE_BADGE_CLASS}`)?.remove();
+    freshUntil.delete(itemId);
+    freshUntil.set(itemId, performance.now() + FRESH_HIT_MS);
+    scheduleFreshEnd();
   };
 
   const stampRow = (row: Element, ownerKey: string) => {
     if (!doc || disposed) return;
     // 官方重繪會換掉整列，重新標記時補回仍在期限內的金線
-    if (freshTimers.has(row.getAttribute('data-id')?.trim() ?? '')) {
-      row.setAttribute(RESULT_FRESH_ATTR, 'true');
+    syncFreshAttr(row);
+    if (row.getAttribute(RESULT_OWNER_ATTR) !== ownerKey) {
+      row.setAttribute(RESULT_OWNER_ATTR, ownerKey);
     }
     const sourceName = resolveSourceName(ownerKey);
     if (!sourceName) {
@@ -316,15 +339,12 @@ export function createLiveSearchResultDisplay(
       badge.appendChild(label);
       badge.addEventListener('click', (event) => {
         event.stopPropagation();
-        const owner = badge?.getAttribute('data-poexd-source-owner');
+        const owner = row.getAttribute(RESULT_OWNER_ATTR);
         if (owner) options.onSelectOwner?.(owner);
       });
       row.appendChild(badge);
     }
 
-    if (badge.getAttribute('data-poexd-source-owner') !== ownerKey) {
-      badge.setAttribute('data-poexd-source-owner', ownerKey);
-    }
     const labelEl = badge.querySelector(`.${RESULT_SOURCE_BADGE_CLASS}__label`);
     if (labelEl && labelEl.textContent !== sourceName) {
       labelEl.textContent = sourceName;
@@ -336,18 +356,17 @@ export function createLiveSearchResultDisplay(
     syncBadgeActiveAttr(badge, filterKey !== null && filterKey === ownerKey);
   };
 
+  const syncRow = (row: Element, itemOwners: ReadonlyMap<string, string>) => {
+    const ownerKey = itemOwners.get(readRowId(row));
+    if (ownerKey) stampRow(row, ownerKey);
+    else unstampRow(row);
+  };
+
   const syncRowsForItemIds = (resultsRoot: Element, itemIds: ReadonlySet<string>) => {
     if (itemIds.size === 0) return;
     const itemOwners = buildItemOwners();
     for (const row of Array.from(resultsRoot.querySelectorAll('.row[data-id]'))) {
-      const id = row.getAttribute('data-id')?.trim();
-      if (!id || !itemIds.has(id)) continue;
-      const ownerKey = itemOwners.get(id);
-      if (ownerKey) {
-        stampRow(row, ownerKey);
-      } else {
-        removeBadgeFromRow(row);
-      }
+      if (itemIds.has(readRowId(row))) syncRow(row, itemOwners);
     }
   };
 
@@ -355,7 +374,7 @@ export function createLiveSearchResultDisplay(
     const resultsRoot = getActiveResultsRoot();
     if (!resultsRoot) return;
     for (const badge of Array.from(resultsRoot.querySelectorAll(`.${RESULT_SOURCE_BADGE_CLASS}`))) {
-      const owner = badge.getAttribute('data-poexd-source-owner');
+      const owner = badge.parentElement?.getAttribute(RESULT_OWNER_ATTR);
       syncBadgeActiveAttr(badge, filterKey !== null && owner === filterKey);
     }
   };
@@ -364,10 +383,7 @@ export function createLiveSearchResultDisplay(
     if (disposed || entries.size === 0) return;
     const itemOwners = buildItemOwners();
     for (const row of Array.from(root.querySelectorAll('.row[data-id]'))) {
-      const id = row.getAttribute('data-id')?.trim();
-      if (!id) continue;
-      const ownerKey = itemOwners.get(id);
-      if (ownerKey) stampRow(row, ownerKey);
+      syncRow(row, itemOwners);
     }
   };
 
@@ -385,10 +401,7 @@ export function createLiveSearchResultDisplay(
     const itemOwners = buildItemOwners();
     for (const row of Array.from(pendingRows)) {
       if (!row.isConnected || row.closest(TRADE_RESULTS_SELECTOR) !== root) continue;
-      const id = row.getAttribute('data-id')?.trim();
-      if (!id) continue;
-      const ownerKey = itemOwners.get(id);
-      if (ownerKey) stampRow(row, ownerKey);
+      syncRow(row, itemOwners);
     }
     pendingRows.clear();
   };
@@ -402,6 +415,13 @@ export function createLiveSearchResultDisplay(
   const handleResultsMutations = (mutations: MutationRecord[]) => {
     if (disposed || entries.size === 0) return;
     for (const mutation of mutations) {
+      if (mutation.type === 'attributes') {
+        // 官方沿用同一列換成另一筆物品時，歸屬要跟著換
+        if (isElementNode(mutation.target) && mutation.target.matches('.row')) {
+          pendingRows.add(mutation.target);
+        }
+        continue;
+      }
       if (isSelfBadgeMutation(mutation)) continue;
       for (const node of Array.from(mutation.addedNodes)) {
         if (!isElementNode(node)) continue;
@@ -462,7 +482,11 @@ export function createLiveSearchResultDisplay(
     observedResultsRoot = root;
 
     resultsObserver = new ObserverCtor(handleResultsMutations);
-    resultsObserver.observe(root, { childList: true, subtree: true });
+    resultsObserver.observe(root, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ['data-id'],
+    });
 
     // 僅以 subtree: false 監聽祖先直屬子節點，偵測 .results 容器被移除或替換而不監聽整份文件子樹
     ancestorDetachObserver = new ObserverCtor(() => {
@@ -496,26 +520,20 @@ export function createLiveSearchResultDisplay(
     }
   };
 
-  const removeBadgesFromDom = () => {
+  const unstampAllRows = () => {
     if (!doc || typeof doc.querySelectorAll !== 'function') return;
-    for (const badge of Array.from(
-      doc.querySelectorAll(`${TRADE_RESULTS_SELECTOR} .${RESULT_SOURCE_BADGE_CLASS}`),
-    )) {
-      badge.remove();
-    }
+    doc.querySelectorAll(`${TRADE_RESULTS_SELECTOR} [${RESULT_OWNER_ATTR}]`).forEach(unstampRow);
   };
 
   const resetDisplay = () => {
-    for (const timer of freshTimers.values()) clearTimeout(timer);
-    freshTimers.clear();
-    for (const row of Array.from(doc?.querySelectorAll?.(`[${RESULT_FRESH_ATTR}]`) ?? [])) {
-      row.removeAttribute(RESULT_FRESH_ATTR);
-    }
+    clearTimeout(freshTimer);
+    freshTimer = undefined;
+    freshUntil.clear();
     entries.clear();
     retainedSourceNames.clear();
     filterKey = null;
     stopObservers();
-    removeBadgesFromDom();
+    unstampAllRows();
     removeStyle();
   };
 

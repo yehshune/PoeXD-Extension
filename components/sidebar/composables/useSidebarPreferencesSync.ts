@@ -110,14 +110,18 @@ export function useSidebarPreferencesSync({
     onModulePrefsChanged?.(prefs);
   });
 
-  const toggleCollapse = (onBeforeToggle?: (nextCollapsed: boolean) => void) => {
+  /** `rememberAsDefault` 為 false 時只記在本分頁，不改變新分頁的預設（不是使用者自己切換的情況） */
+  const toggleCollapse = (
+    onBeforeToggle?: (nextCollapsed: boolean) => void,
+    { rememberAsDefault = true }: { rememberAsDefault?: boolean } = {},
+  ) => {
     const nextCollapsed = !isCollapsed.value;
     onBeforeToggle?.(nextCollapsed);
     isCollapsed.value = nextCollapsed;
     // 主控台與未釘住浮層只屬於本分頁；釘住的一般分頁另外記到本分頁 session 與新分頁預設
     if (!alwaysPinned && sidebarPinned.value) {
       writeTabSidebarCollapsed(version, nextCollapsed);
-      chrome.storage.local.set({ [collapsedKey]: nextCollapsed });
+      if (rememberAsDefault) chrome.storage.local.set({ [collapsedKey]: nextCollapsed });
     }
     dispatchPoeEvent('poexd-sidebar-collapsed-changed', nextCollapsed);
   };

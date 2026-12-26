@@ -44,6 +44,8 @@ export interface LiveSearchConnectionSessionOptions {
   handlers: LiveSearchConnectionSessionHandlers;
   policy?: Partial<LiveSearchReconnectPolicy>;
   random?: () => number;
+  /** 取得目前時間戳（毫秒），預設 Date.now，供測試注入 */
+  now?: () => number;
   scheduler?: LiveSearchConnectionSessionScheduler;
 }
 
@@ -78,6 +80,7 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
   private readonly handlers: LiveSearchConnectionSessionHandlers;
   private readonly policy: LiveSearchReconnectPolicy;
   private readonly random: () => number;
+  private readonly now: () => number;
   private readonly scheduler: LiveSearchConnectionSessionScheduler;
 
   private status: LiveSearchSubscriptionStatus = 'idle';
@@ -98,6 +101,7 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
     this.handlers = options.handlers;
     this.policy = { ...DEFAULT_RECONNECT_POLICY, ...options.policy };
     this.random = options.random ?? Math.random;
+    this.now = options.now ?? (() => Date.now());
     this.scheduler = options.scheduler ?? {
       setTimeout: (handler, ms) => setTimeout(handler, ms),
       clearTimeout: (id) => clearTimeout(id as number | undefined),
@@ -245,7 +249,7 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
       }
 
       this.clearTimers();
-      this.openedAt = Date.now();
+      this.openedAt = this.now();
       this.setStatus('active', { errorMessage: undefined, reconnectInSeconds: undefined });
     };
 
@@ -289,7 +293,7 @@ export class LiveSearchConnectionSession implements ILiveSearchConnectionSession
 
     this.clearTimers();
     this.closeCurrentWebSocket();
-    if (this.openedAt !== null && Date.now() - this.openedAt >= STABLE_CONNECTION_MS) {
+    if (this.openedAt !== null && this.now() - this.openedAt >= STABLE_CONNECTION_MS) {
       this.failedAttempts = 0;
     }
     this.openedAt = null;

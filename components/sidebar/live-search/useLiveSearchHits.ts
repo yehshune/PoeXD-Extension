@@ -6,12 +6,13 @@ import {
   watch,
   type MaybeRefOrGetter,
 } from 'vue';
-import type { LiveSearchHitTracker } from '@/entrypoints/content/logic/live-search-hit-tracker';
+import {
+  FRESH_HIT_MS,
+  type LiveSearchHitTracker,
+} from '@/entrypoints/content/logic/live-search-hit-tracker';
 import { t } from '@/utils/i18n';
 import { formatRateLimitAge } from '@/utils/rate-limit-format';
 
-/** 剛命中的列維持亮起的時間 */
-export const FRESH_HIT_MS = 6_000;
 /** 「幾分鐘前命中」的更新頻率 */
 const AGE_TICK_MS = 15_000;
 

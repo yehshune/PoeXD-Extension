@@ -6,6 +6,7 @@ import Sidebar from '@/components/Sidebar.vue';
 import { usePageGuide } from '@/components/sidebar/page-guide/usePageGuide';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { ONBOARDING_STORAGE_KEY } from '@/utils/onboarding';
+import { setDocumentVisibility } from './helpers/document-visibility';
 import { selectRekaOption } from './helpers/vue-test';
 
 vi.mock('@/components/sidebar/FilterPane.vue', () => ({
@@ -177,6 +178,40 @@ describe('Sidebar first-install onboarding', () => {
     app!.unmount();
     await mountSidebar();
     expect(query('.pxd-sidebar-wrapper')!.classList.contains('collapsed')).toBe(true);
+  });
+
+  it('opens itself only for this tab, not as the default for new tabs', async () => {
+    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall });
+    expect(query('.pxd-sidebar-wrapper')!.classList.contains('collapsed')).toBe(false);
+    expect(mockStorage.isCollapsed_poe2).toBeUndefined();
+    // 重新整理同一個分頁仍是打開的
+    app!.unmount();
+    await mountSidebar();
+    expect(query('.pxd-sidebar-wrapper')!.classList.contains('collapsed')).toBe(false);
+  });
+
+  it('waits until a background tab is visible, and stays closed once another tab opened', async () => {
+    const setVisibility = async (value: DocumentVisibilityState) => {
+      setDocumentVisibility(value);
+      await settle();
+    };
+    const isCollapsed = () => query('.pxd-sidebar-wrapper')!.classList.contains('collapsed');
+    await setVisibility('hidden');
+    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall });
+    expect(isCollapsed()).toBe(true);
+    await setVisibility('visible');
+    expect(isCollapsed()).toBe(false);
+    app!.unmount();
+    sessionStorage.clear();
+
+    await setVisibility('hidden');
+    await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall });
+    // 使用者先看的那個分頁已經打開過
+    await chrome.storage.local.set({
+      [ONBOARDING_STORAGE_KEY]: { ...freshInstall, expandHintPending: false },
+    });
+    await setVisibility('visible');
+    expect(isCollapsed()).toBe(true);
   });
 
   it('ends the welcome card when the user picks a tab', async () => {
