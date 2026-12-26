@@ -41,7 +41,7 @@
   "tests/similar-search-session.test.ts": 1096,
   "tests/temporary-search-dialog.test.ts": 829,
   "tests/tier-dropdown-host.test.ts": 1676,
-  "tests/tier-eligibility-dropdown.test.ts": 1578,
+  "tests/tier-eligibility-dropdown.test.ts": 1577,
   "tests/tier-stat-category-ownership.test.ts": 2065,
   "utils/affix-lexicon.ts": 892,
   "utils/bookmark-transfer.ts": 932,
