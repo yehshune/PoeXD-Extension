@@ -21,7 +21,10 @@ export interface PagePushRequest {
 }
 
 export interface PagePush {
-  /** 量測目前頁面，回傳要推開的寬度（px）；沒有佔位或浮在頁面上時為 0 */
+  /**
+   * 量測目前頁面，回傳要推開的寬度（px）；沒有佔位或浮在頁面上時為 0。
+   * 官方內容還量不到時先推滿並開始等它出現，不再需要時停止等待。
+   */
   measure(request: PagePushRequest): number;
   /** 停止等待官方內容 */
   stop(): void;
@@ -87,10 +90,7 @@ function readPageFrameWidth(): number | null {
   return docWidth > 0 ? docWidth : null;
 }
 
-interface NaturalContentContext {
-  pageRole: TradePageRole;
-  twoColumnEnabled: boolean;
-  twoColumnMaxWidth: TwoColumnMaxWidth;
+interface NaturalContentContext extends Pick<PagePushRequest, 'pageRole' | 'twoColumn'> {
   frameWidth: number | null;
   sidebarWidth: number;
 }
@@ -134,16 +134,15 @@ interface NaturalContentWidth {
  */
 function resolveNaturalContentWidth({
   pageRole,
-  twoColumnEnabled,
-  twoColumnMaxWidth,
+  twoColumn,
   frameWidth,
   sidebarWidth,
 }: NaturalContentContext): NaturalContentWidth {
-  if (!twoColumnEnabled || frameWidth === null) {
+  if (!twoColumn.enabled || frameWidth === null) {
     return { width: readOfficialContentWidth(), official: true };
   }
 
-  const twoColumnWidth = resolveTwoColumnMaxWidthPx(twoColumnMaxWidth);
+  const twoColumnWidth = resolveTwoColumnMaxWidthPx(twoColumn.maxWidth);
   const pathname = window.location.pathname;
   const twoColumnActiveAfter = (naturalContentWidth: number | null) =>
     resolveTwoColumnGeometry({
@@ -152,7 +151,7 @@ function resolveNaturalContentWidth({
       pathname,
       contentWidth: frameWidth - computePush({ sidebarWidth, frameWidth, naturalContentWidth }),
       preferredFilterWidth: TWO_COLUMN_DEFAULT_FILTER_WIDTH,
-      maxWidth: twoColumnMaxWidth,
+      maxWidth: twoColumn.maxWidth,
       filtersCollapsed: false,
     }).active;
 
@@ -216,8 +215,7 @@ export function createPagePush({ onContentReady }: PagePushOptions = {}): PagePu
       const frameWidth = readPageFrameWidth();
       const natural = resolveNaturalContentWidth({
         pageRole,
-        twoColumnEnabled: twoColumn.enabled,
-        twoColumnMaxWidth: twoColumn.maxWidth,
+        twoColumn,
         frameWidth,
         sidebarWidth: occupancy.width,
       });

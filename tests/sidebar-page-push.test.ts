@@ -243,6 +243,25 @@ describe('mountSidebarLayout applies the page push', () => {
     expect(content.style.getPropertyValue('margin-left')).toBe('0px');
   });
 
+  it('gives a docked affix selector its full width even when the page has whitespace', async () => {
+    const { content, trade } = mountLegacyTradeFrame(2560, '1520px');
+    const statPane = document.createElement('div');
+    statPane.className = 'search-advanced-pane brown';
+    statPane.getBoundingClientRect = () => new DOMRect(0, 100, 2400, 300);
+    trade.append(statPane);
+    const prefs = createMockPreferences({ sidebarPosition: 'right', sidebarWidth: 380 });
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
+    if (stop) cleanups.push(stop);
+    expect(content.style.getPropertyValue('margin-right')).toBe('0px');
+
+    dispatchPoeEvent('poexd-affix-panel-changed', { groupIndex: 0 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'right', width: 390, mode: 'push' });
+    expect(content.style.getPropertyValue('margin-right')).toBe('390px');
+
+    dispatchPoeEvent('poexd-affix-panel-changed', null);
+    expect(content.style.getPropertyValue('margin-right')).toBe('0px');
+  });
+
   it('recomputes the push once the official trade content renders after the sidebar mounts', async () => {
     const { content, wrapper, trade } = mountLegacyTradeFrame(1920, '1520px');
     trade.remove();

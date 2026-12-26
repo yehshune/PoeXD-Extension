@@ -54,7 +54,6 @@ describe('createPagePush', () => {
 
   afterEach(() => {
     pagePush.stop();
-    vi.useRealTimers();
     vi.restoreAllMocks();
     document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
     document.body.innerHTML = '';
@@ -84,6 +83,11 @@ describe('createPagePush', () => {
   it('pushes the full width when asked to fill, however much whitespace there is', () => {
     mountPage(2560);
     expect(pagePush.measure(request(390, { fill: true }))).toBe(390);
+  });
+
+  it('pushes the full width when the page width cannot be measured', () => {
+    document.body.innerHTML = '<div id="trade" style="max-width: 1520px"></div>';
+    expect(pagePush.measure(request(380))).toBe(380);
   });
 
   it('excludes the page container padding from the available width', () => {
@@ -122,6 +126,22 @@ describe('createPagePush', () => {
     expect(push('full')).toBe(0);
   });
 
+  it.each([
+    { name: 'uses the whitespace beside the two-column limit', page: 2300, max: '1600', push: 84 },
+    // 以官方 900px 推 304px 後雙欄會打開，以雙欄滿寬推 380px 後又不成立：取推得較多的
+    { name: 'takes the larger push on the borderline', page: 1380, max: 'full', push: 380 },
+    {
+      name: 'uses the official width when two-column cannot fit',
+      page: 1350,
+      max: 'full',
+      push: 334,
+    },
+  ] as const)('$name', ({ page, max, push }) => {
+    mountPage(page, '900px');
+    const input = request(380, { twoColumn: { enabled: true, maxWidth: max } });
+    expect(pagePush.measure(input)).toBe(push);
+  });
+
   describe('agreement with the two-column controller', () => {
     const SIDEBARS = [300, 380, 519, 700];
     // 1380：官方寬度會讓雙欄打開、雙欄寬度又會讓它關掉的交界
@@ -157,8 +177,9 @@ describe('createPagePush', () => {
                 push = next;
               }
               outcomes.add(active);
-              const limit = active ? Number(maxWidth === 'full' ? Infinity : maxWidth) : 0;
-              const shown = Math.min(contentWidth, active ? limit : Number.parseFloat(official));
+              const twoColumnLimit = maxWidth === 'full' ? Infinity : Number(maxWidth);
+              const limit = active ? twoColumnLimit : Number.parseFloat(official);
+              const shown = Math.min(contentWidth, limit);
               const contentLeft = push + (contentWidth - shown) / 2;
               expect(contentLeft, `page ${page}, sidebar ${sidebar}`).toBeGreaterThanOrEqual(
                 sidebar,
@@ -188,10 +209,10 @@ describe('createPagePush', () => {
       expect(pagePush.measure(request(300))).toBe(300);
       render();
       await vi.waitFor(() => expect(onContentReady).toHaveBeenCalledTimes(1));
-      expect(pagePush.measure(request(300))).toBe(224);
       document.body.append(document.createElement('div'));
       await settle();
       expect(onContentReady).toHaveBeenCalledTimes(1);
+      expect(pagePush.measure(request(300))).toBe(224);
     });
 
     it.each([
@@ -211,7 +232,20 @@ describe('createPagePush', () => {
       expect(onContentReady).not.toHaveBeenCalled();
     });
 
-    it('gives up on a full-width page after ten seconds', async () => {
+    it('is still waiting just before ten seconds', async () => {
+      const onContentReady = vi.fn();
+      const { render } = watching(onContentReady);
+      const start = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+      pagePush.measure(request(300));
+      clock.mockReturnValue(start + 10_000);
+      document.body.append(document.createElement('div'));
+      await settle();
+      render();
+      await vi.waitFor(() => expect(onContentReady).toHaveBeenCalledTimes(1));
+    });
+
+    it('gives up after ten seconds without measurable content', async () => {
       const onContentReady = vi.fn();
       const { render } = watching(onContentReady);
       const start = Date.now();
