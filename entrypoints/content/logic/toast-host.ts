@@ -10,11 +10,12 @@ import { DEFAULT_THEME_ID, THEME_ATTRIBUTE } from '@/lib/theme/theme-contract';
 import { findThemeHost } from '@/lib/theme/page-theme-bridge';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
 import {
-  SIDEBAR_INSET_LEFT_VAR,
-  SIDEBAR_INSET_RIGHT_VAR,
   TOAST_HOST_TAG,
-} from '@/utils/sidebar-viewport-insets';
-import { pushedViewportInsets, sidebarOccupancy } from '@/utils/sidebar-occupancy';
+  TOAST_INSET_LEFT_VAR,
+  TOAST_INSET_RIGHT_VAR,
+  pushedViewportInsets,
+  sidebarOccupancy,
+} from '@/utils/sidebar-occupancy';
 import { appendShadowHostStyle } from './shadow-host-style';
 
 const DEFAULT_TOAST_DURATION = 3000;
@@ -181,8 +182,8 @@ export function initToastHost(
       const occupancy = sidebarOccupancy.read();
       if (occupancy) {
         const insets = pushedViewportInsets(occupancy);
-        host.style.setProperty(SIDEBAR_INSET_LEFT_VAR, `${insets.left}px`);
-        host.style.setProperty(SIDEBAR_INSET_RIGHT_VAR, `${insets.right}px`);
+        host.style.setProperty(TOAST_INSET_LEFT_VAR, `${insets.left}px`);
+        host.style.setProperty(TOAST_INSET_RIGHT_VAR, `${insets.right}px`);
       }
 
       if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {

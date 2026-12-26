@@ -27,14 +27,9 @@ import {
   queryPageFrame,
 } from '@/utils/trade-page-dom';
 import {
-  SIDEBAR_INSET_LEFT_ATTR,
-  SIDEBAR_INSET_LEFT_VAR,
-  SIDEBAR_INSET_RIGHT_ATTR,
-  SIDEBAR_INSET_RIGHT_VAR,
-  SIDEBAR_LAYOUT_STYLE_ID,
   TOAST_HOST_TAG,
-} from '@/utils/sidebar-viewport-insets';
-import {
+  TOAST_INSET_LEFT_VAR,
+  TOAST_INSET_RIGHT_VAR,
   pushedViewportInsets,
   sidebarOccupancy,
   type SidebarOccupancy,
@@ -51,7 +46,7 @@ import { clampSidebarWidth, type TwoColumnMaxWidth } from '@/utils/preferences-c
 import { resolveInitialSidebarCollapsed } from '@/utils/sidebar-collapse-state';
 
 const POEXD_HOST_Z_INDEX = '2147483645';
-const LAYOUT_STYLE_ID = SIDEBAR_LAYOUT_STYLE_ID;
+const LAYOUT_STYLE_ID = 'poexd-layout-style';
 /** 進入部分推動區間時，側邊欄與置中主內容區之間預留的呼吸間距（px） */
 export const SIDEBAR_PAGE_PUSH_GAP_PX = 12;
 
@@ -283,8 +278,8 @@ function buildPageLayoutCss(metrics: ResolvedPageLayoutMetrics): string {
   const { pageWidth, pageMarginLeft, pageMarginRight, insets } = metrics;
   return `
       ${TOAST_HOST_TAG} {
-        ${SIDEBAR_INSET_LEFT_VAR}: ${insets.left}px;
-        ${SIDEBAR_INSET_RIGHT_VAR}: ${insets.right}px;
+        ${TOAST_INSET_LEFT_VAR}: ${insets.left}px;
+        ${TOAST_INSET_RIGHT_VAR}: ${insets.right}px;
       }
       ${PAGE_FRAME_CSS_SELECTOR} {
         transition: none !important;
@@ -295,22 +290,11 @@ function buildPageLayoutCss(metrics: ResolvedPageLayoutMetrics): string {
     `;
 }
 
-function syncLayoutInsetAttrs(layoutStyle: HTMLStyleElement, insets: ViewportInsets): void {
-  const leftStr = `${insets.left}`;
-  const rightStr = `${insets.right}`;
-  if (layoutStyle.getAttribute(SIDEBAR_INSET_LEFT_ATTR) !== leftStr) {
-    layoutStyle.setAttribute(SIDEBAR_INSET_LEFT_ATTR, leftStr);
-  }
-  if (layoutStyle.getAttribute(SIDEBAR_INSET_RIGHT_ATTR) !== rightStr) {
-    layoutStyle.setAttribute(SIDEBAR_INSET_RIGHT_ATTR, rightStr);
-  }
-}
-
 function syncToastHostInsets({ left, right }: ViewportInsets): void {
   const toastHost = document.querySelector<HTMLElement>(TOAST_HOST_TAG);
   if (!toastHost) return;
-  toastHost.style.setProperty(SIDEBAR_INSET_LEFT_VAR, `${left}px`);
-  toastHost.style.setProperty(SIDEBAR_INSET_RIGHT_VAR, `${right}px`);
+  toastHost.style.setProperty(TOAST_INSET_LEFT_VAR, `${left}px`);
+  toastHost.style.setProperty(TOAST_INSET_RIGHT_VAR, `${right}px`);
 }
 
 function applyDirectContentLayout(
@@ -393,7 +377,6 @@ export async function reserveSidebarPageLayout(
   };
   const layoutStyle = ensureLayoutStyle();
   const metrics = resolvePageLayoutMetrics(state);
-  syncLayoutInsetAttrs(layoutStyle, metrics.insets);
   syncToastHostInsets(metrics.insets);
   layoutStyle.textContent = buildPageLayoutCss(metrics);
   sidebarOccupancy.publish(occupancy);
@@ -614,7 +597,6 @@ export async function mountSidebarLayout(
       frameWidth,
       naturalContentWidth: affixDockWidth > 0 ? null : natural.width,
     });
-    syncLayoutInsetAttrs(layoutStyle, metrics.insets);
     syncToastHostInsets(metrics.insets);
 
     if (!contentEl) {

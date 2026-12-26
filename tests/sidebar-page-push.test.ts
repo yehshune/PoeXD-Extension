@@ -6,7 +6,7 @@ import {
   mountSidebarLayout,
 } from '@/entrypoints/content/logic/sidebar-layout';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
-import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
+import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 
 describe('computeSidebarPagePush (whitespace-aware pinned push)', () => {
@@ -208,7 +208,7 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
     expect(content.style.getPropertyValue('margin-right')).toBe('0px');
     // Toast 與浮層仍必須避開實際佔用視窗的 380px 側邊欄
     expect(toastHost.style.getPropertyValue('--poexd-toast-inset-left')).toBe('380px');
-    expect(readSidebarViewportInsets()).toEqual({ left: 380, right: 0 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'left', width: 380, mode: 'push' });
   });
 
   it('partially pushes .content during live width preview and reacts to window resize', async () => {
@@ -220,7 +220,7 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
     // 300px sidebar + 12px gap on 1920px (400px freeSpace) -> 2*312 - 400 = 224px push
     expect(content.style.getPropertyValue('margin-left')).toBe('224px');
     expect(content.style.getPropertyValue('width')).toBe('calc(100% - 224px)');
-    expect(readSidebarViewportInsets()).toEqual({ left: 300, right: 0 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'left', width: 300, mode: 'push' });
 
     // Drag to 450px -> exceeds freeSpace -> full push 450px
     dispatchPoeEvent('poexd-sidebar-width-preview', 450);
@@ -234,7 +234,7 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
       expect(content.style.getPropertyValue('margin-left')).toBe('0px');
     });
     expect(content.style.getPropertyValue('width')).toBe('100%');
-    expect(readSidebarViewportInsets()).toEqual({ left: 450, right: 0 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'left', width: 450, mode: 'push' });
   });
 
   it('applies symmetric partial push for right-docked pinned sidebar', async () => {
@@ -246,7 +246,7 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
     expect(content.style.getPropertyValue('margin-left')).toBe('0px');
     expect(content.style.getPropertyValue('margin-right')).toBe('224px');
     expect(content.style.getPropertyValue('width')).toBe('calc(100% - 224px)');
-    expect(readSidebarViewportInsets()).toEqual({ left: 0, right: 300 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'right', width: 300, mode: 'push' });
   });
 
   it('clamps rendered sidebar width proportionally when the window narrows below stored sidebarWidth and restores when widened', async () => {
@@ -267,7 +267,7 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
       expect(mockCtx.shadowHost.style.getPropertyValue('--poexd-host-width')).toBe('840px');
     });
     expect(content.style.getPropertyValue('margin-left')).toBe('840px');
-    expect(readSidebarViewportInsets()).toEqual({ left: 840, right: 0 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'left', width: 840, mode: 'push' });
 
     // Widen back to 2560px -> restores 1100px
     setContainerWidth(2560);
@@ -313,7 +313,7 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
 
       expect(app.style.getPropertyValue('margin-left')).toBe('0px');
       expect(app.style.getPropertyValue('width')).toBe('100%');
-      expect(readSidebarViewportInsets()).toEqual({ left: 380, right: 0 });
+      expect(sidebarOccupancy.read()).toEqual({ side: 'left', width: 380, mode: 'push' });
     } finally {
       Object.defineProperty(document.body, 'clientWidth', { configurable: true, value: 0 });
     }

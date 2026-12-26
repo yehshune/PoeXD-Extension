@@ -20,6 +20,11 @@ export interface SidebarOccupancyStore extends SidebarOccupancyReader {
   publish(next: SidebarOccupancy | null): void;
 }
 
+/** Toast 宿主以 CSS 變數避開側邊欄；只由側邊欄版面與 Toast 掛載時寫入，不當作佔位的讀取來源 */
+export const TOAST_HOST_TAG = 'poexd-toast-container';
+export const TOAST_INSET_LEFT_VAR = '--poexd-toast-inset-left';
+export const TOAST_INSET_RIGHT_VAR = '--poexd-toast-inset-right';
+
 export interface ViewportInsets {
   left: number;
   right: number;

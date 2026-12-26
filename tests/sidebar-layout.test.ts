@@ -13,7 +13,7 @@ import { initToastHost } from '@/entrypoints/content/logic/toast-host';
 import { injectCustomStyles } from '@/entrypoints/content/logic/injected-controls';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { writeTabSidebarCollapsed } from '@/utils/sidebar-collapse-state';
-import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
+import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 
 const layoutSource = readFileSync('entrypoints/content/logic/sidebar-layout.ts', 'utf8').replace(
   /\r\n/g,
@@ -341,7 +341,7 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
     const layoutStyle = document.getElementById('poexd-layout-style') as HTMLStyleElement;
     expect(layoutStyle.textContent).toContain('width: 100% !important;');
-    expect(readSidebarViewportInsets()).toEqual({ left: 0, right: 0 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'left', width: 420, mode: 'float' });
 
     const onSnapshot = prefs.subscribe.mock.calls[0][0];
     onSnapshot({ ...prefs.read(), sidebarPinned: true });
@@ -535,7 +535,7 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     expect(contentEl.style.getPropertyValue('width')).toBe('calc(100% - 420px)');
     expect(contentEl.style.getPropertyValue('margin-left')).toBe('420px');
     expect(toastHost.style.getPropertyValue('--poexd-toast-inset-left')).toBe('420px');
-    expect(readSidebarViewportInsets()).toEqual({ left: 420, right: 0 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'left', width: 420, mode: 'push' });
     expect(mockCtx.shadowHost.style.getPropertyValue('--pxd-sidebar-width')).toBe('420px');
 
     const baselineStyleText = layoutStyle.textContent;
@@ -549,7 +549,7 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     expect(contentEl.style.getPropertyValue('width')).toBe('calc(100% - 540px)');
     expect(contentEl.style.getPropertyValue('margin-left')).toBe('540px');
     expect(toastHost.style.getPropertyValue('--poexd-toast-inset-left')).toBe('540px');
-    expect(readSidebarViewportInsets()).toEqual({ left: 540, right: 0 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'left', width: 540, mode: 'push' });
     expect(mockCtx.shadowHost.style.getPropertyValue('--poexd-host-width')).toBe('540px');
     expect(mockCtx.shadowHost.style.getPropertyValue('--pxd-sidebar-width')).toBe('420px');
 
