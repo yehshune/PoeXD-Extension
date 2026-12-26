@@ -17,6 +17,7 @@ import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-run
 import { dispatchPoeEvent, serializePoeFetchResponse } from '@/utils/event-contracts';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
 import { serializeSearchResultSummary } from '@/utils/result-board/board-events';
+import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { setSimilarBatchActive } from '@/utils/similar-search-ids';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
@@ -134,6 +135,7 @@ describe('result-board-quick-filter-host', () => {
     host.dispose();
     disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
+    sidebarOccupancy.publish(null);
     document.body.innerHTML = '';
   });
 
@@ -370,6 +372,26 @@ describe('result-board-quick-filter-host', () => {
     expect(placed.left + 368).toBeLessThanOrEqual(1280 - 320 - 8);
     expect(placed.top).toBe(56);
     expect(placed.maxHeight).toBe(800 - 56 - 8);
+  });
+
+  it('moves an open popover clear of a sidebar that starts pushing the page', async () => {
+    deliverResults(cache, [{ id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 }]);
+    await flush();
+    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-menu]')!.click();
+    await flush();
+    const left = () =>
+      Number.parseFloat(
+        getOverlayShadow().querySelector<HTMLElement>('[style*="left:"]')!.style.left,
+      );
+    const before = left();
+
+    sidebarOccupancy.publish({ side: 'right', width: 400, mode: 'float' });
+    await flush();
+    expect(left()).toBe(before);
+    sidebarOccupancy.publish({ side: 'right', width: 400, mode: 'push' });
+    await flush();
+    expect(left()).toBeLessThan(window.innerWidth - 400);
+    expect(left()).toBeLessThan(before);
   });
 
   it('opening the seller menu alone does not start filtering', async () => {

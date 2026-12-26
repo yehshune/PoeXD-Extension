@@ -9,7 +9,7 @@ import {
   TWO_COLUMN_COLLAPSED_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
 } from '@/utils/two-column-dom-contract';
-import { SIDEBAR_INSET_RIGHT_ATTR, SIDEBAR_LAYOUT_STYLE_ID } from '@/utils/sidebar-viewport-insets';
+import { createSidebarOccupancy, type SidebarOccupancyReader } from '@/utils/sidebar-occupancy';
 import {
   SELLER_PANEL_WIDTH,
   resolveSellerPanelLayout,
@@ -102,13 +102,14 @@ describe('seller panel on the page', () => {
     } as DOMRect);
   }
 
-  const openPanel = () => {
+  const openPanel = (occupancy?: SidebarOccupancyReader) => {
     const onMode = vi.fn();
     const panel = mountSellerPanelLayout({
       doc: document,
       host: document.querySelector<HTMLElement>('#host')!,
       panelWidth: () => SELLER_PANEL_WIDTH,
       onMode,
+      occupancy,
     });
     stopPanel = panel.dispose;
     return onMode;
@@ -175,23 +176,19 @@ describe('seller panel on the page', () => {
     expect(isCollapsed()).toBe(true);
   });
 
-  it('stays clear of a sidebar that floats over the right margin of the page', async () => {
+  it('stays clear of a pinned sidebar that fits in the right margin of the page', () => {
     setPage({ pageWidth: 2400, resultsWidth: () => 1520, className: 'results' });
     vi.spyOn(results, 'getBoundingClientRect').mockReturnValue({ left: 440 } as DOMRect);
     vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(2400);
     const host = document.querySelector<HTMLElement>('#host')!;
     const panelRight = () =>
       440 + parseInt(host.style.getPropertyValue('--poexd-seller-panel-left')) + SELLER_PANEL_WIDTH;
-    const layout = document.createElement('style');
-    layout.id = SIDEBAR_LAYOUT_STYLE_ID;
-    layout.setAttribute(SIDEBAR_INSET_RIGHT_ATTR, '0');
-    document.head.append(layout);
-    openPanel();
+    const occupancy = createSidebarOccupancy();
+    openPanel(occupancy);
     expect(panelRight()).toBeGreaterThan(2000);
 
-    layout.setAttribute(SIDEBAR_INSET_RIGHT_ATTR, '400');
-    await vi.waitFor(() => expect(panelRight()).toBeLessThanOrEqual(2000));
-    layout.remove();
+    occupancy.publish({ side: 'right', width: 400, mode: 'push' });
+    expect(panelRight()).toBeLessThanOrEqual(2000);
   });
 
   it('leaves the search column alone once the user opens it again', () => {

@@ -18,9 +18,12 @@ import {
   type ResultBoardWorkspace,
 } from '@/components/sidebar/result-board-workspace';
 import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
-import { listenPoeEvent } from '@/utils/event-contracts';
 import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
-import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
+import {
+  pushedViewportInsets,
+  sidebarOccupancy,
+  type SidebarOccupancyReader,
+} from '@/utils/sidebar-occupancy';
 import {
   FLOATING_HOST_CSS,
   INLINE_STRIP_HOST_CSS,
@@ -66,12 +69,13 @@ export interface MountResultBoardQuickFilterHostInput {
   doc?: Document;
   /** 本頁共用的 Workspace；省略時依 runtime 取得 */
   workspace?: ResultBoardWorkspace;
+  occupancy?: SidebarOccupancyReader;
 }
 
 export function mountResultBoardQuickFilterHost(
   input: MountResultBoardQuickFilterHostInput,
 ): ResultBoardQuickFilterHost {
-  const { runtime } = input;
+  const { runtime, occupancy = sidebarOccupancy } = input;
   const doc = input.doc ?? document;
   const win = doc.defaultView ?? window;
   const workspace = input.workspace ?? getResultBoardWorkspace(runtime);
@@ -149,9 +153,7 @@ export function mountResultBoardQuickFilterHost(
       }
     };
     const onViewportChange = () => refreshAnchorRect();
-    const stopWidthPreview = listenPoeEvent('poexd-sidebar-width-preview', onViewportChange);
-    const stopCollapsed = listenPoeEvent('poexd-sidebar-collapsed-changed', onViewportChange);
-    const stopResizing = listenPoeEvent('poexd-sidebar-resizing-changed', onViewportChange);
+    const stopOccupancy = occupancy.subscribe(onViewportChange);
 
     doc.addEventListener('pointerdown', onPointerDown, true);
     win.addEventListener('keydown', onKeyDown, true);
@@ -163,9 +165,7 @@ export function mountResultBoardQuickFilterHost(
       win.removeEventListener('keydown', onKeyDown, true);
       win.removeEventListener('resize', onViewportChange);
       doc.removeEventListener('scroll', onViewportChange, true);
-      stopWidthPreview();
-      stopCollapsed();
-      stopResizing();
+      stopOccupancy();
     };
   }
 
@@ -192,6 +192,7 @@ export function mountResultBoardQuickFilterHost(
     panelLayout = mountSellerPanelLayout({
       doc,
       host: mountedStrip.host,
+      occupancy,
       panelWidth: () => scaleGeometryPx(SELLER_PANEL_WIDTH, scale.value),
       onMode: (mode) => {
         panelMode.value = mode;
@@ -222,7 +223,12 @@ export function mountResultBoardQuickFilterHost(
           : LAYOUT_TOKENS.resultBoardSellerPopoverWidthPx,
         scale.value,
       );
-      return computePopoverPlacement(rect, viewport.value, panelWidth, readSidebarViewportInsets());
+      return computePopoverPlacement(
+        rect,
+        viewport.value,
+        panelWidth,
+        pushedViewportInsets(occupancy.read()),
+      );
     });
   })!;
 

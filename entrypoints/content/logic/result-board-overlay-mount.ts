@@ -4,7 +4,7 @@
 import type { App } from 'vue';
 import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
-import type { SidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
+import type { ViewportInsets } from '@/utils/sidebar-occupancy';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
 import { appendShadowHostStyle } from './shadow-host-style';
@@ -82,7 +82,7 @@ export function computePopoverPlacement(
   anchorRect: PopoverAnchorRect,
   viewport: { width: number; height: number },
   panelWidth: number,
-  sidebarInsets: SidebarViewportInsets = { left: 0, right: 0 },
+  sidebarInsets: ViewportInsets = { left: 0, right: 0 },
 ): PopoverPlacement {
   const minLeft = sidebarInsets.left + MARGIN_PX;
   const maxRight = Math.max(minLeft + panelWidth, viewport.width - sidebarInsets.right - MARGIN_PX);

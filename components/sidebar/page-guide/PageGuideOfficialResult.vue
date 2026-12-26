@@ -28,14 +28,9 @@ import {
 } from '@/entrypoints/content/logic/result-mod-quick-filter';
 import { SIMILAR_ICON_PATHS } from '@/entrypoints/content/logic/similar-search-styles';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
-import {
-  SIDEBAR_INSET_LEFT_ATTR,
-  SIDEBAR_INSET_RIGHT_ATTR,
-  SIDEBAR_LAYOUT_STYLE_ID,
-  readSidebarViewportInsets,
-} from '@/utils/sidebar-viewport-insets';
+import { coveredViewportInsets, sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { RESULT_FEATURE_KEYS, type ResultPreviewSettings } from './page-guide-result-preview';
-import { queryTradeRoot } from '@/utils/trade-page-dom';
+import { queryPageFrame, queryTradeRoot } from '@/utils/trade-page-dom';
 
 /**
  * 設定頁預覽用的示意結果列：沿用官方結果列的 DOM 結構與 class，放進官方市集根元素（`#trade` 或 `main.trade__main`）底下讓官方樣式直接套用，
@@ -107,25 +102,13 @@ function readCompactMode(): boolean {
   return realResults ? realResults.classList.contains('compact') : true;
 }
 
-/** 側邊欄佔用的寬度；未釘住時它浮在頁面上，版面邊距為 0，要看實際位置 */
-function readSidebarInsets() {
-  const insets = readSidebarViewportInsets();
-  const wrapper = document
-    .querySelector('poexd-sidebar-container')
-    ?.shadowRoot?.querySelector<HTMLElement>('.pxd-sidebar-floating');
-  if (!wrapper) return insets;
-  const rect = wrapper.getBoundingClientRect();
-  return wrapper.dataset.sidebarPosition === 'right'
-    ? { ...insets, right: Math.max(insets.right, window.innerWidth - rect.left) }
-    : { ...insets, left: Math.max(insets.left, rect.right) };
-}
-
 function measure() {
   const trade = queryTradeRoot();
   const rect = trade?.getBoundingClientRect();
   const hasTradeBox = Boolean(rect && rect.width > 0);
   const viewportWidth = window.innerWidth;
-  const insets = readSidebarInsets();
+  // 未釘住的側邊欄浮在頁面上，同樣要避開
+  const insets = coveredViewportInsets(sidebarOccupancy.read());
   const rawLeft = hasTradeBox ? rect!.left : 0;
   const rawRight = hasTradeBox ? rect!.right : viewportWidth;
   const safeLeft = Math.max(0, rawLeft, insets.left);
@@ -163,7 +146,7 @@ function syncCompactMode() {
 let tradeObserver: ResizeObserver | null = null;
 let frameObserver: ResizeObserver | null = null;
 let resultsClassObserver: MutationObserver | null = null;
-let layoutStyleObserver: MutationObserver | null = null;
+let stopOccupancy: (() => void) | null = null;
 let layoutTransitionTimer: ReturnType<typeof setTimeout> | undefined;
 
 function handleSidebarLayoutChange() {
@@ -183,6 +166,9 @@ onMounted(() => {
   if (trade && typeof ResizeObserver !== 'undefined') {
     tradeObserver = new ResizeObserver(measure);
     tradeObserver.observe(trade);
+    // 市集內容置中且尺寸不變時，只有頁框寬度看得出它被推開多少
+    const pageFrame = queryPageFrame();
+    if (pageFrame) tradeObserver.observe(pageFrame);
   }
   if (typeof ResizeObserver !== 'undefined') {
     frameObserver = new ResizeObserver(measure);
@@ -192,17 +178,7 @@ onMounted(() => {
     resultsClassObserver = new MutationObserver(syncCompactMode);
     resultsClassObserver.observe(realResults, { attributes: true, attributeFilter: ['class'] });
   }
-  const layoutStyle = document.getElementById(SIDEBAR_LAYOUT_STYLE_ID);
-  if (layoutStyle && typeof MutationObserver !== 'undefined') {
-    layoutStyleObserver = new MutationObserver(handleSidebarLayoutChange);
-    layoutStyleObserver.observe(layoutStyle, {
-      attributes: true,
-      attributeFilter: [SIDEBAR_INSET_LEFT_ATTR, SIDEBAR_INSET_RIGHT_ATTR],
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-  }
+  stopOccupancy = sidebarOccupancy.subscribe(handleSidebarLayoutChange);
 });
 
 watch(frameEl, (el, prev) => {
@@ -227,8 +203,8 @@ onBeforeUnmount(() => {
   frameObserver = null;
   resultsClassObserver?.disconnect();
   resultsClassObserver = null;
-  layoutStyleObserver?.disconnect();
-  layoutStyleObserver = null;
+  stopOccupancy?.();
+  stopOccupancy = null;
 });
 
 /** 功能開關變動時確保樣式存在並重建示意列，避免外部狀態殘留影響預覽 */

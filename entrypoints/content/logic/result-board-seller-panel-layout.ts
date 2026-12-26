@@ -10,11 +10,10 @@ import {
   type SellerPanelMode,
 } from '@/utils/seller-panel-layout';
 import {
-  readSidebarViewportInsets,
-  SIDEBAR_INSET_LEFT_ATTR,
-  SIDEBAR_INSET_RIGHT_ATTR,
-  SIDEBAR_LAYOUT_STYLE_ID,
-} from '@/utils/sidebar-viewport-insets';
+  pushedViewportInsets,
+  sidebarOccupancy,
+  type SidebarOccupancyReader,
+} from '@/utils/sidebar-occupancy';
 import { queryPageFrame, TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 import { TWO_COLUMN_ATTR, TWO_COLUMN_CARDS_ATTR } from '@/utils/two-column-dom-contract';
 
@@ -85,8 +84,9 @@ export function mountSellerPanelLayout(input: {
   host: HTMLElement;
   panelWidth: () => number;
   onMode: (mode: SellerPanelMode) => void;
+  occupancy?: SidebarOccupancyReader;
 }): SellerPanelLayoutHandle {
-  const { doc, host, panelWidth, onMode } = input;
+  const { doc, host, panelWidth, onMode, occupancy = sidebarOccupancy } = input;
   const win = doc.defaultView ?? window;
   const root = doc.documentElement;
   const results = host.closest<HTMLElement>('.results');
@@ -112,7 +112,7 @@ export function mountSellerPanelLayout(input: {
     if (frame) {
       // 頁面留白夠大時側邊欄不推開頁面，直接疊在右側的留白上
       const visibleRight =
-        (root.clientWidth || win.innerWidth) - readSidebarViewportInsets(doc).right;
+        (root.clientWidth || win.innerWidth) - pushedViewportInsets(occupancy.read()).right;
       rightBound =
         Math.min(frame.getBoundingClientRect().right, visibleRight) -
         results.getBoundingClientRect().left;
@@ -146,13 +146,8 @@ export function mountSellerPanelLayout(input: {
   layoutObserver.observe(results, { attributeFilter: ['class'] });
   layoutObserver.observe(root, { attributeFilter: [TWO_COLUMN_ATTR, TWO_COLUMN_CARDS_ATTR] });
   win.addEventListener('resize', sync);
-  // 側邊欄沒有推開頁面時，展開、調寬或換邊都不會改變頁框尺寸
-  const sidebarLayout = doc.getElementById(SIDEBAR_LAYOUT_STYLE_ID);
-  if (sidebarLayout) {
-    layoutObserver.observe(sidebarLayout, {
-      attributeFilter: [SIDEBAR_INSET_LEFT_ATTR, SIDEBAR_INSET_RIGHT_ATTR],
-    });
-  }
+  // 頁面留白夠大時，側邊欄展開、調寬或換邊都不會改變頁框尺寸
+  const stopOccupancy = occupancy.subscribe(sync);
 
   sync();
 
@@ -163,6 +158,7 @@ export function mountSellerPanelLayout(input: {
       disposed = true;
       resizeObserver?.disconnect();
       layoutObserver.disconnect();
+      stopOccupancy();
       win.removeEventListener('resize', sync);
       style.remove();
       results.removeAttribute(SELLER_PANEL_ATTR);

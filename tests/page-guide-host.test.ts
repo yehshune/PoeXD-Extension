@@ -18,6 +18,7 @@ import {
 } from '@/components/sidebar/page-guide/usePageGuide';
 import { removeLeftActionsByClass } from '@/entrypoints/content/logic/result-left-actions';
 import { removeAllResultEnhancementStyles } from '@/entrypoints/content/logic/result-enhancement-styles';
+import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { createResultTranslator } from '@/utils/market-result-translator';
 import { t, resetI18nStateForTests, setActiveDisplayLocalePreference } from '@/utils/i18n';
 import {
@@ -69,6 +70,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  sidebarOccupancy.publish(null);
   app?.unmount();
   app = null;
   document.body.innerHTML = '';
@@ -364,13 +366,7 @@ describe('PageGuideOfficialResult', () => {
     trade.appendChild(realResults);
     document.body.appendChild(trade);
 
-    document.documentElement.style.setProperty('--poexd-toast-inset-left', '471px');
-    document.documentElement.style.setProperty('--poexd-toast-inset-right', '0px');
-
-    // 側邊欄透過 #poexd-layout-style 換邊且未觸發 window resize 時，也會即時重算位置
-    const layoutStyle = document.createElement('style');
-    layoutStyle.id = 'poexd-layout-style';
-    document.head.appendChild(layoutStyle);
+    sidebarOccupancy.publish({ side: 'left', width: 471, mode: 'push' });
 
     mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(allOn) }));
     await flush();
@@ -384,13 +380,10 @@ describe('PageGuideOfficialResult', () => {
     expect(width).toBe(722);
     expect(mock.classList.contains('compact')).toBe(false);
 
-    // 側邊欄切換到右側且可用寬度低於三欄門檻時，僅更新 #poexd-layout-style 即應重算並退回精簡版面
+    // 側邊欄切換到右側且可用寬度低於三欄門檻時，不必等 window resize 就重算並退回精簡版面
     trade.getBoundingClientRect = () =>
       ({ left: 20, top: 75, width: 640, height: 500, right: 660, bottom: 575 }) as DOMRect;
-    document.documentElement.style.setProperty('--poexd-toast-inset-left', '0px');
-    document.documentElement.style.setProperty('--poexd-toast-inset-right', '580px');
-    layoutStyle.textContent =
-      ':root { --poexd-toast-inset-left: 0px; --poexd-toast-inset-right: 580px; }';
+    sidebarOccupancy.publish({ side: 'right', width: 580, mode: 'push' });
     await flush();
 
     const rightModeLeft = Number.parseFloat(frame.style.left);
@@ -398,21 +391,11 @@ describe('PageGuideOfficialResult', () => {
     expect(rightModeLeft).toBeGreaterThanOrEqual(20);
     expect(rightModeLeft + rightModeWidth).toBeLessThanOrEqual(660);
     expect(mock.classList.contains('compact')).toBe(true);
-
-    layoutStyle.remove();
-    document.documentElement.style.removeProperty('--poexd-toast-inset-left');
-    document.documentElement.style.removeProperty('--poexd-toast-inset-right');
   });
 
   it('keeps clear of an unpinned sidebar that floats over the page', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1366 });
-    const sidebar = document.createElement('poexd-sidebar-container');
-    const wrapper = document.createElement('div');
-    wrapper.className = 'pxd-sidebar-floating';
-    wrapper.dataset.sidebarPosition = 'left';
-    wrapper.getBoundingClientRect = () => new DOMRect(0, 0, 423, 800);
-    sidebar.attachShadow({ mode: 'open' }).appendChild(wrapper);
-    document.body.appendChild(sidebar);
+    sidebarOccupancy.publish({ side: 'left', width: 423, mode: 'float' });
 
     mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(allOn) }));
     await flush();
