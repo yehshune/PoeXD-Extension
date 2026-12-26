@@ -19,13 +19,10 @@ import {
   returnFocusToTargetGroup,
   type AffixPanelSide,
 } from './affix-panel-layout';
+import { createPagePush } from './page-push';
 import { appendShadowHostStyle } from './shadow-host-style';
 import { collapsedTabTopCss } from '@/utils/collapsed-tab-position';
-import {
-  PAGE_FRAME_CSS_SELECTOR,
-  TRADE_ROOT_SELECTOR,
-  queryPageFrame,
-} from '@/utils/trade-page-dom';
+import { PAGE_FRAME_CSS_SELECTOR, queryPageFrame } from '@/utils/trade-page-dom';
 import {
   TOAST_HOST_TAG,
   TOAST_INSET_LEFT_VAR,
@@ -36,61 +33,12 @@ import {
   type ViewportInsets,
 } from '@/utils/sidebar-occupancy';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
-import {
-  TWO_COLUMN_DEFAULT_FILTER_WIDTH,
-  TWO_COLUMN_DEFAULT_MAX_WIDTH,
-  resolveTwoColumnGeometry,
-  resolveTwoColumnMaxWidthPx,
-} from '@/utils/two-column-layout';
+import { TWO_COLUMN_DEFAULT_MAX_WIDTH } from '@/utils/two-column-layout';
 import { clampSidebarWidth, type TwoColumnMaxWidth } from '@/utils/preferences-contract';
 import { resolveInitialSidebarCollapsed } from '@/utils/sidebar-collapse-state';
 
 const POEXD_HOST_Z_INDEX = '2147483645';
 const LAYOUT_STYLE_ID = 'poexd-layout-style';
-/** 進入部分推動區間時，側邊欄與置中主內容區之間預留的呼吸間距（px） */
-export const SIDEBAR_PAGE_PUSH_GAP_PX = 12;
-
-export interface SidebarPagePushInput {
-  /** 側邊欄展開時的寬度（px） */
-  sidebarWidth: number;
-  /** 頁面容器（.content / #app）未被推開時的可用寬度（px） */
-  frameWidth: number | null;
-  /** 官方置中主內容區的自然最大寬度（px）；滿寬或無法量測時為 null */
-  naturalContentWidth: number | null;
-  /** 與側邊欄邊緣之間預留的呼吸間距（px），預設 SIDEBAR_PAGE_PUSH_GAP_PX */
-  gap?: number;
-}
-
-/**
- * 依官方頁面置中內容區的左右留白計算實際需要推開頁面容器的寬度（px）：
- * - 單側自然留白 = freeSpace / 2（freeSpace = max(0, frameWidth - naturalContentWidth)）
- * - W + gap <= 單側留白：不推官方頁面（0）
- * - 單側留白 < W + gap 且 2(W + gap) - freeSpace < W：推 2(W + gap) - freeSpace，保留呼吸間距並優先吃對側留白
- * - 其餘（留白耗盡或無法得知內容上限／滿寬）：推滿 W（絕不超過 W，不額外壓縮窄螢幕內容）
- */
-export function computeSidebarPagePush({
-  sidebarWidth,
-  frameWidth,
-  naturalContentWidth,
-  gap = SIDEBAR_PAGE_PUSH_GAP_PX,
-}: SidebarPagePushInput): number {
-  const width = Math.max(0, sidebarWidth);
-  if (
-    width === 0 ||
-    frameWidth === null ||
-    naturalContentWidth === null ||
-    !Number.isFinite(frameWidth) ||
-    !Number.isFinite(naturalContentWidth) ||
-    frameWidth <= 0 ||
-    naturalContentWidth <= 0
-  ) {
-    return width;
-  }
-  const safeGap = Math.max(0, Number.isFinite(gap) ? gap : 0);
-  const freeSpace = Math.max(0, frameWidth - naturalContentWidth);
-  const rawPush = 2 * (width + safeGap) - freeSpace;
-  return Math.min(width, Math.max(0, Math.ceil(rawPush)));
-}
 
 function readViewportWidth(): number | null {
   const width =
@@ -98,149 +46,6 @@ function readViewportWidth(): number | null {
       ? window.innerWidth
       : (document.documentElement?.clientWidth ?? 0);
   return width > 0 ? width : null;
-}
-
-function parsePixelLength(raw: string): number | null {
-  if (!raw || raw === 'none' || !raw.endsWith('px')) return null;
-  const parsed = Number.parseFloat(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-}
-
-function readPageFrameWidth(contentEl: HTMLElement | null): number | null {
-  const parent = contentEl?.parentElement;
-  if (parent && parent.clientWidth > 0) {
-    const style = getComputedStyle(parent);
-    const padLeft = Number.parseFloat(style.paddingLeft) || 0;
-    const padRight = Number.parseFloat(style.paddingRight) || 0;
-    const inner = parent.clientWidth - padLeft - padRight;
-    if (inner > 0) return inner;
-  }
-  const docWidth = document.documentElement?.clientWidth ?? 0;
-  return docWidth > 0 ? docWidth : null;
-}
-
-interface NaturalContentContext {
-  pageRole: TradePageRole;
-  twoColumnEnabled: boolean;
-  twoColumnMaxWidth: TwoColumnMaxWidth;
-  frameWidth: number | null;
-  sidebarWidth: number;
-}
-
-/** 官方版面（未套用雙欄）置中主內容區的最大寬度；量不到（市集根節點還沒渲染或滿寬）時為 null */
-function readOfficialContentWidth(): number | null {
-  const tradeRoot = document.querySelector<HTMLElement>(TRADE_ROOT_SELECTOR);
-  if (!tradeRoot) return null;
-  const rootMaxWidth = parsePixelLength(getComputedStyle(tradeRoot).maxWidth);
-  if (rootMaxWidth !== null) return rootMaxWidth;
-
-  // 新版頁框（pathofexile2.com）可能把 max-width 設在 main.trade__main 底下的 .top / .results
-  const sections = Array.from(tradeRoot.children).filter(
-    (child): child is HTMLElement =>
-      (child.classList.contains('top') || child.classList.contains('results')) &&
-      getComputedStyle(child).display !== 'none',
-  );
-  if (sections.length === 0) return null;
-  let maxSectionWidth = 0;
-  for (const section of sections) {
-    const cap = parsePixelLength(getComputedStyle(section).maxWidth);
-    if (cap === null) return null;
-    if (cap > maxSectionWidth) maxSectionWidth = cap;
-  }
-  return maxSectionWidth > 0 ? maxSectionWidth : null;
-}
-
-interface NaturalContentWidth {
-  width: number | null;
-  /** 用的是官方版面的量測結果（而非雙欄上限） */
-  official: boolean;
-}
-
-/**
- * 決定推頁時要用的主內容自然寬度。雙欄是否啟用由雙欄控制器依「推開後」的頁面寬度決定，
- * 這裡不能讀它寫回的 `TWO_COLUMN_ATTR`，否則推頁量 → 雙欄開關 → 推頁量會來回切換。
- * 改用與控制器相同的幾何規則預測推開後雙欄是否成立：
- * - 以雙欄上限推開後仍夠寬 → 用雙欄上限
- * - 以官方寬度推開後會夠寬、以雙欄上限推開後卻不夠 → 仍用雙欄上限：推得較多，雙欄關閉，官方版面不被側欄蓋住
- * - 其餘 → 用官方版面的寬度
- */
-function resolveNaturalContentWidth({
-  pageRole,
-  twoColumnEnabled,
-  twoColumnMaxWidth,
-  frameWidth,
-  sidebarWidth,
-}: NaturalContentContext): NaturalContentWidth {
-  if (!twoColumnEnabled || frameWidth === null) {
-    return { width: readOfficialContentWidth(), official: true };
-  }
-
-  const twoColumnWidth = resolveTwoColumnMaxWidthPx(twoColumnMaxWidth);
-  const pathname = window.location.pathname;
-  const twoColumnActiveAfter = (naturalContentWidth: number | null) =>
-    resolveTwoColumnGeometry({
-      enabled: true,
-      pageRole,
-      pathname,
-      contentWidth:
-        frameWidth - computeSidebarPagePush({ sidebarWidth, frameWidth, naturalContentWidth }),
-      preferredFilterWidth: TWO_COLUMN_DEFAULT_FILTER_WIDTH,
-      maxWidth: twoColumnMaxWidth,
-      filtersCollapsed: false,
-    }).active;
-
-  // 雙欄成立時不必量官方寬度：拖曳寬度每個畫格都會走到這裡，省下 getComputedStyle
-  if (twoColumnActiveAfter(twoColumnWidth)) return { width: twoColumnWidth, official: false };
-  const officialWidth = readOfficialContentWidth();
-  if (twoColumnActiveAfter(officialWidth)) return { width: twoColumnWidth, official: false };
-  return { width: officialWidth, official: true };
-}
-
-/** 等官方市集內容渲染出來的上限；超過就當作這頁量不到內容寬度，停止監看 */
-const OFFICIAL_CONTENT_WATCH_MS = 10_000;
-
-/**
- * 側邊欄常比官方市集內容早掛載，那時量不到內容寬度只能推滿；監看頁面直到量得到為止再重算一次推頁，
- * 免得官方內容出現後頁面一直被多推。每個畫格最多量一次，量到、超過上限或停止時解除監看。
- */
-function createOfficialContentWatch(onChange: () => void) {
-  let observer: MutationObserver | null = null;
-  let rafId: number | null = null;
-  let startedAt = 0;
-  /** 這頁已等滿上限仍量不到（滿寬版面），之後的重算不再重新監看 */
-  let gaveUp = false;
-  const stop = () => {
-    observer?.disconnect();
-    observer = null;
-    if (rafId !== null) window.cancelAnimationFrame(rafId);
-    rafId = null;
-  };
-  const start = () => {
-    if (gaveUp || observer || typeof MutationObserver === 'undefined' || !document.body) return;
-    startedAt = Date.now();
-    observer = new MutationObserver(() => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        // 先量再看上限：背景分頁不跑畫格，切回來時內容多半已出現
-        if (readOfficialContentWidth() !== null) {
-          stop();
-          onChange();
-        } else if (Date.now() - startedAt > OFFICIAL_CONTENT_WATCH_MS) {
-          gaveUp = true;
-          stop();
-        }
-      });
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  };
-  return { start, stop };
-}
-
-interface PageLayoutState {
-  occupancy: SidebarOccupancy | null;
-  frameWidth: number | null;
-  naturalContentWidth: number | null;
 }
 
 interface ResolvedPageLayoutMetrics {
@@ -251,17 +56,11 @@ interface ResolvedPageLayoutMetrics {
   insets: ViewportInsets;
 }
 
-function resolvePageLayoutMetrics({
-  occupancy,
-  frameWidth,
-  naturalContentWidth,
-}: PageLayoutState): ResolvedPageLayoutMetrics {
+function resolvePageLayoutMetrics(
+  occupancy: SidebarOccupancy | null,
+  pagePush: number,
+): ResolvedPageLayoutMetrics {
   const position = occupancy?.side;
-  // 未釘住的側邊欄浮在頁面上，不讓出版面
-  const pagePush =
-    occupancy?.mode === 'push'
-      ? computeSidebarPagePush({ sidebarWidth: occupancy.width, frameWidth, naturalContentWidth })
-      : 0;
   const pageWidth = pagePush > 0 ? `calc(100% - ${pagePush}px)` : '100%';
   const pageMarginLeft = position === 'left' ? pagePush : 0;
   const pageMarginRight = position === 'right' ? pagePush : 0;
@@ -368,28 +167,23 @@ export async function reserveSidebarPageLayout(
     pinned,
     storedCollapsed,
   });
-  const contentEl = queryPageFrame();
-  const frameWidth = readPageFrameWidth(contentEl);
-  const effectiveWidth = clampSidebarWidth(prefs.sidebarWidth, readViewportWidth());
   const occupancy = resolveSidebarOccupancy({
     collapsed,
     pinned,
     side: prefs.sidebarPosition,
-    width: effectiveWidth,
+    width: clampSidebarWidth(prefs.sidebarWidth, readViewportWidth()),
   });
-  const state: PageLayoutState = {
+  const push = createPagePush().measure({
     occupancy,
-    frameWidth,
-    naturalContentWidth: resolveNaturalContentWidth({
-      pageRole: 'normal',
-      twoColumnEnabled: Boolean(prefs.enableTwoColumnLayout),
-      twoColumnMaxWidth: prefs.twoColumnMaxWidth ?? TWO_COLUMN_DEFAULT_MAX_WIDTH,
-      frameWidth,
-      sidebarWidth: effectiveWidth,
-    }).width,
-  };
+    fill: false,
+    pageRole: 'normal',
+    twoColumn: {
+      enabled: Boolean(prefs.enableTwoColumnLayout),
+      maxWidth: prefs.twoColumnMaxWidth ?? TWO_COLUMN_DEFAULT_MAX_WIDTH,
+    },
+  });
   const layoutStyle = ensureLayoutStyle();
-  const metrics = resolvePageLayoutMetrics(state);
+  const metrics = resolvePageLayoutMetrics(occupancy, push);
   syncToastHostInsets(metrics.insets);
   layoutStyle.textContent = buildPageLayoutCss(metrics);
   sidebarOccupancy.publish(occupancy);
@@ -590,29 +384,19 @@ export async function mountSidebarLayout(
     });
   };
   const publishOccupancy = () => sidebarOccupancy.publish(resolveOccupancy());
-  const officialContentWatch = createOfficialContentWatch(() => updatePageLayout());
+  const pagePush = createPagePush({ onContentReady: () => updatePageLayout() });
   /** 只套用版面、不通知；量測用的中間版面不能讓浮層看到 */
   const applyPageLayout = () => {
     const contentEl = queryPageFrame();
-    const frameWidth = readPageFrameWidth(contentEl);
-    const effectiveWidth = resolveEffectiveWidth();
-    const natural = resolveNaturalContentWidth({
+    const occupancy = resolveOccupancy();
+    const push = pagePush.measure({
+      occupancy,
+      // 停靠的詞綴選擇器會讓官方條件重排，留白不可靠
+      fill: affixDockWidth > 0,
       pageRole,
-      twoColumnEnabled: currentTwoColumnEnabled,
-      twoColumnMaxWidth: currentTwoColumnMaxWidth,
-      frameWidth,
-      sidebarWidth: effectiveWidth,
+      twoColumn: { enabled: currentTwoColumnEnabled, maxWidth: currentTwoColumnMaxWidth },
     });
-    if (currentPinned && !currentCollapsed && natural.official && natural.width === null) {
-      officialContentWatch.start();
-    } else {
-      officialContentWatch.stop();
-    }
-    const metrics = resolvePageLayoutMetrics({
-      occupancy: resolveOccupancy(),
-      frameWidth,
-      naturalContentWidth: affixDockWidth > 0 ? null : natural.width,
-    });
+    const metrics = resolvePageLayoutMetrics(occupancy, push);
     syncToastHostInsets(metrics.insets);
 
     if (!contentEl) {
@@ -718,7 +502,7 @@ export async function mountSidebarLayout(
       }
     },
     () => twoColumnObserver?.disconnect(),
-    () => officialContentWatch.stop(),
+    () => pagePush.stop(),
     preferences.subscribe((snapshot) => {
       applyThemeFromPreferences(wrapper, snapshot);
       affixPanelMaximized = snapshot.affixPickerMaximized ?? false;

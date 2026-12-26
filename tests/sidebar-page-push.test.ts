@@ -1,86 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  SIDEBAR_PAGE_PUSH_GAP_PX,
-  computeSidebarPagePush,
-  mountSidebarLayout,
-} from '@/entrypoints/content/logic/sidebar-layout';
+import { mountSidebarLayout } from '@/entrypoints/content/logic/sidebar-layout';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 
-describe('computeSidebarPagePush (whitespace-aware pinned push)', () => {
-  it('returns 0 when sidebar + breathing gap fits completely within one-side whitespace', () => {
-    // 2560px viewport, 1520px centered trade content -> 520px whitespace on each side
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 380,
-        frameWidth: 2560,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(0);
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 520 - SIDEBAR_PAGE_PUSH_GAP_PX,
-        frameWidth: 2560,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(0);
-  });
-
-  it('pushes 2(W + gap) - freeSpace in the partial zone to preserve breathing gap while using opposite whitespace', () => {
-    // 1920px viewport, 1520px content -> 400px total whitespace (200px each side)
-    // 300px sidebar + 12px gap -> 2*(312) - 400 = 224px push so centered content sits at x=312
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 300,
-        frameWidth: 1920,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(224);
-    // Rounds up fractional push so sub-pixel whitespace never causes 1px overlap
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 300,
-        frameWidth: 1872.52,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(272);
-  });
-
-  it('pushes full sidebarWidth when total whitespace is exhausted or content is full-width / unmeasurable', () => {
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 420,
-        frameWidth: 1920,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(420);
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 380,
-        frameWidth: 1366,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(380);
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 380,
-        frameWidth: 2560,
-        naturalContentWidth: null,
-      }),
-    ).toBe(380);
-    expect(
-      computeSidebarPagePush({
-        sidebarWidth: 380,
-        frameWidth: null,
-        naturalContentWidth: 1520,
-      }),
-    ).toBe(380);
-  });
-});
-
-describe('mountSidebarLayout whitespace-aware page push integration', () => {
+describe('mountSidebarLayout applies the page push', () => {
   const cleanups: Array<() => void> = [];
   const originalInnerWidth = window.innerWidth;
 
@@ -290,35 +215,6 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
     setPropSpy.mockRestore();
   });
 
-  it('reads .top / .results max-width on the next-frame pathofexile2.com layout when main.trade__main has no max-width', async () => {
-    const app = document.createElement('div');
-    app.id = 'app';
-    const main = document.createElement('main');
-    main.className = 'trade__main';
-    const top = document.createElement('div');
-    top.className = 'top';
-    top.style.maxWidth = '1520px';
-    const results = document.createElement('div');
-    results.className = 'results';
-    results.style.maxWidth = '1520px';
-    main.append(top, results);
-    app.appendChild(main);
-    document.body.appendChild(app);
-    Object.defineProperty(document.body, 'clientWidth', { configurable: true, value: 2560 });
-
-    try {
-      const prefs = createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 380 });
-      const stop = await mountSidebarLayout(createMockCtx(), 'poe2', prefs);
-      if (stop) cleanups.push(stop);
-
-      expect(app.style.getPropertyValue('margin-left')).toBe('0px');
-      expect(app.style.getPropertyValue('width')).toBe('100%');
-      expect(sidebarOccupancy.read()).toEqual({ side: 'left', width: 380, mode: 'push' });
-    } finally {
-      Object.defineProperty(document.body, 'clientWidth', { configurable: true, value: 0 });
-    }
-  });
-
   it('follows two-column max-width preference (full vs capped) and reacts when two-column toggles', async () => {
     window.history.pushState({}, '', '/trade/search/Standard');
     const { content } = mountLegacyTradeFrame(2560, '1520px');
@@ -347,27 +243,23 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
     expect(content.style.getPropertyValue('margin-left')).toBe('0px');
   });
 
-  it('settles on one push when the official-width push would let two-column turn on but the two-column push would not', async () => {
-    window.history.pushState({}, '', '/trade/search/Standard');
-    // 1380px：以官方 900px 推 304px 後剩 1076px（雙欄會開），以雙欄滿寬推 380px 後剩 1000px（雙欄不開）
-    const { content } = mountLegacyTradeFrame(1380, '900px');
-    const prefs = createMockPreferences({
-      sidebarPosition: 'left',
-      sidebarWidth: 380,
-      enableTwoColumnLayout: true,
-      twoColumnMaxWidth: 'full',
-    });
+  it('gives a docked affix selector its full width even when the page has whitespace', async () => {
+    const { content, trade } = mountLegacyTradeFrame(2560, '1520px');
+    const statPane = document.createElement('div');
+    statPane.className = 'search-advanced-pane brown';
+    statPane.getBoundingClientRect = () => new DOMRect(0, 100, 2400, 300);
+    trade.append(statPane);
+    const prefs = createMockPreferences({ sidebarPosition: 'right', sidebarWidth: 380 });
     const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
     if (stop) cleanups.push(stop);
-    expect(content.style.getPropertyValue('margin-left')).toBe('380px');
+    expect(content.style.getPropertyValue('margin-right')).toBe('0px');
 
-    // 雙欄控制器的開關不再回頭改變推頁量
-    document.documentElement.setAttribute(TWO_COLUMN_ATTR, 'active');
-    await Promise.resolve();
-    expect(content.style.getPropertyValue('margin-left')).toBe('380px');
-    document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
-    await Promise.resolve();
-    expect(content.style.getPropertyValue('margin-left')).toBe('380px');
+    dispatchPoeEvent('poexd-affix-panel-changed', { groupIndex: 0 });
+    expect(sidebarOccupancy.read()).toEqual({ side: 'right', width: 390, mode: 'push' });
+    expect(content.style.getPropertyValue('margin-right')).toBe('390px');
+
+    dispatchPoeEvent('poexd-affix-panel-changed', null);
+    expect(content.style.getPropertyValue('margin-right')).toBe('0px');
   });
 
   it('recomputes the push once the official trade content renders after the sidebar mounts', async () => {
