@@ -281,6 +281,8 @@ async function copyDiagnostics() {
             :href="ISSUES_PAGE_URL"
             target="_blank"
             rel="noopener noreferrer"
+            data-slot="button"
+            data-variant="ghost"
             data-test="page-feature-health-report"
             :class="buttonVariants({ variant: 'ghost', size: 'sm' })"
           >
