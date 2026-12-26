@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/fbbkaeekjalfecgjfcephaiopffeobjg"><img src="https://img.shields.io/badge/Chrome-Web%20Store-1b1814?style=flat-square&labelColor=14120f" alt="Chrome Web Store"></a>
   <a href="https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb"><img src="https://img.shields.io/badge/Edge-Add--ons-1b1814?style=flat-square&labelColor=14120f" alt="Edge Add-ons"></a>
-  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/%E4%BD%BF%E7%94%A8%E6%95%99%E5%AD%B8-v2.0.0-c29a5b?style=flat-square&labelColor=14120f" alt="使用教學"></a>
+  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/%E4%BD%BF%E7%94%A8%E6%95%99%E5%AD%B8-v2.0.1-c29a5b?style=flat-square&labelColor=14120f" alt="使用教學"></a>
   <a href="https://discord.gg/pSVjxmnBP7"><img src="https://img.shields.io/badge/Discord-%E7%A4%BE%E7%BE%A4-1b1814?style=flat-square&labelColor=14120f" alt="Discord"></a>
   <img src="https://img.shields.io/badge/PoE-1%20%26%202-1b1814?style=flat-square&labelColor=14120f" alt="PoE 1 & 2">
   <img src="https://img.shields.io/badge/License-MIT-1b1814?style=flat-square&labelColor=14120f" alt="License">
