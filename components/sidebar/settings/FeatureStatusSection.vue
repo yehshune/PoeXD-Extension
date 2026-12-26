@@ -2,7 +2,7 @@
 /** 各項頁內功能與資料目前是否正常；有暫停的項目時自動展開。診斷資訊只複製到剪貼簿，不自動上傳。 */
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { Activity, ChevronDown } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { getActiveDisplayLocale, t, type I18nKey } from '@/utils/i18n';
 import {
@@ -277,16 +277,15 @@ async function copyDiagnostics() {
           >
             {{ t('pageHealth.copy') }}
           </Button>
-          <Button
-            as="a"
-            variant="ghost"
-            size="sm"
+          <a
             :href="ISSUES_PAGE_URL"
             target="_blank"
             rel="noopener noreferrer"
+            data-test="page-feature-health-report"
+            :class="buttonVariants({ variant: 'ghost', size: 'sm' })"
           >
             {{ t('pageHealth.report') }}
-          </Button>
+          </a>
         </div>
         <p class="m-0 text-muted-foreground">{{ t('featureStatus.privacy') }}</p>
       </div>
