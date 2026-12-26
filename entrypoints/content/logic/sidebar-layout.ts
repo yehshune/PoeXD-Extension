@@ -34,6 +34,12 @@ import {
   SIDEBAR_LAYOUT_STYLE_ID,
   TOAST_HOST_TAG,
 } from '@/utils/sidebar-viewport-insets';
+import {
+  pushedViewportInsets,
+  sidebarOccupancy,
+  type SidebarOccupancy,
+  type ViewportInsets,
+} from '@/utils/sidebar-occupancy';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import {
   TWO_COLUMN_DEFAULT_FILTER_WIDTH,
@@ -237,11 +243,7 @@ function createOfficialContentWatch(onChange: () => void) {
 }
 
 interface PageLayoutState {
-  collapsed: boolean;
-  /** 未釘住的側邊欄浮在頁面上，不讓出版面 */
-  pinned: boolean;
-  position: 'left' | 'right';
-  width: number;
+  occupancy: SidebarOccupancy | null;
   frameWidth: number | null;
   naturalContentWidth: number | null;
 }
@@ -250,35 +252,25 @@ interface ResolvedPageLayoutMetrics {
   pageWidth: string;
   pageMarginLeft: number;
   pageMarginRight: number;
-  /** 側邊欄在視窗左右佔用的實際寬度，供 Toast 與浮層避讓 */
-  viewportInsetLeft: number;
-  viewportInsetRight: number;
+  /** 側邊欄在視窗左右佔用的實際寬度，供 Toast 避讓 */
+  insets: ViewportInsets;
 }
 
 function resolvePageLayoutMetrics({
-  collapsed,
-  pinned,
-  position,
-  width,
+  occupancy,
   frameWidth,
   naturalContentWidth,
 }: PageLayoutState): ResolvedPageLayoutMetrics {
-  const reserves = pinned && !collapsed;
-  const pagePush = reserves
-    ? computeSidebarPagePush({ sidebarWidth: width, frameWidth, naturalContentWidth })
-    : 0;
+  const position = occupancy?.side;
+  // 未釘住的側邊欄浮在頁面上，不讓出版面
+  const pagePush =
+    occupancy?.mode === 'push'
+      ? computeSidebarPagePush({ sidebarWidth: occupancy.width, frameWidth, naturalContentWidth })
+      : 0;
   const pageWidth = pagePush > 0 ? `calc(100% - ${pagePush}px)` : '100%';
   const pageMarginLeft = position === 'left' ? pagePush : 0;
   const pageMarginRight = position === 'right' ? pagePush : 0;
-  const viewportInsetLeft = position === 'left' && reserves ? width : 0;
-  const viewportInsetRight = position === 'right' && reserves ? width : 0;
-  return {
-    pageWidth,
-    pageMarginLeft,
-    pageMarginRight,
-    viewportInsetLeft,
-    viewportInsetRight,
-  };
+  return { pageWidth, pageMarginLeft, pageMarginRight, insets: pushedViewportInsets(occupancy) };
 }
 
 /**
@@ -288,12 +280,11 @@ function resolvePageLayoutMetrics({
  * - Toast 邊距變數限定在 `poexd-toast-container` 而非 `:root`，避免改動側欄寬度時觸發整份官方文件樣式重算。
  */
 function buildPageLayoutCss(metrics: ResolvedPageLayoutMetrics): string {
-  const { pageWidth, pageMarginLeft, pageMarginRight, viewportInsetLeft, viewportInsetRight } =
-    metrics;
+  const { pageWidth, pageMarginLeft, pageMarginRight, insets } = metrics;
   return `
       ${TOAST_HOST_TAG} {
-        ${SIDEBAR_INSET_LEFT_VAR}: ${viewportInsetLeft}px;
-        ${SIDEBAR_INSET_RIGHT_VAR}: ${viewportInsetRight}px;
+        ${SIDEBAR_INSET_LEFT_VAR}: ${insets.left}px;
+        ${SIDEBAR_INSET_RIGHT_VAR}: ${insets.right}px;
       }
       ${PAGE_FRAME_CSS_SELECTOR} {
         transition: none !important;
@@ -304,13 +295,9 @@ function buildPageLayoutCss(metrics: ResolvedPageLayoutMetrics): string {
     `;
 }
 
-function syncLayoutInsetAttrs(
-  layoutStyle: HTMLStyleElement,
-  marginLeft: number,
-  marginRight: number,
-): void {
-  const leftStr = `${marginLeft}`;
-  const rightStr = `${marginRight}`;
+function syncLayoutInsetAttrs(layoutStyle: HTMLStyleElement, insets: ViewportInsets): void {
+  const leftStr = `${insets.left}`;
+  const rightStr = `${insets.right}`;
   if (layoutStyle.getAttribute(SIDEBAR_INSET_LEFT_ATTR) !== leftStr) {
     layoutStyle.setAttribute(SIDEBAR_INSET_LEFT_ATTR, leftStr);
   }
@@ -319,11 +306,11 @@ function syncLayoutInsetAttrs(
   }
 }
 
-function syncToastHostInsets(marginLeft: number, marginRight: number): void {
+function syncToastHostInsets({ left, right }: ViewportInsets): void {
   const toastHost = document.querySelector<HTMLElement>(TOAST_HOST_TAG);
   if (!toastHost) return;
-  toastHost.style.setProperty(SIDEBAR_INSET_LEFT_VAR, `${marginLeft}px`);
-  toastHost.style.setProperty(SIDEBAR_INSET_RIGHT_VAR, `${marginRight}px`);
+  toastHost.style.setProperty(SIDEBAR_INSET_LEFT_VAR, `${left}px`);
+  toastHost.style.setProperty(SIDEBAR_INSET_RIGHT_VAR, `${right}px`);
 }
 
 function applyDirectContentLayout(
@@ -355,6 +342,13 @@ function ensureLayoutStyle(): HTMLStyleElement {
   return layoutStyle;
 }
 
+/** 卸載時一併清掉佔位，浮層與 Toast 才不會繼續避開已經不在的側邊欄 */
+function removePageLayout(): void {
+  document.getElementById(LAYOUT_STYLE_ID)?.remove();
+  syncToastHostInsets(pushedViewportInsets(null));
+  sidebarOccupancy.publish(null);
+}
+
 async function readSidebarCollapsed(version: PoeVersion): Promise<boolean> {
   const keys = createVersionedStorageKeys(version);
   const data = await chrome.storage.local.get([keys.isCollapsed, 'isCollapsed']);
@@ -370,9 +364,8 @@ export async function reserveSidebarPageLayout(
   preferences: PreferencesModule,
   isDisposed = () => false,
 ): Promise<() => void> {
-  const remove = () => document.getElementById(LAYOUT_STYLE_ID)?.remove();
   const storedCollapsed = await readSidebarCollapsed(version);
-  if (isDisposed() || document.getElementById(LAYOUT_STYLE_ID)) return remove;
+  if (isDisposed() || document.getElementById(LAYOUT_STYLE_ID)) return removePageLayout;
   const prefs = preferences.read();
   const pinned = prefs.sidebarPinned !== false;
   const collapsed = resolveInitialSidebarCollapsed({
@@ -384,11 +377,11 @@ export async function reserveSidebarPageLayout(
   const contentEl = queryPageFrame();
   const frameWidth = readPageFrameWidth(contentEl);
   const effectiveWidth = clampSidebarWidth(prefs.sidebarWidth, readViewportWidth());
+  const occupancy: SidebarOccupancy | null = collapsed
+    ? null
+    : { side: prefs.sidebarPosition, width: effectiveWidth, mode: pinned ? 'push' : 'float' };
   const state: PageLayoutState = {
-    collapsed,
-    pinned,
-    position: prefs.sidebarPosition,
-    width: effectiveWidth,
+    occupancy,
     frameWidth,
     naturalContentWidth: resolveNaturalContentWidth({
       pageRole: 'normal',
@@ -400,10 +393,11 @@ export async function reserveSidebarPageLayout(
   };
   const layoutStyle = ensureLayoutStyle();
   const metrics = resolvePageLayoutMetrics(state);
-  syncLayoutInsetAttrs(layoutStyle, metrics.viewportInsetLeft, metrics.viewportInsetRight);
-  syncToastHostInsets(metrics.viewportInsetLeft, metrics.viewportInsetRight);
+  syncLayoutInsetAttrs(layoutStyle, metrics.insets);
+  syncToastHostInsets(metrics.insets);
   layoutStyle.textContent = buildPageLayoutCss(metrics);
-  return remove;
+  sidebarOccupancy.publish(occupancy);
+  return removePageLayout;
 }
 
 export interface MountSidebarLayoutOptions {
@@ -501,11 +495,11 @@ export async function mountSidebarLayout(
       mounted?.portalRoot?.remove();
       clearDirectContentLayout(styledContentEl);
       styledContentEl = null;
-      document.getElementById(LAYOUT_STYLE_ID)?.remove();
+      removePageLayout();
     },
   });
   if (isDisposed()) {
-    layoutStyle.remove();
+    removePageLayout();
     return;
   }
   const wrapper = ui.shadowHost;
@@ -587,8 +581,19 @@ export async function mountSidebarLayout(
     layoutStyle.textContent = css;
     appliedLayoutCss = css;
   };
+  const resolveOccupancy = (): SidebarOccupancy | null => {
+    // 停靠的詞綴選擇器暫時取代側邊欄的位置
+    if (affixDockWidth > 0) {
+      return { side: affixPanelSide ?? 'left', width: affixDockWidth, mode: 'push' };
+    }
+    if (currentCollapsed) return null;
+    const mode = currentPinned ? 'push' : 'float';
+    return { side: currentPosition, width: resolveEffectiveWidth(), mode };
+  };
+  const publishOccupancy = () => sidebarOccupancy.publish(resolveOccupancy());
   const officialContentWatch = createOfficialContentWatch(() => updatePageLayout());
-  const updatePageLayout = () => {
+  /** 只套用版面、不通知；量測用的中間版面不能讓浮層看到 */
+  const applyPageLayout = () => {
     const contentEl = queryPageFrame();
     const frameWidth = readPageFrameWidth(contentEl);
     const effectiveWidth = resolveEffectiveWidth();
@@ -605,15 +610,12 @@ export async function mountSidebarLayout(
       officialContentWatch.stop();
     }
     const metrics = resolvePageLayoutMetrics({
-      collapsed: currentCollapsed && affixDockWidth === 0,
-      pinned: currentPinned || affixDockWidth > 0,
-      position: affixDockWidth > 0 ? (affixPanelSide ?? 'left') : currentPosition,
-      width: affixDockWidth || effectiveWidth,
+      occupancy: resolveOccupancy(),
       frameWidth,
       naturalContentWidth: affixDockWidth > 0 ? null : natural.width,
     });
-    syncLayoutInsetAttrs(layoutStyle, metrics.viewportInsetLeft, metrics.viewportInsetRight);
-    syncToastHostInsets(metrics.viewportInsetLeft, metrics.viewportInsetRight);
+    syncLayoutInsetAttrs(layoutStyle, metrics.insets);
+    syncToastHostInsets(metrics.insets);
 
     if (!contentEl) {
       writeLayoutCss(metrics);
@@ -626,10 +628,14 @@ export async function mountSidebarLayout(
     // 避免官方重建頁面容器讓 inline 消失後套到預留版面時的過期寬度
     if (!isResizing) writeLayoutCss(metrics);
   };
+  const updatePageLayout = () => {
+    applyPageLayout();
+    publishOccupancy();
+  };
   /** 先還原成沒有面板的版面再量測，面板自己推頁的結果才不會影響判斷 */
-  const updateAffixPanel = () => {
+  const placeAffixPanel = () => {
     affixDockWidth = 0;
-    updatePageLayout();
+    applyPageLayout();
     if (affixPanelGroup === null) {
       affixPanelSide = null;
       wrapper.removeAttribute('data-affix-panel');
@@ -653,17 +659,21 @@ export async function mountSidebarLayout(
     wrapper.style.setProperty('--poexd-affix-panel-width', `${placement.width}px`);
     if (placement.mode !== 'dock') return;
     affixDockWidth = placement.width;
-    updatePageLayout();
+    applyPageLayout();
     // 側邊欄已隱藏，外框縮成面板大小才不會擋住頁面；共用對話框開著時維持滿版
     if (isModalActive) return;
     wrapper.style.setProperty('--poexd-host-width', `${placement.width}px`);
     wrapper.style.setProperty('--poexd-host-left', placement.side === 'right' ? 'auto' : '0px');
     wrapper.style.setProperty('--poexd-host-right', placement.side === 'right' ? '0px' : 'auto');
   };
+  const updateAffixPanel = (groupIndex: number) => {
+    keepTargetGroupInView(groupIndex, placeAffixPanel);
+    publishOccupancy();
+  };
   const updateLayout = () => {
     updateWrapper();
     if (affixPanelGroup === null) updatePageLayout();
-    else keepTargetGroupInView(affixPanelGroup, updateAffixPanel);
+    else updateAffixPanel(affixPanelGroup);
   };
 
   applyThemeFromPreferences(wrapper, initialPreferences);
@@ -680,8 +690,9 @@ export async function mountSidebarLayout(
         if (resolveEffectiveWidth() !== appliedTokenSidebarWidth) {
           syncUiScalingVariables({});
         }
-      } else if (affixPanelGroup === null && currentPinned && !currentCollapsed) {
-        updatePageLayout();
+      } else if (affixPanelGroup === null) {
+        if (currentPinned && !currentCollapsed) updatePageLayout();
+        else publishOccupancy();
       }
     });
   };
@@ -730,7 +741,7 @@ export async function mountSidebarLayout(
       if (affixPanelGroup === null) returnFocusToTargetGroup(groupIndex, wrapper);
       if (isSwitching) return;
       updateWrapper();
-      keepTargetGroupInView(groupIndex, updateAffixPanel);
+      updateAffixPanel(groupIndex);
     }),
     listenPoeEvent('poexd-sidebar-collapsed-changed', (detail) => {
       currentCollapsed = detail;
