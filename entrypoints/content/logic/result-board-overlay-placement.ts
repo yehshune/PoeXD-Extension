@@ -1,21 +1,12 @@
 /**
- * 官方結果數列快速篩選浮動面板與內嵌賣家帶的 Shadow DOM 掛載、外觀套用、幾何定位與 DOM 錨定模組。
+ * 官方結果數列快速篩選浮動面板與內嵌賣家帶的幾何定位與 DOM 錨定；掛載在 `page-overlay.ts`。
  */
-import type { App } from 'vue';
-import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
-import { syncUiRuntimeTokens } from '@/lib/tokens';
 import type { ViewportInsets } from '@/utils/sidebar-occupancy';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { RESULT_STATUS_BAR_CLASS } from './result-status-bar';
-import { appendShadowHostStyle } from './shadow-host-style';
 
 export const RESULT_BOARD_QUICK_FILTER_HOST_TAG = 'poexd-result-board-quick-filter';
 export const RESULT_BOARD_SELLER_STRIP_HOST_TAG = 'poexd-result-board-seller-strip';
-
-export interface ResultBoardQuickFilterAppearance {
-  fontSizeScale?: number;
-  densityScale?: number;
-}
 
 export interface PopoverAnchorRect {
   left: number;
@@ -30,32 +21,11 @@ export interface PopoverPlacement {
   maxHeight: number;
 }
 
-export interface MountedOverlay {
-  app: App;
-  host: HTMLElement;
-  remove(): void;
-}
-
 const GAP_PX = 6;
 const MARGIN_PX = 8;
 const MIN_POPOVER_HEIGHT_PX = 180;
 
 const STRIP_TOP_VAR = '--poexd-seller-strip-top';
-
-export const FLOATING_HOST_CSS = `
-  :host {
-    display: block !important;
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: 0 !important;
-    height: 0 !important;
-    overflow: visible !important;
-    pointer-events: none !important;
-    /* 高於側邊欄（2147483645）、低於全域 Toast（2147483647） */
-    z-index: 2147483646 !important;
-  }
-`;
 
 export const INLINE_STRIP_HOST_CSS = `
   :host {
@@ -114,20 +84,6 @@ export function readAnchorRectFromElement(
     top: 48,
     bottom: 80,
   };
-}
-
-/** 套用固定的頁內配色，並讓 Scale／Density token 跟隨使用者設定 */
-export function applyOverlayAppearance(
-  hostEl: HTMLElement | undefined,
-  appearance: ResultBoardQuickFilterAppearance,
-  scale: number,
-): void {
-  if (!hostEl) return;
-  applyFixedPageTheme(hostEl);
-  syncUiRuntimeTokens(hostEl, {
-    scale,
-    density: appearance.densityScale ?? 1,
-  });
 }
 
 /** 把賣家面板接在共用狀態列（或 `.row.row-total`）之後，讓它從第一筆結果的高度開始 */
@@ -191,59 +147,5 @@ export function trackStripStickyTop(doc: Document, hostEl: HTMLElement): () => v
   return () => {
     resizeObserver.disconnect();
     mutationObserver.disconnect();
-  };
-}
-
-export function initializeOverlayContainer(
-  container: HTMLElement,
-  shadow: ShadowRoot,
-  css: string,
-): void {
-  appendShadowHostStyle(shadow, css);
-  container.style.fontFamily = "'Microsoft JhengHei', '微軟正黑體', sans-serif";
-  container.style.fontSize = 'var(--pxd-font-secondary)';
-  container.style.color = 'var(--foreground)';
-}
-
-export type OverlayMountHandler = (
-  container: HTMLElement,
-  shadow: ShadowRoot,
-  host: HTMLElement,
-) => { app: App; host: HTMLElement };
-
-export async function mountShadowOverlay(
-  ctx: unknown,
-  doc: Document,
-  tagName: string,
-  onMount: OverlayMountHandler,
-): Promise<MountedOverlay | null> {
-  if (!doc?.body) return null;
-  if (typeof createShadowRootUi === 'function' && ctx) {
-    let app: App | null = null;
-    const ui = await createShadowRootUi(ctx as Parameters<typeof createShadowRootUi>[0], {
-      name: tagName,
-      position: 'inline',
-      anchor: 'body',
-      onMount: (container, shadow, host) => {
-        app = onMount(container, shadow, host).app;
-      },
-      onRemove: () => app?.unmount(),
-    });
-    ui.mount();
-    return { app: app!, host: ui.shadowHost, remove: () => ui.remove() };
-  }
-  const host = doc.createElement(tagName);
-  const shadow = host.attachShadow({ mode: 'open' });
-  const container = doc.createElement('div');
-  shadow.appendChild(container);
-  doc.body.appendChild(host);
-  const { app } = onMount(container, shadow, host);
-  return {
-    app,
-    host,
-    remove() {
-      app.unmount();
-      host.remove();
-    },
   };
 }

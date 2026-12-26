@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { trackStripStickyTop } from '@/entrypoints/content/logic/result-board-overlay-mount';
+import { trackStripStickyTop } from '@/entrypoints/content/logic/result-board-overlay-placement';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 
 /** 雙欄模式下標題列 position: sticky，其他時候不固定 */

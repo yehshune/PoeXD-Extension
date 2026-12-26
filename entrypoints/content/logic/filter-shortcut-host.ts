@@ -1,6 +1,6 @@
 /**
  * Filter Shortcut（快捷篩選）官方頁面 Shadow DOM 宿主掛載器：
- * - 以 WXT `createShadowRootUi`（透過 `mountShadowOverlay`）掛載，確保 Vue scoped CSS 與
+ * - 以 WXT `createShadowRootUi`（透過 `mountPageOverlay`）掛載，確保 Vue scoped CSS 與
  *   Tailwind token 在 `cssInjectionMode: 'ui'` 下正確注入並與官網樣式隔離。
  * - 於 Shadow DOM 內建立獨立 `poexd-portal-root` 並交由 `FilterShortcutHostApp` 內的
  *   Reka `ConfigProvider` 傳送所有 Popover／Select，使用固定的頁內配色並跟隨 Scale × Density。
@@ -31,10 +31,9 @@ import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import {
   applyOverlayAppearance,
   FLOATING_HOST_CSS,
-  initializeOverlayContainer,
-  mountShadowOverlay,
-  type MountedOverlay,
-} from './result-board-overlay-mount';
+  mountPageOverlay,
+  type PageOverlay,
+} from './page-overlay';
 import { queryTradeRoot, TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 export const FILTER_SHORTCUT_HOST_TAG = 'poexd-filter-shortcut-bar';
@@ -219,8 +218,8 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   const getHref = input.getHref ?? (() => window.location.href);
 
   let disposed = false;
-  let mounted: MountedOverlay | null = null;
-  let floatingMounted: MountedOverlay | null = null;
+  let mounted: PageOverlay | null = null;
+  let floatingMounted: PageOverlay | null = null;
   const floatingPortalRoot = shallowRef<HTMLElement | null>(null);
   let mountPending = false;
   let floatingMountPending = false;
@@ -305,12 +304,13 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     if (disposed || floatingMounted || floatingMountPending) return;
     floatingMountPending = true;
     try {
-      const overlay = await mountShadowOverlay(
+      await mountPageOverlay({
         ctx,
         doc,
-        FILTER_SHORTCUT_FLOATING_HOST_TAG,
-        (container, shadow, host) => {
-          initializeOverlayContainer(container, shadow, FLOATING_HOST_CSS);
+        tagName: FILTER_SHORTCUT_FLOATING_HOST_TAG,
+        css: FLOATING_HOST_CSS,
+        isDisposed: () => disposed,
+        mountApp: (container, _shadow, host) => {
           applyOverlayAppearance(host, latestAppearance, latestAppearance.fontSizeScale ?? 1);
           const { app, portalRoot } = mountShadowVueApp(
             doc,
@@ -319,14 +319,12 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
             () => h('div'),
           );
           floatingPortalRoot.value = portalRoot;
-          return { app, host };
+          return app;
         },
-      );
-      if (disposed) {
-        overlay?.remove();
-        return;
-      }
-      floatingMounted = overlay;
+        onMounted: (overlay) => {
+          floatingMounted = overlay;
+        },
+      });
     } finally {
       floatingMountPending = false;
     }
@@ -466,25 +464,23 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     mountPending = true;
     try {
       ensureHostPageStyle(doc);
-      const overlay = await mountShadowOverlay(
+      await mountPageOverlay({
         ctx,
         doc,
-        FILTER_SHORTCUT_HOST_TAG,
-        (container, shadow, host) => {
-          initializeOverlayContainer(container, shadow, SHADOW_HOST_CSS);
+        tagName: FILTER_SHORTCUT_HOST_TAG,
+        css: SHADOW_HOST_CSS,
+        isDisposed: () => disposed,
+        mountApp: (container, _shadow, host) => {
           applyOverlayAppearance(host, latestAppearance, latestAppearance.fontSizeScale ?? 1);
-          const { app } = mountShadowVueApp(doc, container, 'poexd-portal-root', renderBar);
-          return { app, host };
+          return mountShadowVueApp(doc, container, 'poexd-portal-root', renderBar).app;
         },
-      );
-      if (disposed) {
-        overlay?.remove();
-        return;
-      }
-      mounted = overlay;
-      anchorHost();
-      // 同步掛載頂層浮動宿主，供選值與編輯彈窗傳送（2147483646）
-      void ensureFloatingMounted();
+        onMounted: (overlay) => {
+          mounted = overlay;
+          anchorHost();
+          // 同步掛載頂層浮動宿主，供選值與編輯彈窗傳送（2147483646）
+          void ensureFloatingMounted();
+        },
+      });
     } finally {
       mountPending = false;
     }

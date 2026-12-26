@@ -1,6 +1,6 @@
 /**
  * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）與內嵌賣家帶的薄宿主：
- * 只負責面板錨點與定位、開啟時的頁面監聽、雙獨立 Shadow DOM 掛載（`result-board-overlay-mount.ts`）。
+ * 只負責面板錨點與定位、開啟時的頁面監聽、雙獨立 Shadow DOM 掛載（`page-overlay.ts`）。
  * 篩選、投影、官方過濾同步與賣家動作都來自本頁共用的 Result Board Workspace，
  * 不需要開啟側邊欄。
  */
@@ -26,20 +26,21 @@ import {
 } from '@/utils/sidebar-occupancy';
 import {
   FLOATING_HOST_CSS,
+  applyOverlayAppearance,
+  mountPageOverlay,
+  type OverlayAppearance,
+  type PageOverlay,
+} from './page-overlay';
+import {
   INLINE_STRIP_HOST_CSS,
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
-  applyOverlayAppearance,
   computePopoverPlacement,
-  initializeOverlayContainer,
-  mountShadowOverlay,
   readAnchorRectFromElement,
   syncInlineStripHostAnchor,
   trackStripStickyTop,
-  type MountedOverlay,
   type PopoverAnchorRect,
-  type ResultBoardQuickFilterAppearance,
-} from './result-board-overlay-mount';
+} from './result-board-overlay-placement';
 import {
   mountSellerPanelLayout,
   type SellerPanelLayoutHandle,
@@ -54,11 +55,10 @@ export {
   computePopoverPlacement,
   type PopoverAnchorRect,
   type PopoverPlacement,
-  type ResultBoardQuickFilterAppearance,
-} from './result-board-overlay-mount';
+} from './result-board-overlay-placement';
 
 export interface ResultBoardQuickFilterHost {
-  syncAppearance(appearance: ResultBoardQuickFilterAppearance): void;
+  syncAppearance(appearance: OverlayAppearance): void;
   close(): void;
   dispose(): void;
 }
@@ -84,9 +84,9 @@ export function mountResultBoardQuickFilterHost(
   const scope = effectScope();
 
   let disposed = false;
-  let mounted: MountedOverlay | null = null;
-  let mountedStrip: MountedOverlay | null = null;
-  let appearance: ResultBoardQuickFilterAppearance = {};
+  let mounted: PageOverlay | null = null;
+  let mountedStrip: PageOverlay | null = null;
+  let appearance: OverlayAppearance = {};
   let openListenersCleanup: (() => void) | null = null;
   let stopStickyTracking: (() => void) | null = null;
   let panelLayout: SellerPanelLayoutHandle | null = null;
@@ -314,35 +314,34 @@ export function mountResultBoardQuickFilterHost(
     togglePanel(kind, anchor);
   });
 
-  void mountShadowOverlay(
-    input.ctx,
+  void mountPageOverlay({
+    ctx: input.ctx,
     doc,
-    RESULT_BOARD_QUICK_FILTER_HOST_TAG,
-    (container, shadow, host) => {
-      initializeOverlayContainer(container, shadow, FLOATING_HOST_CSS);
+    tagName: RESULT_BOARD_QUICK_FILTER_HOST_TAG,
+    css: FLOATING_HOST_CSS,
+    isDisposed: () => disposed,
+    mountApp: (container, shadow) => {
       const portalTarget = doc.createElement('div');
       shadow.appendChild(portalTarget);
       portal.value = portalTarget;
       const app = createApp(OfficialQuickFilterHost);
       app.provide(QUICK_FILTER_POPOVER_KEY, popoverContext);
       app.mount(container);
-      return { app, host };
+      return app;
     },
-  ).then((overlay) => {
-    if (disposed) {
-      overlay?.remove();
-      return;
-    }
-    mounted = overlay;
-    applyAppearance();
+    onMounted: (overlay) => {
+      mounted = overlay;
+      applyAppearance();
+    },
   });
 
-  void mountShadowOverlay(
-    input.ctx,
+  void mountPageOverlay({
+    ctx: input.ctx,
     doc,
-    RESULT_BOARD_SELLER_STRIP_HOST_TAG,
-    (container, shadow, host) => {
-      initializeOverlayContainer(container, shadow, INLINE_STRIP_HOST_CSS);
+    tagName: RESULT_BOARD_SELLER_STRIP_HOST_TAG,
+    css: INLINE_STRIP_HOST_CSS,
+    isDisposed: () => disposed,
+    mountApp: (container, shadow, host) => {
       host.hidden = official.sellerStripView.value === null;
       const portalTarget = doc.createElement('div');
       shadow.appendChild(portalTarget);
@@ -350,16 +349,13 @@ export function mountResultBoardQuickFilterHost(
       const app = createApp(OfficialSellerStrip);
       app.provide(SELLER_STRIP_KEY, sellerStripContext);
       app.mount(container);
-      return { app, host };
+      return app;
     },
-  ).then((strip) => {
-    if (disposed) {
-      strip?.remove();
-      return;
-    }
-    mountedStrip = strip;
-    applyAppearance();
-    syncInlineStripAnchor(official.sellerStripView.value !== null);
+    onMounted: (strip) => {
+      mountedStrip = strip;
+      applyAppearance();
+      syncInlineStripAnchor(official.sellerStripView.value !== null);
+    },
   });
 
   return {

@@ -2,14 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 
-vi.mock('@/entrypoints/content/logic/result-board-overlay-mount', () => ({
+vi.mock('@/entrypoints/content/logic/page-overlay', () => ({
   FLOATING_HOST_CSS: '',
   applyOverlayAppearance: vi.fn(),
-  initializeOverlayContainer: vi.fn(),
-  mountShadowOverlay: vi.fn(async (_ctx: unknown, doc: Document, tag: string) => {
-    const host = doc.createElement(tag);
+  mountPageOverlay: vi.fn(async ({ doc, tagName, onMounted }: PageOverlayOptions) => {
+    const host = doc.createElement(tagName);
     doc.body.appendChild(host);
-    return { app: {}, host, remove: () => host.remove() };
+    onMounted({ host, remove: () => host.remove() });
   }),
 }));
 
@@ -30,6 +29,7 @@ import {
   mountFilterShortcutHost,
   type FilterShortcutHost,
 } from '@/entrypoints/content/logic/filter-shortcut-host';
+import type { PageOverlayOptions } from '@/entrypoints/content/logic/page-overlay';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { DEFAULT_PREFERENCES, type PreferencesModule } from '@/utils/preferences';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
