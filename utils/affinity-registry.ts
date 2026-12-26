@@ -186,7 +186,7 @@ export const poe1AffinityProfile: AffinityProfile = {
       return ['corrupted', 'enchant'];
     }
     if (statId.startsWith('crafted.')) {
-      return ['master', 'veiled'];
+      return ['master'];
     }
     if (statId.startsWith('veiled.')) {
       return ['veiled'];
@@ -208,6 +208,8 @@ export const poe1AffinityProfile: AffinityProfile = {
     'allflame',
     'delve',
     'incursion',
+    // 揭露後的隱匿詞綴在市集屬於 explicit，crafted 只有工藝台詞綴
+    'veiled',
     'haunted',
     'essence',
     'sentinel',
@@ -337,7 +339,7 @@ export const commonAffinityProfile: CommonAffinityProfile = {
       return ['desecrated'];
     }
     if (statId.startsWith('crafted.')) {
-      return ['master', 'veiled', 'essence', 'perfect_essence', 'crafted', 'liquid'];
+      return ['master', 'essence', 'perfect_essence', 'crafted', 'liquid'];
     }
     if (statId.startsWith('veiled.')) {
       return ['veiled'];

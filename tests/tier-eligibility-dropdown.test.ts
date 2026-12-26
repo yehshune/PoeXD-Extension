@@ -619,6 +619,18 @@ describe('Tier slot eligibility & dropdown empty-state contracts', () => {
       expect(filterTiersByCategory(result.normalTiers, 'helmet')).toHaveLength(1);
     });
 
+    it('PoE 1 揭露後的隱匿詞綴階級屬於 explicit，工藝代碼只列工藝台階級', () => {
+      const veiled = { level: 60, types: ['ring'], affinities: ['veiled'], values: [['16', '20']] };
+      const bench = { level: 60, types: ['ring'], affinities: ['master'], values: [['9', '10']] };
+      const strongBench = { ...bench, level: 72, values: [['11', '12']] };
+      const tiers = [veiled, bench, strongBench];
+
+      const explicit = resolveTierModEligibility(tiers, 'explicit.stat_378817135', 'poe1');
+      expect(explicit.normalTiers).toEqual([veiled]);
+      const crafted = resolveTierModEligibility(tiers, 'crafted.stat_378817135', 'poe1');
+      expect(crafted.normalTiers).toEqual([bench, strongBench]);
+    });
+
     it('resolveTierModEligibility 依據 statId 前綴篩選相應 affinity 階級', () => {
       const hybridTiers = [
         {
@@ -972,10 +984,9 @@ describe('Tier slot eligibility & dropdown empty-state contracts', () => {
 
   describe('resolveTargetAffinitiesByStatId prefix mapping', () => {
     it('maps crafted. prefix according to version profile', () => {
-      // PoE 1 版本: 僅對應工藝台與隱匿詞綴
+      // PoE 1 版本: 僅對應工藝台（揭露後的隱匿詞綴在市集屬於 explicit）
       expect(resolveTargetAffinitiesByStatId('crafted.stat_3299347043', 'poe1')).toEqual([
         'master',
-        'veiled',
       ]);
 
       // PoE 2 版本: 僅對應精髓、完美精髓、工藝與液態情感
@@ -993,18 +1004,6 @@ describe('Tier slot eligibility & dropdown empty-state contracts', () => {
         'bonded',
       ]);
       expect(resolveTargetAffinitiesByStatId('veiled.stat_123', 'poe1')).toEqual(['veiled']);
-    });
-
-    it('maps crafted. prefix without version to backwards-compatible union from profiles', () => {
-      expect(resolveTargetAffinitiesByStatId('crafted.stat_3299347043')).toEqual([
-        'master',
-        'veiled',
-        'essence',
-        'perfect_essence',
-        'crafted',
-        'liquid',
-      ]);
-      expect(resolveTargetAffinitiesByStatId('rune.stat_123')).toEqual(['socketable', 'bonded']);
     });
   });
 

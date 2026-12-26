@@ -29,11 +29,9 @@ describe('Affinity Registry & Version Profiles', () => {
   });
 
   describe('PoE 1 Affinity Profile', () => {
-    it('correctly maps crafted. to master and veiled only', () => {
-      expect(poe1AffinityProfile.resolveTargetAffinities('crafted.stat_1234')).toEqual([
-        'master',
-        'veiled',
-      ]);
+    it('maps crafted. to the crafting bench only; unveiled mods are explicit on the market', () => {
+      expect(poe1AffinityProfile.resolveTargetAffinities('crafted.stat_1234')).toEqual(['master']);
+      expect(poe1AffinityProfile.specialExplicitAffinities.has('veiled')).toBe(true);
     });
 
     it('correctly maps veiled. and implicit. in poe1', () => {
@@ -117,7 +115,6 @@ describe('Affinity Registry & Version Profiles', () => {
     it('maps prefixes across both games into safe fallback union', () => {
       expect(commonAffinityProfile.resolveTargetAffinities('crafted.stat_1234')).toEqual([
         'master',
-        'veiled',
         'essence',
         'perfect_essence',
         'crafted',
