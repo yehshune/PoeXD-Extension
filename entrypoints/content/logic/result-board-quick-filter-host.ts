@@ -101,6 +101,8 @@ export function mountResultBoardQuickFilterHost(
     height: win.innerHeight || 800,
   });
   const layoutTick = shallowRef(0);
+  /** 目前面板的實際寬度；還沒量到時以設計寬度估算 */
+  const measuredPanelWidth = shallowRef<number | null>(null);
 
   function readAnchorRect(
     kind: QuickFilterKind,
@@ -133,6 +135,7 @@ export function mountResultBoardQuickFilterHost(
   function close(): void {
     official.closePanel();
     anchorRect.value = null;
+    measuredPanelWidth.value = null;
     detachOpenListeners();
   }
 
@@ -217,12 +220,14 @@ export function mountResultBoardQuickFilterHost(
       const rect = anchorRect.value;
       void layoutTick.value;
       if (!kind || !rect) return null;
-      const panelWidth = scaleGeometryPx(
-        kind === 'secondary'
-          ? LAYOUT_TOKENS.resultBoardSecondaryPopoverWidthPx
-          : LAYOUT_TOKENS.resultBoardSellerPopoverWidthPx,
-        scale.value,
-      );
+      const panelWidth =
+        measuredPanelWidth.value ??
+        scaleGeometryPx(
+          kind === 'secondary'
+            ? LAYOUT_TOKENS.resultBoardSecondaryPopoverWidthPx
+            : LAYOUT_TOKENS.resultBoardSellerPopoverWidthPx,
+          scale.value,
+        );
       return computePopoverPlacement(
         rect,
         viewport.value,
@@ -247,6 +252,9 @@ export function mountResultBoardQuickFilterHost(
     openPanel: official.openPanel,
     portal: shallowReadonly(portal),
     placement,
+    reportPanelWidth: (width: number) => {
+      if (width > 0) measuredPanelWidth.value = width;
+    },
     secondaryView: official.secondaryView,
     sellerView: official.sellerView,
     setKeyword: (value: string) => store.setKeyword(value),

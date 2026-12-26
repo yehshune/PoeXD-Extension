@@ -4,7 +4,8 @@
  * 承載 Reka `ConfigProvider`、定位容器與兩種浮動面板切換，取代手寫 `h()` render function，
  * 讓模板編譯器快取事件處理函式並由 `vue-tsc` 完整檢查契約。
  */
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
+import { useResizeObserver } from '@vueuse/core';
 import { ConfigProvider } from 'reka-ui';
 import OfficialSecondaryFilterPopover from './OfficialSecondaryFilterPopover.vue';
 import OfficialSellerCountPopover from './OfficialSellerCountPopover.vue';
@@ -13,6 +14,11 @@ import { useQuickFilterPopoverContext } from './quick-filter-overlay-context';
 const overlay = useQuickFilterPopoverContext();
 const { openPanel, portal, placement, secondaryView, sellerView } = overlay;
 
+const wrapper = useTemplateRef<HTMLElement>('wrapper');
+useResizeObserver(wrapper, () => {
+  if (wrapper.value) overlay.reportPanelWidth(wrapper.value.offsetWidth);
+});
+
 const wrapperStyle = computed(() => {
   const rect = placement.value;
   if (!rect) return undefined;
@@ -20,6 +26,8 @@ const wrapperStyle = computed(() => {
     position: 'fixed' as const,
     left: `${rect.left}px`,
     top: `${rect.top}px`,
+    // 寬度只由內容決定；否則會隨 left 伸縮，與依寬度定位互相牽動
+    width: 'max-content',
     pointerEvents: 'auto' as const,
   };
 });
@@ -31,7 +39,7 @@ const wrapperStyle = computed(() => {
     :teleport-to="portal ?? undefined"
     :scroll-body="false"
   >
-    <div :style="wrapperStyle">
+    <div ref="wrapper" :style="wrapperStyle">
       <OfficialSecondaryFilterPopover
         v-if="openPanel === 'secondary' && secondaryView"
         :keyword="secondaryView.keyword"

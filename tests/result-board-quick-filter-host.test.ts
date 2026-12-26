@@ -394,6 +394,42 @@ describe('result-board-quick-filter-host', () => {
     expect(left()).toBeLessThan(before);
   });
 
+  it('keeps a popover that is wider than its design width inside the viewport', async () => {
+    const callbacks = new Map<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element) {
+          callbacks.set(target, this.callback);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      deliverResults(cache, [{ id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 }]);
+      await flush();
+      const menu = document.querySelector<HTMLButtonElement>(
+        '[data-board-official-seller-count-menu]',
+      )!;
+      const right = window.innerWidth - 10;
+      menu.getBoundingClientRect = () => new DOMRect(right - 20, 20, 20, 30);
+      menu.click();
+      await flush();
+
+      const wrapper = getOverlayShadow().querySelector(
+        '[data-board-official-seller-count-popover]',
+      )!.parentElement!;
+      Object.defineProperty(wrapper, 'offsetWidth', { value: 383 });
+      callbacks.get(wrapper)!();
+      await flush();
+      expect(Number.parseFloat(wrapper.style.left) + 383).toBeLessThanOrEqual(window.innerWidth);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('opening the seller menu alone does not start filtering', async () => {
     deliverResults(cache, [
       { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },

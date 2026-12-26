@@ -93,6 +93,8 @@ export interface QuickFilterPopoverContext {
   readonly openPanel: Readonly<Ref<QuickFilterKind | null>>;
   readonly portal: Readonly<Ref<HTMLElement | null>>;
   readonly placement: Readonly<Ref<PopoverPlacement | null>>;
+  /** 面板寬度隨語系與內容變動，由畫面回報實際值供定位使用 */
+  readonly reportPanelWidth: (width: number) => void;
   readonly secondaryView: Readonly<Ref<OfficialSecondaryPopoverView | null>>;
   readonly sellerView: Readonly<Ref<OfficialSellerCountPopoverView | null>>;
   readonly setKeyword: (value: string) => void;
