@@ -23,7 +23,7 @@ import type { SimilarSearchSession } from '@/entrypoints/content/logic/similar-s
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session-state';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
-import { SIDEBAR_INSET_LEFT_VAR } from '@/utils/sidebar-viewport-insets';
+import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { RAW_BASE_STATS } from './helpers/local-craft-fixtures';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
@@ -455,18 +455,15 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       const isBelowSidebar = () =>
         document.querySelector(SIMILAR_PANEL_HOST_TAG)?.hasAttribute('data-below-sidebar');
       expect(isBelowSidebar()).toBe(true);
-      dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
-      expect(isBelowSidebar()).toBe(true);
-      document.documentElement.style.setProperty(SIDEBAR_INSET_LEFT_VAR, '380px');
-      dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
+      sidebarOccupancy.publish({ side: 'left', width: 380, mode: 'push' });
       expect(isBelowSidebar()).toBe(false);
-      document.documentElement.style.removeProperty(SIDEBAR_INSET_LEFT_VAR);
-      dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
+      sidebarOccupancy.publish({ side: 'left', width: 380, mode: 'float' });
       expect(isBelowSidebar()).toBe(true);
 
-      // 從浮動的側邊欄裡開啟時停在它旁邊，不是底下
+      // 從浮動的側邊欄裡開啟時停在它旁邊；在面板上按下滑鼠會收起側邊欄，面板不能跟著移動
       host.syncAppearance({ sidebarPosition: 'left' });
-      host.dockBesideSidebar(380);
+      host.setOpenedFromSidebar(true);
+      sidebarOccupancy.publish(null);
       await nextTick();
       expect(shadow?.querySelector('[style*="left: 388px"]')).not.toBeNull();
 

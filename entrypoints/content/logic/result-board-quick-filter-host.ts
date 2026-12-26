@@ -18,9 +18,12 @@ import {
   type ResultBoardWorkspace,
 } from '@/components/sidebar/result-board-workspace';
 import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
-import { listenPoeEvent } from '@/utils/event-contracts';
 import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
-import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
+import {
+  pushedViewportInsets,
+  sidebarOccupancy,
+  type SidebarOccupancyReader,
+} from '@/utils/sidebar-occupancy';
 import {
   FLOATING_HOST_CSS,
   INLINE_STRIP_HOST_CSS,
@@ -66,12 +69,13 @@ export interface MountResultBoardQuickFilterHostInput {
   doc?: Document;
   /** 本頁共用的 Workspace；省略時依 runtime 取得 */
   workspace?: ResultBoardWorkspace;
+  occupancy?: SidebarOccupancyReader;
 }
 
 export function mountResultBoardQuickFilterHost(
   input: MountResultBoardQuickFilterHostInput,
 ): ResultBoardQuickFilterHost {
-  const { runtime } = input;
+  const { runtime, occupancy = sidebarOccupancy } = input;
   const doc = input.doc ?? document;
   const win = doc.defaultView ?? window;
   const workspace = input.workspace ?? getResultBoardWorkspace(runtime);
@@ -92,11 +96,11 @@ export function mountResultBoardQuickFilterHost(
   const stripPortal = shallowRef<HTMLElement | null>(null);
   const scale = shallowRef(1);
   const panelMode = shallowRef<SellerPanelMode>('side');
-  const viewport = shallowRef({
-    width: win.innerWidth || 1280,
-    height: win.innerHeight || 800,
-  });
+  const readViewport = () => ({ width: win.innerWidth || 1280, height: win.innerHeight || 800 });
+  const viewport = shallowRef(readViewport());
   const layoutTick = shallowRef(0);
+  /** 目前面板的實際寬度；還沒量到時以設計寬度估算 */
+  const measuredPanelWidth = shallowRef<number | null>(null);
 
   function readAnchorRect(
     kind: QuickFilterKind,
@@ -117,7 +121,7 @@ export function mountResultBoardQuickFilterHost(
       return;
     }
     anchorRect.value = readAnchorRect(kind, el);
-    viewport.value = { width: win.innerWidth || 1280, height: win.innerHeight || 800 };
+    viewport.value = readViewport();
     layoutTick.value += 1;
   }
 
@@ -129,6 +133,7 @@ export function mountResultBoardQuickFilterHost(
   function close(): void {
     official.closePanel();
     anchorRect.value = null;
+    measuredPanelWidth.value = null;
     detachOpenListeners();
   }
 
@@ -149,9 +154,7 @@ export function mountResultBoardQuickFilterHost(
       }
     };
     const onViewportChange = () => refreshAnchorRect();
-    const stopWidthPreview = listenPoeEvent('poexd-sidebar-width-preview', onViewportChange);
-    const stopCollapsed = listenPoeEvent('poexd-sidebar-collapsed-changed', onViewportChange);
-    const stopResizing = listenPoeEvent('poexd-sidebar-resizing-changed', onViewportChange);
+    const stopOccupancy = occupancy.subscribe(onViewportChange);
 
     doc.addEventListener('pointerdown', onPointerDown, true);
     win.addEventListener('keydown', onKeyDown, true);
@@ -163,9 +166,7 @@ export function mountResultBoardQuickFilterHost(
       win.removeEventListener('keydown', onKeyDown, true);
       win.removeEventListener('resize', onViewportChange);
       doc.removeEventListener('scroll', onViewportChange, true);
-      stopWidthPreview();
-      stopCollapsed();
-      stopResizing();
+      stopOccupancy();
     };
   }
 
@@ -192,6 +193,7 @@ export function mountResultBoardQuickFilterHost(
     panelLayout = mountSellerPanelLayout({
       doc,
       host: mountedStrip.host,
+      occupancy,
       panelWidth: () => scaleGeometryPx(SELLER_PANEL_WIDTH, scale.value),
       onMode: (mode) => {
         panelMode.value = mode;
@@ -216,13 +218,20 @@ export function mountResultBoardQuickFilterHost(
       const rect = anchorRect.value;
       void layoutTick.value;
       if (!kind || !rect) return null;
-      const panelWidth = scaleGeometryPx(
-        kind === 'secondary'
-          ? LAYOUT_TOKENS.resultBoardSecondaryPopoverWidthPx
-          : LAYOUT_TOKENS.resultBoardSellerPopoverWidthPx,
-        scale.value,
+      const panelWidth =
+        measuredPanelWidth.value ??
+        scaleGeometryPx(
+          kind === 'secondary'
+            ? LAYOUT_TOKENS.resultBoardSecondaryPopoverWidthPx
+            : LAYOUT_TOKENS.resultBoardSellerPopoverWidthPx,
+          scale.value,
+        );
+      return computePopoverPlacement(
+        rect,
+        viewport.value,
+        panelWidth,
+        pushedViewportInsets(occupancy.read()),
       );
-      return computePopoverPlacement(rect, viewport.value, panelWidth, readSidebarViewportInsets());
     });
   })!;
 
@@ -231,6 +240,8 @@ export function mountResultBoardQuickFilterHost(
       close();
       return;
     }
+    // 面板關著時不監聽視窗縮放，開啟當下才讀
+    viewport.value = readViewport();
     anchorRect.value = readAnchorRect(kind, anchor);
     attachOpenListeners();
   }
@@ -241,6 +252,9 @@ export function mountResultBoardQuickFilterHost(
     openPanel: official.openPanel,
     portal: shallowReadonly(portal),
     placement,
+    reportPanelWidth: (width: number) => {
+      if (width > 0) measuredPanelWidth.value = width;
+    },
     secondaryView: official.secondaryView,
     sellerView: official.sellerView,
     setKeyword: (value: string) => store.setKeyword(value),

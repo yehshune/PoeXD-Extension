@@ -10,14 +10,12 @@ import { DEFAULT_THEME_ID, THEME_ATTRIBUTE } from '@/lib/theme/theme-contract';
 import { findThemeHost } from '@/lib/theme/page-theme-bridge';
 import { syncUiRuntimeTokens } from '@/lib/tokens';
 import {
-  SIDEBAR_INSET_LEFT_ATTR,
-  SIDEBAR_INSET_LEFT_VAR,
-  SIDEBAR_INSET_RIGHT_ATTR,
-  SIDEBAR_INSET_RIGHT_VAR,
-  SIDEBAR_LAYOUT_STYLE_ID,
   TOAST_HOST_TAG,
-  readSidebarViewportInsets,
-} from '@/utils/sidebar-viewport-insets';
+  TOAST_INSET_LEFT_VAR,
+  TOAST_INSET_RIGHT_VAR,
+  pushedViewportInsets,
+  sidebarOccupancy,
+} from '@/utils/sidebar-occupancy';
 import { appendShadowHostStyle } from './shadow-host-style';
 
 const DEFAULT_TOAST_DURATION = 3000;
@@ -180,20 +178,12 @@ export function initToastHost(
         scale: currentScale,
         density: currentDensity,
       });
-      const layoutStyle = document.getElementById(SIDEBAR_LAYOUT_STYLE_ID);
-      const hasRecordedInsets = Boolean(
-        layoutStyle &&
-        (layoutStyle.hasAttribute(SIDEBAR_INSET_LEFT_ATTR) ||
-          layoutStyle.hasAttribute(SIDEBAR_INSET_RIGHT_ATTR)),
-      );
-      if (hasRecordedInsets) {
-        const insets = readSidebarViewportInsets();
-        if (!host.style.getPropertyValue(SIDEBAR_INSET_LEFT_VAR)) {
-          host.style.setProperty(SIDEBAR_INSET_LEFT_VAR, `${insets.left}px`);
-        }
-        if (!host.style.getPropertyValue(SIDEBAR_INSET_RIGHT_VAR)) {
-          host.style.setProperty(SIDEBAR_INSET_RIGHT_VAR, `${insets.right}px`);
-        }
+      // 之後的變動由側邊欄版面直接寫入；這裡只補上掛載前已經套用的佔位
+      const occupancy = sidebarOccupancy.read();
+      if (occupancy) {
+        const insets = pushedViewportInsets(occupancy);
+        host.style.setProperty(TOAST_INSET_LEFT_VAR, `${insets.left}px`);
+        host.style.setProperty(TOAST_INSET_RIGHT_VAR, `${insets.right}px`);
       }
 
       if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {

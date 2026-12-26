@@ -7,7 +7,6 @@ import {
 } from '@/components/sidebar/result-board-workspace';
 import { nextTick } from 'vue';
 import {
-  computePopoverPlacement,
   mountResultBoardQuickFilterHost,
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
@@ -17,6 +16,7 @@ import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-run
 import { dispatchPoeEvent, serializePoeFetchResponse } from '@/utils/event-contracts';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
 import { serializeSearchResultSummary } from '@/utils/result-board/board-events';
+import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { setSimilarBatchActive } from '@/utils/similar-search-ids';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
@@ -134,6 +134,7 @@ describe('result-board-quick-filter-host', () => {
     host.dispose();
     disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
+    sidebarOccupancy.publish(null);
     document.body.innerHTML = '';
   });
 
@@ -360,16 +361,77 @@ describe('result-board-quick-filter-host', () => {
     expect(hiddenRowIds()).toEqual([]);
   });
 
-  it('clamps popover placement within viewport and sidebar safe insets', () => {
-    const placed = computePopoverPlacement(
-      { left: 1050, right: 1180, top: 20, bottom: 50 },
-      { width: 1280, height: 800 },
-      368,
-      { left: 0, right: 320 },
+  it('positions against the current viewport when the window shrank while the popover was closed', async () => {
+    const original = window.innerWidth;
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });
+      deliverResults(cache, [{ id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 }]);
+      await flush();
+      document.querySelector<HTMLElement>('[data-board-official-seller-count-menu]')!.click();
+      await flush();
+      const popover = getOverlayShadow().querySelector(
+        '[data-board-official-seller-count-popover]',
+      )!;
+      expect(Number.parseFloat(popover.parentElement!.style.left)).toBeLessThan(600 - 260);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: original });
+    }
+  });
+
+  it('moves an open popover clear of a sidebar that starts pushing the page', async () => {
+    deliverResults(cache, [{ id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 }]);
+    await flush();
+    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-menu]')!.click();
+    await flush();
+    const left = () =>
+      Number.parseFloat(
+        getOverlayShadow().querySelector<HTMLElement>('[style*="left:"]')!.style.left,
+      );
+    const before = left();
+
+    sidebarOccupancy.publish({ side: 'right', width: 400, mode: 'float' });
+    await flush();
+    expect(left()).toBe(before);
+    sidebarOccupancy.publish({ side: 'right', width: 400, mode: 'push' });
+    await flush();
+    expect(left()).toBeLessThan(window.innerWidth - 400);
+    expect(left()).toBeLessThan(before);
+  });
+
+  it('keeps a popover that is wider than its design width inside the viewport', async () => {
+    const callbacks = new Map<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element) {
+          callbacks.set(target, this.callback);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
     );
-    expect(placed.left + 368).toBeLessThanOrEqual(1280 - 320 - 8);
-    expect(placed.top).toBe(56);
-    expect(placed.maxHeight).toBe(800 - 56 - 8);
+    try {
+      deliverResults(cache, [{ id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 }]);
+      await flush();
+      const menu = document.querySelector<HTMLButtonElement>(
+        '[data-board-official-seller-count-menu]',
+      )!;
+      const right = window.innerWidth - 10;
+      menu.getBoundingClientRect = () => new DOMRect(right - 20, 20, 20, 30);
+      menu.click();
+      await flush();
+
+      const wrapper = getOverlayShadow().querySelector(
+        '[data-board-official-seller-count-popover]',
+      )!.parentElement!;
+      Object.defineProperty(wrapper, 'offsetWidth', { value: 383 });
+      callbacks.get(wrapper)!();
+      await flush();
+      expect(Number.parseFloat(wrapper.style.left) + 383).toBeLessThanOrEqual(window.innerWidth);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('opening the seller menu alone does not start filtering', async () => {
