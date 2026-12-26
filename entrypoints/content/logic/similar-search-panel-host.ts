@@ -2,13 +2,12 @@
  * 找相似面板（ADR-0020）的 shadow host：
  * - 預設貼靠側邊欄外側上緣（收合時貼靠對應側視窗上緣邊角並讓出收合標籤），不遮擋中央結果區。
  * - 支援透過標題列自由拖曳並限制在視窗範圍內，拖離後可一鍵貼回側邊欄旁。
- * - 樣式跟提示框（toast-host.ts）同一套做法；配色固定用預設主題，不隨使用者主題變色。
+ * - 掛載與共用樣式在 page-overlay.ts；配色固定用預設主題，不隨使用者主題變色。
  */
-import { computed, createApp, h, shallowRef, watch, type App } from 'vue';
+import { computed, createApp, h, shallowRef, watch } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import SimilarSearchPanel from '@/components/similar-search/SimilarSearchPanel.vue';
-import { applyFixedPageTheme } from '@/lib/theme/theme-runtime';
-import { LAYOUT_TOKENS, syncUiRuntimeTokens } from '@/lib/tokens';
+import { LAYOUT_TOKENS } from '@/lib/tokens';
 import { COLLAPSED_TAB_PEEK_WIDTH } from '@/utils/collapsed-tab-position';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { getActiveDisplayLocaleRef } from '@/utils/i18n';
@@ -20,7 +19,12 @@ import {
   type ViewportInsets,
 } from '@/utils/sidebar-occupancy';
 import type { PoeVersion } from '@/utils/trade-context';
-import { appendShadowHostStyle } from './shadow-host-style';
+import {
+  applyOverlayAppearance,
+  mountPageOverlay,
+  type OverlayAppearance,
+  type PageOverlay,
+} from './page-overlay';
 import type { SimilarSearchSession } from './similar-search-session';
 import type { SimilarSessionState } from './similar-search-session-state';
 import { HOME_BATCH_KEY } from './similar-search-store-presenter';
@@ -29,9 +33,7 @@ export const SIMILAR_PANEL_HOST_TAG = 'poexd-similar-search-panel';
 
 export type SimilarSidebarPosition = 'left' | 'right';
 
-export interface SimilarPanelAppearance {
-  fontSizeScale?: number;
-  densityScale?: number;
+export interface SimilarPanelAppearance extends OverlayAppearance {
   sidebarPosition?: SimilarSidebarPosition;
 }
 
@@ -135,12 +137,6 @@ function placementStyle(placement: SimilarPanelPlacement): Record<string, string
   };
 }
 
-interface MountedPanel {
-  app: App;
-  host: HTMLElement;
-  remove(): void;
-}
-
 const modTranslatorCache = new Map<string, Promise<ModLineTranslator | undefined>>();
 
 function loadCachedModLineTranslator(
@@ -203,7 +199,7 @@ export function mountSimilarSearchPanelHost(input: {
   const stopOccupancy = occupancy.subscribe(bumpLayout);
 
   let appearance: SimilarPanelAppearance = {};
-  let mounted: MountedPanel | null = null;
+  let mounted: PageOverlay | null = null;
   let disposed = false;
   let translatorToken = 0;
   let loadedLocale: string | undefined;
@@ -246,12 +242,7 @@ export function mountSimilarSearchPanelHost(input: {
       sidebarPosition.value = appearance.sidebarPosition;
     }
     bumpLayout();
-    if (!mounted) return;
-    applyFixedPageTheme(mounted.host);
-    syncUiRuntimeTokens(mounted.host, {
-      scale: scale.value,
-      density: appearance.densityScale ?? 1,
-    });
+    applyOverlayAppearance(mounted?.host, appearance, scale.value);
   };
 
   const computePlacement = (): SimilarPanelPlacement => {
@@ -368,30 +359,28 @@ export function mountSimilarSearchPanelHost(input: {
     );
   };
 
-  const onMount = (container: HTMLElement, shadow: ShadowRoot, host: HTMLElement) => {
-    appendShadowHostStyle(shadow, HOST_CSS);
-    container.style.fontFamily = "'Microsoft JhengHei', '微軟正黑體', sans-serif";
-    container.style.fontSize = 'var(--pxd-font-secondary)';
-    container.style.color = 'var(--foreground)';
-    const portalTarget = document.createElement('div');
-    shadow.appendChild(portalTarget);
-    portal.value = portalTarget;
-    const app = createApp({ setup: () => render });
-    app.mount(container);
-    return { app, host };
-  };
-
   const stopState = session.subscribe((next) => {
     state.value = next;
   });
 
-  void mountPanel(input.ctx, onMount).then((panel) => {
-    if (disposed) {
-      panel?.remove();
-      return;
-    }
-    mounted = panel;
-    applyAppearance();
+  void mountPageOverlay({
+    ctx: input.ctx,
+    doc: document,
+    tagName: SIMILAR_PANEL_HOST_TAG,
+    css: HOST_CSS,
+    isDisposed: () => disposed,
+    mountApp: (container, shadow) => {
+      const portalTarget = document.createElement('div');
+      shadow.appendChild(portalTarget);
+      portal.value = portalTarget;
+      const app = createApp({ setup: () => render });
+      app.mount(container);
+      return app;
+    },
+    onMounted: (overlay) => {
+      mounted = overlay;
+      applyAppearance();
+    },
   });
 
   return {
@@ -415,44 +404,6 @@ export function mountSimilarSearchPanelHost(input: {
       stopState();
       mounted?.remove();
       mounted = null;
-    },
-  };
-}
-
-type OnMount = (
-  container: HTMLElement,
-  shadow: ShadowRoot,
-  host: HTMLElement,
-) => { app: App; host: HTMLElement };
-
-async function mountPanel(ctx: unknown, onMount: OnMount): Promise<MountedPanel | null> {
-  if (typeof document === 'undefined') return null;
-  if (typeof createShadowRootUi === 'function' && ctx) {
-    let app: App | null = null;
-    const ui = await createShadowRootUi(ctx as Parameters<typeof createShadowRootUi>[0], {
-      name: SIMILAR_PANEL_HOST_TAG,
-      position: 'inline',
-      anchor: 'body',
-      onMount: (container, shadow, host) => {
-        app = onMount(container, shadow, host).app;
-      },
-      onRemove: () => app?.unmount(),
-    });
-    ui.mount();
-    return { app: app!, host: ui.shadowHost, remove: () => ui.remove() };
-  }
-  const host = document.createElement(SIMILAR_PANEL_HOST_TAG);
-  const shadow = host.attachShadow({ mode: 'open' });
-  const container = document.createElement('div');
-  shadow.appendChild(container);
-  document.body.appendChild(host);
-  const { app } = onMount(container, shadow, host);
-  return {
-    app,
-    host,
-    remove: () => {
-      app.unmount();
-      host.remove();
     },
   };
 }

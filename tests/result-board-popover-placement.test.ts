@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computePopoverPlacement } from '@/entrypoints/content/logic/result-board-overlay-mount';
+import { computePopoverPlacement } from '@/entrypoints/content/logic/result-board-overlay-placement';
 
 describe('computePopoverPlacement', () => {
   it('clamps popover placement within viewport and sidebar safe insets', () => {

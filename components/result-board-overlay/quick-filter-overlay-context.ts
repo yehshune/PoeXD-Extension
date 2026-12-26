@@ -1,5 +1,5 @@
 import { inject, type InjectionKey, type Ref } from 'vue';
-import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-overlay-mount';
+import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-overlay-placement';
 import type { ContinuationState } from '@/entrypoints/content/logic/result-board-continuation';
 import type {
   QuickFilterKind,
