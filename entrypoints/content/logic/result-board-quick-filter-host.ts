@@ -96,10 +96,8 @@ export function mountResultBoardQuickFilterHost(
   const stripPortal = shallowRef<HTMLElement | null>(null);
   const scale = shallowRef(1);
   const panelMode = shallowRef<SellerPanelMode>('side');
-  const viewport = shallowRef({
-    width: win.innerWidth || 1280,
-    height: win.innerHeight || 800,
-  });
+  const readViewport = () => ({ width: win.innerWidth || 1280, height: win.innerHeight || 800 });
+  const viewport = shallowRef(readViewport());
   const layoutTick = shallowRef(0);
   /** 目前面板的實際寬度；還沒量到時以設計寬度估算 */
   const measuredPanelWidth = shallowRef<number | null>(null);
@@ -123,7 +121,7 @@ export function mountResultBoardQuickFilterHost(
       return;
     }
     anchorRect.value = readAnchorRect(kind, el);
-    viewport.value = { width: win.innerWidth || 1280, height: win.innerHeight || 800 };
+    viewport.value = readViewport();
     layoutTick.value += 1;
   }
 
@@ -242,6 +240,8 @@ export function mountResultBoardQuickFilterHost(
       close();
       return;
     }
+    // 面板關著時不監聽視窗縮放，開啟當下才讀
+    viewport.value = readViewport();
     anchorRect.value = readAnchorRect(kind, anchor);
     attachOpenListeners();
   }

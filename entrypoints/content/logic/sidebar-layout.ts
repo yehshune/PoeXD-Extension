@@ -339,6 +339,16 @@ async function readSidebarCollapsed(version: PoeVersion): Promise<boolean> {
   return readStorageValue(data, keys.isCollapsed, 'isCollapsed', true);
 }
 
+function resolveSidebarOccupancy(sidebar: {
+  collapsed: boolean;
+  pinned: boolean;
+  side: SidebarOccupancy['side'];
+  width: number;
+}): SidebarOccupancy | null {
+  if (sidebar.collapsed) return null;
+  return { side: sidebar.side, width: sidebar.width, mode: sidebar.pinned ? 'push' : 'float' };
+}
+
 /**
  * 側邊欄掛載前還要等攔截器與頁面角色；先依儲存的位置、寬度與收合狀態讓出版面，
  * 掛載時官方頁面才不會整個位移。回傳移除預留樣式的函式。
@@ -361,9 +371,12 @@ export async function reserveSidebarPageLayout(
   const contentEl = queryPageFrame();
   const frameWidth = readPageFrameWidth(contentEl);
   const effectiveWidth = clampSidebarWidth(prefs.sidebarWidth, readViewportWidth());
-  const occupancy: SidebarOccupancy | null = collapsed
-    ? null
-    : { side: prefs.sidebarPosition, width: effectiveWidth, mode: pinned ? 'push' : 'float' };
+  const occupancy = resolveSidebarOccupancy({
+    collapsed,
+    pinned,
+    side: prefs.sidebarPosition,
+    width: effectiveWidth,
+  });
   const state: PageLayoutState = {
     occupancy,
     frameWidth,
@@ -569,9 +582,12 @@ export async function mountSidebarLayout(
     if (affixDockWidth > 0) {
       return { side: affixPanelSide ?? 'left', width: affixDockWidth, mode: 'push' };
     }
-    if (currentCollapsed) return null;
-    const mode = currentPinned ? 'push' : 'float';
-    return { side: currentPosition, width: resolveEffectiveWidth(), mode };
+    return resolveSidebarOccupancy({
+      collapsed: currentCollapsed,
+      pinned: currentPinned,
+      side: currentPosition,
+      width: resolveEffectiveWidth(),
+    });
   };
   const publishOccupancy = () => sidebarOccupancy.publish(resolveOccupancy());
   const officialContentWatch = createOfficialContentWatch(() => updatePageLayout());

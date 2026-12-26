@@ -124,7 +124,7 @@ Whether an open Sidebar keeps the official page clear of the Sidebar and stays o
 _Avoid_: 釘選 (that is Pinned Item), dock, sticky sidebar
 
 **Sidebar Occupancy (側邊欄佔位)**:
-Which side of the viewport the open Sidebar currently covers, how wide, and whether it pushes the official page aside or floats over it. It is the present result, whereas Sidebar Pinning is the user's choice. A collapsed Sidebar occupies nothing; its tab does not count. While the affix selector is docked it takes the Sidebar's place, so the occupancy is the selector's side and width and always pushes. The width is what is covered, not how far the official page moved, which is smaller when the page has enough whitespace. Anything PoeXD floats over the page reads it to stay clear of the Sidebar.
+Which side of the viewport the open Sidebar currently covers, how wide, and whether it pushes the official page aside or floats over it. It is the present result, whereas Sidebar Pinning is the user's choice. A collapsed Sidebar occupies nothing; its tab does not count. While the affix selector is docked it takes the Sidebar's place, so the occupancy is the selector's side and width and always pushes. The width is what is covered, not how far the official page moved, which is smaller when the page has enough whitespace. Anything PoeXD floats over the page positions itself from this one source; most of it only steers clear of a Sidebar that pushes, and may sit underneath one that floats.
 _Avoid_: inset, sidebar margin, page push
 
 **Pinned Item (User-facing: 釘選物品)**:

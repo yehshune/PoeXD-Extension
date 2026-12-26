@@ -393,6 +393,45 @@ describe('PageGuideOfficialResult', () => {
     expect(mock.classList.contains('compact')).toBe(true);
   });
 
+  it('follows the page when only its frame is resized and #trade merely shifts', async () => {
+    const callbacks = new Map<Element, () => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element) {
+          callbacks.set(target, this.callback);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1900 });
+      const pageFrame = document.createElement('div');
+      pageFrame.className = 'content';
+      const trade = document.createElement('div');
+      trade.id = 'trade';
+      trade.getBoundingClientRect = () => new DOMRect(100, 75, 1000, 500);
+      pageFrame.appendChild(trade);
+      document.body.appendChild(pageFrame);
+      mountComponent(() => h(PageGuideOfficialResult, { settings: settingsWith(allOn) }));
+      await flush();
+      const left = () =>
+        Number.parseFloat(
+          trade.querySelector<HTMLElement>('[data-page-guide-mock-frame]')!.style.left,
+        );
+      const before = left();
+
+      trade.getBoundingClientRect = () => new DOMRect(300, 75, 1000, 500);
+      callbacks.get(pageFrame)!();
+      await flush();
+      expect(left()).toBe(before + 200);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps clear of an unpinned sidebar that floats over the page', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1366 });
     sidebarOccupancy.publish({ side: 'left', width: 423, mode: 'float' });

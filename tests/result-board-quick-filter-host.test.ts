@@ -7,7 +7,6 @@ import {
 } from '@/components/sidebar/result-board-workspace';
 import { nextTick } from 'vue';
 import {
-  computePopoverPlacement,
   mountResultBoardQuickFilterHost,
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
@@ -362,16 +361,21 @@ describe('result-board-quick-filter-host', () => {
     expect(hiddenRowIds()).toEqual([]);
   });
 
-  it('clamps popover placement within viewport and sidebar safe insets', () => {
-    const placed = computePopoverPlacement(
-      { left: 1050, right: 1180, top: 20, bottom: 50 },
-      { width: 1280, height: 800 },
-      368,
-      { left: 0, right: 320 },
-    );
-    expect(placed.left + 368).toBeLessThanOrEqual(1280 - 320 - 8);
-    expect(placed.top).toBe(56);
-    expect(placed.maxHeight).toBe(800 - 56 - 8);
+  it('positions against the current viewport when the window shrank while the popover was closed', async () => {
+    const original = window.innerWidth;
+    try {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });
+      deliverResults(cache, [{ id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 }]);
+      await flush();
+      document.querySelector<HTMLElement>('[data-board-official-seller-count-menu]')!.click();
+      await flush();
+      const popover = getOverlayShadow().querySelector(
+        '[data-board-official-seller-count-popover]',
+      )!;
+      expect(Number.parseFloat(popover.parentElement!.style.left)).toBeLessThan(600 - 260);
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: original });
+    }
   });
 
   it('moves an open popover clear of a sidebar that starts pushing the page', async () => {
