@@ -3,9 +3,6 @@ import { queryTradeRoot } from '@/utils/trade-page-dom';
 
 const OVERFLOW_ANCHOR = 'overflow-anchor';
 
-/** 停用錨定期間標在 `<html>` 上；雙欄的結果欄自成捲動區，不受 `<html>` 的樣式影響，由雙欄樣式依此停用 */
-export const SCROLL_ANCHOR_SUPPRESSED_ATTR = 'data-poexd-scroll-anchor-suppressed';
-
 /**
  * 搜尋時避免頁面自己捲到最下方。
  *
@@ -21,7 +18,7 @@ export function installResultScrollAnchorGuard(doc: Document = document): () => 
   const win = doc.defaultView;
   if (!win) return () => {};
 
-  const html = doc.documentElement;
+  const { style } = doc.documentElement;
   let suppressed = false;
   let releaseFrame: number | null = null;
 
@@ -33,8 +30,7 @@ export function installResultScrollAnchorGuard(doc: Document = document): () => 
   const release = () => {
     cancelRelease();
     suppressed = false;
-    html.style.removeProperty(OVERFLOW_ANCHOR);
-    html.removeAttribute(SCROLL_ANCHOR_SUPPRESSED_ATTR);
+    style.removeProperty(OVERFLOW_ANCHOR);
   };
 
   /** 等新結果列排版並繪製過一次才恢復，否則同一次排版仍會以舊的錨點調整捲動位置 */
@@ -53,8 +49,7 @@ export function installResultScrollAnchorGuard(doc: Document = document): () => 
     cancelRelease();
     if (suppressed) return;
     suppressed = true;
-    html.style.setProperty(OVERFLOW_ANCHOR, 'none');
-    html.setAttribute(SCROLL_ANCHOR_SUPPRESSED_ATTR, 'true');
+    style.setProperty(OVERFLOW_ANCHOR, 'none');
   };
 
   // MutationObserver 的回呼在下一次排版前執行，結果列一移除就能停用錨定
