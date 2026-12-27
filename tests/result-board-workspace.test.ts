@@ -253,7 +253,7 @@ describe('Result Board Workspace', () => {
     });
 
     it('讀回儲存的批次載入量', async () => {
-      const { host, ws } = setup({ storedPrefs: { loadPreset: 50 } });
+      const { host } = setup({ storedPrefs: { loadPreset: 50 } });
       await flushPromises();
 
       expect(host.board.filters.getState().loadPreset).toBe(50);

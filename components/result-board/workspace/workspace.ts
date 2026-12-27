@@ -6,7 +6,7 @@
  * 對外依用途分組：`secondary`（二次篩選）、`sellers`（賣家）、`loading`（載入）、
  * `bulkSellers`（找大量賣家）、`items`（物品動作）；每組是唯讀檢視加上動作，不公開篩選狀態本身。
  */
-import { computed, effectScope, shallowReadonly, shallowRef, watch } from 'vue';
+import { computed, effectScope, shallowRef, watch } from 'vue';
 import { isSellerFinderRunning } from '@/entrypoints/content/logic/result-board-seller-finder';
 import type { QuickFilterKind } from '@/entrypoints/content/logic/result-board-runtime';
 import type { I18nKey } from '@/utils/i18n';
