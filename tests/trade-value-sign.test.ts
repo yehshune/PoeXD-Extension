@@ -81,6 +81,26 @@ describe('resolveLineValues', () => {
     });
   });
 
+  it('多行但只有一個 id 時，T 階選單取第一行的數值，不與第二行平均', () => {
+    const rogueExiles = {
+      id: 'implicit.stat_3550168289',
+      ids: ['implicit.stat_3550168289'],
+      key: 'Area is inhabited by 3 additional Rogue Exiles|||||20% chance to be Fractured',
+      values: [['3'], ['20']],
+    };
+    expect(parseTierValues(rogueExiles, rogueExiles.id)).toMatchObject({
+      valMin: '3',
+      valMax: '3',
+    });
+    // 第一行沒有數值時不填，不會算出 NaN
+    expect(
+      parseTierValues(
+        { id: 'a', key: 'Contains Blight|||||25% chance', values: [[], ['25']] },
+        'a',
+      ),
+    ).toMatchObject({ valMin: '', valMax: '' });
+  });
+
   it('單行詞綴、沒有成對數值或數值對不上時不改動', () => {
     const flat = { params: [1, 4], values: [['1'], ['4']] };
     expect(resolveLineValues('Adds {0:d} to {1:d} Damage', flat)).toEqual({ values: flat.values });

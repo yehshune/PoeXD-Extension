@@ -249,7 +249,9 @@ export function parseTierValues(tier: any, statId?: string | null): TierParsedVa
     }
 
     if (!targetRange) {
-      if (tier.values.length === 2 && (!tier.ids || tier.ids.length <= 1)) {
+      // 複合詞綴一行一格；只有一個 id 時市集對應的是第一行，不能把兩行當成「附加 # 至 #」平均
+      const isMultiLine = typeof tier.key === 'string' && tier.key.includes('|||||');
+      if (!isMultiLine && tier.values.length === 2 && (!tier.ids || tier.ids.length <= 1)) {
         // 點數傷害 (flat damage: min damage roll & max damage roll)
         const range1 = tier.values[0];
         const range2 = tier.values[1];
