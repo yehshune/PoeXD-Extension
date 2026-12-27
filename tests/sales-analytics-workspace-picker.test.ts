@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
+import { createFakeSalesHost } from './helpers/fake-sales-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
+import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import { UNIDENTIFIED_ACCOUNT } from '@/utils/market-analytics/sale-record';
 import { NOW, resetSaleSeq, sale, utcDayKey } from './helpers/sales-workspace-fixtures';
 
@@ -103,7 +104,7 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
     // 切到空的 Standard（未登入分頁）會暫用 _unidentified，分頁登入並回到視窗後自動升級為帳號名稱
     await workspace.ledger.selectLeague('Standard');
     expect(workspace.ledger.view.value.partition?.account).toBe(UNIDENTIFIED_ACCOUNT);
-    fake.state.sources = [
+    fake.setSources([
       {
         gameVersion: 'poe1',
         realm: 'international',
@@ -113,12 +114,12 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
           { id: 'Standard', text: 'Standard' },
         ],
       },
-    ];
+    ]);
     await workspace.ledger.refreshSources();
     expect(workspace.ledger.view.value.partition?.account).toBe('Exile#1234');
 
     // 關掉官方分頁並回到視窗：有紀錄的聯盟仍保留但變成唯讀，空的聯盟改選其他有紀錄的聯盟
-    fake.state.sources = [];
+    fake.setSources([]);
     await workspace.ledger.refreshSources();
     expect(workspace.ledger.view.value.partition?.league).toBe('Keepers');
     expect(workspace.ledger.view.value.canSync).toBe(false);
@@ -176,12 +177,14 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
         ],
       },
     );
-    const origListRecords = fake.host.listRecords.bind(fake.host);
     const resolvers: Record<string, () => void> = {};
-    fake.host.listRecords = (partition) =>
-      new Promise((resolve) => {
-        resolvers[partition.league] = () => void origListRecords(partition).then(resolve);
-      });
+    fake.replace(
+      'listRecords',
+      (partition, run) =>
+        new Promise((resolve) => {
+          resolvers[partition.league] = () => void run().then(resolve);
+        }),
+    );
 
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
     const startPromise = workspace.ledger.refresh();
@@ -206,9 +209,9 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
     expect(workspace.table.view.value.rows[0]?.record.league).toBe('Keepers');
 
     // 重疊的 refreshSources：舊的先送出但後回來，不得覆蓋較新的 sources
-    let finishFirstSources!: (s: typeof fake.state.sources) => void;
+    let finishFirstSources!: (sources: SaleSyncSource[]) => void;
     let callCount = 0;
-    fake.host.listSyncSources = () => {
+    fake.replace('listSyncSources', () => {
       callCount += 1;
       if (callCount === 1) {
         return new Promise((resolve) => {
@@ -226,7 +229,7 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
           ],
         },
       ]);
-    };
+    });
 
     const staleRefresh = workspace.ledger.refreshSources();
     const freshRefresh = workspace.ledger.refreshSources();

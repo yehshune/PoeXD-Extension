@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
+import { createFakeSalesHost } from './helpers/fake-sales-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import {

@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
+import { createFakeSalesHost } from './fake-sales-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import type { SaleRecord, SaleValuation } from '@/utils/market-analytics/sale-record';
 

@@ -78,10 +78,10 @@ export function createLedgerSelection({
 
   /** 「全部帳號」同時讀這個聯盟每個帳號的紀錄再合併；其餘只讀一個分區 */
   const listPartitionRecords = async (current: SalePartition) => {
-    if (!isAllAccounts(current)) return host.listRecords(current);
+    if (!isAllAccounts(current)) return host.ledger.call('listRecords', current);
     const accounts = listLedgerAccounts(current, partitions.value);
     const lists = await Promise.all(
-      accounts.map((account) => host.listRecords({ ...current, account })),
+      accounts.map((account) => host.ledger.call('listRecords', { ...current, account })),
     );
     return combineAccountRecords(lists);
   };
@@ -141,7 +141,7 @@ export function createLedgerSelection({
   };
 
   const fetchOpenSources = () =>
-    host.listSyncSources().catch((error: unknown) => {
+    host.ledger.call('listSyncSources').catch((error: unknown) => {
       // 讀不到分頁時仍可檢視帳本，只是不能同步
       console.warn('[MarketAnalytics] 無法讀取市集分頁:', error);
       return [];
@@ -192,7 +192,7 @@ export function createLedgerSelection({
     let list: readonly SalePartitionSummary[];
     let open: SaleSyncSource[];
     try {
-      [list, open] = await Promise.all([host.listPartitions(), fetchOpenSources()]);
+      [list, open] = await Promise.all([host.ledger.call('listPartitions'), fetchOpenSources()]);
     } finally {
       partitionReads -= 1;
     }

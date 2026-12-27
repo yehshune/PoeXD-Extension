@@ -5,6 +5,7 @@ import {
   type LeagueKey,
   type RelayHistoryResponse,
   type RelayTab,
+  type SaleLeagueCacheStore,
   type SaleLedgerStore,
   type SalePollingSettings,
 } from '@/utils/market-analytics';
@@ -68,6 +69,7 @@ export interface LedgerSetupOptions {
   live?: (key: LeagueKey) => CurrencyRateSnapshot | undefined;
   daily?: (key: LeagueKey, utcDay: string) => CurrencyRateSnapshot | undefined;
   store?: SaleLedgerStore;
+  leagueCache?: SaleLeagueCacheStore;
 }
 
 export function setupLedger(options: LedgerSetupOptions = {}) {
@@ -85,6 +87,7 @@ export function setupLedger(options: LedgerSetupOptions = {}) {
   const coordinator = createSaleLedgerCoordinator({
     store,
     settings,
+    leagueCache: options.leagueCache,
     now: () => clock.now,
     relay: {
       listTabs: async () => relay.tabs,

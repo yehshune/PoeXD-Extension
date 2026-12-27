@@ -1,5 +1,6 @@
 import { shallowRef } from 'vue';
 import { downloadTextFile } from '@/utils/download-file';
+import { extensionMessaging } from '@/utils/extension-protocol';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
 import type { SalesAnalyticsHost, SalesToastTone } from './host';
 
@@ -17,9 +18,10 @@ export function createChromeSalesHost() {
   let toastSeq = 0;
 
   const host: SalesAnalyticsHost = {
-    listPartitions: () => callMarketAnalytics('listPartitions'),
-    listSyncSources: () => callMarketAnalytics('listSyncSources'),
-    listRecords: (partition) => callMarketAnalytics('listRecords', partition),
+    ledger: {
+      call: callMarketAnalytics,
+      onChange: (listener) => extensionMessaging.onMessage('marketAnalytics:change', listener),
+    },
     downloadText: (filename, content, mimeType) =>
       downloadTextFile({ filename, content, mimeType }),
     toast(message, tone = 'default') {

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, type App } from 'vue';
 import ItemDetailView from '@/components/market-analytics/item-detail/ItemDetailView.vue';
-import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
+import { createFakeSalesHost } from './helpers/fake-sales-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';

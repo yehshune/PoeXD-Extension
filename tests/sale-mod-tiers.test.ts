@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readPublicJson } from './helpers/sales-workspace-fixtures';
-import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
+import { createFakeSalesHost } from './helpers/fake-sales-host';
 import { buildItemDetail } from '@/components/market-analytics/sales-workspace/item-detail';
 import type { SaleMod } from '@/components/market-analytics/sales-workspace/mod-comparison';
 import {

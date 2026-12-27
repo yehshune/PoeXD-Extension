@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { groupStoredLedger } from '@/components/market-analytics/ledger-storage';
-import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
+import { createFakeSalesHost } from './helpers/fake-sales-host';
 import {
   ALL_ACCOUNTS,
   combineAccountRecords,
@@ -147,7 +147,7 @@ describe('All accounts view', () => {
     expect(workspace.ledger.view.value.syncPartition).toEqual({ ...KEEPERS, account: 'Main#1' });
     expect(workspace.ledger.view.value.canSync).toBe(true);
 
-    fake.state.sources = [tab('Main#1', ['Standard'])];
+    fake.setSources([tab('Main#1', ['Standard'])]);
     await workspace.ledger.refreshSources();
     expect(workspace.ledger.view.value.syncPartition).toBeNull();
     expect(workspace.ledger.view.value.canSync).toBe(false);
@@ -160,7 +160,7 @@ describe('All accounts view', () => {
     ]);
     await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
-    fake.state.records = fake.state.records.filter((record) => record.account !== 'Alt#2');
+    await fake.host.ledger.call('deletePartition', { ...KEEPERS, account: 'Alt#2' });
     await workspace.ledger.refresh();
 
     expect(workspace.ledger.view.value.partition?.account).toBe('Main#1');
@@ -179,7 +179,7 @@ describe('All accounts view', () => {
     await workspace.ledger.selectLeague('Keepers');
     await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
-    fake.state.records = fake.state.records.filter((record) => record.account !== 'Alt#2');
+    await fake.host.ledger.call('deletePartition', { ...KEEPERS, account: 'Alt#2' });
     await workspace.ledger.refresh();
 
     expect(workspace.ledger.view.value.partition).toMatchObject({
