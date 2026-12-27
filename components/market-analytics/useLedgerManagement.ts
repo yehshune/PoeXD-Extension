@@ -1,7 +1,6 @@
 import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import { t } from '@/utils/i18n';
-import { extensionMessaging } from '@/utils/extension-protocol';
-import { callMarketAnalytics } from '@/utils/market-analytics/client';
+import type { SaleLedgerBackupScope } from '@/utils/market-analytics/ledger-backup';
 import {
   isSameLeagueKey,
   partitionKeyString,
@@ -39,28 +38,29 @@ function orFallback<T, F>(promise: Promise<T>, fallback: F, what: string): Promi
 }
 
 /** 帳本管理需要的部分：目前選的帳本，以及重新讀取與改選 */
-export type LedgerPort = Pick<SalesAnalyticsWorkspace['ledger'], 'refresh' | 'selectPartition'> & {
+export type LedgerSelectionPort = Pick<
+  SalesAnalyticsWorkspace['ledger'],
+  'refresh' | 'selectPartition'
+> & {
   readonly view: Readonly<Ref<Pick<LedgerView, 'partition' | 'partitions' | 'syncPartition'>>>;
 };
-
-export type LedgerHostPort = Pick<SalesAnalyticsHost, 'toast' | 'now' | 'downloadText'>;
 
 /**
  * 市集統計頁的帳本管理：同步狀態與立即同步、自動同步設定、未辨識帳號合併、
  * 已存資料（各聯盟各帳號的筆數）與逐聯盟、逐帳號刪除、備份還原。
  * Background 廣播變動時重新整理 Workspace。
  */
-export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
+export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesAnalyticsHost) {
   const status = shallowRef<SaleLedgerStatus | null>(null);
   const settings = shallowRef<SalePollingSettings | null>(null);
   const usageBytes = shallowRef<number | null>(null);
   const isSyncing = shallowRef(false);
 
   const unidentified = computed(() => {
-    const current = ledger.view.value.partition;
+    const current = selection.view.value.partition;
     if (!current) return null;
     return (
-      ledger.view.value.partitions.find(
+      selection.view.value.partitions.find(
         (entry) => entry.account === UNIDENTIFIED_ACCOUNT && isSameLeagueKey(entry, current),
       ) ?? null
     );
@@ -68,9 +68,9 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
 
   /** 未辨識紀錄可合併到同聯盟中已辨識的帳號 */
   const mergeTargets = computed(() => {
-    const current = ledger.view.value.partition;
+    const current = selection.view.value.partition;
     if (!current) return [];
-    return ledger.view.value.partitions
+    return selection.view.value.partitions
       .filter((entry) => entry.account !== UNIDENTIFIED_ACCOUNT && isSameLeagueKey(entry, current))
       .map((entry) => entry.account);
   });
@@ -84,7 +84,7 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
   let sizeSeq = 0;
   const refreshSizes = async () => {
     const seq = ++sizeSeq;
-    const next = await orFallback(callMarketAnalytics('partitionSizes'), null, '各分區大小');
+    const next = await orFallback(host.ledger.call('partitionSizes'), null, '各分區大小');
     if (seq === sizeSeq && next) partitionSizes.value = next;
   };
   const trackSizes = () => {
@@ -104,31 +104,31 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
 
   /** 資料抽屜列出的已存資料：所有版本、聯盟、帳號，與目前檢視的分區無關 */
   const stored = computed(() =>
-    groupStoredLedger(ledger.view.value.partitions, partitionSizes.value),
+    groupStoredLedger(selection.view.value.partitions, partitionSizes.value),
   );
 
   // 看「全部帳號」時同步狀態與額度是分頁上登入的帳號；不能同步時沒有狀態
   let statusSeq = 0;
   const refreshStatus = async () => {
     const seq = ++statusSeq;
-    const current = ledger.view.value.syncPartition;
+    const current = selection.view.value.syncPartition;
     const next = current
-      ? await orFallback(callMarketAnalytics('status', current), null, '同步狀態')
+      ? await orFallback(host.ledger.call('status', current), null, '同步狀態')
       : null;
     if (seq === statusSeq) status.value = next;
   };
 
   const refreshMeta = async () => {
     const [nextSettings, usage] = await Promise.all([
-      orFallback(callMarketAnalytics('getSettings'), null, '自動同步設定'),
-      orFallback(callMarketAnalytics('usage'), null, '儲存用量'),
+      orFallback(host.ledger.call('getSettings'), null, '自動同步設定'),
+      orFallback(host.ledger.call('usage'), null, '儲存用量'),
     ]);
     settings.value = nextSettings;
     usageBytes.value = usage?.bytes ?? null;
   };
 
   const refreshAll = async () => {
-    await ledger.refresh();
+    await selection.refresh();
     await Promise.all([
       refreshStatus(),
       refreshMeta(),
@@ -138,12 +138,14 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
 
   watch(
     () =>
-      ledger.view.value.syncPartition ? partitionKeyString(ledger.view.value.syncPartition) : null,
+      selection.view.value.syncPartition
+        ? partitionKeyString(selection.view.value.syncPartition)
+        : null,
     () => void refreshStatus(),
   );
 
   let debounce: ReturnType<typeof setTimeout> | undefined;
-  const stopChanges = extensionMessaging.onMessage('marketAnalytics:change', () => {
+  const stopChanges = host.ledger.onChange(() => {
     clearTimeout(debounce);
     debounce = setTimeout(() => void refreshAll(), CHANGE_DEBOUNCE_MS);
   });
@@ -167,10 +169,10 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
   };
 
   const downloadBackup = async (
-    scope: Parameters<typeof callMarketAnalytics<'exportBackup'>>[1],
+    scope: SaleLedgerBackupScope | undefined,
     slugs: readonly string[],
   ) => {
-    const backup = await run(() => callMarketAnalytics('exportBackup', scope));
+    const backup = await run(() => host.ledger.call('exportBackup', scope));
     if (!backup) return;
     const stamp = new Date(host.now()).toISOString().slice(0, 10);
     const suffix = slugs.map(sanitizeBackupSlug).join('-');
@@ -192,12 +194,12 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
     refreshAll,
 
     async syncNow() {
-      const current = ledger.view.value.partition;
+      const current = selection.view.value.partition;
       if (!current || isSyncing.value) return;
       isSyncing.value = true;
       try {
         const outcome = await run(() =>
-          callMarketAnalytics('syncNow', {
+          host.ledger.call('syncNow', {
             gameVersion: current.gameVersion,
             realm: current.realm,
             league: current.league,
@@ -212,7 +214,7 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
             current.account === UNIDENTIFIED_ACCOUNT &&
             outcome.partition.account !== current.account
           ) {
-            await ledger.selectPartition(outcome.partition);
+            await selection.selectPartition(outcome.partition);
           }
         }
         await refreshStatus();
@@ -222,7 +224,7 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
     },
 
     async updateSettings(next: SalePollingSettings) {
-      const saved = await run(() => callMarketAnalytics('setSettings', next));
+      const saved = await run(() => host.ledger.call('setSettings', next));
       if (saved) settings.value = saved;
     },
 
@@ -230,7 +232,7 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
       const source = unidentified.value;
       if (!source) return;
       const moved = await run(() =>
-        callMarketAnalytics('mergeUnidentified', {
+        host.ledger.call('mergeUnidentified', {
           league: { gameVersion: source.gameVersion, realm: source.realm, league: source.league },
           account,
         }),
@@ -244,7 +246,7 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
     /** 刪除整個聯盟（所有帳號） */
     async deleteLeague(league: LeagueKey) {
       const deleted = await run(() =>
-        callMarketAnalytics('deleteLeague', {
+        host.ledger.call('deleteLeague', {
           gameVersion: league.gameVersion,
           realm: league.realm,
           league: league.league,
@@ -260,7 +262,7 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
     async deletePartition(partition: SalePartition) {
       const { gameVersion, realm, league, account } = partition;
       const deleted = await run(() =>
-        callMarketAnalytics('deletePartition', { gameVersion, realm, league, account }),
+        host.ledger.call('deletePartition', { gameVersion, realm, league, account }),
       );
       if (deleted !== undefined) {
         host.toast(t('marketAnalytics.settings.deleted', { count: deleted }), 'success');
@@ -269,7 +271,7 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
     },
 
     async clearLedger() {
-      const deleted = await run(() => callMarketAnalytics('clearLedger'));
+      const deleted = await run(() => host.ledger.call('clearLedger'));
       if (deleted !== undefined) {
         host.toast(t('marketAnalytics.settings.deleted', { count: deleted }), 'success');
         await refreshAll();
@@ -319,7 +321,7 @@ export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
         host.toast(t('marketAnalytics.settings.backupInvalid'), 'error');
         return;
       }
-      const outcome = await run(() => callMarketAnalytics('importBackup', { backup: parsed }));
+      const outcome = await run(() => host.ledger.call('importBackup', { backup: parsed }));
       if (!outcome) return;
       if (!outcome.ok) {
         host.toast(t('marketAnalytics.settings.backupInvalid'), 'error');

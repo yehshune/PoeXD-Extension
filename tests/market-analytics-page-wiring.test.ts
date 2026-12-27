@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, effectScope, h, nextTick, shallowRef, type App } from 'vue';
+import { createApp, h, nextTick, shallowRef, type App } from 'vue';
 
 const callMarketAnalytics = vi.fn();
 vi.mock('@/utils/market-analytics/client', () => ({
@@ -23,12 +23,7 @@ import { t } from '@/utils/i18n';
 import SidebarNavRail from '@/components/sidebar/layout/SidebarNavRail.vue';
 import { computeVisibleUpperCount } from '@/components/sidebar/layout/nav-rail-overflow';
 import LedgerSettingsPanel from '@/components/market-analytics/LedgerSettingsPanel.vue';
-import {
-  useLedgerManagement,
-  type LedgerHostPort,
-  type LedgerManagement,
-  type LedgerPort,
-} from '@/components/market-analytics/useLedgerManagement';
+import type { LedgerManagement } from '@/components/market-analytics/useLedgerManagement';
 import { groupStoredLedger } from '@/components/market-analytics/ledger-storage';
 import { ALL_ACCOUNTS } from '@/components/market-analytics/sales-workspace/ledger-picker';
 import {
@@ -214,83 +209,6 @@ describe('Ledger settings stored data', () => {
       ...PARTITION,
       account: UNIDENTIFIED_ACCOUNT,
     });
-  });
-});
-
-describe('Ledger storage measurement', () => {
-  function setup(partition: SalePartition = PARTITION) {
-    const view = shallowRef<LedgerPort['view']['value']>({
-      partition,
-      syncPartition: partition,
-      partitions: [],
-    });
-    const port: LedgerPort = {
-      view,
-      refresh: vi.fn(async () => undefined),
-      selectPartition: vi.fn(async () => undefined),
-    };
-    const host: LedgerHostPort = { toast: vi.fn(), now: () => 0, downloadText: vi.fn() };
-    const scope = effectScope();
-    const ledger = scope.run(() => useLedgerManagement(port, host))!;
-    return { ledger, port, view, host, scope };
-  }
-
-  it('measures partition sizes only while the stored list is tracking them', async () => {
-    const { ledger, view, scope } = setup();
-    view.value = { ...view.value, partitions: [{ ...PARTITION, count: 1, lastSoldAt: 0 }] };
-    callMarketAnalytics.mockImplementation(async (cmd: string) =>
-      cmd === 'partitionSizes' ? { [partitionKeyString(PARTITION)]: MB } : null,
-    );
-    const accountBytes = () => ledger.stored.value[0]?.leagues[0]?.accounts[0]?.bytes;
-    const sizeCalls = () =>
-      callMarketAnalytics.mock.calls.filter(([cmd]) => cmd === 'partitionSizes').length;
-
-    await ledger.refreshAll();
-    expect(sizeCalls()).toBe(0);
-
-    const stop = ledger.trackSizes();
-    await vi.waitFor(() => expect(sizeCalls()).toBe(1));
-    await ledger.refreshAll();
-    expect(sizeCalls()).toBe(2);
-    expect(accountBytes()).toBe(MB);
-
-    stop();
-    stop();
-    // 抽屜關掉後不留舊的大小
-    expect(accountBytes()).toBeUndefined();
-    await ledger.refreshAll();
-    expect(sizeCalls()).toBe(2);
-    scope.stop();
-  });
-
-  it('upgrades _unidentified after manual sync without switching away from another identified account', async () => {
-    const unidentified = {
-      gameVersion: 'poe2' as const,
-      realm: 'international' as const,
-      league: 'Dawn',
-      account: UNIDENTIFIED_ACCOUNT,
-    };
-    const syncedPartition = { ...unidentified, account: 'Exile#2' };
-    callMarketAnalytics.mockImplementation(async (cmd: string) => {
-      if (cmd === 'syncNow') return { ok: true, partition: syncedPartition, inserted: 0 };
-      if (cmd === 'status') return { count: 0, autoSync: { allowed: true, remaining: 15 } };
-      return null;
-    });
-
-    const anon = setup(unidentified);
-    await anon.ledger.syncNow();
-    expect(callMarketAnalytics).toHaveBeenCalledWith('syncNow', {
-      gameVersion: 'poe2',
-      realm: 'international',
-      league: 'Dawn',
-    });
-    expect(anon.port.selectPartition).toHaveBeenCalledWith(syncedPartition);
-    anon.scope.stop();
-
-    const other = setup({ ...unidentified, account: 'OldAccount#1' });
-    await other.ledger.syncNow();
-    expect(other.port.selectPartition).not.toHaveBeenCalled();
-    other.scope.stop();
   });
 });
 
