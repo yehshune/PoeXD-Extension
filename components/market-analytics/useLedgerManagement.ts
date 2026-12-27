@@ -14,7 +14,8 @@ import type {
   SalePollingSettings,
 } from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { SalesAnalyticsHost } from './sales-workspace/host';
-import type { LedgerView, SalesAnalyticsWorkspace } from './sales-workspace/workspace';
+import type { LedgerView } from './sales-workspace/ledger-selection';
+import type { SalesAnalyticsWorkspace } from './sales-workspace/workspace';
 import { accountLabel, describeSyncOutcome } from './format';
 import { groupStoredLedger, type PartitionSizes } from './ledger-storage';
 

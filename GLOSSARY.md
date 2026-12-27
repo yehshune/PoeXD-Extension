@@ -47,6 +47,18 @@ The single module behind the panels the extension adds to the official results: 
 The filter state behind these groups stays private. It talks to the official page, storage and extension messaging only through an injectable `ResultBoardWorkspaceHost` (`board`, `storage`, `feedback`, `sources`, `similar`), with a Chrome adapter in production and an in-memory fake in tests. Where the panels sit on the page belongs to their host, not to the Workspace.
 _Avoid_: board sidebar, filter store
 
+**Sales Analytics Workspace**:
+The single module behind the Sale Records page of Market Analytics. It decides what the page shows (loading, no records, nothing sold in the range, or ready) and exposes grouped read-only views with their actions:
+
+- `ledger`: choosing the version, league and account whose Sale Records are shown, and whether they can be synced
+- `period`: the date range, the day or week grouping, and the day picked on the trend chart
+- `overview`: the key figures, the trend and the revenue ranking
+- `detail`: one unique or base type, with its mod filters and price charts
+- `table`: the Sale Records table, its search and currency filter, and jumping to one sale
+
+State changes only through these actions, so the rules about what one change clears stay inside. It reads the ledger and downloads files only through an injectable `SalesAnalyticsHost`, with a Chrome adapter in production and an in-memory fake in tests; mod analysis and item text translation come from a `SaleModAnalyzer` passed in as an option. Syncing, deleting, merging and backing up the ledger sit outside it and use only the `ledger` group.
+_Avoid_: sales dashboard store, analytics store
+
 **Stat Group Template (User-facing: 常用詞綴群組)**:
 A user-named, durable bundle of one or more stat groups (each with its group type, count/weight value, and stat filters) that the user treats as one reusable category, for example "life + resistances + movement speed". It holds no other criteria (item, listing status, or non-stat filter fields). It is captured from the stat groups on the current official search form, after the user confirms which of them to keep, and is stored as-is (no duplicate detection). It is game-version-specific but independent of realm and league, lives only on the local device, is never part of Bookmark Transfer, and is kept as one flat, user-ordered list managed in its own Sidebar pane. It is used through the official "add stat group" entry, where choosing one overlays its stat groups onto the current search.
 _Avoid_: Filter Preset, 常用篩選, Saved Group, affix package (詞綴套件), filter bookmark
