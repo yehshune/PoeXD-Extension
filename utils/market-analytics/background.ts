@@ -226,6 +226,12 @@ export function createChromeTradeTabRelay(
       );
       return Array.isArray(leagues) ? leagues : [];
     },
+    notifyCaptured(tab) {
+      // 分頁可能剛好關閉或停用模組，收不到通知不影響帳本
+      void messenger
+        .sendMessage('marketAnalytics:captured', { gameVersion: tab.gameVersion }, tab.tabId)
+        .catch(() => undefined);
+    },
   };
 }
 

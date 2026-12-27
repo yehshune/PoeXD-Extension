@@ -44,6 +44,7 @@ import type {
 } from './market-translation-live';
 import type { DataUpdateCheckReport, DataUpdateStatusReport } from './data-update-background';
 import type {
+  MarketAnalyticsCapturedNotice,
   MarketAnalyticsChange,
   MarketAnalyticsCommandOutcome,
   MarketAnalyticsCommandWire,
@@ -111,6 +112,8 @@ export interface ExtensionProtocolMap {
   'marketAnalytics:relayHistory': (
     request: MarketAnalyticsRelayRequest,
   ) => MarketAnalyticsRelayResponse;
+  /** Background → 市集分頁：這個分頁代送的售出紀錄已寫入帳本 */
+  'marketAnalytics:captured': (notice: MarketAnalyticsCapturedNotice) => void;
   /** Background → 市集分頁：代送同源官方聯盟清單請求（失敗時回傳空陣列） */
   'marketAnalytics:relayLeagues': (request: MarketAnalyticsLeaguesRequest) => TradeLeague[];
   /** 市集統計頁、Popup 與 history 狀態列讀寫帳本 */

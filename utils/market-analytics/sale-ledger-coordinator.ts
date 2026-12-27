@@ -25,6 +25,7 @@ import {
 } from './rate-limit';
 import type { SaleItemUpdate, SaleLedgerStore, SalePartitionSummary } from './ledger-store';
 import {
+  isTradeHistoryReadable,
   normalizeAccount,
   normalizeLeague,
   parseTradeHistoryEntries,
@@ -101,6 +102,8 @@ export interface TradeTabRelay {
   fetchHistory(tab: RelayTab, league: string): Promise<RelayHistoryResponse>;
   /** 官方聯盟清單；失敗時回傳空陣列 */
   fetchLeagues(tab: RelayTab): Promise<TradeLeague[]>;
+  /** 這個分頁代送的售出紀錄已寫入帳本 */
+  notifyCaptured(tab: RelayTab): void;
 }
 
 /** 可同步的來源：一個 (gameVersion, realm) 的市集分頁與它的官方聯盟清單 */
@@ -415,6 +418,7 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
         entries: response.payload,
       });
       if (!outcome.ok) return { ok: false, reason: 'http', status: response.status };
+      if (isTradeHistoryReadable(response.payload)) relay.notifyCaptured(tab);
       const synced = await store.getSyncState(outcome.partition);
       await store.putSyncState(outcome.partition, {
         ...synced,

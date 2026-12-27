@@ -45,6 +45,10 @@ export interface MarketAnalyticsLeaguesRequest {
   readonly gameVersion: PoeVersion;
 }
 
+export interface MarketAnalyticsCapturedNotice {
+  readonly gameVersion: PoeVersion;
+}
+
 export interface MarketAnalyticsRelayResponse {
   readonly status: number;
   readonly payload: unknown;

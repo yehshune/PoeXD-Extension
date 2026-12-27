@@ -30,6 +30,7 @@ import {
 } from '@/utils/market-analytics/sale-record';
 import { createSaleHistoryStrip, isTradeHistoryPath } from './sale-history-strip';
 import type {
+  MarketAnalyticsCapturedNotice,
   MarketAnalyticsIngestRequest,
   MarketAnalyticsLeaguesRequest,
   MarketAnalyticsRelayRequest,
@@ -82,12 +83,16 @@ export interface SaleHistoryCaptureDeps {
   readonly version: PoeVersion;
   readonly fetchClient: (url: string, init?: RequestInit) => Promise<Response>;
   readonly sendIngest: (request: MarketAnalyticsIngestRequest) => Promise<SaleIngestOutcome>;
-  /** 官方售出紀錄成功送進帳本；只帶限速標頭或讀不懂的回應不算 */
+  /** 官方售出紀錄成功送進帳本（看到官方回應或替 Background 代送）；只帶限速標頭或讀不懂的回應不算 */
   readonly onCaptured: () => void;
   readonly listenHistory: (listener: (detail: string) => void) => () => void;
   readonly onDescribe: (handler: () => MarketAnalyticsTabInfo) => () => void;
   readonly onRelay: (
     handler: (request: MarketAnalyticsRelayRequest) => Promise<MarketAnalyticsRelayResponse>,
+  ) => () => void;
+  /** Background 確認代送的售出紀錄已寫入帳本 */
+  readonly onRelayCaptured: (
+    handler: (notice: MarketAnalyticsCapturedNotice) => void,
   ) => () => void;
   readonly onRelayLeagues: (
     handler: (request: MarketAnalyticsLeaguesRequest) => Promise<TradeLeague[]>,
@@ -123,6 +128,8 @@ export function installSaleHistoryCapture(
     onDescribe: (handler) => extensionMessaging.onMessage('marketAnalytics:describeTab', handler),
     onRelay: (handler) =>
       extensionMessaging.onMessage('marketAnalytics:relayHistory', ({ data }) => handler(data)),
+    onRelayCaptured: (handler) =>
+      extensionMessaging.onMessage('marketAnalytics:captured', ({ data }) => handler(data)),
     onRelayLeagues: (handler) =>
       extensionMessaging.onMessage('marketAnalytics:relayLeagues', ({ data }) => handler(data)),
     observeHistoryRequests: observeResourceUrls,
@@ -256,6 +263,13 @@ export function installSaleHistoryCapture(
         console.warn('[MarketAnalytics] 無法讀取交易紀錄:', error);
         return { status: 0, payload: undefined, headers: emptyHeaders(), account };
       }
+    }),
+  );
+
+  onRelease(
+    deps.onRelayCaptured(({ gameVersion }) => {
+      // 寫入期間分頁可能已經換到另一代的市集頁
+      if (gameVersion === deps.version) deps.onCaptured();
     }),
   );
 
