@@ -12,7 +12,6 @@ import { SALE_RARITY_COLOR } from './sale-item-view';
 const props = defineProps<{
   rows: readonly RankingRow[];
   kind: 'all' | TargetKind;
-  selected: string | null;
   /** 同時有傳奇與底材時才顯示分類切換 */
   showKinds: boolean;
   /** 有換算時才顯示營收與中位數（只能看原始通貨時依筆數排序） */
@@ -20,7 +19,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   'update:kind': [kind: 'all' | TargetKind];
-  select: [key: string | null];
+  select: [key: string];
 }>();
 
 const KINDS = ['all', 'unique', 'base'] as const;
@@ -86,9 +85,8 @@ const sharePercent = (row: RankingRow) => {
         <button
           type="button"
           :data-ma-target="row.key"
-          :aria-pressed="selected === row.key"
           class="ma-row group relative grid w-full cursor-pointer grid-cols-[20px_var(--control-height-default)_minmax(0,1fr)_auto_16px] items-center gap-3 border-0 px-4 py-2.5 text-left text-[length:var(--pxd-font-body)] text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-1px] focus-visible:outline-ring"
-          @click="emit('select', selected === row.key ? null : row.key)"
+          @click="emit('select', row.key)"
         >
           <span
             class="text-right text-[length:var(--pxd-font-caption)] tabular-nums text-muted-foreground"
@@ -98,11 +96,7 @@ const sharePercent = (row: RankingRow) => {
           <span class="min-w-0">
             <span
               class="block truncate font-medium leading-tight"
-              :style="
-                selected !== row.key && row.rarity
-                  ? { color: SALE_RARITY_COLOR[row.rarity] }
-                  : undefined
-              "
+              :style="row.rarity ? { color: SALE_RARITY_COLOR[row.rarity] } : undefined"
             >
               {{ row.name }}
             </span>

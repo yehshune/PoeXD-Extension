@@ -223,7 +223,6 @@ describe('Ledger storage measurement', () => {
       partition: shallowRef(partition),
       syncPartition: computed(() => partition),
       partitions: shallowRef([]),
-      reload: vi.fn(async () => undefined),
       refreshPartitions: vi.fn(async () => undefined),
       selectPartition: vi.fn(async () => undefined),
     };

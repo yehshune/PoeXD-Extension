@@ -56,16 +56,6 @@ provideSaleCurrency({
   localizedName: (code) => currencyNames.value[code],
 });
 
-/**
- * 內容區的狀態：載入中 → 這個聯盟沒有紀錄 → 這段日期沒有成交 → 有資料。
- * 只有「有資料」才顯示關鍵數字、營收圖與表格；其他狀態只留一句說明，不放一排空白的 0。
- */
-const phase = computed(() => {
-  if (workspace.isLoading.value && workspace.records.value.length === 0) return 'loading';
-  if (workspace.records.value.length === 0) return 'no-records';
-  if (workspace.kpis.value.count === 0) return 'empty-range';
-  return 'ready';
-});
 const emptyMessage = computed(() =>
   workspace.sourceOptions.value.length === 0
     ? t('marketAnalytics.partition.empty')
@@ -300,14 +290,14 @@ onMounted(async () => {
 
         <template v-else-if="workspace.partition.value">
           <div
-            v-if="phase === 'loading'"
+            v-if="workspace.phase.value === 'loading'"
             data-ma-loading
             class="ma-panel max-w-[480px] p-6 text-muted-foreground"
           >
             {{ t('marketAnalytics.loading') }}
           </div>
           <div
-            v-else-if="phase === 'no-records'"
+            v-else-if="workspace.phase.value === 'no-records'"
             data-ma-no-records
             class="ma-panel max-w-[680px] p-6"
           >
@@ -316,7 +306,7 @@ onMounted(async () => {
             </p>
           </div>
           <div
-            v-else-if="phase === 'empty-range'"
+            v-else-if="workspace.phase.value === 'empty-range'"
             data-ma-empty-range
             class="ma-panel flex max-w-[680px] flex-wrap items-center gap-4 p-6 text-muted-foreground"
           >
@@ -418,7 +408,6 @@ onMounted(async () => {
                 <SalesRanking
                   :rows="workspace.ranking.value"
                   :kind="workspace.rankingKind.value"
-                  :selected="workspace.targetKey.value"
                   :show-kinds="workspace.hasMixedKinds.value"
                   :show-value="workspace.canConvert.value"
                   @update:kind="workspace.rankingKind.value = $event"

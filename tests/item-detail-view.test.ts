@@ -69,7 +69,7 @@ async function mountDetail() {
   const workspace = createSalesAnalyticsWorkspace(fake.host, {
     dayKey: (ms) => new Date(ms).toISOString().slice(0, 10),
   });
-  await workspace.start();
+  await workspace.refreshPartitions();
   workspace.selectTarget(workspace.ranking.value[0].key);
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -337,7 +337,7 @@ describe('ItemDetailView', () => {
     const workspace = createSalesAnalyticsWorkspace(fake.host, {
       dayKey: (ms) => new Date(ms).toISOString().slice(0, 10),
     });
-    await workspace.start();
+    await workspace.refreshPartitions();
     workspace.selectTarget(workspace.ranking.value[0].key);
     const container = document.createElement('div');
     document.body.appendChild(container);

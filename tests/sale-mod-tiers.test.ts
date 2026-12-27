@@ -134,7 +134,7 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
       dayKey: (ms) => new Date(ms).toISOString().slice(0, 10),
       analyzer,
     });
-    await workspace.start();
+    await workspace.refreshPartitions();
     workspace.selectTarget(workspace.ranking.value[0].key);
 
     const life = workspace.itemDetail.value.mods.find(

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { effectScope, shallowRef } from 'vue';
+import { effectScope, shallowRef, watch } from 'vue';
 import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
@@ -18,6 +18,44 @@ import {
 beforeEach(() => {
   resetSaleSeq();
   resetI18nStateForTests('en');
+});
+
+describe('SalesAnalyticsWorkspace phase', () => {
+  it('goes from loading to ready, and tells an empty date range from an empty ledger', async () => {
+    const fake = createFakeSalesHost([sale({ daysAgo: 20 })], { now: NOW });
+    const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
+    const phases: string[] = [];
+    const stop = watch(workspace.phase, (phase) => phases.push(phase), {
+      immediate: true,
+      flush: 'sync',
+    });
+    await workspace.refreshPartitions();
+    stop();
+    expect(phases).toEqual(['no-records', 'loading', 'ready']);
+
+    workspace.setRangePreset('7d');
+    expect(workspace.phase.value).toBe('empty-range');
+    workspace.setRangePreset('all');
+    expect(workspace.phase.value).toBe('ready');
+  });
+
+  it('reports no records for a league that has an open tab but nothing stored', async () => {
+    const fake = createFakeSalesHost([], {
+      now: NOW,
+      sources: [
+        {
+          gameVersion: 'poe1',
+          realm: 'international',
+          account: 'Exile#1234',
+          leagues: [{ id: 'Keepers', text: 'Keepers' }],
+        },
+      ],
+    });
+    const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
+    await workspace.refreshPartitions();
+    expect(workspace.partition.value?.league).toBe('Keepers');
+    expect(workspace.phase.value).toBe('no-records');
+  });
 });
 
 describe('SalesAnalyticsWorkspace KPIs', () => {
@@ -499,7 +537,7 @@ describe('SalesAnalyticsWorkspace display translation', () => {
       analyzer: createSaleModAnalyzer(readPublicJson),
       displayLocale: () => 'zh-TW',
     });
-    await workspace.start();
+    await workspace.refreshPartitions();
 
     expect(workspace.ranking.value).toHaveLength(1);
     expect(workspace.ranking.value[0].name).toBe('看守之眼');
@@ -540,7 +578,7 @@ describe('SalesAnalyticsWorkspace display language', () => {
         displayLocale: () => locale.value,
       }),
     )!;
-    await workspace.start();
+    await workspace.refreshPartitions();
     workspace.selectTarget(workspace.ranking.value[0]!.key);
     const mod = workspace.itemDetail.value.mods.find(({ max }) => max === 15)!;
     workspace.setModFilter(mod.key, { min: 12 });

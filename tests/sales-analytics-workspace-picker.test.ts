@@ -39,7 +39,7 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       },
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.start();
+    await workspace.refreshPartitions();
 
     // 預設選最近有紀錄的 Keepers（PoE1）；官方聯盟在前、已停用聯盟（Settlers）在後且僅供檢視
     expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe1', league: 'Keepers' });
@@ -88,7 +88,7 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       ],
     });
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.start();
+    await workspace.refreshPartitions();
 
     expect(workspace.accountOptions.value).toEqual(['Exile#1234']);
     expect(workspace.partition.value?.account).toBe('Exile#1234');
@@ -137,7 +137,7 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       },
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.start();
+    await workspace.refreshPartitions();
 
     expect(workspace.partition.value?.account).toBe('Active#2');
     expect(workspace.canSync.value).toBe(true);
@@ -178,7 +178,7 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       });
 
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    const startPromise = workspace.start();
+    const startPromise = workspace.refreshPartitions();
     await new Promise((r) => setTimeout(r, 0));
     resolvers.Keepers?.();
     await startPromise;
@@ -228,7 +228,7 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
     finishFirstSources([]);
     await staleRefresh;
 
-    expect(workspace.sources.value[0]?.leagues.map((l) => l.id)).toEqual(['Keepers', 'Event']);
+    expect(workspace.leagueOptions.value.map(({ league }) => league)).toContain('Event');
     expect(workspace.canSync.value).toBe(true);
   });
 });

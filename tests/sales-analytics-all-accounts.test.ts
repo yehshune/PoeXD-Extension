@@ -37,7 +37,7 @@ const tab = (account: string | null, leagues = ['Keepers']): SaleSyncSource => (
 async function open(records: SaleRecord[], sources: SaleSyncSource[] = [tab('Main#1')]) {
   const fake = createFakeSalesHost(records, { now: NOW, sources });
   const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-  await workspace.start();
+  await workspace.refreshPartitions();
   return { workspace, fake };
 }
 
@@ -78,7 +78,7 @@ describe('All accounts view', () => {
       analyzer,
       displayLocale: () => 'zh-TW',
     });
-    await workspace.start();
+    await workspace.refreshPartitions();
     prepared.length = 0;
 
     await workspace.selectAccount(ALL_ACCOUNTS);

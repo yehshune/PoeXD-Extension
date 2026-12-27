@@ -95,7 +95,7 @@ describe('Market Analytics page focus from the opening Trade tab', () => {
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
     workspace.queueFocus({ gameVersion: 'poe2', realm: 'international', league: 'Standard' });
-    await workspace.start();
+    await workspace.refreshPartitions();
     expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe2', league: 'Standard' });
 
     // 已開著的頁面再從另一個分頁開啟：改選那個分頁的版本；沒有聯盟時選該版本最近有成交的聯盟
@@ -118,7 +118,7 @@ describe('Market Analytics page focus from the opening Trade tab', () => {
       { now: NOW, sources: [] },
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.start();
+    await workspace.refreshPartitions();
     expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe1' });
 
     // 從分頁開啟：hashchange 開始重讀分區，同時視窗取得焦點觸發 refreshSources
@@ -139,7 +139,7 @@ describe('Market Analytics page focus from the opening Trade tab', () => {
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
     workspace.queueFocus({ gameVersion: 'poe2', realm: 'tencent', league: 'Dawn' });
-    await workspace.start();
+    await workspace.refreshPartitions();
     expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe1', league: 'Keepers' });
   });
 });

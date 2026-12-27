@@ -63,6 +63,9 @@ const AUTO_WEEK_SPAN_DAYS = 90;
 
 export type DateRangePreset = 'all' | '7d' | '30d' | '90d';
 
+/** 售出紀錄頁該顯示什麼：載入中 → 這個分區沒有紀錄 → 這段日期沒有成交 → 有資料 */
+export type SalesPhase = 'loading' | 'no-records' | 'empty-range' | 'ready';
+
 export interface DateRange {
   readonly from?: number;
   readonly to?: number;
@@ -142,6 +145,10 @@ export function createSalesAnalyticsWorkspace(
   });
 
   const kpis = computed(() => computeKpis(rangeSales.value));
+  const phase = computed<SalesPhase>(() => {
+    if (records.value.length === 0) return isLoading.value ? 'loading' : 'no-records';
+    return kpis.value.count === 0 ? 'empty-range' : 'ready';
+  });
   // 跨度超過 90 天時逐日長條太細、太稀疏，自動改成週
   const granularity = computed<TrendGranularity>(() => {
     if (chosenGranularity.value) return chosenGranularity.value;
@@ -527,7 +534,6 @@ export function createSalesAnalyticsWorkspace(
 
   return {
     partitions: shallowReadonly(partitions),
-    sources: shallowReadonly(sources),
     source: shallowReadonly(selectedSource),
     partition: shallowReadonly(partition),
     sourceOptions,
@@ -539,6 +545,7 @@ export function createSalesAnalyticsWorkspace(
     canSync,
     records: shallowReadonly(records),
     isLoading: shallowReadonly(isLoading),
+    phase,
     /** 物品快照的顯示翻譯（物品卡用） */
     localizer,
     rangePreset,
@@ -568,11 +575,9 @@ export function createSalesAnalyticsWorkspace(
     tableRows,
 
     /** 載入分區清單並選最近有成交的分區（保留原本選取的分區） */
-    start: refreshPartitions,
     refreshPartitions,
     refreshSources,
     selectPartition,
-    reload: loadRecords,
     /** 下一次 `refreshPartitions` 改選這個版本與聯盟（從市集分頁開啟時） */
     queueFocus(focus: MarketAnalyticsFocus) {
       pendingFocus = focus;

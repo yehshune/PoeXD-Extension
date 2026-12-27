@@ -39,7 +39,7 @@ function orFallback<T, F>(promise: Promise<T>, fallback: F, what: string): Promi
 
 export type LedgerWorkspacePort = Pick<
   SalesAnalyticsWorkspace,
-  'partition' | 'partitions' | 'syncPartition' | 'reload' | 'refreshPartitions' | 'selectPartition'
+  'partition' | 'partitions' | 'syncPartition' | 'refreshPartitions' | 'selectPartition'
 >;
 
 export type LedgerHostPort = Pick<SalesAnalyticsHost, 'toast' | 'now' | 'downloadText'>;

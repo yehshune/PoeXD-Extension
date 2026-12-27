@@ -70,6 +70,6 @@ export const watchersEye = (mods: string[]) => ({
 export async function setup(records: SaleRecord[]) {
   const fake = createFakeSalesHost(records, { now: NOW });
   const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-  await workspace.start();
+  await workspace.refreshPartitions();
   return { workspace, ...fake };
 }
