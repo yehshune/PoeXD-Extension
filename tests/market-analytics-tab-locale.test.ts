@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createDisposableStack } from '@/entrypoints/content/logic/disposable-stack';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { installSaleHistoryCapture } from '@/entrypoints/content/logic/sale-history-capture';
@@ -468,26 +469,30 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
     const onCaptured = vi.fn();
     const strip = { show: vi.fn(), destroy: vi.fn() };
 
-    const stop = installSaleHistoryCapture({
-      version: 'poe1',
-      doc: document,
-      location: {
-        origin: 'https://jp.pathofexile.com',
-        hostname: 'jp.pathofexile.com',
-        pathname: '/trade/history',
+    const resources = createDisposableStack();
+    installSaleHistoryCapture(
+      {
+        version: 'poe1',
+        doc: document,
+        location: {
+          origin: 'https://jp.pathofexile.com',
+          hostname: 'jp.pathofexile.com',
+          pathname: '/trade/history',
+        },
+        sendIngest,
+        onCaptured,
+        listenHistory: (listener) => {
+          historyListener = listener;
+          return () => {};
+        },
+        onDescribe: () => () => {},
+        onRelay: () => () => {},
+        onRelayLeagues: () => () => {},
+        observeHistoryRequests: () => () => {},
+        createStrip: () => strip,
       },
-      sendIngest,
-      onCaptured,
-      listenHistory: (listener) => {
-        historyListener = listener;
-        return () => {};
-      },
-      onDescribe: () => () => {},
-      onRelay: () => () => {},
-      onRelayLeagues: () => () => {},
-      observeHistoryRequests: () => () => {},
-      createStrip: () => strip,
-    });
+      resources.add,
+    );
 
     historyListener(
       serializeTradeHistoryObserved({
@@ -520,7 +525,7 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
     await nextTick();
     expect(strip.destroy).toHaveBeenCalledTimes(1);
 
-    stop();
+    resources.dispose();
   });
 
   it('destroys an existing strip when displayLocale becomes mismatched while away on another SPA route', async () => {
@@ -536,21 +541,25 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
     let requestListener: (url: string) => void = () => {};
     const strip = { show: vi.fn(), destroy: vi.fn() };
 
-    const stop = installSaleHistoryCapture({
-      version: 'poe1',
-      doc: document,
-      location: loc,
-      sendIngest: vi.fn(async () => INGESTED),
-      listenHistory: () => () => {},
-      onDescribe: () => () => {},
-      onRelay: () => () => {},
-      onRelayLeagues: () => () => {},
-      observeHistoryRequests: (listener) => {
-        requestListener = listener;
-        return () => {};
+    const resources = createDisposableStack();
+    installSaleHistoryCapture(
+      {
+        version: 'poe1',
+        doc: document,
+        location: loc,
+        sendIngest: vi.fn(async () => INGESTED),
+        listenHistory: () => () => {},
+        onDescribe: () => () => {},
+        onRelay: () => () => {},
+        onRelayLeagues: () => () => {},
+        observeHistoryRequests: (listener) => {
+          requestListener = listener;
+          return () => {};
+        },
+        createStrip: () => strip,
       },
-      createStrip: () => strip,
-    });
+      resources.add,
+    );
 
     requestListener('https://jp.pathofexile.com/api/trade/history/Keepers');
     expect(strip.show).toHaveBeenCalledTimes(1);
@@ -561,6 +570,6 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
     await nextTick();
     expect(strip.destroy).toHaveBeenCalledTimes(1);
 
-    stop();
+    resources.dispose();
   });
 });

@@ -71,12 +71,11 @@ export function installSimilarSortClickInterceptor(
   return () => doc.removeEventListener('click', handler, true);
 }
 
-export interface SimilarSearchFeature {
-  syncPreferences(snapshot: Readonly<Preferences>): void;
-  dispose(): void;
-}
-
-export function installSimilarSearch(input: InstallSimilarSearchInput): SimilarSearchFeature {
+/** 每取得一項資源就以 `onRelease` 登記清理（相反順序執行）；回傳偏好更新時的套用函式 */
+export function installSimilarSearch(
+  input: InstallSimilarSearchInput,
+  onRelease: (cleanup: () => void) => void,
+): (snapshot: Readonly<Preferences>) => void {
   const { version, pipeline, preferences } = input;
   const { host, dispose: disposeHost } = createChromeSimilarHost(input);
   const session = new SimilarSearchSession(host);
@@ -93,49 +92,50 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): SimilarS
     session,
     onTranslatorChange: syncMarks,
   });
+  onRelease(panel.dispose);
+  onRelease(disposeHost);
+  onRelease(() => {
+    void session.close();
+    session.dispose();
+  });
   const syncPreferences = (snapshot: Readonly<Preferences>) =>
     panel.syncAppearance(appearanceOf(snapshot));
   syncPreferences(preferences.read());
 
-  const stopMarks = session.subscribe(syncMarks);
-  const stopOfficialSearch = listenPoeEvent('poexd-search-triggered', () => {
-    void session.handleOfficialSearch();
-  });
-  const stopRemoved = listenPoeEvent('poexd-similar-search-removed', (payload) => {
-    if (payload && typeof payload.localId === 'string')
-      session.handleSimilarSearchRemoved(payload.localId);
-  });
-  const stopSortClicks = installSimilarSortClickInterceptor(document, {
-    isActive: () => session.activeView() !== undefined,
-    onSort: (field) => void session.sortActiveByField(field),
-  });
+  onRelease(session.subscribe(syncMarks));
+  onRelease(() => pipeline.setSimilarMarksView(undefined));
+  onRelease(
+    listenPoeEvent('poexd-search-triggered', () => {
+      void session.handleOfficialSearch();
+    }),
+  );
+  onRelease(
+    listenPoeEvent('poexd-similar-search-removed', (payload) => {
+      if (payload && typeof payload.localId === 'string')
+        session.handleSimilarSearchRemoved(payload.localId);
+    }),
+  );
+  onRelease(
+    installSimilarSortClickInterceptor(document, {
+      isActive: () => session.activeView() !== undefined,
+      onSort: (field) => void session.sortActiveByField(field),
+    }),
+  );
   pipeline.setSimilarSearchOpener((resultId, row) => {
     panel.setOpenedFromSidebar(false);
     void session.open(resultId, anchorOf(row));
   });
+  onRelease(() => pipeline.setSimilarSearchOpener(undefined));
   // 釘選物品的入口（一般搜尋頁與線上搜尋主控台皆提供）：面板貼齊側邊欄外側
-  const stopEntry = provideSimilarSearchEntry({
-    version,
-    open: (item, anchor, options) => {
-      if (anchor.getRootNode() instanceof ShadowRoot) panel.setOpenedFromSidebar(true);
-      void session.openItem(item, { ...anchorOf(anchor), placement: 'sidebar' }, options?.league);
-    },
-  });
+  onRelease(
+    provideSimilarSearchEntry({
+      version,
+      open: (item, anchor, options) => {
+        if (anchor.getRootNode() instanceof ShadowRoot) panel.setOpenedFromSidebar(true);
+        void session.openItem(item, { ...anchorOf(anchor), placement: 'sidebar' }, options?.league);
+      },
+    }),
+  );
 
-  return {
-    syncPreferences,
-    dispose() {
-      stopEntry();
-      stopSortClicks();
-      pipeline.setSimilarSearchOpener(undefined);
-      pipeline.setSimilarMarksView(undefined);
-      stopOfficialSearch();
-      stopRemoved();
-      stopMarks();
-      void session.close();
-      session.dispose();
-      disposeHost();
-      panel.dispose();
-    },
-  };
+  return syncPreferences;
 }

@@ -7,7 +7,6 @@
  */
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
-import type { TradePageRole } from '@/utils/live-search-contract';
 import type { TwoColumnMaxWidth } from '@/utils/preferences-contract';
 import { createSvgIcon, setAttrIfChanged } from '@/utils/safe-dom';
 import { OFFICIAL_TRADE_NAV_CHILD_SELECTOR } from '@/utils/trade-navigation-selectors';
@@ -95,7 +94,6 @@ const CHEVRON_UP_PATHS = ['m18 15-6-6-6 6'] as const;
 
 export interface TwoColumnLayoutConfig {
   enabled?: boolean;
-  pageRole?: TradePageRole;
   preferredFilterWidth?: number;
   maxWidth?: TwoColumnMaxWidth;
   autoHideHeader?: boolean;
@@ -124,7 +122,6 @@ export function createTwoColumnLayoutController(
   const onFilterWidthCommit = options.onFilterWidthCommit;
 
   let enabled = false;
-  let pageRole: TradePageRole = 'normal';
   let preferredFilterWidth = TWO_COLUMN_DEFAULT_FILTER_WIDTH;
   let maxWidth: TwoColumnMaxWidth = TWO_COLUMN_DEFAULT_MAX_WIDTH;
   let autoHideHeader = false;
@@ -926,7 +923,7 @@ export function createTwoColumnLayoutController(
   };
 
   const sync = (measuredContentWidth?: number): TwoColumnGeometry => {
-    const shouldHideHeader = !disposed && autoHideHeader && pageRole === 'normal';
+    const shouldHideHeader = !disposed && autoHideHeader;
 
     if (disposed || (!enabled && !shouldHideHeader)) {
       clearHostState();
@@ -934,7 +931,7 @@ export function createTwoColumnLayoutController(
       detachListeners();
       return resolveTwoColumnGeometry({
         enabled: false,
-        pageRole,
+        pageRole: 'normal',
         pathname: readPathname(),
         contentWidth: 0,
         preferredFilterWidth,
@@ -964,7 +961,7 @@ export function createTwoColumnLayoutController(
     collapsedForPanel = resolvePanelCollapse(contentWidth);
     const geometry = resolveTwoColumnGeometry({
       enabled: enabled && hasSearchPanel,
-      pageRole,
+      pageRole: 'normal',
       pathname: readPathname(),
       contentWidth,
       preferredFilterWidth: draggingWidth ?? preferredFilterWidth,
@@ -996,7 +993,6 @@ export function createTwoColumnLayoutController(
 
   return {
     applyConfig(config: TwoColumnLayoutConfig): TwoColumnGeometry {
-      if (config.pageRole !== undefined) pageRole = config.pageRole;
       if (
         config.preferredFilterWidth !== undefined &&
         Number.isFinite(config.preferredFilterWidth)

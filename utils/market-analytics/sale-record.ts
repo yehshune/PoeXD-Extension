@@ -136,17 +136,24 @@ export function parseSaleEntry(value: unknown): ParsedSaleEntry | undefined {
   return { itemId, soldAt, item, price: parseSalePrice(value.price) };
 }
 
+function tradeHistoryList(payload: unknown): readonly unknown[] | undefined {
+  if (Array.isArray(payload)) return payload;
+  return isRecord(payload) && Array.isArray(payload.result) ? payload.result : undefined;
+}
+
 /** 從 history 回應（`{ result: [...] }` 或直接陣列）取出所有有效 entry */
 export function parseTradeHistoryEntries(payload: unknown): ParsedSaleEntry[] {
-  const list = Array.isArray(payload)
-    ? payload
-    : isRecord(payload) && Array.isArray(payload.result)
-      ? payload.result
-      : [];
-  return list.flatMap((entry) => {
+  return (tradeHistoryList(payload) ?? []).flatMap((entry) => {
     const parsed = parseSaleEntry(entry);
     return parsed ? [parsed] : [];
   });
+}
+
+/** 官方格式仍讀得懂：沒有任何售出，或至少一筆解析得出來 */
+export function isTradeHistoryReadable(payload: unknown): boolean {
+  const list = tradeHistoryList(payload);
+  if (!list) return false;
+  return list.length === 0 || list.some((entry) => parseSaleEntry(entry) !== undefined);
 }
 
 export function leagueKeyString(key: LeagueKey): string {

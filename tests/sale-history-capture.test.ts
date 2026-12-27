@@ -4,6 +4,7 @@ import {
   installSaleHistoryCapture,
   readLoggedInAccount,
 } from '@/entrypoints/content/logic/sale-history-capture';
+import { createDisposableStack } from '@/entrypoints/content/logic/disposable-stack';
 import { serializeTradeHistoryObserved } from '@/utils/event-contracts';
 import { buildTradeHistoryUrl } from '@/utils/market-analytics/trade-history-url';
 import { parseMarketAnalyticsCommand } from '@/utils/market-analytics/messaging';
@@ -15,7 +16,7 @@ function pageWithProfile(href: string | null, text = 'Me') {
   return document;
 }
 
-function capture(overrides: Record<string, unknown> = {}) {
+function capture(overrides: Record<string, unknown> = {}, isInstallDeferred = false) {
   let historyListener: (detail: string) => void = () => {};
   let requestListener: (url: string) => void = () => {};
   let describe: () => unknown = () => undefined;
@@ -43,41 +44,50 @@ function capture(overrides: Record<string, unknown> = {}) {
         headers: { 'x-rate-limit-account-state': '1:60:0,1:600:0,2:10800:0' },
       }),
   );
-  const stop = installSaleHistoryCapture({
-    version: 'poe1',
-    doc: document,
-    location: {
-      origin: 'https://www.pathofexile.com',
-      hostname: 'www.pathofexile.com',
-      pathname: '/trade/history',
-    },
-    sendIngest,
-    fetchClient,
-    listenHistory: (listener) => {
-      historyListener = listener;
-      return () => {};
-    },
-    onDescribe: (handler) => {
-      describe = handler;
-      return () => {};
-    },
-    onRelay: (handler) => {
-      relay = handler;
-      return () => {};
-    },
-    onRelayLeagues: (handler) => {
-      relayLeagues = handler;
-      return () => {};
-    },
-    observeHistoryRequests: (listener: (url: string) => void) => {
-      requestListener = listener;
-      return () => {};
-    },
-    createStrip: () => strip,
-    ...overrides,
-  });
+  const resources = createDisposableStack();
+  const stopHistory = vi.fn();
+  const install = () =>
+    installSaleHistoryCapture(
+      {
+        version: 'poe1',
+        doc: document,
+        location: {
+          origin: 'https://www.pathofexile.com',
+          hostname: 'www.pathofexile.com',
+          pathname: '/trade/history',
+        },
+        sendIngest,
+        fetchClient,
+        listenHistory: (listener) => {
+          historyListener = listener;
+          return stopHistory;
+        },
+        onDescribe: (handler) => {
+          describe = handler;
+          return () => {};
+        },
+        onRelay: (handler) => {
+          relay = handler;
+          return () => {};
+        },
+        onRelayLeagues: (handler) => {
+          relayLeagues = handler;
+          return () => {};
+        },
+        observeHistoryRequests: (listener: (url: string) => void) => {
+          requestListener = listener;
+          return () => {};
+        },
+        createStrip: () => strip,
+        ...overrides,
+      },
+      resources.add,
+    );
+  if (!isInstallDeferred) install();
   return {
-    stop,
+    install,
+    stop: resources.dispose,
+    stopHistory,
     strip,
     sendIngest,
     fetchClient,
@@ -160,13 +170,13 @@ describe('Sale history capture on the official Trade page', () => {
     const onCaptured = vi.fn();
     const sendIngest = vi.fn(async () => ({ ok: true }));
     const page = capture({ onCaptured, sendIngest });
-    const emit = async (status: number) => {
+    const emit = async (status: number, data: unknown = { result: [] }) => {
       page.emit(
         serializeTradeHistoryObserved({
           gameVersion: 'poe1',
           league: 'Keepers',
           status,
-          data: { result: [] },
+          data,
           headers: { account: null, accountState: null, retryAfter: null },
         }),
       );
@@ -177,10 +187,42 @@ describe('Sale history capture on the official Trade page', () => {
     await emit(429);
     sendIngest.mockResolvedValueOnce({ ok: false });
     await emit(200);
+    // 官方格式改變：有紀錄卻一筆都讀不出來，或根本不是清單
+    await emit(200, { result: [{ id: 'new-format' }] });
+    await emit(200, { sales: [] });
     expect(onCaptured).not.toHaveBeenCalled();
     await emit(200);
     expect(onCaptured).toHaveBeenCalledTimes(1);
     page.stop();
+  });
+
+  it('送出售出紀錄期間關閉功能後，不會再顯示封存狀態列', async () => {
+    let finish: (outcome: { ok: true }) => void = () => {};
+    const sendIngest = vi.fn(() => new Promise((resolve) => (finish = resolve)));
+    const page = capture({ sendIngest });
+    page.emit(
+      serializeTradeHistoryObserved({
+        gameVersion: 'poe1',
+        league: 'Keepers',
+        status: 200,
+        data: { result: [] },
+        headers: { account: null, accountState: null, retryAfter: null },
+      }),
+    );
+    page.stop();
+    finish({ ok: true });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(page.strip.show).not.toHaveBeenCalled();
+  });
+
+  it('安裝到一半失敗時，已裝上的監聽仍登記了清理', () => {
+    const onRelay = () => {
+      throw new Error('duplicate listener');
+    };
+    const page = capture({ onRelay }, true);
+    expect(page.install).toThrow('duplicate listener');
+    page.stop();
+    expect(page.stopHistory).toHaveBeenCalledTimes(1);
   });
 
   it('shows the archived-sales strip for the observed league on the history page', async () => {

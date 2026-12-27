@@ -570,12 +570,6 @@ describe('createTwoColumnLayoutController', () => {
     controller.applyConfig({ enabled: true });
     expect(document.documentElement.getAttribute(TWO_COLUMN_ATTR)).toBe('active');
 
-    controller.applyConfig({ pageRole: 'live-search-primary' });
-    expect(document.documentElement.hasAttribute(TWO_COLUMN_ATTR)).toBe(false);
-
-    controller.applyConfig({ pageRole: 'normal' });
-    expect(document.documentElement.getAttribute(TWO_COLUMN_ATTR)).toBe('active');
-
     window.history.replaceState({}, '', '/trade/exchange/Covens');
     controller.sync();
     expect(document.documentElement.getAttribute(TWO_COLUMN_ATTR)).toBe('active');

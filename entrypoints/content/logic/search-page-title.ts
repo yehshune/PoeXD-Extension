@@ -138,6 +138,9 @@ export function installSearchPageTitle(dependencies: SearchPageTitleDependencies
     }
   };
 
+  // 最先訂閱：擴充訊息可能拋錯，這時還沒有其他監聽要清理
+  const stopBookmarks = bookmarkClient.subscribe(() => void readBookmarks());
+
   // PoE 2 專屬網域是 SPA，官方會在載入後與換頁時改寫標題
   const observer = new MutationObserver(() => {
     if (document.title !== appliedTitle) apply();
@@ -148,7 +151,7 @@ export function installSearchPageTitle(dependencies: SearchPageTitleDependencies
   const cleanups = [
     listenPoeEvent('poexd-search-triggered', scheduleRefresh),
     listenPoeEvent('poexd-history-changed', scheduleRefresh),
-    bookmarkClient.subscribe(() => void readBookmarks()),
+    stopBookmarks,
     () => window.removeEventListener('popstate', scheduleRefresh),
     () => observer.disconnect(),
     stopRefresh,

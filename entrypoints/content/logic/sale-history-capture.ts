@@ -23,6 +23,7 @@ import { resolveTradeRealmId } from '@/utils/trade-realms';
 import { NEXT_FRAME_ACCOUNT_BAR_SELECTOR } from '@/utils/trade-page-dom';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
 import {
+  isTradeHistoryReadable,
   normalizeAccount,
   UNIDENTIFIED_ACCOUNT,
   type SalePartition,
@@ -81,7 +82,7 @@ export interface SaleHistoryCaptureDeps {
   readonly version: PoeVersion;
   readonly fetchClient: (url: string, init?: RequestInit) => Promise<Response>;
   readonly sendIngest: (request: MarketAnalyticsIngestRequest) => Promise<SaleIngestOutcome>;
-  /** 官方售出紀錄成功送進帳本；只帶限速標頭的回應不算 */
+  /** 官方售出紀錄成功送進帳本；只帶限速標頭或讀不懂的回應不算 */
   readonly onCaptured: () => void;
   readonly listenHistory: (listener: (detail: string) => void) => () => void;
   readonly onDescribe: (handler: () => MarketAnalyticsTabInfo) => () => void;
@@ -106,10 +107,11 @@ function sendIngestDefault(request: MarketAnalyticsIngestRequest) {
   return extensionMessaging.sendMessage('marketAnalytics:ingest', request);
 }
 
-/** 安裝後回傳清理函式 */
+/** 每取得一項資源就以 `onRelease` 登記清理（相反順序執行） */
 export function installSaleHistoryCapture(
   partial: Partial<SaleHistoryCaptureDeps> & { version: PoeVersion },
-) {
+  onRelease: (cleanup: () => void) => void,
+): void {
   const location = partial.location ?? window.location;
   const deps: SaleHistoryCaptureDeps = {
     doc: document,
@@ -144,9 +146,17 @@ export function installSaleHistoryCapture(
   /** history 頁網址沒有聯盟，記住這個分頁最後看到的 history 聯盟 */
   let lastHistoryLeague: string | undefined;
   let strip: ReturnType<SaleHistoryCaptureDeps['createStrip']> | undefined;
+  let isReleased = false;
   const realm = resolveTradeRealmId(deps.location.hostname);
+  onRelease(() => {
+    isReleased = true;
+    strip?.destroy();
+    strip = undefined;
+  });
 
   const showStrip = (league: string, account: string | null) => {
+    // 送出售出紀錄期間功能可能已經關閉
+    if (isReleased) return;
     if (!deps.isLocaleAllowed()) {
       strip?.destroy();
       strip = undefined;
@@ -162,117 +172,120 @@ export function installSaleHistoryCapture(
     });
   };
 
-  const stopRequests = deps.observeHistoryRequests((url) => {
-    const target = parseTradeHistoryUrl(url, deps.location.origin);
-    if (!target || target.gameVersion !== deps.version || target.league === lastHistoryLeague) {
-      return;
-    }
-    lastHistoryLeague = target.league;
-    void Promise.resolve(showStrip(target.league, readLoggedInAccount(deps.doc))).catch(
-      (error: unknown) => console.warn('[MarketAnalytics] 無法顯示封存狀態列:', error),
-    );
-  });
-
-  const stopHistory = deps.listenHistory((detail) => {
-    const payload = parseTradeHistoryObserved(detail);
-    if (!payload || payload.gameVersion !== deps.version) return;
-    lastHistoryLeague = payload.league;
-    const ok = payload.status >= 200 && payload.status < 300;
-    const account = readLoggedInAccount(deps.doc);
-    // 語系不符時仍轉送限速標頭讓 Background 更新帳號額度，但不帶入異語系物品紀錄
-    const allowed = deps.isLocaleAllowed();
-    void deps
-      .sendIngest({
-        gameVersion: payload.gameVersion,
-        league: payload.league,
-        account,
-        entries: ok && allowed ? payload.data : [],
-        status: payload.status,
-        headers: payload.headers,
-      })
-      .then((outcome) => {
-        if (ok && allowed && outcome.ok) deps.onCaptured();
-        return showStrip(payload.league, account);
-      })
-      .catch((error: unknown) => console.warn('[MarketAnalytics] 無法送出售出紀錄:', error));
-  });
-
-  const stopDescribe = deps.onDescribe(() => {
-    const league =
-      getTradeLeague(deps.location.pathname, deps.location.hostname) ?? lastHistoryLeague;
-    return {
-      gameVersion: deps.version,
-      ...(league ? { league } : {}),
-      account: readLoggedInAccount(deps.doc),
-    };
-  });
-
-  const stopRelay = deps.onRelay(async (request) => {
-    const account = readLoggedInAccount(deps.doc);
-    if (request.gameVersion !== deps.version) {
-      return { status: 0, payload: undefined, headers: emptyHeaders(), account };
-    }
-    try {
-      const response = await deps.fetchClient(
-        buildTradeHistoryUrl(deps.location.origin, deps.version, request.league),
-        { credentials: 'include', headers: { Accept: 'application/json' } },
-      );
-      let payload: unknown;
-      try {
-        payload = await response.json();
-      } catch {
-        payload = undefined;
+  onRelease(
+    deps.observeHistoryRequests((url) => {
+      const target = parseTradeHistoryUrl(url, deps.location.origin);
+      if (!target || target.gameVersion !== deps.version || target.league === lastHistoryLeague) {
+        return;
       }
+      lastHistoryLeague = target.league;
+      void Promise.resolve(showStrip(target.league, readLoggedInAccount(deps.doc))).catch(
+        (error: unknown) => console.warn('[MarketAnalytics] 無法顯示封存狀態列:', error),
+      );
+    }),
+  );
+
+  onRelease(
+    deps.listenHistory((detail) => {
+      const payload = parseTradeHistoryObserved(detail);
+      if (!payload || payload.gameVersion !== deps.version) return;
+      lastHistoryLeague = payload.league;
+      const ok = payload.status >= 200 && payload.status < 300;
+      const account = readLoggedInAccount(deps.doc);
+      // 語系不符時仍轉送限速標頭讓 Background 更新帳號額度，但不帶入異語系物品紀錄
+      const allowed = deps.isLocaleAllowed();
+      void deps
+        .sendIngest({
+          gameVersion: payload.gameVersion,
+          league: payload.league,
+          account,
+          entries: ok && allowed ? payload.data : [],
+          status: payload.status,
+          headers: payload.headers,
+        })
+        .then((outcome) => {
+          if (!outcome.ok) console.warn('[MarketAnalytics] 售出紀錄未封存:', outcome.reason);
+          else if (ok && allowed && isTradeHistoryReadable(payload.data)) deps.onCaptured();
+          return showStrip(payload.league, account);
+        })
+        .catch((error: unknown) => console.warn('[MarketAnalytics] 無法送出售出紀錄:', error));
+    }),
+  );
+
+  onRelease(
+    deps.onDescribe(() => {
+      const league =
+        getTradeLeague(deps.location.pathname, deps.location.hostname) ?? lastHistoryLeague;
       return {
-        status: response.status,
-        payload,
-        headers: {
-          account: response.headers.get('x-rate-limit-account'),
-          accountState: response.headers.get('x-rate-limit-account-state'),
-          retryAfter: response.headers.get('retry-after'),
-        },
-        account,
+        gameVersion: deps.version,
+        ...(league ? { league } : {}),
+        account: readLoggedInAccount(deps.doc),
       };
-    } catch (error) {
-      // status 0 讓 Background 視為這次輪詢失敗，下個週期再試
-      console.warn('[MarketAnalytics] 無法讀取交易紀錄:', error);
-      return { status: 0, payload: undefined, headers: emptyHeaders(), account };
-    }
-  });
+    }),
+  );
 
-  const stopRelayLeagues = deps.onRelayLeagues(async (request) => {
-    if (request.gameVersion !== deps.version) return [];
-    try {
-      return await fetchTradeLeagues(deps.version, deps.fetchClient, {
-        hostname: deps.location.hostname,
-      });
-    } catch (error) {
-      console.warn('[MarketAnalytics] 無法讀取聯盟清單:', error);
-      return [];
-    }
-  });
+  onRelease(
+    deps.onRelay(async (request) => {
+      const account = readLoggedInAccount(deps.doc);
+      if (request.gameVersion !== deps.version) {
+        return { status: 0, payload: undefined, headers: emptyHeaders(), account };
+      }
+      try {
+        const response = await deps.fetchClient(
+          buildTradeHistoryUrl(deps.location.origin, deps.version, request.league),
+          { credentials: 'include', headers: { Accept: 'application/json' } },
+        );
+        let payload: unknown;
+        try {
+          payload = await response.json();
+        } catch {
+          payload = undefined;
+        }
+        return {
+          status: response.status,
+          payload,
+          headers: {
+            account: response.headers.get('x-rate-limit-account'),
+            accountState: response.headers.get('x-rate-limit-account-state'),
+            retryAfter: response.headers.get('retry-after'),
+          },
+          account,
+        };
+      } catch (error) {
+        // status 0 讓 Background 視為這次輪詢失敗，下個週期再試
+        console.warn('[MarketAnalytics] 無法讀取交易紀錄:', error);
+        return { status: 0, payload: undefined, headers: emptyHeaders(), account };
+      }
+    }),
+  );
 
-  const stopLocaleWatch = watch(getActiveDisplayLocalePreferenceRef(), () => {
-    if (!deps.isLocaleAllowed()) {
-      strip?.destroy();
-      strip = undefined;
-      return;
-    }
-    if (!lastHistoryLeague) return;
-    void Promise.resolve(showStrip(lastHistoryLeague, readLoggedInAccount(deps.doc))).catch(
-      (error: unknown) => console.warn('[MarketAnalytics] 更新封存狀態列失敗:', error),
-    );
-  });
+  onRelease(
+    deps.onRelayLeagues(async (request) => {
+      if (request.gameVersion !== deps.version) return [];
+      try {
+        return await fetchTradeLeagues(deps.version, deps.fetchClient, {
+          hostname: deps.location.hostname,
+        });
+      } catch (error) {
+        console.warn('[MarketAnalytics] 無法讀取聯盟清單:', error);
+        return [];
+      }
+    }),
+  );
 
-  return () => {
-    stopHistory();
-    stopRequests();
-    stopDescribe();
-    stopRelay();
-    stopRelayLeagues();
-    stopLocaleWatch();
-    strip?.destroy();
-  };
+  onRelease(
+    watch(getActiveDisplayLocalePreferenceRef(), () => {
+      if (!deps.isLocaleAllowed()) {
+        strip?.destroy();
+        strip = undefined;
+        return;
+      }
+      if (!lastHistoryLeague) return;
+      void Promise.resolve(showStrip(lastHistoryLeague, readLoggedInAccount(deps.doc))).catch(
+        (error: unknown) => console.warn('[MarketAnalytics] 更新封存狀態列失敗:', error),
+      );
+    }),
+  );
 }
 
 function observeResourceUrls(listener: (url: string) => void): () => void {

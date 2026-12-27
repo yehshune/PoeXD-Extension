@@ -153,17 +153,18 @@ export function createPageFeatures(input: PageFeaturesInput): readonly PageFeatu
       statusId: 'result-similar',
       isActive: () => true,
       install({ pageRole, onRelease }) {
-        const similar = installSimilarSearch({
-          ctx,
-          version,
-          pageRole,
-          pipeline: input.resultPipeline,
-          cache: input.resultCache,
-          preferences,
-          getLeague: input.getLeague,
-        });
-        onRelease(similar.dispose);
-        return similar.syncPreferences;
+        return installSimilarSearch(
+          {
+            ctx,
+            version,
+            pageRole,
+            pipeline: input.resultPipeline,
+            cache: input.resultCache,
+            preferences,
+            getLeague: input.getLeague,
+          },
+          onRelease,
+        );
       },
     },
     {
@@ -172,11 +173,9 @@ export function createPageFeatures(input: PageFeaturesInput): readonly PageFeatu
       statusId: 'sale-capture',
       isActive: ({ preferences: { sidebarModuleMarketAnalytics } }) => sidebarModuleMarketAnalytics,
       install({ onRelease }) {
-        onRelease(
-          installSaleHistoryCapture({
-            version,
-            onCaptured: () => health.reportWorking(null, ['sale-capture']),
-          }),
+        installSaleHistoryCapture(
+          { version, onCaptured: () => health.reportWorking(null, ['sale-capture']) },
+          onRelease,
         );
       },
     },

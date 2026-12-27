@@ -265,8 +265,11 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): TwoColumnHi
     renderWhenReady();
   };
 
+  // 最先訂閱：儲存空間可能拋錯，這時還沒有其他監聽要清理
+  const stopStore = store.subscribe(applyState);
   doc.addEventListener('visibilitychange', countSearchWhenSeen);
   const cleanups = [
+    stopStore,
     () => doc.removeEventListener('visibilitychange', countSearchWhenSeen),
     listenPoeEvent('poexd-fetch-response', () => {
       // 官方可能重畫結果標題而連提示一起移除，這時要補回來
@@ -288,7 +291,6 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): TwoColumnHi
       clearTimeout(retryTimer);
       findHint()?.remove();
     }),
-    store.subscribe(applyState),
   ];
   void store
     .read()

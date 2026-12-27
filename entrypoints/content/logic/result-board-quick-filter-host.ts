@@ -56,7 +56,6 @@ export {
 
 export interface ResultBoardQuickFilterHost {
   syncAppearance(appearance: OverlayAppearance): void;
-  close(): void;
   dispose(): void;
 }
 
@@ -360,7 +359,6 @@ export function mountResultBoardQuickFilterHost(
       appearance = { ...appearance, ...next };
       applyAppearance();
     },
-    close,
     dispose() {
       disposed = true;
       close();

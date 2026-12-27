@@ -4,6 +4,7 @@ import type { ActiveFiltersBarController } from '@/entrypoints/content/logic/act
 import { FILTER_SHORTCUT_HOST_TAG } from '@/entrypoints/content/logic/filter-shortcut-host';
 import { createPageFeatureLifecycle } from '@/entrypoints/content/logic/page-feature-lifecycle';
 import { createPageFeatures } from '@/entrypoints/content/logic/page-features';
+import { SIMILAR_PANEL_HOST_TAG } from '@/entrypoints/content/logic/similar-search-panel-host';
 import { RESULT_BOARD_QUICK_FILTER_HOST_TAG } from '@/entrypoints/content/logic/result-board-quick-filter-host';
 import { getResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
 import { TWO_COLUMN_HIDE_HEADER_ATTR } from '@/entrypoints/content/logic/two-column-layout';
@@ -19,6 +20,8 @@ const activeFiltersBar = {
   setInlineToggleHidden: () => {},
 } as unknown as ActiveFiltersBarController;
 
+const setSimilarSearchOpener = vi.fn();
+
 function setup(initial: Partial<Preferences> = {}) {
   const health = createPageFeatureHealth();
   const preferences = createFakePreferencesModule(initial);
@@ -28,7 +31,7 @@ function setup(initial: Partial<Preferences> = {}) {
     preferences: preferences.module,
     health,
     activeFiltersBar,
-    resultPipeline: { setSimilarSearchOpener: () => {}, setSimilarMarksView: () => {} },
+    resultPipeline: { setSimilarSearchOpener, setSimilarMarksView: () => {} },
     resultCache: new TradeResultCache(),
     getLeague: () => 'Standard',
   });
@@ -163,6 +166,27 @@ describe('頁內功能清單', () => {
     page.dispose();
     expect([board.isEnabled(), panels()]).toEqual([false, 0]);
     expect(page.health.read()).toEqual([]);
+  });
+
+  it('找相似安裝到一半失敗時不留下面板，並回報暫停', async () => {
+    const panels = () => document.querySelectorAll(SIMILAR_PANEL_HOST_TAG).length;
+    const working = run('similar-search', {});
+    await vi.waitFor(() => expect(panels()).toBe(1));
+    working.dispose();
+    expect(panels()).toBe(0);
+
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    setSimilarSearchOpener.mockImplementationOnce(() => {
+      throw new Error('pipeline unavailable');
+    });
+    const broken = run('similar-search', {});
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(panels()).toBe(0);
+    expect(broken.health.read()).toEqual([
+      expect.objectContaining({ feature: 'result-similar', reason: 'error' }),
+    ]);
+    broken.dispose();
+    consoleError.mockRestore();
   });
 
   it('輸入輔助裝好後回報正常，並登記清理', () => {
