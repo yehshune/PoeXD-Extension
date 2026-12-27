@@ -34,6 +34,7 @@ import {
   type DevBrowserConnection,
 } from './trade-page.ts';
 import { parseTradeUrl, resolveOpenTarget } from './trade-url.ts';
+import { probeWheel } from './wheel-probe.ts';
 import {
   buildBookmarkExport,
   matchNinjaMods,
@@ -79,6 +80,8 @@ const HELP = `用法：pnpm poe <command> [參數] [--tab N]
   act filters show|hide     展開／收合篩選區
   act layout ${LAYOUTS.join('|')}
   act clear                 按官方「清除」
+  wheel <selector> [--value 50] [--delta 120]
+                            聚焦數值欄位後以真實滾輪捲動，印出前後的數值、焦點與捲動位置；結束後還原欄位
   perf-drag <from> <to> [--steps 40] [--commit] [--profile out.cpuprofile] [--trace]
                             [--hold ms] [--shot out.png] [--to-at x,y]
                             以真實滑鼠拖曳 from 到 to 並量測影格（selector 穿透 open shadow DOM）；
@@ -250,6 +253,18 @@ async function perfDrag(page: Page, args: CliArgs): Promise<void> {
   );
 }
 
+async function wheel(page: Page, args: CliArgs): Promise<void> {
+  const selector = args.positionals[0];
+  if (!selector) throw new Error('用法：pnpm poe wheel <selector> [--value 50] [--delta 120]');
+  print(
+    await probeWheel(page, {
+      selector,
+      value: flagString(args, 'value') ?? '50',
+      delta: flagInt(args, 'delta') ?? 120,
+    }),
+  );
+}
+
 async function act(page: Page, args: CliArgs): Promise<void> {
   const [name, value] = args.positionals;
   const actions: Record<string, () => Promise<ActionResult>> = {
@@ -361,7 +376,7 @@ async function ninjaGear({ browser }: DevBrowserConnection, args: CliArgs): Prom
 }
 
 /** 依賴版面尺寸的指令：視窗太小時暫時模擬桌面尺寸 */
-const VIEWPORT_COMMANDS = new Set(['shot', 'act', 'eval', 'net', 'perf-drag']);
+const VIEWPORT_COMMANDS = new Set(['shot', 'act', 'eval', 'net', 'perf-drag', 'wheel']);
 
 const PAGE_COMMANDS: Record<string, (page: Page, args: CliArgs) => Promise<void>> = {
   reload,
@@ -371,6 +386,7 @@ const PAGE_COMMANDS: Record<string, (page: Page, args: CliArgs) => Promise<void>
   shot,
   act,
   'perf-drag': perfDrag,
+  wheel,
 };
 
 async function main(): Promise<void> {
