@@ -67,21 +67,18 @@ export const PAGE_FEATURE_DEFINITIONS = definePageFeatures({
     evidence: FILTER_FORM_SELECTOR,
   },
   'filter-shortcuts': {
-    labelKey: 'pageHealth.feature.filterShortcuts',
     group: 'filters',
     pages: FILTER_PAGES,
     evidence: 'poexd-filter-shortcut-bar',
     switchId: 'enable-filter-shortcuts',
   },
   'filter-affix-button': {
-    labelKey: 'pageHealth.feature.filterAffixButton',
     group: 'filters',
     pages: FILTER_PAGES,
     evidence: `${STAT_FILTER_GROUP_SELECTOR} .poexd-affix-table-btn`,
     switchId: 'enable-affix-selector',
   },
   'filter-tier': {
-    labelKey: 'pageHealth.feature.filterTier',
     group: 'filters',
     pages: FILTER_PAGES,
     evidence: '.poexd-tier-trigger-slot',
@@ -129,7 +126,6 @@ export const PAGE_FEATURE_DEFINITIONS = definePageFeatures({
     hint: 'featureStatus.hint.search',
   },
   'result-price': {
-    labelKey: 'pageHealth.feature.resultPrice',
     group: 'results',
     pages: SEARCH_RESULT_PAGES,
     evidence: `${inResultRow('.poexd-price-comparison')}, ${inResultRow('[data-poexd-price-breakdown]')}`,
@@ -144,7 +140,6 @@ export const PAGE_FEATURE_DEFINITIONS = definePageFeatures({
     hint: 'featureStatus.hint.search',
   },
   'result-quick-filter': {
-    labelKey: 'pageHealth.feature.resultQuickFilter',
     group: 'results',
     pages: SEARCH_RESULT_PAGES,
     evidence: '.poexd-board-quick-filters',
@@ -152,7 +147,6 @@ export const PAGE_FEATURE_DEFINITIONS = definePageFeatures({
     hint: 'featureStatus.hint.search',
   },
   'result-mod-quick-filter': {
-    labelKey: 'pageHealth.feature.resultModQuickFilter',
     group: 'results',
     pages: SEARCH_RESULT_PAGES,
     evidence: inResultRow('.poexd-result-mod-host'),
@@ -169,7 +163,6 @@ export const PAGE_FEATURE_DEFINITIONS = definePageFeatures({
     hint: 'featureStatus.hint.search',
   },
   'result-mod-highlight': {
-    labelKey: 'pageHealth.feature.resultModHighlight',
     group: 'results',
     pages: ALL_RESULT_PAGES,
     evidence: inResultRow('.poexd-filter-mod-highlight'),
@@ -177,7 +170,6 @@ export const PAGE_FEATURE_DEFINITIONS = definePageFeatures({
     hint: 'featureStatus.hint.matchedMod',
   },
   'result-pob-copy': {
-    labelKey: 'pageHealth.feature.resultPobCopy',
     group: 'results',
     pages: ALL_RESULT_PAGES,
     evidence: inResultRow('.poexd-pob-copy-btn'),
@@ -185,7 +177,6 @@ export const PAGE_FEATURE_DEFINITIONS = definePageFeatures({
     hint: 'featureStatus.hint.search',
   },
   'result-links': {
-    labelKey: 'pageHealth.feature.resultLinks',
     group: 'results',
     pages: ALL_RESULT_PAGES,
     evidence: inResultRow('.poexd-result-links'),
@@ -201,7 +192,6 @@ export const PAGE_FEATURE_DEFINITIONS = definePageFeatures({
     hint: 'featureStatus.hint.search',
   },
   'result-similar': {
-    labelKey: 'pageHealth.feature.resultSimilar',
     group: 'results',
     pages: ALL_RESULT_PAGES,
     evidence: inResultRow('.poexd-similar-btn'),
@@ -215,7 +205,6 @@ export const PAGE_FEATURE_DEFINITIONS = definePageFeatures({
     evidence: PAGE_FRAME_SELECTOR,
   },
   'two-column': {
-    labelKey: 'pageHealth.feature.twoColumn',
     group: 'layout',
     pages: ['search', 'live', 'exchange'],
     evidence: 'html[data-poexd-two-column="active"]',

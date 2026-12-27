@@ -117,6 +117,23 @@ describe('登記表', () => {
     }
   });
 
+  it('與開關指同一件事的功能，使用開關的名稱', () => {
+    const ownName = Object.entries(PAGE_FEATURE_DEFINITIONS).filter(
+      ([, { switchId, labelKey }]) => switchId && labelKey,
+    );
+    // 只代表開關的一部分，或比開關涵蓋更多
+    expect(ownName.map(([id]) => id)).toEqual([
+      'stat-group-button',
+      'send-to-console',
+      'result-mod-display',
+      'result-pin',
+      'input-helpers',
+      'search-record',
+      'sale-capture',
+    ]);
+    expect(statusOf('result-quick-filter').labelKey).toBe('settings.resultQuickFilter.label');
+  });
+
   it.each<[PageFeatureId, string]>([
     ['filter-shortcuts', FILTER_SHORTCUT_HOST_TAG],
     ['filter-active-bar', ACTIVE_FILTERS_BAR_CLASS],
