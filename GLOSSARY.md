@@ -219,12 +219,16 @@ _Avoid_: Watchlist, Price Alert, Price Tracker, Live Search
 One point-in-time market measurement produced by sampling a **Price Watch** sorted by ascending price (fetching the top 10 listings by default, user-configurable), recording per-currency summary statistics (`total`, sample count, `min`, `p25`, `median`) rather than archiving raw listing items. See ADR-0026.
 _Avoid_: Price Point, Quote, Market Price
 
+**Page Feature (頁內功能)**:
+One capability PoeXD adds to the official Trade page that can fail on its own without affecting the others or the Sidebar. Every Page Feature is isolated this way, including those whose failure is not worth telling the user about.
+_Avoid_: Enhancement, injected control, module (that is a Sidebar module)
+
 **Feature Guide (User-facing: 功能說明)**:
 The searchable list behind the "?" tab: what each feature is for, how to use it, its on/off switch, and where it is on the official page. It owns the usage text; the settings page shows the same purpose line and adds only the effects or limits of turning a feature off.
 _Avoid_: Tour, tutorial, page guide, tools pane
 
 **Feature Status (User-facing: 功能狀態)**:
-What the user can currently expect from each on-page feature, and from the data those features depend on, in the current tab. It is read from what has already happened on the page; checking it never sends a request. Each feature is in exactly one state:
+What the user can currently expect from each Page Feature that is shown to them, and from the data those features depend on, in the current tab. It is read from what has already happened on the page; checking it never sends a request. Each feature is in exactly one state:
 
 - **Working (正常)**: it has actually run successfully on this page. The absence of an error is not enough.
 - **Turned off (已關閉)**: the user disabled it in settings.
