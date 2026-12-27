@@ -487,6 +487,7 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
         },
         onDescribe: () => () => {},
         onRelay: () => () => {},
+        onRelayCaptured: () => () => {},
         onRelayLeagues: () => () => {},
         observeHistoryRequests: () => () => {},
         createStrip: () => strip,
@@ -551,6 +552,7 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
         listenHistory: () => () => {},
         onDescribe: () => () => {},
         onRelay: () => () => {},
+        onRelayCaptured: () => () => {},
         onRelayLeagues: () => () => {},
         observeHistoryRequests: (listener) => {
           requestListener = listener;

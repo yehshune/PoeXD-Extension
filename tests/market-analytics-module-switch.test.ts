@@ -9,6 +9,7 @@ import {
   type PreferencesLoadOutcome,
 } from '@/utils/preferences';
 import type { PoeVersion } from '@/utils/trade-context';
+import { tradeTab } from './helpers/sale-ledger-fixtures';
 
 function createLoader(stored: Record<string, unknown> = {}) {
   const storage = createInMemoryPreferencesStorage(stored);
@@ -54,6 +55,20 @@ describe('isMarketAnalyticsModuleEnabled', () => {
 });
 
 describe('createChromeTradeTabRelay', () => {
+  it('confirms captured sales to the tab that relayed them, even if that tab is gone', async () => {
+    const sendMessage = vi.fn(async () => {
+      throw new Error('Could not establish connection');
+    });
+    const relay = createChromeTradeTabRelay({ sendMessage } as any);
+    relay.notifyCaptured(tradeTab({ tabId: 7 }));
+    await Promise.resolve();
+    expect(sendMessage).toHaveBeenCalledWith(
+      'marketAnalytics:captured',
+      { gameVersion: 'poe1' },
+      7,
+    );
+  });
+
   it('skips trade tabs whose game version has the module off without asking them', async () => {
     vi.stubGlobal('chrome', {
       tabs: {

@@ -53,6 +53,8 @@ export interface FakeRelay {
   tabs: RelayTab[];
   responses: RelayHistoryResponse[];
   calls: Array<{ tabId: number; league: string }>;
+  /** 收到「已寫入帳本」通知的分頁 */
+  captured: number[];
   leagues?: Record<string, TradeLeague[]>;
   leagueCalls: Array<{
     tabId: number;
@@ -78,6 +80,7 @@ export function setupLedger(options: LedgerSetupOptions = {}) {
     tabs: options.tabs ?? [],
     responses: [],
     calls: [],
+    captured: [],
     leagues: options.leagues,
     leagueCalls: [],
   };
@@ -108,6 +111,7 @@ export function setupLedger(options: LedgerSetupOptions = {}) {
         if (relay.leagues && key in relay.leagues) return relay.leagues[key];
         return tab.league ? [{ id: tab.league, text: tab.league }] : [];
       },
+      notifyCaptured: (tab) => void relay.captured.push(tab.tabId),
     },
     rates: {
       fetchLive: async (key) => {

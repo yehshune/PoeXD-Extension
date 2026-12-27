@@ -24,6 +24,7 @@ function capture(overrides: Record<string, unknown> = {}, isInstallDeferred = fa
     gameVersion: 'poe1' | 'poe2';
     league: string;
   }) => Promise<unknown> = async () => undefined;
+  let relayCaptured: (notice: { gameVersion: 'poe1' | 'poe2' }) => void = () => {};
   let relayLeagues: (request: { gameVersion: 'poe1' | 'poe2' }) => Promise<unknown> = async () =>
     undefined;
   const sendIngest = vi.fn(async () => ({
@@ -70,6 +71,10 @@ function capture(overrides: Record<string, unknown> = {}, isInstallDeferred = fa
           relay = handler;
           return () => {};
         },
+        onRelayCaptured: (handler) => {
+          relayCaptured = handler;
+          return () => {};
+        },
         onRelayLeagues: (handler) => {
           relayLeagues = handler;
           return () => {};
@@ -95,6 +100,7 @@ function capture(overrides: Record<string, unknown> = {}, isInstallDeferred = fa
     request: (url: string) => requestListener(url),
     describe: () => describe(),
     relay: (r: Parameters<typeof relay>[0]) => relay(r),
+    confirmRelay: (gameVersion: 'poe1' | 'poe2') => relayCaptured({ gameVersion }),
     relayLeagues: (r: Parameters<typeof relayLeagues>[0]) => relayLeagues(r),
   };
 }
@@ -192,6 +198,17 @@ describe('Sale history capture on the official Trade page', () => {
     await emit(200, { sales: [] });
     expect(onCaptured).not.toHaveBeenCalled();
     await emit(200);
+    expect(onCaptured).toHaveBeenCalledTimes(1);
+    page.stop();
+  });
+
+  it('替 Background 代送的售出紀錄，等寫入帳本後才算擷取成功', async () => {
+    const onCaptured = vi.fn();
+    const page = capture({ onCaptured });
+    await page.relay({ gameVersion: 'poe1', league: 'Keepers' });
+    page.confirmRelay('poe2');
+    expect(onCaptured).not.toHaveBeenCalled();
+    page.confirmRelay('poe1');
     expect(onCaptured).toHaveBeenCalledTimes(1);
     page.stop();
   });

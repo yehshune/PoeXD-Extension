@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SALE_LEAGUE_CACHE_MS, UNIDENTIFIED_ACCOUNT } from '@/utils/market-analytics';
 import {
   createChromeSaleLeagueCacheStore,
@@ -168,6 +168,28 @@ describe('SaleLedgerCoordinator polling', () => {
     expect(relay.calls).toHaveLength(2);
     expect(await coordinator.listRecords(partition)).toHaveLength(2);
     expect((await coordinator.getStatus(partition)).lastSyncAt).toBe(clock.now);
+  });
+
+  it('tells the relaying tab only after its sales are in the ledger', async () => {
+    const { coordinator, relay, store, clock } = setupLedger({ tabs: [tradeTab({ tabId: 7 })] });
+    const poll = async (response: ReturnType<typeof historyResponse>) => {
+      relay.responses.push(response);
+      clock.now += HOUR;
+      return coordinator.tick();
+    };
+
+    await poll(historyResponse([], { status: 500 }));
+    // 官方格式改變：有紀錄卻一筆都讀不出來
+    await poll(historyResponse([{ id: 'new-format' }]));
+    const insert = vi.spyOn(store, 'insertRecords').mockRejectedValueOnce(new Error('disk full'));
+    await expect(poll(historyResponse([saleEntry('a')]))).rejects.toThrow('disk full');
+    insert.mockRestore();
+    expect(relay.captured).toEqual([]);
+
+    await poll(historyResponse([saleEntry('a')]));
+    // 沒有新售出也算同步成功
+    await poll(historyResponse([saleEntry('a')]));
+    expect(relay.captured).toEqual([7, 7]);
   });
 
   it('polls each game version and realm separately but skips tabs without a logged-in account', async () => {
