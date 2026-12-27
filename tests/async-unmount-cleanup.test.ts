@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, nextTick, type App } from 'vue';
+import { createApp, defineComponent, h, nextTick, type App } from 'vue';
 import { DEFAULT_PREFERENCES } from '@/utils/preferences-contract';
 
 const mockState = vi.hoisted(() => ({
@@ -67,6 +67,17 @@ vi.mock('@/utils/bookmark-messaging', () => ({
   }),
 }));
 
+// 在檔案開頭載入：元件載入較慢，不能算進單一測試的時間上限
+import SystemInfoSections from '@/components/sidebar/settings/SystemInfoSections.vue';
+import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
+import SettingsPane from '@/components/sidebar/SettingsPane.vue';
+import LiveSearchConsoleSettingsPane from '@/components/sidebar/LiveSearchConsoleSettingsPane.vue';
+import LiveSearchPrimaryPane from '@/components/sidebar/LiveSearchPrimaryPane.vue';
+import PopupApp from '@/entrypoints/popup/App.vue';
+import { useBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace/useBookmarkWorkspace';
+import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
+import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason?: unknown) => void;
@@ -122,9 +133,6 @@ describe('Async onMounted unmount guards (#60)', () => {
     const pendingEconomy = deferred<any>();
     mockState.sendMessageImpl = () => pendingEconomy.promise;
 
-    const SystemInfoSections = (
-      await import('@/components/sidebar/settings/SystemInfoSections.vue')
-    ).default;
     activeApp = createApp(SystemInfoSections);
     activeApp.mount(container);
     await nextTick();
@@ -150,12 +158,6 @@ describe('Async onMounted unmount guards (#60)', () => {
 
   it('useBookmarkWorkspace catches rejected workspace.start() without unhandled rejection', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { useBookmarkWorkspace } =
-      await import('@/components/sidebar/bookmark-workspace/useBookmarkWorkspace');
-    const { createFakeBookmarkWorkspaceHost } =
-      await import('@/components/sidebar/bookmark-workspace/fake-host');
-    const { createFakeBookmarkModel } = await import('./helpers/fake-bookmark-model');
-    const { defineComponent, h } = await import('vue');
 
     const TestComp = defineComponent({
       setup() {
@@ -188,7 +190,6 @@ describe('Async onMounted unmount guards (#60)', () => {
     const subscribeSpy = vi.fn(() => vi.fn());
     mockState.getPreferencesImpl = () => pendingPrefs.promise;
 
-    const BookmarkPane = (await import('@/components/sidebar/BookmarkPane.vue')).default;
     activeApp = createApp(BookmarkPane);
     activeApp.mount(container);
     await nextTick();
@@ -215,7 +216,6 @@ describe('Async onMounted unmount guards (#60)', () => {
       .spyOn(HTMLElement.prototype, 'scrollIntoView')
       .mockImplementation(() => {});
 
-    const SettingsPane = (await import('@/components/sidebar/SettingsPane.vue')).default;
     activeApp = createApp(SettingsPane, {
       focusRequest: { section: 'general', seq: 1 },
     });
@@ -235,7 +235,6 @@ describe('Async onMounted unmount guards (#60)', () => {
     const subscribeSpy = vi.fn(() => vi.fn());
     mockState.getPreferencesImpl = () => pendingPrefs.promise;
 
-    const SettingsPane = (await import('@/components/sidebar/SettingsPane.vue')).default;
     activeApp = createApp(SettingsPane);
     activeApp.mount(container);
     await nextTick();
@@ -265,9 +264,6 @@ describe('Async onMounted unmount guards (#60)', () => {
     const winAddSpy = vi.spyOn(window, 'addEventListener');
     const winRemoveSpy = vi.spyOn(window, 'removeEventListener');
 
-    const LiveSearchConsoleSettingsPane = (
-      await import('@/components/sidebar/LiveSearchConsoleSettingsPane.vue')
-    ).default;
     activeApp = createApp(LiveSearchConsoleSettingsPane);
     activeApp.mount(container);
     await nextTick();
@@ -300,8 +296,6 @@ describe('Async onMounted unmount guards (#60)', () => {
     const subscribeSpy = vi.fn(() => vi.fn());
     mockState.getPreferencesImpl = () => pendingPrefs.promise;
 
-    const LiveSearchPrimaryPane = (await import('@/components/sidebar/LiveSearchPrimaryPane.vue'))
-      .default;
     activeApp = createApp(LiveSearchPrimaryPane);
     activeApp.mount(container);
     await nextTick();
@@ -328,7 +322,6 @@ describe('Async onMounted unmount guards (#60)', () => {
     const subscribeSpy = vi.fn(() => vi.fn());
     mockState.getPreferencesImpl = () => pendingPrefs.promise;
 
-    const PopupApp = (await import('@/entrypoints/popup/App.vue')).default;
     activeApp = createApp(PopupApp);
     activeApp.mount(container);
     await nextTick();
@@ -376,7 +369,6 @@ describe('Async onMounted unmount guards (#60)', () => {
       },
     });
 
-    const SettingsPane = (await import('@/components/sidebar/SettingsPane.vue')).default;
     activeApp = createApp(SettingsPane);
     activeApp.mount(container);
     await nextTick();
