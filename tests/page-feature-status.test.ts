@@ -19,6 +19,7 @@ import {
   PAGE_FEATURE_DEFINITIONS,
   findWorkingFeatures,
   formatFeatureDiagnostics,
+  pageFeatureForSwitch,
   resolvePageDataStatuses,
   resolvePageFeatureStatuses,
   type PageDataStatusInput,
@@ -110,6 +111,12 @@ describe('售出擷取', () => {
 });
 
 describe('登記表', () => {
+  it('一個開關最多對應一項頁內功能，功能說明才找得到唯一的狀態', () => {
+    for (const [feature, { switchId }] of Object.entries(PAGE_FEATURE_DEFINITIONS)) {
+      if (switchId) expect(pageFeatureForSwitch(switchId), feature).toBe(feature);
+    }
+  });
+
   it.each<[PageFeatureId, string]>([
     ['filter-shortcuts', FILTER_SHORTCUT_HOST_TAG],
     ['filter-active-bar', ACTIVE_FILTERS_BAR_CLASS],

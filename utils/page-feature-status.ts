@@ -260,6 +260,17 @@ const labelKeyOf = (definition: PageFeatureDefinition): I18nKey =>
     ? definition.labelKey
     : (definition.labelKey ?? getFeatureSwitch(definition.switchId).labelKey);
 
+const FEATURE_BY_SWITCH: ReadonlyMap<FeatureSwitchId, PageFeatureId> = new Map(
+  PAGE_FEATURE_IDS.flatMap((id) => {
+    const { switchId } = PAGE_FEATURE_DEFINITIONS[id];
+    return switchId ? [[switchId, id] as const] : [];
+  }),
+);
+
+/** 這個開關控制的頁內功能；有些開關不控制任何頁內功能 */
+export const pageFeatureForSwitch = (switchId: FeatureSwitchId): PageFeatureId | undefined =>
+  FEATURE_BY_SWITCH.get(switchId);
+
 /** 使用者是否關掉了這項功能；沒有開關或還沒讀到偏好（null）時都不算 */
 export function isPageFeatureOff(
   id: PageFeatureId,

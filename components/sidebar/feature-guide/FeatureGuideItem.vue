@@ -154,29 +154,28 @@ const pointOnPage = () => {
         >
           {{ t('featureStatus.open') }}
         </Button>
-        <template v-else-if="enabled">
-          <Button
-            v-if="guide.pointTarget && !isNotApplicable"
-            type="button"
-            variant="outline"
-            size="sm"
-            data-guide-action="point"
-            @click="pointOnPage"
-          >
-            <Crosshair aria-hidden="true" />
-            {{ t('pageGuide.point.action') }}
-          </Button>
-          <Button
-            v-if="guide.opens"
-            type="button"
-            variant="outline"
-            size="sm"
-            data-guide-action="open"
-            @click="emit('openDestination', guide.opens)"
-          >
-            {{ t('guide.action.open') }}
-          </Button>
-        </template>
+        <Button
+          v-if="enabled && guide.pointTarget && !isPaused && !isNotApplicable"
+          type="button"
+          variant="outline"
+          size="sm"
+          data-guide-action="point"
+          @click="pointOnPage"
+        >
+          <Crosshair aria-hidden="true" />
+          {{ t('pageGuide.point.action') }}
+        </Button>
+        <!-- 側邊欄分頁與擴充頁面不依賴頁內功能，暫停時照樣能打開 -->
+        <Button
+          v-if="enabled && guide.opens"
+          type="button"
+          variant="outline"
+          size="sm"
+          data-guide-action="open"
+          @click="emit('openDestination', guide.opens)"
+        >
+          {{ t('guide.action.open') }}
+        </Button>
         <Button
           v-if="guide.hasMoreSettings && (enabled || isPaused)"
           type="button"

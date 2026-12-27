@@ -72,8 +72,8 @@ export interface FeatureGuide {
   readonly switchId: FeatureSwitchId;
   /** 設定頁除了開關還有其他選項時，才顯示「更多設定」 */
   readonly hasMoreSettings?: true;
-  /** 對應的頁內功能，用來顯示暫停或尚未出現的原因 */
-  readonly feature?: PageFeatureId;
+  /** 開關不同、但依附在這項頁內功能上：它暫停時一起標示暫停，其他狀態不顯示 */
+  readonly pausedWith?: PageFeatureId;
   readonly pointTarget?: PageGuideTargetId;
   readonly opens?: FeatureGuideDestination;
 }
@@ -98,7 +98,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { textKey: 'guide.affixSelector.step3' },
     ],
     switchId: 'enable-affix-selector',
-    feature: 'filter-affix-button',
     pointTarget: 'affix-selector',
   },
   {
@@ -127,7 +126,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
     ],
     switchId: 'enable-tier-helper',
-    feature: 'filter-tier',
     pointTarget: 'tier-trigger',
   },
   {
@@ -146,7 +144,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { textKey: 'guide.filterShortcuts.step2', example: [{ kind: 'button', icon: Pencil }] },
     ],
     switchId: 'enable-filter-shortcuts',
-    feature: 'filter-shortcuts',
     pointTarget: 'filter-shortcut-bar',
   },
   {
@@ -157,6 +154,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     steps: [{ textKey: 'guide.smartSearch.step1' }],
     keywordKeys: ['settings.smartSearch.keywords'],
     switchId: 'enable-smart-search',
+    pausedWith: 'input-helpers',
     pointTarget: 'search-input',
   },
   {
@@ -176,7 +174,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { textKey: 'guide.modQuickFilter.step2' },
     ],
     switchId: 'enable-result-mod-quick-filter',
-    feature: 'result-mod-quick-filter',
     pointTarget: 'result-mod',
   },
   {
@@ -210,7 +207,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     ],
     keywordKeys: ['settings.resultQuickFilter.keywords'],
     switchId: 'enable-result-quick-filter',
-    feature: 'result-quick-filter',
     pointTarget: 'result-quick-filter',
   },
   {
@@ -229,7 +225,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { textKey: 'guide.similarSearch.step2', button: { textKey: 'similarSearch.start' } },
     ],
     switchId: 'enable-result-similar-search',
-    feature: 'result-similar',
     pointTarget: 'result-similar-search',
   },
   {
@@ -250,7 +245,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     keywordKeys: ['guide.priceComparison.keywords'],
     switchId: 'enable-price-comparison',
     hasMoreSettings: true,
-    feature: 'result-price',
     pointTarget: 'result-price',
   },
   {
@@ -270,7 +264,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     ],
     switchId: 'enable-result-mod-highlight',
     hasMoreSettings: true,
-    feature: 'result-mod-highlight',
     pointTarget: 'result-mod-highlight',
   },
   {
@@ -295,7 +288,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
     ],
     switchId: 'enable-result-mod-ranges',
-    feature: 'result-mod-display',
     pointTarget: 'result-mod-ranges',
   },
   {
@@ -308,7 +300,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { textKey: 'guide.pobCopy.step2' },
     ],
     switchId: 'enable-result-pob-copy',
-    feature: 'result-pob-copy',
     pointTarget: 'result-pob-copy',
   },
   {
@@ -318,7 +309,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     summaryKey: 'guide.externalLinks.summary',
     steps: [{ textKey: 'guide.externalLinks.step1', button: { prefix: 'DB' } }],
     switchId: 'enable-result-external-links',
-    feature: 'result-links',
     pointTarget: 'result-external-links',
   },
   {
@@ -337,6 +327,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
     ],
     switchId: 'enable-item-normalizer',
+    pausedWith: 'result-ordering',
     pointTarget: 'result-normalizer',
   },
   {
@@ -357,7 +348,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     ],
     switchId: 'enable-two-column-layout',
     hasMoreSettings: true,
-    feature: 'two-column',
   },
   {
     id: 'auto-hide-header',
@@ -366,6 +356,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     summaryKey: 'guide.autoHideHeader.summary',
     steps: [{ textKey: 'guide.autoHideHeader.step1' }, { textKey: 'guide.autoHideHeader.step2' }],
     switchId: 'enable-auto-hide-official-header',
+    pausedWith: 'two-column',
   },
   {
     id: 'bookmark',
@@ -383,7 +374,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     summaryKey: 'guide.history.summary',
     steps: [{ textKey: 'guide.history.step1' }, { textKey: 'guide.history.step2' }],
     switchId: 'sidebar-module-history',
-    feature: 'search-record',
     opens: { kind: 'tab', tab: 'history' },
   },
   {
@@ -399,7 +389,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { textKey: 'guide.statGroupTemplate.step2' },
     ],
     switchId: 'sidebar-module-stat-group-template',
-    feature: 'stat-group-button',
     pointTarget: 'stat-group-template',
     opens: { kind: 'tab', tab: 'stat-group-template' },
   },
@@ -436,7 +425,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { textKey: 'guide.pinnedItems.step2' },
     ],
     switchId: 'sidebar-module-pinned-items',
-    feature: 'result-pin',
     pointTarget: 'result-pin',
     opens: { kind: 'tab', tab: 'pinned-items' },
   },
@@ -453,7 +441,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     ],
     keywordKeys: ['guide.liveSearch.keywords'],
     switchId: 'sidebar-module-live-search',
-    feature: 'send-to-console',
     pointTarget: 'send-to-console',
     opens: { kind: 'page', page: 'live-search' },
   },

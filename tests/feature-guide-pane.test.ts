@@ -281,6 +281,51 @@ describe('FeatureGuidePane', () => {
     expect(events.onOpenFeatureStatus).toHaveBeenCalledTimes(1);
   });
 
+  it('售出紀錄擷取暫停時，市集統計標示暫停，仍可打開', async () => {
+    await mountPane();
+    await open('market-analytics');
+    expect(inItem('market-analytics', '[data-guide-note]')?.textContent).toBe(
+      t('featureStatus.hint.openTradeHistory'),
+    );
+    pageFeatureHealth.setMissing([{ feature: 'sale-capture', detail: '.sale' }]);
+    await settle();
+    expect(inItem('market-analytics', '[data-guide-status="paused"]')).not.toBeNull();
+    inItem('market-analytics', '[data-guide-action="open"]')!.click();
+    expect(events.onOpenDestination).toHaveBeenCalledWith({
+      kind: 'page',
+      page: 'market-analytics',
+    });
+  });
+
+  it.each([
+    ['smart-search', 'input-helpers'],
+    ['item-normalizer', 'result-ordering'],
+    ['auto-hide-header', 'two-column'],
+  ] as const)('%s 依附的 %s 暫停時標示暫停，其他狀態不顯示提示', async (id, feature) => {
+    await mountPane(undefined, { enableAutoHideOfficialHeader: true, enableTwoColumnLayout: true });
+    await open(id);
+    expect(inItem(id, '[data-guide-status]')).toBeNull();
+    expect(inItem(id, '[data-guide-note]')).toBeNull();
+
+    pageFeatureHealth.setMissing([{ feature, detail: '.gone' }]);
+    await settle();
+    expect(inItem(id, '[data-guide-status="paused"]')).not.toBeNull();
+    expect(inItem(id, '[data-guide-action="status"]')).not.toBeNull();
+    expect(inItem(id, '[data-guide-action="point"]')).toBeNull();
+  });
+
+  it('釘選物品暫停時仍可打開分頁，但不能在頁面上指出；關閉後兩者都沒有', async () => {
+    await mountPane();
+    pageFeatureHealth.setMissing([{ feature: 'result-pin', detail: '.pin' }]);
+    await open('pinned-items');
+    expect(inItem('pinned-items', '[data-guide-action="open"]')).not.toBeNull();
+    expect(inItem('pinned-items', '[data-guide-action="point"]')).toBeNull();
+
+    inItem('pinned-items', '[data-guide-switch]')!.click();
+    await settle();
+    expect(inItem('pinned-items', '[data-guide-action="open"]')).toBeNull();
+  });
+
   it('還沒有搜尋結果時，說明何時才會出現', async () => {
     await mountPane();
     await open('pob-copy');

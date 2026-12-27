@@ -8,6 +8,7 @@ import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { getFeatureSwitch, type FeatureSwitch } from '@/utils/feature-switches';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
+import { pageFeatureForSwitch } from '@/utils/page-feature-status';
 import { getPreferences, type Preferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
 import { usePageFeatureStatus } from './composables/usePageFeatureStatus';
@@ -74,6 +75,12 @@ async function setEnabled({ switchId }: FeatureGuide, value: boolean) {
 // 只用頁內功能的狀態；匯率等資料狀態在系統設定的功能狀態
 const statuses = usePageFeatureStatus({ rates: 'empty', active: () => active });
 const statusById = computed(() => new Map(statuses.value.map((entry) => [entry.id, entry])));
+const statusOf = ({ switchId, pausedWith }: FeatureGuide) => {
+  const feature = pageFeatureForSwitch(switchId);
+  if (feature) return statusById.value.get(feature);
+  const host = pausedWith && statusById.value.get(pausedWith);
+  return host?.status === 'paused' ? host : undefined;
+};
 
 const query = shallowRef('');
 const expandedId = shallowRef<string | null>(null);
@@ -193,7 +200,7 @@ const sections = computed(() =>
           :enabled="isEnabled(guide)"
           :expanded="expandedId === guide.id"
           :ready="snapshot !== null"
-          :status="guide.feature ? statusById.get(guide.feature) : undefined"
+          :status="statusOf(guide)"
           @toggle-expanded="toggleExpanded(guide.id)"
           @update-enabled="setEnabled(guide, $event)"
           @open-setting="emit('open-setting', $event)"
