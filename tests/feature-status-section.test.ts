@@ -9,6 +9,7 @@ import { extensionMessaging } from '@/utils/extension-protocol';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import { pageFeatureHealth } from '@/utils/page-feature-health';
 import { DEFAULT_PREFERENCES } from '@/utils/preferences';
+import { ISSUES_PAGE_URL } from '@/utils/support-links';
 
 const preferences = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock('@/utils/preferences', async (importOriginal) => ({
@@ -85,6 +86,17 @@ describe('FeatureStatusSection', () => {
     $('[data-test="page-feature-health-copy"]')!.click();
     expect(writeText.mock.calls[0]![0]).toContain('- result-price: paused [missing] .price');
     expect(writeText.mock.calls[0]![0]).toContain('PoeXD 9.9.9');
+  });
+
+  it('回報問題是在新分頁開啟 GitHub Issues 的連結', async () => {
+    await mountSection();
+    $('[data-test="feature-status-toggle"]')!.click();
+    await nextTick();
+    const report = $('a[data-test="page-feature-health-report"]') as HTMLAnchorElement | null;
+    expect(report?.textContent).toContain('回報問題');
+    expect(report?.href).toBe(ISSUES_PAGE_URL);
+    expect(report?.target).toBe('_blank');
+    expect(report?.rel).toBe('noopener noreferrer');
   });
 
   it('擴充更新後舊頁面讀不到版本時，仍提示複製失敗', async () => {
