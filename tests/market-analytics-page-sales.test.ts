@@ -1,26 +1,19 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, type App } from 'vue';
+import type { App } from 'vue';
 
-const callMarketAnalytics = vi.fn();
-vi.mock('@/utils/market-analytics/client', () => ({
-  callMarketAnalytics: (...args: unknown[]) => callMarketAnalytics(...args),
-}));
-vi.mock('@/utils/extension-protocol', () => ({
-  extensionMessaging: { onMessage: () => () => {}, sendMessage: vi.fn() },
-}));
 vi.mock('@/utils/extension-json-cache', () => ({
   loadExtensionJson: async (path: string) =>
     (await import('./helpers/sales-workspace-fixtures')).readPublicJson(path),
 }));
 
-import { TooltipProvider } from '@/components/ui/tooltip';
-import MarketAnalyticsApp from '@/entrypoints/market-analytics/App.vue';
 import { resetI18nStateForTests, setActiveDisplayLocalePreference, t } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
+import { createFakeSalesHost } from './helpers/fake-sales-host';
+import { mountMarketAnalyticsPage } from './helpers/market-analytics-page';
 import { sale } from './helpers/sales-workspace-fixtures';
 
-/** 以真正的頁面檢查售出紀錄：帳本回應固定，遊戲資料讀 `public/` */
+/** 以真正的頁面檢查售出紀錄：帳本在記憶體，遊戲資料讀 `public/` */
 describe('售出紀錄頁面', () => {
   let app: App | undefined;
   let records: SaleRecord[];
@@ -44,31 +37,7 @@ describe('售出紀錄頁面', () => {
 
   async function mountPage(extra: readonly SaleRecord[] = []) {
     records = [recent(1, 'Amethyst Ring', 1), recent(9, 'Ruby Ring', 2), ...extra];
-    const { gameVersion, realm, league, account } = records[0]!;
-    callMarketAnalytics.mockImplementation(async (command: string) => {
-      if (command === 'listPartitions')
-        return [
-          {
-            gameVersion,
-            realm,
-            league,
-            account,
-            count: records.length,
-            lastSoldAt: records[0]!.soldAt,
-          },
-        ];
-      if (command === 'listRecords') return records;
-      if (command === 'listSyncSources') return [];
-      if (command === 'status')
-        return { count: records.length, autoSync: { allowed: true, remaining: 15 } };
-      if (command === 'getSettings') return { enabled: true, intervalMinutes: 30 };
-      if (command === 'usage') return { bytes: 0 };
-      return null;
-    });
-    const container = document.createElement('div');
-    document.body.append(container);
-    app = createApp({ render: () => h(TooltipProvider, null, () => h(MarketAnalyticsApp)) });
-    app.mount(container);
+    ({ app } = mountMarketAnalyticsPage(createFakeSalesHost(records)));
     await vi.waitFor(() => expect(q('[data-ma-kpi="highest"]')).not.toBeNull());
   }
 

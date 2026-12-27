@@ -56,7 +56,7 @@ The single module behind the Sale Records page of Market Analytics. It decides w
 - `detail`: one unique or base type, with its mod filters and price charts
 - `table`: the Sale Records table, its search and currency filter, and jumping to one sale
 
-State changes only through these actions, so the rules about what one change clears stay inside. It reads the ledger and downloads files only through an injectable `SalesAnalyticsHost`, with a Chrome adapter in production and an in-memory fake in tests; mod analysis and item text translation come from a `SaleModAnalyzer` passed in as an option. Syncing, deleting, merging and backing up the ledger sit outside it and use only the `ledger` group.
+State changes only through these actions, so the rules about what one change clears stay inside. It reads the ledger and downloads files only through an injectable `SalesAnalyticsHost`, with a Chrome adapter in production and a fake in tests that runs the real ledger logic on in-memory storage; mod analysis and item text translation come from a `SaleModAnalyzer` passed in as an option. Syncing, deleting, merging and backing up the ledger sit outside it and use only the `ledger` group. Every ledger command and change notification on this page, theirs included, goes through the host's `SaleLedgerClient`.
 _Avoid_: sales dashboard store, analytics store
 
 **Stat Group Template (User-facing: 常用詞綴群組)**:

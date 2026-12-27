@@ -4,19 +4,14 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, shallowRef, type App } from 'vue';
 
-const callMarketAnalytics = vi.fn();
-vi.mock('@/utils/market-analytics/client', () => ({
-  callMarketAnalytics: (...args: unknown[]) => callMarketAnalytics(...args),
-}));
-vi.mock('@/utils/extension-protocol', () => ({
-  extensionMessaging: { onMessage: () => () => {}, sendMessage: vi.fn() },
-}));
 vi.mock('@/utils/extension-json-cache', () => ({
   loadExtensionJson: vi.fn(async () => ({})),
 }));
 
-import { TooltipProvider } from '@/components/ui/tooltip';
-import MarketAnalyticsApp from '@/entrypoints/market-analytics/App.vue';
+import { createFakeSalesHost } from './helpers/fake-sales-host';
+import { mountMarketAnalyticsPage } from './helpers/market-analytics-page';
+import { historyResponse, saleEntry } from './helpers/sale-ledger-fixtures';
+import { sale } from './helpers/sales-workspace-fixtures';
 import { selectRekaOption } from './helpers/vue-test';
 import { t } from '@/utils/i18n';
 
@@ -47,7 +42,6 @@ afterEach(() => {
   app = undefined;
   document.body.innerHTML = '';
   vi.unstubAllGlobals();
-  callMarketAnalytics.mockReset();
 });
 
 function fakeLedger() {
@@ -213,91 +207,52 @@ describe('Ledger settings stored data', () => {
 });
 
 describe('Market Analytics page version/league selectors and manual sync', () => {
-  async function mountMarketAnalyticsPage(
-    overrides: Partial<Record<string, (req: unknown) => unknown>> = {},
-    ready = '[data-ma-no-records]',
-  ) {
-    callMarketAnalytics.mockImplementation(async (cmd: string, req?: unknown) => {
-      if (cmd in overrides) return overrides[cmd]!(req);
-      switch (cmd) {
-        case 'listPartitions':
-          return [];
-        case 'listSyncSources':
-          return [];
-        case 'listRecords':
-          return [];
-        case 'status':
-          return { count: 0, autoSync: { allowed: true, remaining: 15 } };
-        case 'getSettings':
-          return { enabled: true, intervalMinutes: 30 };
-        case 'usage':
-          return { bytes: 0 };
-        case 'hasHistoricalPermission':
-          return false;
-        default:
-          return null;
-      }
-    });
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    app = createApp({
-      render: () => h(TooltipProvider, null, () => h(MarketAnalyticsApp)),
-    });
-    app.mount(container);
+  async function openPage(fake: ReturnType<typeof createFakeSalesHost>, ready: string) {
+    const page = mountMarketAnalyticsPage(fake);
+    app = page.app;
     await vi.waitFor(() => {
-      expect(container.querySelector(ready)).not.toBeNull();
+      expect(page.container.querySelector(ready)).not.toBeNull();
     });
-    return container;
+    return page.container;
   }
 
   it('switches versions, leagues and accounts without hitting history, and syncs only on button click', async () => {
-    const view = await mountMarketAnalyticsPage({
-      listPartitions: () => [
-        {
-          gameVersion: 'poe1',
-          realm: 'international',
-          league: 'Settlers',
-          account: 'Exile#1',
-          count: 3,
-          lastSoldAt: 1_700_000_000_000,
-        },
-        {
-          gameVersion: 'poe1',
-          realm: 'international',
-          league: 'Keepers',
-          account: 'OldAccount#1',
-          count: 2,
-          lastSoldAt: 1_700_000_000_000,
-        },
-      ],
-      listSyncSources: () => [
-        {
-          gameVersion: 'poe1',
-          realm: 'international',
-          account: 'Exile#1',
-          leagues: [{ id: 'Keepers', text: 'Keepers' }],
-        },
-        {
-          gameVersion: 'poe2',
-          realm: 'international',
-          account: 'Exile#2',
-          leagues: [
-            { id: 'Dawn', text: 'Dawn of the Hunt' },
-            { id: 'Standard', text: 'Standard' },
-          ],
-        },
-      ],
-      syncNow: () => ({
-        ok: true,
-        partition: {
-          gameVersion: 'poe2',
-          realm: 'international',
-          league: 'Standard',
-          account: 'Exile#2',
-        },
-        inserted: 2,
-      }),
+    const soldLongAgo = (league: string, account: string) => ({
+      ...sale({ league, account }),
+      soldAt: 1_700_000_000_000,
     });
+    const fake = createFakeSalesHost(
+      [
+        soldLongAgo('Settlers', 'Exile#1'),
+        soldLongAgo('Settlers', 'Exile#1'),
+        soldLongAgo('Settlers', 'Exile#1'),
+        soldLongAgo('Keepers', 'OldAccount#1'),
+        soldLongAgo('Keepers', 'OldAccount#1'),
+      ],
+      {
+        sources: [
+          {
+            gameVersion: 'poe1',
+            realm: 'international',
+            account: 'Exile#1',
+            leagues: [{ id: 'Keepers', text: 'Keepers' }],
+          },
+          {
+            gameVersion: 'poe2',
+            realm: 'international',
+            account: 'Exile#2',
+            leagues: [
+              { id: 'Dawn', text: 'Dawn of the Hunt' },
+              { id: 'Standard', text: 'Standard' },
+            ],
+          },
+        ],
+      },
+    );
+    fake.historyResponses.push(
+      historyResponse([saleEntry('a'), saleEntry('b')], { account: 'Exile#2' }),
+    );
+    const view = await openPage(fake, '[data-ma-source]:not([disabled])');
 
     const sourceTrigger = () => view.querySelector<HTMLButtonElement>('[data-ma-source]')!;
     const leagueTrigger = () => view.querySelector<HTMLButtonElement>('[data-ma-league]')!;
@@ -319,22 +274,28 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
     await vi.waitFor(() => expect(syncBtn().disabled).toBe(false));
     await selectRekaOption(leagueTrigger(), 'Standard');
     await vi.waitFor(() =>
-      expect(callMarketAnalytics).toHaveBeenCalledWith('listRecords', {
-        gameVersion: 'poe2',
-        realm: 'international',
-        league: 'Standard',
-        account: 'Exile#2',
+      expect(fake.calls).toContainEqual({
+        type: 'listRecords',
+        request: {
+          gameVersion: 'poe2',
+          realm: 'international',
+          league: 'Standard',
+          account: 'Exile#2',
+        },
       }),
     );
-    expect(callMarketAnalytics.mock.calls.some(([cmd]) => cmd === 'syncNow')).toBe(false);
+    expect(fake.calls.some(({ type }) => type === 'syncNow')).toBe(false);
 
     // 手動點擊同步後才打 syncNow，並等到 toast 與按鈕恢復待機狀態
     syncBtn().click();
     await vi.waitFor(() => {
-      expect(callMarketAnalytics).toHaveBeenCalledWith('syncNow', {
-        gameVersion: 'poe2',
-        realm: 'international',
-        league: 'Standard',
+      expect(fake.calls).toContainEqual({
+        type: 'syncNow',
+        request: {
+          gameVersion: 'poe2',
+          realm: 'international',
+          league: 'Standard',
+        },
       });
       expect(view.querySelector('[role="status"]')?.textContent).toContain('2');
       expect(syncBtn().disabled).toBe(false);
@@ -342,45 +303,18 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
   });
 
   it('views all accounts of a league together and syncs the account signed in on the tab', async () => {
-    const records = (account: string, id: string) => [
-      {
-        gameVersion: 'poe1',
-        realm: 'international',
-        league: 'Keepers',
-        account,
-        itemId: id.repeat(64),
-        soldAt: Date.now() - 60_000,
-        capturedAt: Date.now() - 60_000,
-        item: { name: '', typeLine: `Ring ${id}`, baseType: 'Amethyst Ring' },
-        price: { amount: 1, currency: 'divine' },
-      },
-    ];
-    const view = await mountMarketAnalyticsPage(
-      {
-        listPartitions: () =>
-          ['Exile#1', 'Alt#2'].map((account) => ({
-            gameVersion: 'poe1',
-            realm: 'international',
-            league: 'Keepers',
-            account,
-            count: 1,
-            lastSoldAt: Date.now() - 60_000,
-          })),
-        listSyncSources: () => [
-          {
-            gameVersion: 'poe1',
-            realm: 'international',
-            account: 'Exile#1',
-            leagues: [{ id: 'Keepers', text: 'Keepers' }],
-          },
-        ],
-        listRecords: (req) => {
-          const { account } = req as SalePartition;
-          return account === 'Exile#1' ? records(account, 'a') : records(account, 'b');
+    const soldNow = (account: string) => ({ ...sale({ account }), soldAt: Date.now() - 60_000 });
+    const fake = createFakeSalesHost([soldNow('Exile#1'), soldNow('Alt#2')], {
+      sources: [
+        {
+          gameVersion: 'poe1',
+          realm: 'international',
+          account: 'Exile#1',
+          leagues: [{ id: 'Keepers', text: 'Keepers' }],
         },
-      },
-      '[data-ma-sale]',
-    );
+      ],
+    });
+    const view = await openPage(fake, '[data-ma-sale]');
 
     await selectRekaOption(
       view.querySelector<HTMLButtonElement>('[data-ma-account]')!,
@@ -399,15 +333,15 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
     const syncBtn = view.querySelector<HTMLButtonElement>('[data-ma-sync-now]')!;
     expect(syncBtn.disabled).toBe(false);
     expect(syncBtn.title).toContain('Exile#1');
-    const accountsSent = callMarketAnalytics.mock.calls
-      .filter(([cmd]) => cmd === 'listRecords' || cmd === 'status')
-      .map(([, req]) => (req as SalePartition).account);
+    const accountsSent = fake.calls
+      .filter(({ type }) => type === 'listRecords' || type === 'status')
+      .map(({ request }) => (request as SalePartition).account);
     expect(accountsSent).not.toContain(ALL_ACCOUNTS);
   });
 
   it('enables manual sync when the ledger is empty and an open Trade tab provides leagues', async () => {
-    const view = await mountMarketAnalyticsPage({
-      listSyncSources: () => [
+    const fake = createFakeSalesHost([], {
+      sources: [
         {
           gameVersion: 'poe2',
           realm: 'international',
@@ -416,11 +350,12 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
         },
       ],
     });
+    const view = await openPage(fake, '[data-ma-no-records]');
 
     expect(view.querySelector<HTMLButtonElement>('[data-ma-source]')?.disabled).toBe(false);
     expect(view.querySelector<HTMLButtonElement>('[data-ma-league]')?.disabled).toBe(false);
     expect(view.querySelector<HTMLButtonElement>('[data-ma-sync-now]')?.disabled).toBe(false);
-    expect(callMarketAnalytics.mock.calls.some(([cmd]) => cmd === 'syncNow')).toBe(false);
+    expect(fake.calls.some(({ type }) => type === 'syncNow')).toBe(false);
   });
 });
 
