@@ -27,13 +27,7 @@ import { syncSmartSearchEnabled } from './smart-search-sync';
 import { connectSearchObservationSession } from './search-observation-session';
 import { mountSidebarLayout, reserveSidebarPageLayout } from './sidebar-layout';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
-import { getResultBoardRuntime, type ResultBoardRuntime } from './result-board-runtime';
 import { observeOfficialSearchQuota } from './trade-search-quota';
-import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
-import {
-  mountResultBoardQuickFilterHost,
-  type ResultBoardQuickFilterHost,
-} from './result-board-quick-filter-host';
 import { setLivePropertyFilterCatalog } from '@/utils/filter-shortcut-catalog';
 import { isCloudflareChallenge } from '@/utils/trade-interstitial-classifier';
 import { whenTradePageReady, type WhenTradePageReadyOptions } from './trade-page-readiness';
@@ -42,7 +36,6 @@ import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
 import { expectsInitialSearchResults } from '@/utils/trade-search-identity';
 import { createFilterDomEnhancements, type FilterDomEnhancements } from './common';
 import { initToastHost, syncToastPreferences } from './toast-host';
-import { installSimilarSearch } from './similar-search-feature';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import {
@@ -79,10 +72,6 @@ export interface ContentPageRuntimeDeps {
   initToastHost: typeof initToastHost;
   syncToastPreferences: typeof syncToastPreferences;
   getTradeResultCache: () => TradeResultCache;
-  getResultBoardRuntime: () => Pick<
-    ResultBoardRuntime,
-    'setEnabled' | 'ensureShortcut' | 'cleanup'
-  >;
   createResultEnhancementPipeline: (
     version: PoeVersion,
     resultCache: TradeResultCache,
@@ -127,8 +116,6 @@ export interface ContentPageRuntimeDeps {
   readLocalStorage: (keys: readonly string[]) => Promise<Record<string, unknown>>;
   subscribeLocalStorage: (handler: (changedKeys: string[]) => void) => () => void;
   scheduleIdle: (callback: () => void, timeoutMs?: number) => () => void;
-  installSimilarSearch: typeof installSimilarSearch;
-  mountResultBoardQuickFilterHost: typeof mountResultBoardQuickFilterHost;
   /** 頁內功能的運作狀態；一個功能出錯或找不到官方位置時，其他功能與側邊欄照常 */
   pageFeatureHealth: PageFeatureHealth;
   startOfficialAnchorMonitor: typeof startOfficialAnchorMonitor;
@@ -188,7 +175,6 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   initToastHost,
   syncToastPreferences,
   getTradeResultCache,
-  getResultBoardRuntime,
   createResultEnhancementPipeline: createDefaultResultEnhancementPipeline,
   createFilterDomEnhancements,
   injectApiInterceptor,
@@ -236,8 +222,6 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
     return () => chrome.storage.onChanged.removeListener(listener);
   },
   scheduleIdle: defaultScheduleIdle,
-  installSimilarSearch,
-  mountResultBoardQuickFilterHost,
   pageFeatureHealth,
   startOfficialAnchorMonitor,
 };
@@ -269,12 +253,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
     disposables.add(deps.initToastHost(ctx));
     const resultCache = deps.getTradeResultCache();
     disposables.add(() => resultCache.clear());
-    // 搜尋結果看板只在一般頁啟用（確定頁面角色後才允許）
-    const resultBoard = deps.getResultBoardRuntime();
-    disposables.add(() => resultBoard.cleanup());
-    disposables.add(() => disposeResultBoardWorkspace(resultBoard as ResultBoardRuntime));
-    let resultBoardAllowed = false;
-    let resultBoardQuickFilterHost: ResultBoardQuickFilterHost | null = null;
     const resultPipeline = deps.createResultEnhancementPipeline(version, resultCache);
     disposables.add(() => resultPipeline.cleanup());
     const filterEnhancements = deps.createFilterDomEnhancements(version);
@@ -328,6 +306,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       deps.rememberPageLoadPreferences(preferences.read());
       deps.syncToastPreferences(preferences.read());
 
+      let liveSearchSession: LiveSearchPrimarySession | null = null;
       const pageFeatures = createPageFeatureLifecycle(
         deps.createPageFeatures({
           ctx,
@@ -335,6 +314,12 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           preferences,
           health: deps.pageFeatureHealth,
           activeFiltersBar: filterEnhancements.activeFiltersBar,
+          resultPipeline,
+          resultCache,
+          getLeague: () =>
+            liveSearchSession?.console.primaryController?.read().runtimeLeague ??
+            liveSearchSession?.console.sourceController?.read().selectedLeague ??
+            deps.getTradeLeague(),
         }),
         deps.pageFeatureHealth,
       );
@@ -364,14 +349,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           filterEnhancements.refreshAffixDisplayLocale();
         });
         await resultPipeline.applyPreferences(snapshot);
-        if (disposables.isDisposed) return;
-        guard.install('result-quick-filter', () => {
-          const resultBoardEnabled = resultBoardAllowed && snapshot.sidebarModuleResultBoard;
-          resultBoard.setEnabled(resultBoardEnabled);
-          resultBoard.ensureShortcut();
-          resultBoardQuickFilterHost?.syncAppearance(snapshot);
-          if (!resultBoardEnabled) resultBoardQuickFilterHost?.close();
-        });
       };
 
       disposables.add(() => deps.syncSmartSearchEnabled(false));
@@ -460,26 +437,10 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       }
       if (disposables.isDisposed) return;
 
-      resultBoardAllowed = pageRole === 'normal';
-      guard.install('result-quick-filter', () => {
-        resultBoard.setEnabled(resultBoardAllowed && preferences.read().sidebarModuleResultBoard);
-        if (!resultBoardAllowed) return;
-        const host = deps.mountResultBoardQuickFilterHost({
-          ctx,
-          runtime: resultBoard as ResultBoardRuntime,
-        });
-        resultBoardQuickFilterHost = host;
-        disposables.add(() => {
-          host.dispose();
-          resultBoardQuickFilterHost = null;
-        });
-        host.syncAppearance(preferences.read());
-      });
       guard.install('result-rows', () => {
         resultPipeline.setPageRole(pageRole);
         resultPipeline.init();
       });
-      let liveSearchSession: LiveSearchPrimarySession | null = null;
       if (pageRole === 'live-search-primary') {
         liveSearchSession = deps.createLiveSearchPrimarySession({
           version,
@@ -490,24 +451,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         });
         disposables.add(() => liveSearchSession?.dispose());
       }
-
-      // 找相似（ADR-0020）在一般搜尋頁與線上搜尋主控台皆提供
-      guard.install('result-similar', () =>
-        disposables.add(
-          deps.installSimilarSearch({
-            ctx,
-            version,
-            pageRole,
-            pipeline: resultPipeline,
-            cache: resultCache,
-            preferences,
-            getLeague: () =>
-              liveSearchSession?.console.primaryController?.read().runtimeLeague ??
-              liveSearchSession?.console.sourceController?.read().selectedLeague ??
-              deps.getTradeLeague(),
-          }),
-        ),
-      );
 
       // 事件緩衝在側邊欄掛載後釋放，頁內功能要在那之前裝好才收得到早期事件
       disposables.add(() => pageFeatures.dispose());

@@ -4,10 +4,13 @@ import type { ActiveFiltersBarController } from '@/entrypoints/content/logic/act
 import { FILTER_SHORTCUT_HOST_TAG } from '@/entrypoints/content/logic/filter-shortcut-host';
 import { createPageFeatureLifecycle } from '@/entrypoints/content/logic/page-feature-lifecycle';
 import { createPageFeatures } from '@/entrypoints/content/logic/page-features';
+import { RESULT_BOARD_QUICK_FILTER_HOST_TAG } from '@/entrypoints/content/logic/result-board-quick-filter-host';
+import { getResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
 import { TWO_COLUMN_HIDE_HEADER_ATTR } from '@/entrypoints/content/logic/two-column-layout';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import { createPageFeatureHealth } from '@/utils/page-feature-health';
 import { DEFAULT_PREFERENCES, type Preferences } from '@/utils/preferences';
+import { TradeResultCache } from '@/utils/trade-result-cache';
 import { createFakePreferencesModule } from './helpers/content-page-runtime-harness';
 
 const activeFiltersBar = {
@@ -25,6 +28,9 @@ function setup(initial: Partial<Preferences> = {}) {
     preferences: preferences.module,
     health,
     activeFiltersBar,
+    resultPipeline: { setSimilarSearchOpener: () => {}, setSimilarMarksView: () => {} },
+    resultCache: new TradeResultCache(),
+    getLeague: () => 'Standard',
   });
   return { health, preferences, features };
 }
@@ -56,6 +62,7 @@ const activeFeatures = (pageRole: TradePageRole, changes: Partial<Preferences> =
     ...DEFAULT_PREFERENCES,
     enableAutoTitle: true,
     sidebarModuleMarketAnalytics: true,
+    sidebarModuleResultBoard: true,
     enableFilterShortcuts: true,
     enableTwoColumnLayout: true,
     enableAutoHideOfficialHeader: false,
@@ -75,18 +82,27 @@ describe('頁內功能清單', () => {
       'filter-shortcuts',
       'two-column',
       'two-column-hint',
+      'result-quick-filter',
+      'similar-search',
       'sale-capture',
     ]);
     // 主控台分頁的標題、搜尋表單與版面由主控台接管
-    expect(activeFeatures('live-search-primary')).toEqual([...everywhere, 'sale-capture']);
+    expect(activeFeatures('live-search-primary')).toEqual([
+      ...everywhere,
+      'similar-search',
+      'sale-capture',
+    ]);
     expect(
       activeFeatures('normal', {
         enableAutoTitle: false,
         sidebarModuleMarketAnalytics: false,
+        sidebarModuleResultBoard: false,
+        enableResultSimilarSearch: false,
         enableFilterShortcuts: false,
         enableTwoColumnLayout: false,
       }),
-    ).toEqual([...everywhere, 'two-column-hint']);
+      // 找相似的偏好只控制結果列上的按鈕，釘選物品仍要能開啟
+    ).toEqual([...everywhere, 'two-column-hint', 'similar-search']);
     // 單欄也能收起官方頂部
     expect(
       activeFeatures('normal', {
@@ -131,6 +147,22 @@ describe('頁內功能清單', () => {
     expect(isHidden()).toBe(true);
     page.dispose();
     expect(isHidden()).toBe(false);
+  });
+
+  it('結果快速篩選關閉時停用看板並移除面板，再開啟時恢復', async () => {
+    const panels = () => document.querySelectorAll(RESULT_BOARD_QUICK_FILTER_HOST_TAG).length;
+    const board = getResultBoardRuntime();
+    const page = run('result-quick-filter', { sidebarModuleResultBoard: true });
+    await vi.waitFor(() => expect(panels()).toBe(1));
+    expect(board.isEnabled()).toBe(true);
+    page.change({ sidebarModuleResultBoard: false });
+    expect([board.isEnabled(), panels()]).toEqual([false, 0]);
+    page.change({ sidebarModuleResultBoard: true });
+    await vi.waitFor(() => expect(panels()).toBe(1));
+    expect(board.isEnabled()).toBe(true);
+    page.dispose();
+    expect([board.isEnabled(), panels()]).toEqual([false, 0]);
+    expect(page.health.read()).toEqual([]);
   });
 
   it('輸入輔助裝好後回報正常，並登記清理', () => {

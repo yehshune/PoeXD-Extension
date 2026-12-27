@@ -83,7 +83,7 @@ describe('ContentPageRuntime', () => {
   });
 
   it('isolates normal vs live-search-primary TradePageRole behavior and prewarm lifecycle', async () => {
-    // 1. Normal role: waits for pageLoadGate, enables ResultBoard, runs 2-stage idle prewarm
+    // 1. Normal role: waits for pageLoadGate, runs 2-stage idle prewarm
     const normal = createFakeRuntimeHarness();
     const normalRuntime = createContentPageRuntime({
       ctx: normal.ctx,
@@ -97,9 +97,6 @@ describe('ContentPageRuntime', () => {
     });
     expect(normal.deps.markInitialPageLoadLoaded).not.toHaveBeenCalled();
     expect(normal.deps.createLiveSearchPrimarySession).not.toHaveBeenCalled();
-    expect(normal.resultBoard.setEnabled).toHaveBeenLastCalledWith(
-      DEFAULT_PREFERENCES.sidebarModuleResultBoard,
-    );
     expect(normal.filterEnhancements.setSendToConsoleEnabled).toHaveBeenLastCalledWith(
       DEFAULT_PREFERENCES.sidebarModuleLiveSearch,
     );
@@ -122,8 +119,8 @@ describe('ContentPageRuntime', () => {
     normal.idleCallbacks[1].cb();
     expect(normal.deps.markAffixSelectorPrewarmed).toHaveBeenCalledTimes(1);
 
-    // 2. LiveSearch Primary role: resultBoard stays false even after preference updates,
-    //    creates/disposes LiveSearchPrimarySession, cancels pageLoadGate, skips idle prewarm
+    // 2. LiveSearch Primary role: creates/disposes LiveSearchPrimarySession,
+    //    cancels pageLoadGate, skips idle prewarm
     const primary = createFakeRuntimeHarness({
       getPageRole: vi.fn(async () => ({
         role: 'live-search-primary' as const,
@@ -139,21 +136,8 @@ describe('ContentPageRuntime', () => {
     await primaryRuntime.start();
 
     expect(primary.deps.createLiveSearchPrimarySession).toHaveBeenCalledTimes(1);
-    expect(primary.deps.installSimilarSearch).toHaveBeenCalledTimes(1);
-    expect(primary.deps.installSimilarSearch).toHaveBeenCalledWith(
-      expect.objectContaining({ pageRole: 'live-search-primary' }),
-    );
     expect(primary.pageLoadGate.cancel).toHaveBeenCalledTimes(1);
     expect(primary.deps.markInitialPageLoadLoaded).toHaveBeenCalledTimes(1);
-    expect(primary.resultBoard.setEnabled).toHaveBeenLastCalledWith(false);
-
-    // Turning ResultBoard preference on later must NOT enable ResultBoard on live-search-primary
-    primary.resultBoard.setEnabled.mockClear();
-    primary.preferences.emit({ sidebarModuleResultBoard: true });
-    await vi.waitFor(() => {
-      expect(primary.resultBoard.setEnabled).toHaveBeenCalledTimes(1);
-    });
-    expect(primary.resultBoard.setEnabled).toHaveBeenCalledWith(false);
     expect(primary.idleCallbacks).toHaveLength(0);
 
     primaryRuntime.dispose();

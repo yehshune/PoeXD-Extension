@@ -107,8 +107,6 @@ describe('結果列', () => {
 
 describe('初始化', () => {
   it.each([
-    ['result-quick-filter', { mountResultBoardQuickFilterHost: vi.fn(boom) }],
-    ['result-similar', { installSimilarSearch: vi.fn(boom) }],
     [
       'input-helpers',
       {

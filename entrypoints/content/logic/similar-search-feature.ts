@@ -28,7 +28,6 @@ export interface InstallSimilarSearchInput {
   cache: TradeResultCache;
   preferences: {
     read(): Readonly<Preferences>;
-    subscribe(listener: (snapshot: Readonly<Preferences>) => void): () => void;
     update?: (patch: Partial<Preferences>) => unknown;
   };
   getLeague(): string | undefined;
@@ -72,7 +71,12 @@ export function installSimilarSortClickInterceptor(
   return () => doc.removeEventListener('click', handler, true);
 }
 
-export function installSimilarSearch(input: InstallSimilarSearchInput): () => void {
+export interface SimilarSearchFeature {
+  syncPreferences(snapshot: Readonly<Preferences>): void;
+  dispose(): void;
+}
+
+export function installSimilarSearch(input: InstallSimilarSearchInput): SimilarSearchFeature {
   const { version, pipeline, preferences } = input;
   const { host, dispose: disposeHost } = createChromeSimilarHost(input);
   const session = new SimilarSearchSession(host);
@@ -89,11 +93,10 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
     session,
     onTranslatorChange: syncMarks,
   });
-  panel.syncAppearance(appearanceOf(preferences.read()));
+  const syncPreferences = (snapshot: Readonly<Preferences>) =>
+    panel.syncAppearance(appearanceOf(snapshot));
+  syncPreferences(preferences.read());
 
-  const stopPreferences = preferences.subscribe((snapshot) =>
-    panel.syncAppearance(appearanceOf(snapshot)),
-  );
   const stopMarks = session.subscribe(syncMarks);
   const stopOfficialSearch = listenPoeEvent('poexd-search-triggered', () => {
     void session.handleOfficialSearch();
@@ -119,18 +122,20 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
     },
   });
 
-  return () => {
-    stopEntry();
-    stopSortClicks();
-    pipeline.setSimilarSearchOpener(undefined);
-    pipeline.setSimilarMarksView(undefined);
-    stopOfficialSearch();
-    stopRemoved();
-    stopMarks();
-    stopPreferences();
-    void session.close();
-    session.dispose();
-    disposeHost();
-    panel.dispose();
+  return {
+    syncPreferences,
+    dispose() {
+      stopEntry();
+      stopSortClicks();
+      pipeline.setSimilarSearchOpener(undefined);
+      pipeline.setSimilarMarksView(undefined);
+      stopOfficialSearch();
+      stopRemoved();
+      stopMarks();
+      void session.close();
+      session.dispose();
+      disposeHost();
+      panel.dispose();
+    },
   };
 }

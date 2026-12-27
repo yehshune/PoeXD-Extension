@@ -81,12 +81,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     ingestResult: vi.fn(),
   } as unknown as TradeResultCache;
 
-  const resultBoard = {
-    setEnabled: vi.fn(),
-    ensureShortcut: vi.fn(),
-    cleanup: vi.fn(() => order.push('cleanup:resultBoard')),
-  };
-
   const resultPipeline = {
     applyPreferences: vi.fn(async () => undefined),
     handleSearchQuery: vi.fn(),
@@ -133,12 +127,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     getCurrentHref: vi.fn(() => 'https://www.pathofexile.com/trade/search/Keepers'),
     getHostname: vi.fn(() => 'www.pathofexile.com'),
     getTradeLeague: vi.fn(() => 'Keepers'),
-    installSimilarSearch: vi.fn(() => () => order.push('cleanup:similarSearch')),
-    mountResultBoardQuickFilterHost: vi.fn(() => ({
-      syncAppearance: vi.fn(),
-      close: vi.fn(),
-      dispose: vi.fn(() => order.push('cleanup:resultBoardQuickFilter')),
-    })),
     pageFeatureHealth: createPageFeatureHealth(),
     startOfficialAnchorMonitor: vi.fn(() => ({ check: vi.fn(), stop: vi.fn() })),
     detectBrowserLocale: vi.fn(() => 'zh-TW'),
@@ -146,7 +134,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     initToastHost: vi.fn(() => toastCleanup),
     syncToastPreferences: vi.fn(),
     getTradeResultCache: vi.fn(() => resultCache),
-    getResultBoardRuntime: vi.fn(() => resultBoard),
     createResultEnhancementPipeline: vi.fn(() => resultPipeline),
     createFilterDomEnhancements: vi.fn(() => filterEnhancements),
     injectApiInterceptor: vi.fn(async () => {
@@ -243,7 +230,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     pageLoadGate,
     pageLoadGateDeferred,
     resultCache,
-    resultBoard,
     resultPipeline,
     filterEnhancements,
     liveSearchSession,

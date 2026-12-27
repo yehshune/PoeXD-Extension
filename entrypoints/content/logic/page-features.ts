@@ -1,15 +1,21 @@
 /** 頁內功能清單（ADR-0029）：在這裡把每個功能需要的依賴交給它，runtime 只看得到共用的 interface。 */
+import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
 import type { PageFeatureHealth } from '@/utils/page-feature-health';
 import type { Preferences, PreferencesModule } from '@/utils/preferences';
 import type { PoeVersion } from '@/utils/trade-context';
+import type { TradeResultCache } from '@/utils/trade-result-cache';
 import type { ActiveFiltersBarController } from './active-filters-bar';
 import { mountFilterShortcutHost } from './filter-shortcut-host';
 import { initHotkeysAndTildeListeners } from './hotkeys';
 import { installNumberInputWheelGuard } from './number-input-wheel-guard';
 import type { PageFeature } from './page-feature-lifecycle';
+import { mountResultBoardQuickFilterHost } from './result-board-quick-filter-host';
+import { getResultBoardRuntime } from './result-board-runtime';
+import type { ResultEnhancementPipeline } from './result-enhancement-pipeline';
 import { installResultScrollAnchorGuard } from './result-scroll-anchor-guard';
 import { installSaleHistoryCapture } from './sale-history-capture';
 import { installSearchPageTitle } from './search-page-title';
+import { installSimilarSearch } from './similar-search-feature';
 import { installTwoColumnHint } from './two-column-hint';
 import { createTwoColumnLayoutController } from './two-column-layout';
 
@@ -20,10 +26,17 @@ export interface PageFeaturesInput {
   readonly preferences: PreferencesModule;
   readonly health: PageFeatureHealth;
   readonly activeFiltersBar: ActiveFiltersBarController;
+  readonly resultPipeline: Pick<
+    ResultEnhancementPipeline,
+    'setSimilarSearchOpener' | 'setSimilarMarksView'
+  >;
+  readonly resultCache: TradeResultCache;
+  /** 找相似使用的聯盟；主控台分頁以主控台選的為準 */
+  readonly getLeague: () => string | undefined;
 }
 
 export function createPageFeatures(input: PageFeaturesInput): readonly PageFeature[] {
-  const { ctx, version, preferences, health, activeFiltersBar } = input;
+  const { ctx, version, preferences, health } = input;
   return [
     {
       name: 'input-helpers',
@@ -67,7 +80,12 @@ export function createPageFeatures(input: PageFeaturesInput): readonly PageFeatu
       isActive: ({ pageRole, preferences: { enableFilterShortcuts } }) =>
         pageRole === 'normal' && enableFilterShortcuts,
       install({ onRelease }) {
-        const host = mountFilterShortcutHost({ ctx, version, preferences, activeFiltersBar });
+        const host = mountFilterShortcutHost({
+          ctx,
+          version,
+          preferences,
+          activeFiltersBar: input.activeFiltersBar,
+        });
         onRelease(host.dispose);
         return host.syncPreferences;
       },
@@ -107,6 +125,45 @@ export function createPageFeatures(input: PageFeaturesInput): readonly PageFeatu
         const hint = installTwoColumnHint({ preferences });
         onRelease(hint.dispose);
         return hint.refresh;
+      },
+    },
+    {
+      name: 'result-quick-filter',
+      statusId: 'result-quick-filter',
+      isActive: ({ pageRole, preferences: { sidebarModuleResultBoard } }) =>
+        pageRole === 'normal' && sidebarModuleResultBoard,
+      install({ preferences: initial, onRelease }) {
+        const runtime = getResultBoardRuntime();
+        onRelease(() => runtime.cleanup());
+        onRelease(() => disposeResultBoardWorkspace(runtime));
+        runtime.setEnabled(true);
+        const host = mountResultBoardQuickFilterHost({ ctx, runtime });
+        onRelease(host.dispose);
+        const apply = (snapshot: Readonly<Preferences>) => {
+          runtime.ensureShortcut();
+          host.syncAppearance(snapshot);
+        };
+        apply(initial);
+        return apply;
+      },
+    },
+    {
+      // 一般搜尋頁與線上搜尋主控台皆提供（ADR-0020）；偏好只控制結果列上的按鈕，釘選物品另有入口
+      name: 'similar-search',
+      statusId: 'result-similar',
+      isActive: () => true,
+      install({ pageRole, onRelease }) {
+        const similar = installSimilarSearch({
+          ctx,
+          version,
+          pageRole,
+          pipeline: input.resultPipeline,
+          cache: input.resultCache,
+          preferences,
+          getLeague: input.getLeague,
+        });
+        onRelease(similar.dispose);
+        return similar.syncPreferences;
       },
     },
     {
