@@ -180,16 +180,18 @@ export function mountSimilarSearchPanelHost(input: {
   const dragPosition = shallowRef<FloatingPanelPosition | null>(null);
   const isDragging = shallowRef(false);
   /**
-   * 開啟面板時浮動側邊欄的寬度；關閉面板或貼回側邊欄時歸零。
+   * 從側邊欄開啟面板後，浮動側邊欄的寬度；側邊欄調整寬度時跟著變，關閉面板或貼回側邊欄時歸零。
    * 側邊欄隨後收起時不動：在面板上按下滑鼠就會收起它，這時移動面板會點不到按鈕。
    */
   const floatingSidebarWidth = shallowRef(0);
 
   const bumpLayout = () => {
     layoutTick.value += 1;
-    const isPagePushed = occupancy.read()?.mode === 'push';
+    const current = occupancy.read();
+    const isPagePushed = current?.mode === 'push';
     // 釘住的側邊欄已經算在版面裡
     if (isPagePushed) floatingSidebarWidth.value = 0;
+    else if (current && floatingSidebarWidth.value > 0) floatingSidebarWidth.value = current.width;
     mounted?.host.toggleAttribute(BELOW_SIDEBAR_ATTR, !isPagePushed);
   };
   const onResize = () => {
