@@ -103,6 +103,20 @@ describe('頁內功能狀態', () => {
   });
 });
 
+describe('售出擷取', () => {
+  it('在交易紀錄頁也適用；擷取成功前說明要打開哪一頁，模組關閉時為已關閉', () => {
+    expect(statusOf('sale-capture', { pageKind: 'other' })).toMatchObject({
+      status: 'unchecked',
+      noteKey: 'featureStatus.hint.openTradeHistory',
+    });
+    expect(
+      statusOf('sale-capture', {
+        preferences: { ...DEFAULT_PREFERENCES, sidebarModuleMarketAnalytics: false },
+      }).status,
+    ).toBe('off');
+  });
+});
+
 describe('登記表', () => {
   it('「前往設定」指到的設定列都存在，且就是控制該功能的開關', () => {
     const rows = new Map<string, string>([

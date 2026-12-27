@@ -84,11 +84,17 @@ async function setup({
   };
   const outcome = await createPreferencesModule('poe2', createInMemoryPreferencesStorage(prefs));
   if (!outcome.ok) throw new Error('preferences');
-  stop = installTwoColumnHint({
+  const installed = installTwoColumnHint({
     preferences: outcome.value,
     store,
     getContentWidth,
   });
+  // 偏好由 content runtime 推送
+  const unsubscribe = outcome.value.subscribe(() => installed.refresh());
+  stop = () => {
+    unsubscribe();
+    installed.dispose();
+  };
   await flush();
   return { preferences: outcome.value, store, read: () => state };
 }

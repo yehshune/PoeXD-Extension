@@ -34,6 +34,7 @@ import type {
   MarketAnalyticsRelayRequest,
   MarketAnalyticsRelayResponse,
   MarketAnalyticsTabInfo,
+  SaleIngestOutcome,
 } from '@/utils/market-analytics/messaging';
 
 /**
@@ -79,7 +80,9 @@ export interface SaleHistoryCaptureDeps {
   readonly location: Pick<Location, 'origin' | 'hostname' | 'pathname'>;
   readonly version: PoeVersion;
   readonly fetchClient: (url: string, init?: RequestInit) => Promise<Response>;
-  readonly sendIngest: (request: MarketAnalyticsIngestRequest) => Promise<unknown>;
+  readonly sendIngest: (request: MarketAnalyticsIngestRequest) => Promise<SaleIngestOutcome>;
+  /** 官方售出紀錄成功送進帳本；只帶限速標頭的回應不算 */
+  readonly onCaptured: () => void;
   readonly listenHistory: (listener: (detail: string) => void) => () => void;
   readonly onDescribe: (handler: () => MarketAnalyticsTabInfo) => () => void;
   readonly onRelay: (
@@ -113,6 +116,7 @@ export function installSaleHistoryCapture(
     location,
     fetchClient: (url, init) => fetch(url, init),
     sendIngest: sendIngestDefault,
+    onCaptured: () => {},
     listenHistory: (listener) => listenPoeEvent('poexd-trade-history-observed', listener),
     onDescribe: (handler) => extensionMessaging.onMessage('marketAnalytics:describeTab', handler),
     onRelay: (handler) =>
@@ -186,7 +190,10 @@ export function installSaleHistoryCapture(
         status: payload.status,
         headers: payload.headers,
       })
-      .then(() => showStrip(payload.league, account))
+      .then((outcome) => {
+        if (ok && allowed && outcome.ok) deps.onCaptured();
+        return showStrip(payload.league, account);
+      })
       .catch((error: unknown) => console.warn('[MarketAnalytics] 無法送出售出紀錄:', error));
   });
 

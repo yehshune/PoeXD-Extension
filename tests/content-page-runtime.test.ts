@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { PageFeature } from '@/entrypoints/content/logic/page-feature-lifecycle';
 import { createContentPageRuntime } from '@/entrypoints/content/logic/runtime';
 import { DEFAULT_PREFERENCES, type PreferencesLoadOutcome } from '@/utils/preferences';
 import { createDeferred, createFakeRuntimeHarness } from './helpers/content-page-runtime-harness';
@@ -41,49 +42,44 @@ describe('ContentPageRuntime', () => {
     expect(h.cleanups.earlyBufferRelease).toHaveBeenCalledTimes(1);
   });
 
-  it('installs sale history capture only while the Market Analytics module is on', async () => {
-    const stopCapture = vi.fn();
+  it('知道頁面角色後、釋放早期事件前安裝頁內功能；偏好變更先套語言，不等詞綴字典', async () => {
+    const lexicon = createDeferred<void>();
     const h = createFakeRuntimeHarness({
-      installSaleHistoryCapture: vi.fn(() => {
-        h.order.push('install:saleHistory');
-        return stopCapture;
+      setActiveDisplayLocalePreference: vi.fn(() => {
+        h.order.push('apply:locale');
+        return 'en' as const;
       }),
+      getPageRole: vi.fn(async () => {
+        h.order.push('get:pageRole');
+        return { role: 'live-search-primary' as const, arrivalSignal: false };
+      }),
+      createPageFeatures: vi.fn(() => [
+        {
+          name: 'fake',
+          statusId: null,
+          isActive: ({ pageRole }) => pageRole === 'live-search-primary',
+          install: ({ onRelease }) => {
+            h.order.push('install:feature');
+            onRelease(() => h.order.push('release:feature'));
+            return ({ theme }) => h.order.push(`apply:feature:${theme}`);
+          },
+        } satisfies PageFeature,
+      ]),
     });
-    h.pageLoadGateDeferred.resolve();
     const runtime = createContentPageRuntime({ ctx: h.ctx, version: 'poe2', deps: h.deps });
-
     await runtime.start();
 
-    // 讀到偏好設定後才安裝，早期 history 事件由緩衝補送
-    expect(h.deps.installSaleHistoryCapture).toHaveBeenCalledTimes(1);
-    expect(h.deps.installSaleHistoryCapture).toHaveBeenCalledWith('poe2');
-    expect(h.order.indexOf('get:preferences')).toBeLessThan(h.order.indexOf('install:saleHistory'));
-    expect(h.order.indexOf('install:saleHistory')).toBeLessThan(
-      h.order.indexOf('release:earlyBuffer'),
-    );
+    const steps = ['get:pageRole', 'install:feature', 'mount:sidebar', 'release:earlyBuffer'];
+    expect(h.order.filter((step) => steps.includes(step))).toEqual(steps);
 
-    h.preferences.emit({ sidebarModuleMarketAnalytics: false });
-    expect(stopCapture).toHaveBeenCalledTimes(1);
-    h.preferences.emit({ sidebarModuleMarketAnalytics: false, theme: 'ledger' });
-    expect(stopCapture).toHaveBeenCalledTimes(1);
-
-    h.preferences.emit({ sidebarModuleMarketAnalytics: true });
-    expect(h.deps.installSaleHistoryCapture).toHaveBeenCalledTimes(2);
+    h.order.length = 0;
+    vi.mocked(h.deps.ensureAffixLexiconLoaded).mockReturnValueOnce(lexicon.promise as never);
+    h.preferences.emit({ theme: 'ledger' });
+    expect(h.order).toEqual(['apply:locale', 'apply:feature:ledger']);
 
     runtime.dispose();
-    expect(stopCapture).toHaveBeenCalledTimes(2);
-  });
-
-  it('never installs sale history capture when the Market Analytics module starts off', async () => {
-    const h = createFakeRuntimeHarness();
-    h.preferences.emit({ sidebarModuleMarketAnalytics: false });
-    h.pageLoadGateDeferred.resolve();
-    const runtime = createContentPageRuntime({ ctx: h.ctx, version: 'poe1', deps: h.deps });
-
-    await runtime.start();
-    runtime.dispose();
-
-    expect(h.deps.installSaleHistoryCapture).not.toHaveBeenCalled();
+    lexicon.resolve();
+    expect(h.order).toContain('release:feature');
   });
 
   it('isolates normal vs live-search-primary TradePageRole behavior and prewarm lifecycle', async () => {

@@ -7,7 +7,6 @@ import type { BookmarkViewItem } from '@/utils/bookmark-coordinator';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { getActiveDisplayLocale } from '@/utils/i18n';
 import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
-import type { PreferencesModule } from '@/utils/preferences';
 import { deriveSearchTitleFromUrl } from '@/utils/search-criteria-title';
 import { getTradeVersionProfile, type PoeVersion } from '@/utils/trade-context';
 import { getTradeSearchCanonicalKey, parseTradeSearchUrl } from '@/utils/trade-search-identity';
@@ -20,7 +19,6 @@ const REFRESH_ATTEMPTS = 8;
 
 export interface SearchPageTitleDependencies {
   version: PoeVersion;
-  preferences: PreferencesModule;
   bookmarks?: BookmarkClient;
   deriveTitle?: (url: string) => Promise<string>;
   /** 解析搜尋條件要載入約 3.6 MB 的詞綴字典，等官方頁面完成首次載入再開始 */
@@ -32,17 +30,22 @@ function searchKey(url: string): string | null {
   return identity ? getTradeSearchCanonicalKey(identity) : null;
 }
 
-export function installSearchPageTitle(dependencies: SearchPageTitleDependencies): () => void {
+export interface SearchPageTitle {
+  /** 重新產生標題，例如顯示語言改變後 */
+  refresh(): void;
+  /** 停止更新並還原官方標題 */
+  dispose(): void;
+}
+
+export function installSearchPageTitle(dependencies: SearchPageTitleDependencies): SearchPageTitle {
   const {
     version,
-    preferences,
     deriveTitle = deriveSearchTitleFromUrl,
     waitForInitialPageLoad = () => initialPageLoadSignal.wait(),
   } = dependencies;
   const bookmarkClient = dependencies.bookmarks ?? createChromeBookmarkClient(version);
 
   let disposed = false;
-  let enabled = false;
   let bookmarks: readonly BookmarkViewItem[] = [];
   let bookmarkReadGeneration = 0;
   let officialTitle = document.title;
@@ -82,7 +85,7 @@ export function installSearchPageTitle(dependencies: SearchPageTitleDependencies
   };
 
   const apply = () => {
-    if (disposed || !enabled) return;
+    if (disposed) return;
     const current = document.title;
     if (current !== appliedTitle) officialTitle = current;
     const next = resolveTitle();
@@ -106,9 +109,10 @@ export function installSearchPageTitle(dependencies: SearchPageTitleDependencies
     refreshTimer = undefined;
   };
 
-  const refresh = () => {
+  /** 換搜尋後不立即套用：官方表單這時還是上一次搜尋的內容 */
+  const scheduleRefresh = () => {
     stopRefresh();
-    if (disposed || !enabled) return;
+    if (disposed) return;
     let attempts = 0;
     refreshTimer = setInterval(() => {
       attempts += 1;
@@ -117,15 +121,9 @@ export function installSearchPageTitle(dependencies: SearchPageTitleDependencies
     }, REFRESH_INTERVAL_MS);
   };
 
-  const setEnabled = (next: boolean) => {
-    enabled = next;
-    if (enabled) {
-      apply();
-      refresh();
-      return;
-    }
-    stopRefresh();
-    restoreOfficialTitle();
+  const refresh = () => {
+    apply();
+    scheduleRefresh();
   };
 
   const readBookmarks = async () => {
@@ -146,22 +144,25 @@ export function installSearchPageTitle(dependencies: SearchPageTitleDependencies
   });
   observer.observe(document.head, { childList: true, subtree: true, characterData: true });
 
-  window.addEventListener('popstate', refresh);
+  window.addEventListener('popstate', scheduleRefresh);
   const cleanups = [
-    listenPoeEvent('poexd-search-triggered', refresh),
-    listenPoeEvent('poexd-history-changed', refresh),
+    listenPoeEvent('poexd-search-triggered', scheduleRefresh),
+    listenPoeEvent('poexd-history-changed', scheduleRefresh),
     bookmarkClient.subscribe(() => void readBookmarks()),
-    preferences.subscribe((snapshot) => setEnabled(snapshot.enableAutoTitle)),
-    () => window.removeEventListener('popstate', refresh),
+    () => window.removeEventListener('popstate', scheduleRefresh),
     () => observer.disconnect(),
     stopRefresh,
   ];
-  setEnabled(preferences.read().enableAutoTitle);
+  refresh();
   void readBookmarks();
 
-  return () => {
-    if (disposed) return;
-    disposed = true;
-    cleanups.forEach((cleanup) => cleanup());
+  return {
+    refresh,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      cleanups.forEach((cleanup) => cleanup());
+      restoreOfficialTitle();
+    },
   };
 }

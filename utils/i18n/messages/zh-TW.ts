@@ -88,6 +88,7 @@ export const ZH_TW_MESSAGES = {
   'pageHealth.feature.twoColumn': '雙欄版面',
   'pageHealth.feature.searchRecord': '搜尋紀錄',
   'pageHealth.feature.inputHelpers': '快捷鍵與數值輸入輔助',
+  'pageHealth.feature.saleCapture': '售出紀錄擷取',
 
   // Feature status
   'featureStatus.title': '功能狀態',
@@ -120,6 +121,7 @@ export const ZH_TW_MESSAGES = {
   'featureStatus.hint.matchedMod': '結果有符合篩選條件的詞綴時才會出現',
   'featureStatus.hint.wideWindow': '視窗夠寬時才會套用',
   'featureStatus.hint.recordSearch': '搜尋後才會記錄',
+  'featureStatus.hint.openTradeHistory': '打開官方交易紀錄頁後才會擷取',
   'featureStatus.hint.loadRates': '選擇聯盟並搜尋後才會載入',
   'featureStatus.note.bundledData': '使用內建資料',
   'featureStatus.note.expiredRates': '使用先前的匯率，下次搜尋時更新',

@@ -37,27 +37,17 @@ function install(
   options: {
     bookmarks?: unknown[];
     criteria?: string;
-    enabled?: boolean;
     pageLoad?: Promise<void>;
   } = {},
 ) {
-  let snapshot = { enableAutoTitle: options.enabled ?? true };
-  let notifyPreferences: (value: typeof snapshot) => void = () => {};
   let notifyBookmarks: () => void = () => {};
   const readCollection = vi.fn(async (): Promise<any> => ({
     ok: true,
     value: { groups: [], bookmarks: options.bookmarks ?? [] },
   }));
   const deriveTitle = vi.fn(async () => options.criteria ?? '');
-  uninstall = installSearchPageTitle({
+  const title = installSearchPageTitle({
     version: 'poe2',
-    preferences: {
-      read: () => snapshot,
-      subscribe: (listener: any) => {
-        notifyPreferences = listener;
-        return () => {};
-      },
-    } as any,
     bookmarks: {
       readCollection,
       subscribe: (listener: () => void) => {
@@ -68,14 +58,11 @@ function install(
     deriveTitle,
     waitForInitialPageLoad: () => options.pageLoad ?? Promise.resolve(),
   });
+  uninstall = title.dispose;
   return {
     deriveTitle,
     readCollection,
     changeBookmarks: () => notifyBookmarks(),
-    setEnabled: (enabled: boolean) => {
-      snapshot = { enableAutoTitle: enabled };
-      notifyPreferences(snapshot);
-    },
   };
 }
 
@@ -169,15 +156,27 @@ describe('搜尋頁的分頁標題', () => {
     expect(document.title).toBe('大量交易 - Path of Exile 2');
   });
 
-  it('關閉設定時還原官方標題，再開啟時重新套用', async () => {
+  it('換搜尋時等官方表單更新才重讀，不立即解析新網址', async () => {
+    const page = install({ criteria: '條件名稱' });
+    await settle();
+    page.deriveTitle.mockClear();
+    setUrl('https://pathofexile2.com/trade/search/poe2/Standard/B');
+    window.dispatchEvent(new Event('popstate'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.deriveTitle).not.toHaveBeenCalled();
+    await settle();
+    expect(page.deriveTitle).toHaveBeenCalledTimes(1);
+  });
+
+  it('移除時還原官方標題，重新安裝時再套用', async () => {
     setSelectedItem('火焰之花');
-    const page = install();
+    install();
     await settle();
-    page.setEnabled(false);
+    uninstall?.();
     expect(document.title).toBe(OFFICIAL_TITLE);
     await settle();
     expect(document.title).toBe(OFFICIAL_TITLE);
-    page.setEnabled(true);
+    install();
     expect(document.title).toBe('火焰之花');
   });
 });

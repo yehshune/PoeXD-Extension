@@ -35,6 +35,7 @@ export const PAGE_FEATURE_LABEL_KEYS = {
   'two-column': 'pageHealth.feature.twoColumn',
   'search-record': 'pageHealth.feature.searchRecord',
   'input-helpers': 'pageHealth.feature.inputHelpers',
+  'sale-capture': 'pageHealth.feature.saleCapture',
 } as const satisfies Record<string, I18nKey>;
 
 export type PageFeatureId = keyof typeof PAGE_FEATURE_LABEL_KEYS;

@@ -221,6 +221,12 @@ export const PAGE_FEATURE_DEFINITIONS: Readonly<Record<PageFeatureId, PageFeatur
     setting: moduleRow('sidebarModuleHistory', 'history'),
     hint: 'featureStatus.hint.recordSearch',
   },
+  'sale-capture': {
+    group: 'layout',
+    pages: ALL_PAGES,
+    setting: moduleRow('sidebarModuleMarketAnalytics', 'market-analytics'),
+    hint: 'featureStatus.hint.openTradeHistory',
+  },
 };
 
 export const PAGE_DATA_LABEL_KEYS: Readonly<Record<PageDataId, I18nKey>> = {

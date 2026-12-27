@@ -70,7 +70,7 @@ const HINT_STYLES = `
 `;
 
 export interface TwoColumnHintOptions {
-  preferences: Pick<PreferencesModule, 'read' | 'update' | 'subscribe'>;
+  preferences: Pick<PreferencesModule, 'read' | 'update'>;
   doc?: Document;
   store?: OnboardingStore;
   /** 官方頁框目前的可用寬度 */
@@ -107,7 +107,13 @@ const PHASES = {
   { text: I18nKey; actions: readonly (readonly [HintAction, I18nKey])[] }
 >;
 
-export function installTwoColumnHint(options: TwoColumnHintOptions): () => void {
+export interface TwoColumnHint {
+  /** 偏好改變後重新判斷要不要提示 */
+  refresh(): void;
+  dispose(): void;
+}
+
+export function installTwoColumnHint(options: TwoColumnHintOptions): TwoColumnHint {
   const { preferences, doc = document, store = createChromeOnboardingStore() } = options;
   const getContentWidth =
     options.getContentWidth ?? (() => queryPageFrame(doc)?.getBoundingClientRect().width ?? 0);
@@ -277,12 +283,6 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
       isSidebarOpen = !collapsed;
       renderWhenReady();
     }),
-    preferences.subscribe(() => {
-      // 使用者自己關掉雙欄時，「保留／還原」就不再適用
-      if (phase !== 'offer' && !preferences.read().enableTwoColumnLayout) phase = 'done';
-      skipIfUsed();
-      renderWhenReady();
-    }),
     // 官方清空結果時提示不能獨自留著；有新結果再顯示
     listenPoeEvent('poexd-results-cleared', () => {
       clearTimeout(retryTimer);
@@ -295,11 +295,19 @@ export function installTwoColumnHint(options: TwoColumnHintOptions): () => void 
     .then(applyState)
     .catch((error) => console.error('[PoeXD] 無法讀取雙欄提示狀態:', error));
 
-  return () => {
-    disposed = true;
-    clearTimeout(retryTimer);
-    cleanups.forEach((cleanup) => cleanup());
-    findHint()?.remove();
-    doc.getElementById(STYLE_ID)?.remove();
+  return {
+    refresh() {
+      // 使用者自己關掉雙欄時，「保留／還原」就不再適用
+      if (phase !== 'offer' && !preferences.read().enableTwoColumnLayout) phase = 'done';
+      skipIfUsed();
+      renderWhenReady();
+    },
+    dispose() {
+      disposed = true;
+      clearTimeout(retryTimer);
+      cleanups.forEach((cleanup) => cleanup());
+      findHint()?.remove();
+      doc.getElementById(STYLE_ID)?.remove();
+    },
   };
 }

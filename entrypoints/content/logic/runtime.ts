@@ -1,4 +1,3 @@
-import { installSaleHistoryCapture } from './sale-history-capture';
 import {
   dispatchPoeEvent,
   listenPoeEvent,
@@ -22,19 +21,16 @@ import {
   createDefaultResultEnhancementPipeline,
   type ResultEnhancementPipeline,
 } from './result-enhancement-pipeline';
-import { initHotkeysAndTildeListeners } from './hotkeys';
-import { installNumberInputWheelGuard } from './number-input-wheel-guard';
-import { installResultScrollAnchorGuard } from './result-scroll-anchor-guard';
+import { createPageFeatureLifecycle } from './page-feature-lifecycle';
+import { createPageFeatures } from './page-features';
 import { syncSmartSearchEnabled } from './smart-search-sync';
 import { connectSearchObservationSession } from './search-observation-session';
-import { installSearchPageTitle } from './search-page-title';
 import { mountSidebarLayout, reserveSidebarPageLayout } from './sidebar-layout';
 import {
   createTwoColumnLayoutController,
   type TwoColumnLayoutController,
   type TwoColumnLayoutOptions,
 } from './two-column-layout';
-import { installTwoColumnHint } from './two-column-hint';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
 import { getResultBoardRuntime, type ResultBoardRuntime } from './result-board-runtime';
 import { observeOfficialSearchQuota } from './trade-search-quota';
@@ -113,16 +109,13 @@ export interface ContentPageRuntimeDeps {
   getHydratedModsByGroup: typeof getHydratedModsByGroup;
   markAffixSelectorPrewarmed: typeof markAffixSelectorPrewarmed;
   connectSearchObservationSession: typeof connectSearchObservationSession;
-  installSearchPageTitle: typeof installSearchPageTitle;
   watchTradePageMode: typeof watchTradePageMode;
   createInitialPageLoadGate: typeof createInitialPageLoadGate;
   markInitialPageLoadLoaded: () => void;
   /** 官方頁面首次載入完成後通知背景，讓 Data Update 檢查這個遊戲版本（ADR-0022） */
   notifyTradePageOpened: (version: PoeVersion) => void;
-  initHotkeysAndTildeListeners: typeof initHotkeysAndTildeListeners;
-  installNumberInputWheelGuard: typeof installNumberInputWheelGuard;
-  /** 搜尋清空結果時停用捲動錨定，避免新結果出現後頁面捲到最下方 */
-  installResultScrollAnchorGuard: typeof installResultScrollAnchorGuard;
+  /** 共用生命週期的頁內功能（ADR-0029） */
+  createPageFeatures: typeof createPageFeatures;
   /** 依偏好在頁面標記智慧搜尋是否開啟，main world 的下拉接管據此決定（ADR-0024） */
   syncSmartSearchEnabled: (enabled: boolean) => void;
   whenTradePageReady: (onReady: () => void, options?: WhenTradePageReadyOptions) => () => void;
@@ -142,12 +135,8 @@ export interface ContentPageRuntimeDeps {
   subscribeLocalStorage: (handler: (changedKeys: string[]) => void) => () => void;
   scheduleIdle: (callback: () => void, timeoutMs?: number) => () => void;
   installSimilarSearch: typeof installSimilarSearch;
-  /** 第一次有結果且視窗夠寬時，提示一次可以改成雙欄 */
-  installTwoColumnHint: typeof installTwoColumnHint;
   mountResultBoardQuickFilterHost: typeof mountResultBoardQuickFilterHost;
   mountFilterShortcutHost: typeof mountFilterShortcutHost;
-  /** Market Analytics：轉送官方 history 回應並替 Background 代送同源請求（ADR-0025） */
-  installSaleHistoryCapture: (version: PoeVersion) => () => void;
   /** 頁內功能的運作狀態；一個功能出錯或找不到官方位置時，其他功能與側邊欄照常 */
   pageFeatureHealth: PageFeatureHealth;
   startOfficialAnchorMonitor: typeof startOfficialAnchorMonitor;
@@ -225,7 +214,6 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   getHydratedModsByGroup,
   markAffixSelectorPrewarmed,
   connectSearchObservationSession,
-  installSearchPageTitle,
   watchTradePageMode,
   createInitialPageLoadGate,
   markInitialPageLoadLoaded: () => initialPageLoadSignal.markLoaded(),
@@ -234,12 +222,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
       .sendMessage('dataUpdate:tradePageOpened', { gameVersion })
       .catch(() => undefined);
   },
-  initHotkeysAndTildeListeners,
-  // Firefox 預設滾輪不會改數值欄位，開啟也只會讓欄位失焦，所以不安裝
-  installNumberInputWheelGuard: import.meta.env.FIREFOX
-    ? () => () => {}
-    : installNumberInputWheelGuard,
-  installResultScrollAnchorGuard,
+  createPageFeatures,
   syncSmartSearchEnabled,
   whenTradePageReady: (onReady, options) => whenTradePageReady(document, onReady, options),
   reserveSidebarPageLayout,
@@ -263,10 +246,8 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   },
   scheduleIdle: defaultScheduleIdle,
   installSimilarSearch,
-  installTwoColumnHint,
   mountResultBoardQuickFilterHost,
   mountFilterShortcutHost,
-  installSaleHistoryCapture: (version) => installSaleHistoryCapture({ version }),
   pageFeatureHealth,
   startOfficialAnchorMonitor,
 };
@@ -328,19 +309,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
     disposables.add(deps.observeOfficialSearchQuota());
     const interceptorReady = deps.injectApiInterceptor();
     const releaseEarlyEvents = disposables.add(deps.startPoeEventBuffer(EARLY_PAGE_EVENTS));
-    // 售出紀錄擷取只在市集統計模組開啟時運作；讀到偏好設定後才安裝，期間的 history 事件由上面的緩衝補送
-    let stopSaleHistoryCapture: (() => void) | null = null;
-    const syncSaleHistoryCapture = (enabled: boolean) => {
-      if (enabled) {
-        if (stopSaleHistoryCapture || disposables.isDisposed) return;
-        stopSaleHistoryCapture = deps.installSaleHistoryCapture(version);
-        return;
-      }
-      const stop = stopSaleHistoryCapture;
-      stopSaleHistoryCapture = null;
-      stop?.();
-    };
-    disposables.add(() => syncSaleHistoryCapture(false));
 
     let cancelAffixPrewarm: (() => void) | null = null;
     disposables.add(() => {
@@ -384,6 +352,12 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       deps.rememberPageLoadPreferences(preferences.read());
       deps.syncToastPreferences(preferences.read());
 
+      const pageFeatures = createPageFeatureLifecycle(
+        deps.createPageFeatures({ version, preferences, health: deps.pageFeatureHealth }),
+        deps.pageFeatureHealth,
+      );
+      disposables.add(() => pageFeatures.dispose());
+
       const syncTwoColumnLayout = (snapshot: Readonly<Preferences>, role?: TradePageRole) => {
         guard.install('two-column', () =>
           twoColumnLayout.applyConfig({
@@ -402,7 +376,8 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       ) => {
         const effectiveLocalePref = snapshot.displayLocale;
         deps.setActiveDisplayLocalePreference(effectiveLocalePref);
-        syncSaleHistoryCapture(snapshot.sidebarModuleMarketAnalytics);
+        // 語言更新後立刻通知，不等下面的詞綴字典與結果列
+        pageFeatures.applyPreferences(snapshot);
         // 智慧搜尋與舊版補 `~` 共用同一組偏好（設定頁合成一個開關，ADR-0024）；
         // 不依賴詞綴字典，先同步，切換開關不必等字典載入
         deps.syncSmartSearchEnabled(snapshot.enableSearchTilde || snapshot.enableFilterTilde);
@@ -484,13 +459,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       const cancelPageLoadGate = disposables.add(() => pageLoadGate.cancel());
 
       disposables.add(registerPageContextEvents(version, resultPipeline, deps));
-      guard.install('input-helpers', () => {
-        disposables.add(deps.initHotkeysAndTildeListeners(preferences));
-        disposables.add(
-          deps.installNumberInputWheelGuard(() => preferences.read().preventNumberInputWheel),
-        );
-        deps.pageFeatureHealth.reportWorking(null, ['input-helpers']);
-      });
 
       const readyReached = await raceWithDispose(disposables, (onComplete) =>
         deps.whenTradePageReady(onComplete, { isDisposed: () => disposables.isDisposed }),
@@ -498,12 +466,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       if (!readyReached || disposables.isDisposed) return;
       // 等不到官方容器而逾時的頁面，也可能是後來才出現的驗證頁
       if (deps.isCloudflareChallenge()) return;
-
-      try {
-        disposables.add(deps.installResultScrollAnchorGuard());
-      } catch (error) {
-        console.error('[PoeXD] 啟用搜尋時的捲動位置保護失敗:', error);
-      }
 
       // 掛載前還要等攔截器與頁面角色：先依儲存的版面讓出位置，掛載時頁面才不會位移
       void deps
@@ -548,17 +510,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         host.syncAppearance(preferences.read());
       });
       if (pageRole === 'normal') {
-        // 主控台分頁的標題另由主控台固定，只在一般頁面換成搜尋名稱
-        try {
-          disposables.add(deps.installSearchPageTitle({ version, preferences }));
-        } catch (error) {
-          console.error('[PoeXD] 更新分頁標題失敗:', error);
-        }
-        try {
-          disposables.add(deps.installTwoColumnHint({ preferences }));
-        } catch (error) {
-          console.error('[PoeXD] 啟用雙欄提示失敗:', error);
-        }
         guard.install('filter-shortcuts', () => {
           const host = deps.mountFilterShortcutHost({
             ctx,
@@ -608,6 +559,9 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           }),
         ),
       );
+
+      // 事件緩衝在側邊欄掛載後釋放，頁內功能要在那之前裝好才收得到早期事件
+      pageFeatures.install(pageRole, preferences.read());
 
       // 側邊欄一進官方頁就掛載（版面已先預留，掛載時頁面不位移）
       const stopSidebarPreferences = await deps.mountSidebarLayout(

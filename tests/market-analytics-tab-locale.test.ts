@@ -446,6 +446,17 @@ describe('Background passive ingest locale guard & item snapshot repair', () => 
   });
 });
 
+const INGESTED = {
+  ok: true as const,
+  inserted: 0,
+  partition: {
+    gameVersion: 'poe1' as const,
+    realm: 'international' as const,
+    league: 'Keepers',
+    account: 'Exile#1234',
+  },
+};
+
 describe('installSaleHistoryCapture locale gating on history pages', () => {
   it('hides the status strip and strips entries on mismatched international history pages, and reacts when displayLocale changes', async () => {
     setActiveDisplayLocalePreference('zh-TW', { hostname: '' });
@@ -453,7 +464,8 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
       '<div id="statusBar"><a href="/account/view-profile/Exile-1234">Exile#1234</a></div>';
 
     let historyListener: (detail: string) => void = () => {};
-    const sendIngest = vi.fn(async () => undefined);
+    const sendIngest = vi.fn(async () => INGESTED);
+    const onCaptured = vi.fn();
     const strip = { show: vi.fn(), destroy: vi.fn() };
 
     const stop = installSaleHistoryCapture({
@@ -465,6 +477,7 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
         pathname: '/trade/history',
       },
       sendIngest,
+      onCaptured,
       listenHistory: (listener) => {
         historyListener = listener;
         return () => {};
@@ -495,6 +508,8 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
       }),
     );
     expect(strip.show).not.toHaveBeenCalled();
+    // 語系不符時沒有送出售出紀錄，不算擷取成功
+    expect(onCaptured).not.toHaveBeenCalled();
 
     // 切換顯示語言為日文後，狀態列應立即顯示；切回繁中後立即銷毀
     setActiveDisplayLocalePreference('ja', { hostname: '' });
@@ -525,7 +540,7 @@ describe('installSaleHistoryCapture locale gating on history pages', () => {
       version: 'poe1',
       doc: document,
       location: loc,
-      sendIngest: vi.fn(async () => undefined),
+      sendIngest: vi.fn(async () => INGESTED),
       listenHistory: () => () => {},
       onDescribe: () => () => {},
       onRelay: () => () => {},

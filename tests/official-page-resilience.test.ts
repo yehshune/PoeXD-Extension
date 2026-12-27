@@ -110,7 +110,14 @@ describe('初始化', () => {
     ['result-quick-filter', { mountResultBoardQuickFilterHost: vi.fn(boom) }],
     ['filter-shortcuts', { mountFilterShortcutHost: vi.fn(boom) }],
     ['result-similar', { installSimilarSearch: vi.fn(boom) }],
-    ['input-helpers', { initHotkeysAndTildeListeners: vi.fn(boom) }],
+    [
+      'input-helpers',
+      {
+        createPageFeatures: () => [
+          { name: 'x', statusId: 'input-helpers', isActive: () => true, install: boom },
+        ],
+      },
+    ],
     ['search-record', { connectSearchObservationSession: vi.fn(async () => boom()) }],
   ] as const)('%s 安裝失敗時側邊欄仍掛載', async (feature, overrides) => {
     const harness = createFakeRuntimeHarness(overrides as never);
@@ -125,7 +132,7 @@ describe('初始化', () => {
     runtime.dispose();
   });
 
-  it('快捷鍵裝好、搜尋紀錄寫入後才算正常；字典讀不到時記為載入失敗', async () => {
+  it('搜尋紀錄寫入後才算正常；字典讀不到時記為載入失敗', async () => {
     let record: (() => void) | undefined;
     const harness = createFakeRuntimeHarness({
       isAffixLexiconReady: vi.fn(() => false),
@@ -144,9 +151,9 @@ describe('初始化', () => {
     const health = harness.deps.pageFeatureHealth!;
     await vi.waitFor(() => expect(health.readDataFailures()).toHaveLength(1));
     expect(health.readDataFailures()[0]!.id).toBe('affix-lexicon');
-    expect([...health.readWorking('search')]).toEqual(['input-helpers']);
+    expect([...health.readWorking('search')]).toEqual([]);
     record!();
-    expect([...health.readWorking('search')]).toContain('search-record');
+    expect([...health.readWorking('search')]).toEqual(['search-record']);
     runtime.dispose();
   });
 

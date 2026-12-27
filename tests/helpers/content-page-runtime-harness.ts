@@ -65,7 +65,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
   const earlyBufferRelease = vi.fn(() => order.push('release:earlyBuffer'));
   const searchSessionCleanup = vi.fn(() => order.push('cleanup:searchSession'));
   const pageModeCleanup = vi.fn(() => order.push('cleanup:pageMode'));
-  const hotkeysCleanup = vi.fn(() => order.push('cleanup:hotkeys'));
   const marketSyncCleanup = vi.fn(() => order.push('cleanup:marketSync'));
   const tradeReadyCleanup = vi.fn(() => order.push('cleanup:tradeReady'));
   const reserveSidebarCleanup = vi.fn(() => order.push('cleanup:reserveSidebar'));
@@ -159,13 +158,11 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     getHostname: vi.fn(() => 'www.pathofexile.com'),
     getTradeLeague: vi.fn(() => 'Keepers'),
     installSimilarSearch: vi.fn(() => () => order.push('cleanup:similarSearch')),
-    installTwoColumnHint: vi.fn(() => () => order.push('cleanup:twoColumnHint')),
     mountResultBoardQuickFilterHost: vi.fn(() => ({
       syncAppearance: vi.fn(),
       close: vi.fn(),
       dispose: vi.fn(() => order.push('cleanup:resultBoardQuickFilter')),
     })),
-    installSaleHistoryCapture: vi.fn(() => () => {}),
     pageFeatureHealth: createPageFeatureHealth(),
     startOfficialAnchorMonitor: vi.fn(() => ({ check: vi.fn(), stop: vi.fn() })),
     mountFilterShortcutHost: vi.fn(() => ({
@@ -222,7 +219,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
       order.push('prewarm:affixSelector');
     }),
     connectSearchObservationSession: vi.fn(async () => searchSessionCleanup),
-    installSearchPageTitle: vi.fn(() => () => {}),
     watchTradePageMode: vi.fn((cb) => {
       cb('search');
       return pageModeCleanup;
@@ -232,9 +228,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
       order.push('signal:markLoaded');
     }),
     notifyTradePageOpened: vi.fn(),
-    initHotkeysAndTildeListeners: vi.fn(() => hotkeysCleanup),
-    installNumberInputWheelGuard: vi.fn(() => () => undefined),
-    installResultScrollAnchorGuard: vi.fn(() => () => undefined),
+    createPageFeatures: vi.fn(() => []),
     syncSmartSearchEnabled: vi.fn(),
     whenTradePageReady: vi.fn((onReady) => {
       tradePageReadyTrigger = onReady;
@@ -290,7 +284,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
       earlyBufferRelease,
       searchSessionCleanup,
       pageModeCleanup,
-      hotkeysCleanup,
       marketSyncCleanup,
       tradeReadyCleanup,
       reserveSidebarCleanup,

@@ -90,6 +90,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageHealth.feature.twoColumn': '双栏布局',
   'pageHealth.feature.searchRecord': '搜索记录',
   'pageHealth.feature.inputHelpers': '快捷键与数值输入辅助',
+  'pageHealth.feature.saleCapture': '售出记录采集',
 
   // Feature status
   'featureStatus.title': '功能状态',
@@ -122,6 +123,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'featureStatus.hint.matchedMod': '结果有符合筛选条件的词缀时才会出现',
   'featureStatus.hint.wideWindow': '窗口够宽时才会应用',
   'featureStatus.hint.recordSearch': '搜索后才会记录',
+  'featureStatus.hint.openTradeHistory': '打开官方交易记录页后才会采集',
   'featureStatus.hint.loadRates': '选择赛季并搜索后才会加载',
   'featureStatus.note.bundledData': '使用内置数据',
   'featureStatus.note.expiredRates': '使用先前的汇率，下次搜索时更新',

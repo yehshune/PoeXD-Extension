@@ -90,6 +90,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageHealth.feature.twoColumn': 'Two-column layout',
   'pageHealth.feature.searchRecord': 'Search history',
   'pageHealth.feature.inputHelpers': 'Hotkeys and number input helpers',
+  'pageHealth.feature.saleCapture': 'Sale history capture',
 
   // Feature status
   'featureStatus.title': 'Feature Status',
@@ -122,6 +123,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'featureStatus.hint.matchedMod': 'Appears when a result has a mod that matches your filters',
   'featureStatus.hint.wideWindow': 'Applies when the window is wide enough',
   'featureStatus.hint.recordSearch': 'Recorded after you search',
+  'featureStatus.hint.openTradeHistory': 'Captured after you open the official trade history page',
   'featureStatus.hint.loadRates': 'Loads after you choose a league and search',
   'featureStatus.note.bundledData': 'Using built-in data',
   'featureStatus.note.expiredRates': 'Using earlier rates until your next search',

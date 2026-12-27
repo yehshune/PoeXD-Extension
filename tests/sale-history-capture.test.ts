@@ -25,7 +25,16 @@ function capture(overrides: Record<string, unknown> = {}) {
   }) => Promise<unknown> = async () => undefined;
   let relayLeagues: (request: { gameVersion: 'poe1' | 'poe2' }) => Promise<unknown> = async () =>
     undefined;
-  const sendIngest = vi.fn(async () => undefined);
+  const sendIngest = vi.fn(async () => ({
+    ok: true as const,
+    inserted: 0,
+    partition: {
+      gameVersion: 'poe1' as const,
+      realm: 'international' as const,
+      league: 'Keepers',
+      account: 'Exile#1234',
+    },
+  }));
   const strip = { show: vi.fn(), destroy: vi.fn() };
   const fetchClient = vi.fn(
     async () =>
@@ -145,6 +154,33 @@ describe('Sale history capture on the official Trade page', () => {
       league: 'Keepers',
       account: 'Exile#1234',
     });
+  });
+
+  it('只有官方售出紀錄成功送進帳本才算擷取成功', async () => {
+    const onCaptured = vi.fn();
+    const sendIngest = vi.fn(async () => ({ ok: true }));
+    const page = capture({ onCaptured, sendIngest });
+    const emit = async (status: number) => {
+      page.emit(
+        serializeTradeHistoryObserved({
+          gameVersion: 'poe1',
+          league: 'Keepers',
+          status,
+          data: { result: [] },
+          headers: { account: null, accountState: null, retryAfter: null },
+        }),
+      );
+      await vi.waitFor(() => expect(sendIngest).toHaveBeenCalled());
+      await Promise.resolve();
+      sendIngest.mockClear();
+    };
+    await emit(429);
+    sendIngest.mockResolvedValueOnce({ ok: false });
+    await emit(200);
+    expect(onCaptured).not.toHaveBeenCalled();
+    await emit(200);
+    expect(onCaptured).toHaveBeenCalledTimes(1);
+    page.stop();
   });
 
   it('shows the archived-sales strip for the observed league on the history page', async () => {
