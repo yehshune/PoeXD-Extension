@@ -102,6 +102,19 @@ export function withTradeLeague(urlValue: string, league: string): string | unde
   }
 }
 
+/**
+ * 把網址裡的聯盟改成 `league` 的大小寫；聯盟不同時原樣回傳。
+ * 官方網頁比對聯盟時區分大小寫，寫錯會變成空聯盟。`league` 全小寫時多半來自比對用的鍵，
+ * 不是官方寫法，不拿來覆蓋網址。
+ */
+export function alignTradeLeagueCase(urlValue: string, league: string): string {
+  const label = getTradeSearchLeagueLabel(urlValue);
+  const target = normalizeLeagueSegment(league);
+  if (!label || label === target || label.toLowerCase() !== target.toLowerCase()) return urlValue;
+  if (target === target.toLowerCase()) return urlValue;
+  return withTradeLeague(urlValue, target) ?? urlValue;
+}
+
 export function stripLiveSuffix(urlValue: string): string {
   if (typeof urlValue !== 'string' || !urlValue) return urlValue;
   try {

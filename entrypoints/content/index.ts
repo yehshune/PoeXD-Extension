@@ -1,6 +1,7 @@
 import '@/assets/main.css';
 import { getPoeVersion } from '@/utils/trade-context';
 import { isPoe2OnlyTradeHost } from '@/utils/trade-realms';
+import { correctLowercaseLeagueUrl } from './logic/league-url-correction';
 import { runLogic } from './logic/runtime';
 import { waitForDocumentBoundary } from '@/utils/trade-interstitial-classifier';
 import { listenPoeEvent } from '@/utils/event-contracts';
@@ -29,6 +30,8 @@ export default defineContentScript({
         }),
       );
     }
-    await runLogic(ctx, getPoeVersion());
+    const version = getPoeVersion();
+    void correctLowercaseLeagueUrl(version);
+    await runLogic(ctx, version);
   },
 });

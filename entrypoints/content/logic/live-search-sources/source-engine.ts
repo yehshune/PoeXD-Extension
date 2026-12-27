@@ -4,6 +4,7 @@ import { t } from '@/utils/i18n';
 import type { PoeVersion } from '@/utils/trade-context';
 import {
   getTradeSearchCanonicalKey,
+  getTradeSearchLeagueLabel,
   isLegacyTradeSearchUrl,
   parseTradeSearchUrl,
   stripLiveSuffix,
@@ -379,7 +380,7 @@ export function createLiveSearchSourceController(
     return (
       leagueManager.getTransitionGeneration() !== opGeneration ||
       leagueManager.isSwitching() ||
-      leagueManager.getRawSelectedLeague() !== opLeague
+      !sameLeague(leagueManager.getRawSelectedLeague(), opLeague)
     );
   }
 
@@ -1271,14 +1272,7 @@ export function createLiveSearchSourceController(
         };
       }
 
-      const distinctLeagues: string[] = [];
-      for (const c of parsedCandidates) {
-        const normLeague = c.parsed.league.trim().toLowerCase();
-        if (!distinctLeagues.includes(normLeague)) {
-          distinctLeagues.push(normLeague);
-        }
-      }
-
+      const distinctLeagues = [...new Set(parsedCandidates.map((c) => c.parsed.league))];
       if (distinctLeagues.length > 1) {
         const formatted = distinctLeagues
           .map(formatLiveSearchDisplayLeague)
@@ -1290,7 +1284,9 @@ export function createLiveSearchSourceController(
         };
       }
 
-      const incomingLeague = parsedCandidates[0].parsed.league.trim();
+      // 切換後會存成偏好並用來組網址，要保留網址裡的大小寫
+      const [first] = parsedCandidates;
+      const incomingLeague = getTradeSearchLeagueLabel(first.cleanUrl) ?? first.parsed.league;
       const primaryContext = getPrimaryContext();
 
       if (

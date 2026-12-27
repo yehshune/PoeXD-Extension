@@ -1,4 +1,4 @@
-import { getTradeLeague, parseTradePath } from './trade-context';
+import { getTradeLeague, parseTradePath, readTradeUrlLeague } from './trade-context';
 import {
   getSupportedTradeOrigin,
   getTradeRouteRoot,
@@ -6,7 +6,7 @@ import {
   supportsPoe2LocalePathPrefixes,
 } from './trade-realms';
 import { splitPoe2LocalePrefix } from './trade-route-boundary';
-import { withTradeLeague } from './trade-search-identity';
+import { alignTradeLeagueCase, withTradeLeague } from './trade-search-identity';
 
 /**
  * 書籤聯盟的「自動」哨兵值（與 TFT Trade Extension 的 `league: "Auto"` 相同）。
@@ -36,7 +36,11 @@ export function resolveBookmarkUrl(
   let resolved = storedUrl;
   const league = context.league?.trim();
   if (!options.leaguePinned && league) {
-    resolved = withTradeLeague(resolved, league) ?? resolved;
+    const storedLeague = readTradeUrlLeague(resolved);
+    resolved =
+      storedLeague?.toLowerCase() === league.toLowerCase()
+        ? alignTradeLeagueCase(resolved, league)
+        : (withTradeLeague(resolved, league) ?? resolved);
   }
   const origin = getSupportedTradeOrigin(context.origin);
   if (origin) {

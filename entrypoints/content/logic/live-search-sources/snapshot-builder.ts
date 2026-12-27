@@ -2,6 +2,7 @@ import type { BookmarkCollectionView } from '@/utils/bookmark-coordinator';
 import { buildFolderTree, type FolderTreeNode } from '@/utils/bookmark-folder-tree';
 import { t } from '@/utils/i18n';
 import {
+  alignTradeLeagueCase,
   getTradeSearchCanonicalKey,
   parseTradeSearchUrl,
   stripLiveSuffix,
@@ -199,7 +200,7 @@ export function buildLiveSearchSourceSnapshot(
         kind: 'bookmark',
         id: b.id,
         name: b.name,
-        url: b.url,
+        url: alignTradeLeagueCase(b.url, currentSelectedLeague),
         canonicalIdentity: parsed ? { ...parsed } : null,
         canonicalKey: searchKey,
         compatibility: compat.compatibility,
@@ -289,7 +290,7 @@ export function buildLiveSearchSourceSnapshot(
         kind: 'custom',
         id: c.id,
         name: c.name,
-        url: c.url,
+        url: alignTradeLeagueCase(c.url, currentSelectedLeague),
         canonicalIdentity: { ...c.canonicalIdentity },
         canonicalKey: c.canonicalKey,
         compatibility: compat.compatibility,
@@ -378,15 +379,17 @@ export function buildLiveSearchSourceSnapshot(
           meta.name ||
           activeSub?.name ||
           t('liveSearch.defaultSearchNameWithId', { id: meta.canonicalIdentity.searchId }),
-        url:
+        url: alignTradeLeagueCase(
           meta.url ||
-          activeSub?.url ||
-          buildCanonicalTradeSearchUrl(
-            meta.canonicalIdentity.gameVersion,
-            currentSelectedLeague,
-            meta.canonicalIdentity.searchId,
-            origin,
-          ),
+            activeSub?.url ||
+            buildCanonicalTradeSearchUrl(
+              meta.canonicalIdentity.gameVersion,
+              currentSelectedLeague,
+              meta.canonicalIdentity.searchId,
+              origin,
+            ),
+          currentSelectedLeague,
+        ),
         canonicalIdentity: { ...meta.canonicalIdentity },
         canonicalKey,
         compatibility: compat.compatibility,
@@ -460,7 +463,7 @@ export function buildLiveSearchSourceSnapshot(
       kind: 'custom',
       id: `${PREVIOUS_SOURCE_ID_PREFIX}${canonicalKey}`,
       name: resumeId.name || t('liveSearch.defaultSearchNameWithId', { id: resumeId.searchId }),
-      url: resolvedUrl,
+      url: alignTradeLeagueCase(resolvedUrl, currentSelectedLeague),
       canonicalIdentity: parsedIdentity,
       canonicalKey,
       compatibility: compat.compatibility,

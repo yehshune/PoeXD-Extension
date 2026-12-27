@@ -1,6 +1,10 @@
 import type { BookmarkCollectionView } from '@/utils/bookmark-coordinator';
 import type { PoeVersion } from '@/utils/trade-context';
-import { parseTradeSearchUrl, stripLiveSuffix } from '@/utils/trade-search-identity';
+import {
+  getTradeSearchLeagueLabel,
+  parseTradeSearchUrl,
+  stripLiveSuffix,
+} from '@/utils/trade-search-identity';
 import type { LiveSearchPrimaryController } from '@/utils/live-search-contract';
 import type {
   LiveSearchResumeIdentity,
@@ -63,9 +67,29 @@ export function createLiveSearchLeagueManager(
   let switchChain: Promise<boolean> = Promise.resolve(true);
   let pendingTargetLeague: string | null = null;
 
+  /** 換成官方清單裡的大小寫；清單尚未載入或沒有這個聯盟時原樣回傳 */
+  function toOfficialLeague(league: string): string {
+    if (officialLeagues.includes(league)) return league;
+    return officialLeagues.find((official) => sameLeague(official, league)) ?? league;
+  }
+
   function setSelectedLeague(league: string): void {
-    selectedLeague = league;
-    deps.onSelectedLeagueChanged(league);
+    selectedLeague = toOfficialLeague(league);
+    deps.onSelectedLeagueChanged(selectedLeague);
+  }
+
+  /** 官方清單載入後，校正先前以小寫解析或儲存的聯盟（只改大小寫，不算切換聯盟） */
+  async function alignSelectedLeagueWithOfficial(): Promise<void> {
+    if (selectedLeague && toOfficialLeague(selectedLeague) !== selectedLeague) {
+      setSelectedLeague(selectedLeague);
+    }
+    const stored = deps.preferences?.read().liveSearchSelectedLeague?.trim();
+    if (!deps.preferences || !stored || toOfficialLeague(stored) === stored) return;
+    try {
+      await deps.preferences.update({ liveSearchSelectedLeague: toOfficialLeague(stored) });
+    } catch (err) {
+      console.warn('[PoeXD LiveSearch] Failed to save corrected league name:', err);
+    }
   }
 
   function getAvailableLeagues(): readonly string[] {
@@ -94,7 +118,7 @@ export function createLiveSearchLeagueManager(
         const cleanUrl = stripLiveSuffix(b.url);
         const parsed = parseTradeSearchUrl(cleanUrl);
         if (parsed && parsed.gameVersion === currentGameVersion) {
-          addLeague(parsed.league);
+          addLeague(getTradeSearchLeagueLabel(cleanUrl));
         }
       }
     }
@@ -139,7 +163,9 @@ export function createLiveSearchLeagueManager(
         if (res.ok && res.value.identities.length > 0) {
           const match = res.value.identities.find((id) => id.gameVersion === currentGameVersion);
           if (match && match.league.trim()) {
-            setSelectedLeague(match.league.trim());
+            // 紀錄裡的 league 是比對用的小寫，網址才有原本的大小寫
+            const label = getTradeSearchLeagueLabel(match.url ?? '');
+            setSelectedLeague(label && sameLeague(label, match.league) ? label : match.league);
             hasExplicitLeague = true;
             isLeagueResolved = true;
             return;
@@ -156,7 +182,7 @@ export function createLiveSearchLeagueManager(
         const cleanUrl = stripLiveSuffix(b.url);
         const parsed = parseTradeSearchUrl(cleanUrl);
         if (parsed && parsed.gameVersion === currentGameVersion && parsed.league.trim()) {
-          setSelectedLeague(parsed.league.trim());
+          setSelectedLeague(getTradeSearchLeagueLabel(cleanUrl) ?? parsed.league);
           hasExplicitLeague = true;
           isLeagueResolved = true;
           return;
@@ -210,6 +236,7 @@ export function createLiveSearchLeagueManager(
       } catch {
       } finally {
         isFetchingOfficialLeagues = false;
+        if (!deps.isDisposed()) void alignSelectedLeagueWithOfficial();
         if (!isLeagueResolved && !deps.isDisposed()) {
           await resolveInitialLeague();
         }
@@ -242,7 +269,7 @@ export function createLiveSearchLeagueManager(
 
   async function switchLeague(targetLeague: string): Promise<boolean> {
     if (deps.isDisposed()) return false;
-    const trimmed = targetLeague.trim();
+    const trimmed = toOfficialLeague(targetLeague.trim());
     if (!trimmed) return false;
 
     if (!isSwitchingLeague && sameLeague(trimmed, selectedLeague)) {

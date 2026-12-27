@@ -95,7 +95,7 @@ describe('live-search-league-manager', () => {
         getCurrentCollection: () => collection,
       });
       await fromBookmark.resolveInitialLeague();
-      expect(fromBookmark.getSelectedLeague()).toBe('settlers');
+      expect(fromBookmark.getSelectedLeague()).toBe('Settlers');
 
       const { manager: fromFallback } = createManager();
       await fromFallback.resolveInitialLeague();
@@ -137,6 +137,85 @@ describe('live-search-league-manager', () => {
       await pending;
 
       expect(manager.getSelectedLeague()).toBe('Dawn of the Hunt');
+    });
+  });
+
+  describe('聯盟大小寫', () => {
+    const fetchLeagues = async () => [
+      { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' },
+      { id: 'Standard', text: 'Standard' },
+    ];
+
+    it('上次連線存的是小寫時，官方清單載入後改用官方寫法，不算切換聯盟', async () => {
+      const resumeStore = {
+        read: async () => ({
+          ok: true as const,
+          value: {
+            identities: [
+              {
+                gameVersion: 'poe1' as const,
+                league: 'conquerors of wraeclast',
+                searchId: 'H4sIa',
+              },
+            ],
+          },
+        }),
+      } as unknown as LiveSearchResumeStore;
+      const { manager, liveController, onSelectedLeagueChanged } = createManager({
+        resumeStore,
+        fetchLeagues,
+      });
+
+      manager.startStartupTasks();
+      await vi.waitFor(() => expect(manager.getSelectedLeague()).toBe('Conquerors of Wraeclast'));
+
+      expect(onSelectedLeagueChanged).toHaveBeenLastCalledWith('Conquerors of Wraeclast');
+      expect(manager.getTransitionGeneration()).toBe(0);
+      expect(liveController.teardownAll).not.toHaveBeenCalled();
+    });
+
+    it('偏好裡存的小寫聯盟會校正並寫回', async () => {
+      const preferences = {
+        read: () => ({ liveSearchSelectedLeague: 'conquerors of wraeclast' }),
+        update: vi.fn(async () => {}),
+      } as unknown as PreferencesModule;
+      const { manager } = createManager({ preferences, fetchLeagues });
+
+      manager.startStartupTasks();
+      await vi.waitFor(() =>
+        expect(preferences.update).toHaveBeenCalledWith({
+          liveSearchSelectedLeague: 'Conquerors of Wraeclast',
+        }),
+      );
+      expect(manager.getSelectedLeague()).toBe('Conquerors of Wraeclast');
+    });
+
+    it('官方清單載入失敗時，從上次連線的網址取回大小寫', async () => {
+      const resumeStore = {
+        read: async () => ({
+          ok: true as const,
+          value: {
+            identities: [
+              {
+                gameVersion: 'poe1' as const,
+                league: 'covens',
+                searchId: 'H4sIa',
+                url: 'https://www.pathofexile.com/trade/search/Covens/H4sIa',
+              },
+            ],
+          },
+        }),
+      } as unknown as LiveSearchResumeStore;
+      const { manager } = createManager({
+        resumeStore,
+        fetchLeagues: async () => {
+          throw new Error('offline');
+        },
+      });
+
+      manager.startStartupTasks();
+      await manager.ensureStartupResolved();
+      expect(manager.getSelectedLeague()).toBe('Covens');
     });
   });
 
@@ -184,7 +263,7 @@ describe('live-search-league-manager', () => {
 
       expect(manager.getAvailableLeagues()).toEqual([
         'Keepers',
-        'hardcore',
+        'Hardcore',
         'SSF Standard',
         'Standard',
       ]);
