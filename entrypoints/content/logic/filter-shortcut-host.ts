@@ -4,8 +4,8 @@
  *   Tailwind token 在 `cssInjectionMode: 'ui'` 下正確注入並與官網樣式隔離。
  * - 於 Shadow DOM 內建立獨立 `poexd-portal-root` 並交由 `FilterShortcutHostApp` 內的
  *   Reka `ConfigProvider` 傳送所有 Popover／Select，使用固定的頁內配色並跟隨 Scale × Density。
- * - 僅於一般 Trade 搜尋頁（`isTradeSearchFormUrl`）、非 LiveSearch Primary Page、且
- *   `enableFilterShortcuts` 總開關開啟時顯示於市集根元素 `.search-panel > .controls` 正上方。
+ * - 僅於一般 Trade 搜尋頁（`isTradeSearchFormUrl`）顯示於市集根元素 `.search-panel > .controls` 正上方；
+ *   頁面角色與 `enableFilterShortcuts` 總開關由 `page-features.ts` 決定，關閉時整個拆除。
  * - 單欄固定在底端時，官方搜尋按鈕列一起固定在它下方，改完條件不必捲動就能搜尋。
  * - 單欄官方「隱藏篩選」（`.search-advanced-hidden`）時照常顯示但不固定，看結果時仍能微調條件。
  */
@@ -89,9 +89,7 @@ const SHADOW_HOST_CSS = `
 `;
 
 export interface FilterShortcutHost {
-  sync(): void;
   syncPreferences(snapshot: Readonly<Preferences>): void;
-  refreshLocale(): void;
   dispose(): void;
 }
 
@@ -234,7 +232,6 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   const openPopoverKey = shallowRef<string | null>(null);
   const editing = shallowRef(false);
   const initialPrefs = preferences.read();
-  const enabled = shallowRef(initialPrefs.enableFilterShortcuts);
   const barPositionRef = shallowRef<FilterShortcutsPosition>(initialPrefs.filterShortcutsPosition);
   const barStickyRef = shallowRef(initialPrefs.filterShortcutsSticky);
   const iconOnlyRef = shallowRef(initialPrefs.filterShortcutsIconOnly);
@@ -263,7 +260,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
       doc.querySelector(SEARCH_ADVANCED_SELECTOR)?.classList.contains(SEARCH_ADVANCED_HIDDEN_CLASS),
     );
 
-  const isBarVisible = () => enabled.value && isTradeSearchFormUrl(getHref());
+  const isBarVisible = () => isTradeSearchFormUrl(getHref());
 
   /** 篩選區收合時橫條緊鄰搜尋按鈕列，不需要固定 */
   const getStickyEdge = () =>
@@ -458,7 +455,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
 
   const ensureMounted = async () => {
     if (disposed || mounted || mountPending) return;
-    if (!enabled.value || !isTradeSearchFormUrl(getHref())) return;
+    if (!isBarVisible()) return;
     if (!doc.querySelector(SEARCH_CONTROLS_SELECTOR)) return;
 
     mountPending = true;
@@ -513,7 +510,6 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
 
   const syncPreferences = (snapshot: Readonly<Preferences>) => {
     latestAppearance = snapshot;
-    enabled.value = snapshot.enableFilterShortcuts;
     barPositionRef.value = snapshot.filterShortcutsPosition;
     barStickyRef.value = snapshot.filterShortcutsSticky;
     iconOnlyRef.value = snapshot.filterShortcutsIconOnly;
@@ -562,11 +558,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   };
 
   return {
-    sync,
     syncPreferences,
-    refreshLocale() {
-      controller.refreshView();
-    },
     dispose() {
       if (disposed) return;
       disposed = true;

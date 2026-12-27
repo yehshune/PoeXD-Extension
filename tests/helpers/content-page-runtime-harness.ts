@@ -3,7 +3,6 @@ import type { FilterDomEnhancements } from '@/entrypoints/content/logic/common';
 import type { LiveSearchPrimarySession } from '@/entrypoints/content/logic/live-search-primary-session';
 import type { ResultEnhancementPipeline } from '@/entrypoints/content/logic/result-enhancement-pipeline';
 import type { ContentPageRuntimeDeps } from '@/entrypoints/content/logic/runtime';
-import type { TwoColumnLayoutController } from '@/entrypoints/content/logic/two-column-layout';
 import { DEFAULT_PREFERENCES, type Preferences, type PreferencesModule } from '@/utils/preferences';
 import { createPageFeatureHealth } from '@/utils/page-feature-health';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
@@ -119,29 +118,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     refreshAffixDisplayLocale: vi.fn(),
   };
 
-  const twoColumnLayout: TwoColumnLayoutController = {
-    applyConfig: vi.fn(() => ({
-      active: false,
-      reason: 'disabled' as const,
-      leftWidth: 560,
-      resultsWidth: 0,
-      maxFilterWidth: 1200,
-      maxWidthCss: 'none',
-      filtersCollapsed: false,
-    })),
-    refreshLocale: vi.fn(),
-    sync: vi.fn(() => ({
-      active: false,
-      reason: 'disabled' as const,
-      leftWidth: 560,
-      resultsWidth: 0,
-      maxFilterWidth: 1200,
-      maxWidthCss: 'none',
-      filtersCollapsed: false,
-    })),
-    cleanup: vi.fn(() => order.push('cleanup:twoColumnLayout')),
-  };
-
   const liveSearchSession: LiveSearchPrimarySession = {
     console: { initialArrivalSignal: true },
     dispose: liveSearchDispose,
@@ -165,12 +141,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     })),
     pageFeatureHealth: createPageFeatureHealth(),
     startOfficialAnchorMonitor: vi.fn(() => ({ check: vi.fn(), stop: vi.fn() })),
-    mountFilterShortcutHost: vi.fn(() => ({
-      sync: vi.fn(),
-      syncPreferences: vi.fn(),
-      refreshLocale: vi.fn(),
-      dispose: vi.fn(() => order.push('cleanup:filterShortcutHost')),
-    })),
     detectBrowserLocale: vi.fn(() => 'zh-TW'),
     resolvePageLocale: vi.fn(() => 'en' as const),
     initToastHost: vi.fn(() => toastCleanup),
@@ -179,7 +149,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     getResultBoardRuntime: vi.fn(() => resultBoard),
     createResultEnhancementPipeline: vi.fn(() => resultPipeline),
     createFilterDomEnhancements: vi.fn(() => filterEnhancements),
-    createTwoColumnLayoutController: vi.fn(() => twoColumnLayout),
     injectApiInterceptor: vi.fn(async () => {
       order.push('inject:interceptor');
     }),
@@ -277,7 +246,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     resultBoard,
     resultPipeline,
     filterEnhancements,
-    twoColumnLayout,
     liveSearchSession,
     cleanups: {
       toastCleanup,

@@ -1,22 +1,64 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ActiveFiltersBarController } from '@/entrypoints/content/logic/active-filters-bar';
+import { FILTER_SHORTCUT_HOST_TAG } from '@/entrypoints/content/logic/filter-shortcut-host';
+import { createPageFeatureLifecycle } from '@/entrypoints/content/logic/page-feature-lifecycle';
 import { createPageFeatures } from '@/entrypoints/content/logic/page-features';
+import { TWO_COLUMN_HIDE_HEADER_ATTR } from '@/entrypoints/content/logic/two-column-layout';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import { createPageFeatureHealth } from '@/utils/page-feature-health';
 import { DEFAULT_PREFERENCES, type Preferences } from '@/utils/preferences';
 import { createFakePreferencesModule } from './helpers/content-page-runtime-harness';
 
-function setup() {
+const activeFiltersBar = {
+  getState: () => ({ activeOnly: false, activeCount: 0 }),
+  subscribe: () => () => {},
+  setInlineToggleHidden: () => {},
+} as unknown as ActiveFiltersBarController;
+
+function setup(initial: Partial<Preferences> = {}) {
   const health = createPageFeatureHealth();
-  const { module: preferences } = createFakePreferencesModule();
-  return { health, features: createPageFeatures({ version: 'poe2', preferences, health }) };
+  const preferences = createFakePreferencesModule(initial);
+  const features = createPageFeatures({
+    ctx: {},
+    version: 'poe2',
+    preferences: preferences.module,
+    health,
+    activeFiltersBar,
+  });
+  return { health, preferences, features };
 }
+
+/** 以真正的生命週期執行單一功能，偏好變更照 runtime 的方式推送 */
+function run(name: string, initial: Partial<Preferences>) {
+  const { features, health, preferences } = setup(initial);
+  const lifecycle = createPageFeatureLifecycle(
+    features.filter((feature) => feature.name === name),
+    health,
+  );
+  lifecycle.install('normal', preferences.module.read());
+  return {
+    health,
+    change(changes: Partial<Preferences>) {
+      preferences.emit(changes);
+      lifecycle.applyPreferences(preferences.module.read());
+    },
+    dispose: lifecycle.dispose,
+  };
+}
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
 
 const activeFeatures = (pageRole: TradePageRole, changes: Partial<Preferences> = {}) => {
   const preferences = {
     ...DEFAULT_PREFERENCES,
     enableAutoTitle: true,
     sidebarModuleMarketAnalytics: true,
+    enableFilterShortcuts: true,
+    enableTwoColumnLayout: true,
+    enableAutoHideOfficialHeader: false,
     ...changes,
   };
   return setup()
@@ -30,14 +72,65 @@ describe('頁內功能清單', () => {
     expect(activeFeatures('normal')).toEqual([
       ...everywhere,
       'search-page-title',
+      'filter-shortcuts',
+      'two-column',
       'two-column-hint',
       'sale-capture',
     ]);
-    // 主控台分頁的標題由主控台固定，也不提示雙欄
+    // 主控台分頁的標題、搜尋表單與版面由主控台接管
     expect(activeFeatures('live-search-primary')).toEqual([...everywhere, 'sale-capture']);
     expect(
-      activeFeatures('normal', { enableAutoTitle: false, sidebarModuleMarketAnalytics: false }),
+      activeFeatures('normal', {
+        enableAutoTitle: false,
+        sidebarModuleMarketAnalytics: false,
+        enableFilterShortcuts: false,
+        enableTwoColumnLayout: false,
+      }),
     ).toEqual([...everywhere, 'two-column-hint']);
+    // 單欄也能收起官方頂部
+    expect(
+      activeFeatures('normal', {
+        enableTwoColumnLayout: false,
+        enableAutoHideOfficialHeader: true,
+      }),
+    ).toContain('two-column');
+  });
+
+  it('快捷篩選關閉時整個移除，再開啟時重新放回', async () => {
+    document.body.innerHTML =
+      '<div id="trade"><div class="search-panel"><div class="controls"></div></div></div>';
+    (window as any).happyDOM.setURL('https://www.pathofexile.com/trade2/search/poe2/Standard');
+    const bars = () => document.querySelectorAll(FILTER_SHORTCUT_HOST_TAG).length;
+    // 平常等官方表單回應後掛載；這裡以頁面變動觸發，不必等逾時
+    const redraw = () => document.querySelector('#trade')!.append(document.createElement('i'));
+    const page = run('filter-shortcuts', { enableFilterShortcuts: true });
+    redraw();
+    await vi.waitFor(() => expect(bars()).toBe(1));
+    page.change({ enableFilterShortcuts: false });
+    expect(bars()).toBe(0);
+    page.change({ enableFilterShortcuts: true });
+    redraw();
+    await vi.waitFor(() => expect(bars()).toBe(1));
+    page.dispose();
+    expect(bars()).toBe(0);
+    expect(page.health.read()).toEqual([]);
+  });
+
+  it('收起官方頂部的設定在重新開啟後仍會生效', () => {
+    document.body.innerHTML =
+      '<div class="content"><div class="wrapper"><div class="logo"></div><div id="trade"></div></div></div>';
+    const isHidden = () => document.documentElement.hasAttribute(TWO_COLUMN_HIDE_HEADER_ATTR);
+    const page = run('two-column', {
+      enableTwoColumnLayout: false,
+      enableAutoHideOfficialHeader: true,
+    });
+    expect(isHidden()).toBe(true);
+    page.change({ enableAutoHideOfficialHeader: false });
+    expect(isHidden()).toBe(false);
+    page.change({ enableAutoHideOfficialHeader: true });
+    expect(isHidden()).toBe(true);
+    page.dispose();
+    expect(isHidden()).toBe(false);
   });
 
   it('輸入輔助裝好後回報正常，並登記清理', () => {

@@ -61,20 +61,14 @@ function createFakePreferences(initial: FilterShortcutDefinition[]): {
   setShortcuts(next: FilterShortcutDefinition[]): void;
 } {
   let shortcuts = structuredClone(initial);
-  const listeners = new Set<() => void>();
   const module = {
     read: () => ({ filterShortcuts: shortcuts }) as unknown as Readonly<Preferences>,
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
   } as unknown as PreferencesModule;
 
   return {
     module,
     setShortcuts(next: FilterShortcutDefinition[]) {
       shortcuts = structuredClone(next);
-      for (const l of listeners) l();
     },
   };
 }
@@ -284,6 +278,8 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
         item.field === 'ilvl' ? { ...item, defaultMin: 82 } : item,
       ),
     );
+    // 偏好改變時由宿主通知
+    controller.refreshView();
     expect(controller.entries.value.find((e) => e.key === ilvlKey)?.valueText).toContain('82+');
     await controller.toggle(ilvlKey);
     expect(channel.commits.at(-1)).toContainEqual({

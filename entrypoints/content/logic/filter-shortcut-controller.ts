@@ -91,7 +91,8 @@ export interface FilterShortcutController {
 export interface FilterShortcutControllerDeps {
   version: PoeVersion;
   channel: CriteriaOverlayPageChannel;
-  preferences: PreferencesModule;
+  /** 偏好改變時由宿主呼叫 `refreshView`，這裡不自行訂閱（ADR-0029） */
+  preferences: Pick<PreferencesModule, 'read'>;
   getCatalog?: () => FilterShortcutCatalog;
   subscribeFormChanges?: (listener: () => void) => () => void;
 }
@@ -301,7 +302,6 @@ export function createFilterShortcutController(
   const lastDefaults = new Map<string, string>();
   let latestSnapshot: Record<string, unknown> = { filters: {} };
   let disposed = false;
-  let stopPrefs: (() => void) | null = null;
   let stopFormChanges: (() => void) | null = null;
 
   const entries = shallowRef<readonly FilterShortcutViewEntry[]>([]);
@@ -479,10 +479,6 @@ export function createFilterShortcutController(
     entries,
     hasAnyOn,
     async start() {
-      stopPrefs?.();
-      stopPrefs = preferences.subscribe(() => {
-        recomputeEntries();
-      });
       if (deps.subscribeFormChanges) {
         stopFormChanges?.();
         stopFormChanges = deps.subscribeFormChanges(() => {
@@ -500,8 +496,6 @@ export function createFilterShortcutController(
     clearAll,
     dispose() {
       disposed = true;
-      stopPrefs?.();
-      stopPrefs = null;
       stopFormChanges?.();
       stopFormChanges = null;
       rememberedValues.clear();

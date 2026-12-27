@@ -1,7 +1,9 @@
 /** 頁內功能清單（ADR-0029）：在這裡把每個功能需要的依賴交給它，runtime 只看得到共用的 interface。 */
 import type { PageFeatureHealth } from '@/utils/page-feature-health';
-import type { PreferencesModule } from '@/utils/preferences';
+import type { Preferences, PreferencesModule } from '@/utils/preferences';
 import type { PoeVersion } from '@/utils/trade-context';
+import type { ActiveFiltersBarController } from './active-filters-bar';
+import { mountFilterShortcutHost } from './filter-shortcut-host';
 import { initHotkeysAndTildeListeners } from './hotkeys';
 import { installNumberInputWheelGuard } from './number-input-wheel-guard';
 import type { PageFeature } from './page-feature-lifecycle';
@@ -9,15 +11,19 @@ import { installResultScrollAnchorGuard } from './result-scroll-anchor-guard';
 import { installSaleHistoryCapture } from './sale-history-capture';
 import { installSearchPageTitle } from './search-page-title';
 import { installTwoColumnHint } from './two-column-hint';
+import { createTwoColumnLayoutController } from './two-column-layout';
 
 export interface PageFeaturesInput {
+  /** WXT 的 content script context */
+  readonly ctx: unknown;
   readonly version: PoeVersion;
   readonly preferences: PreferencesModule;
   readonly health: PageFeatureHealth;
+  readonly activeFiltersBar: ActiveFiltersBarController;
 }
 
 export function createPageFeatures(input: PageFeaturesInput): readonly PageFeature[] {
-  const { version, preferences, health } = input;
+  const { ctx, version, preferences, health, activeFiltersBar } = input;
   return [
     {
       name: 'input-helpers',
@@ -53,6 +59,43 @@ export function createPageFeatures(input: PageFeaturesInput): readonly PageFeatu
         onRelease(title.dispose);
         // 顯示語言可能變了，重新產生標題
         return title.refresh;
+      },
+    },
+    {
+      name: 'filter-shortcuts',
+      statusId: 'filter-shortcuts',
+      isActive: ({ pageRole, preferences: { enableFilterShortcuts } }) =>
+        pageRole === 'normal' && enableFilterShortcuts,
+      install({ onRelease }) {
+        const host = mountFilterShortcutHost({ ctx, version, preferences, activeFiltersBar });
+        onRelease(host.dispose);
+        return host.syncPreferences;
+      },
+    },
+    {
+      // 收起官方頂部在單欄也有作用，兩個開關都關閉才拆除
+      name: 'two-column',
+      statusId: 'two-column',
+      isActive: ({
+        pageRole,
+        preferences: { enableTwoColumnLayout, enableAutoHideOfficialHeader },
+      }) => pageRole === 'normal' && (enableTwoColumnLayout || enableAutoHideOfficialHeader),
+      install({ preferences: initial, onRelease }) {
+        const layout = createTwoColumnLayoutController({
+          onFilterWidthCommit: (width) => void preferences.update({ twoColumnFilterWidth: width }),
+        });
+        onRelease(layout.cleanup);
+        const apply = (snapshot: Readonly<Preferences>) => {
+          layout.applyConfig({
+            preferredFilterWidth: snapshot.twoColumnFilterWidth,
+            maxWidth: snapshot.twoColumnMaxWidth,
+            autoHideHeader: snapshot.enableAutoHideOfficialHeader,
+            enabled: snapshot.enableTwoColumnLayout,
+          });
+          layout.refreshLocale();
+        };
+        apply(initial);
+        return apply;
       },
     },
     {

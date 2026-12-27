@@ -26,11 +26,6 @@ import { createPageFeatures } from './page-features';
 import { syncSmartSearchEnabled } from './smart-search-sync';
 import { connectSearchObservationSession } from './search-observation-session';
 import { mountSidebarLayout, reserveSidebarPageLayout } from './sidebar-layout';
-import {
-  createTwoColumnLayoutController,
-  type TwoColumnLayoutController,
-  type TwoColumnLayoutOptions,
-} from './two-column-layout';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
 import { getResultBoardRuntime, type ResultBoardRuntime } from './result-board-runtime';
 import { observeOfficialSearchQuota } from './trade-search-quota';
@@ -39,7 +34,6 @@ import {
   mountResultBoardQuickFilterHost,
   type ResultBoardQuickFilterHost,
 } from './result-board-quick-filter-host';
-import { mountFilterShortcutHost, type FilterShortcutHost } from './filter-shortcut-host';
 import { setLivePropertyFilterCatalog } from '@/utils/filter-shortcut-catalog';
 import { isCloudflareChallenge } from '@/utils/trade-interstitial-classifier';
 import { whenTradePageReady, type WhenTradePageReadyOptions } from './trade-page-readiness';
@@ -94,7 +88,6 @@ export interface ContentPageRuntimeDeps {
     resultCache: TradeResultCache,
   ) => ResultEnhancementPipeline;
   createFilterDomEnhancements: (version: PoeVersion) => FilterDomEnhancements;
-  createTwoColumnLayoutController: (options?: TwoColumnLayoutOptions) => TwoColumnLayoutController;
   injectApiInterceptor: () => Promise<void>;
   startPoeEventBuffer: typeof startPoeEventBuffer;
   observeOfficialSearchQuota: typeof observeOfficialSearchQuota;
@@ -136,7 +129,6 @@ export interface ContentPageRuntimeDeps {
   scheduleIdle: (callback: () => void, timeoutMs?: number) => () => void;
   installSimilarSearch: typeof installSimilarSearch;
   mountResultBoardQuickFilterHost: typeof mountResultBoardQuickFilterHost;
-  mountFilterShortcutHost: typeof mountFilterShortcutHost;
   /** 頁內功能的運作狀態；一個功能出錯或找不到官方位置時，其他功能與側邊欄照常 */
   pageFeatureHealth: PageFeatureHealth;
   startOfficialAnchorMonitor: typeof startOfficialAnchorMonitor;
@@ -199,7 +191,6 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   getResultBoardRuntime,
   createResultEnhancementPipeline: createDefaultResultEnhancementPipeline,
   createFilterDomEnhancements,
-  createTwoColumnLayoutController,
   injectApiInterceptor,
   startPoeEventBuffer,
   observeOfficialSearchQuota,
@@ -247,7 +238,6 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   scheduleIdle: defaultScheduleIdle,
   installSimilarSearch,
   mountResultBoardQuickFilterHost,
-  mountFilterShortcutHost,
   pageFeatureHealth,
   startOfficialAnchorMonitor,
 };
@@ -285,23 +275,10 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
     disposables.add(() => disposeResultBoardWorkspace(resultBoard as ResultBoardRuntime));
     let resultBoardAllowed = false;
     let resultBoardQuickFilterHost: ResultBoardQuickFilterHost | null = null;
-    let filterShortcutHost: FilterShortcutHost | null = null;
     const resultPipeline = deps.createResultEnhancementPipeline(version, resultCache);
     disposables.add(() => resultPipeline.cleanup());
     const filterEnhancements = deps.createFilterDomEnhancements(version);
     disposables.add(() => filterEnhancements.cleanup());
-    let twoColumnLayoutAllowed = false;
-    let activePreferences: Awaited<ReturnType<typeof getPreferences>> extends infer O
-      ? O extends { ok: true; value: infer M }
-        ? M | null
-        : null
-      : null = null;
-    const twoColumnLayout = deps.createTwoColumnLayoutController({
-      onFilterWidthCommit: (width) => {
-        void activePreferences?.update({ twoColumnFilterWidth: width });
-      },
-    });
-    disposables.add(() => twoColumnLayout.cleanup());
 
     // 攔截器要在任何 await 之前注入：官方腳本有快取時，首批 search / fetch 會比讀偏好設定、
     // 連線 background 更早送出，晚注入就整批漏接（結果列沒有 PoB／釘選等按鈕、搜尋紀錄漏記）。
@@ -348,27 +325,19 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       if (disposables.isDisposed) return;
       if (!preferencesOutcome.ok) throw new Error(preferencesOutcome.error.message);
       const preferences = preferencesOutcome.value;
-      activePreferences = preferences;
       deps.rememberPageLoadPreferences(preferences.read());
       deps.syncToastPreferences(preferences.read());
 
       const pageFeatures = createPageFeatureLifecycle(
-        deps.createPageFeatures({ version, preferences, health: deps.pageFeatureHealth }),
+        deps.createPageFeatures({
+          ctx,
+          version,
+          preferences,
+          health: deps.pageFeatureHealth,
+          activeFiltersBar: filterEnhancements.activeFiltersBar,
+        }),
         deps.pageFeatureHealth,
       );
-      disposables.add(() => pageFeatures.dispose());
-
-      const syncTwoColumnLayout = (snapshot: Readonly<Preferences>, role?: TradePageRole) => {
-        guard.install('two-column', () =>
-          twoColumnLayout.applyConfig({
-            ...(role !== undefined ? { pageRole: role } : {}),
-            preferredFilterWidth: snapshot.twoColumnFilterWidth,
-            maxWidth: snapshot.twoColumnMaxWidth,
-            autoHideHeader: twoColumnLayoutAllowed && snapshot.enableAutoHideOfficialHeader,
-            enabled: twoColumnLayoutAllowed && snapshot.enableTwoColumnLayout,
-          }),
-        );
-      };
 
       const applyPreferences = async (
         snapshot: Readonly<Preferences>,
@@ -403,9 +372,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           resultBoardQuickFilterHost?.syncAppearance(snapshot);
           if (!resultBoardEnabled) resultBoardQuickFilterHost?.close();
         });
-        syncTwoColumnLayout(snapshot);
-        guard.install('two-column', () => twoColumnLayout.refreshLocale());
-        guard.install('filter-shortcuts', () => filterShortcutHost?.syncPreferences(snapshot));
       };
 
       disposables.add(() => deps.syncSmartSearchEnabled(false));
@@ -509,23 +475,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         });
         host.syncAppearance(preferences.read());
       });
-      if (pageRole === 'normal') {
-        guard.install('filter-shortcuts', () => {
-          const host = deps.mountFilterShortcutHost({
-            ctx,
-            version,
-            preferences,
-            activeFiltersBar: filterEnhancements.activeFiltersBar,
-          });
-          filterShortcutHost = host;
-          disposables.add(() => {
-            host.dispose();
-            filterShortcutHost = null;
-          });
-        });
-      }
-      twoColumnLayoutAllowed = pageRole === 'normal';
-      syncTwoColumnLayout(preferences.read(), pageRole);
       guard.install('result-rows', () => {
         resultPipeline.setPageRole(pageRole);
         resultPipeline.init();
@@ -561,6 +510,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       );
 
       // 事件緩衝在側邊欄掛載後釋放，頁內功能要在那之前裝好才收得到早期事件
+      disposables.add(() => pageFeatures.dispose());
       pageFeatures.install(pageRole, preferences.read());
 
       // 側邊欄一進官方頁就掛載（版面已先預留，掛載時頁面不位移）
