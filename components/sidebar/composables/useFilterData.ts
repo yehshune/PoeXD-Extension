@@ -32,6 +32,8 @@ import { getModLadderBounds } from '../utils';
 /** 一個詞綴群組不含顯示標籤的結構；firstTier 留給標籤解析用 */
 type ModGroupStructure = Omit<ModGroup, 'displayTemplate'> & { firstTier: ModTier };
 
+const countPlaceholders = (text: string) => text.match(/#/g)?.length ?? 0;
+
 function buildModGroupStructures(
   modsByKey: Record<string, ModTier[]>,
   targetTypes: string[],
@@ -242,18 +244,30 @@ export function useFilterData(
   };
 
   /**
-   * 單一詞綴的標籤用市集寫法（正負向跟市集一致）：官方市集 → 詞綴字典的標準寫法 → 最低階級的遊戲文字。
-   * 複合詞綴維持完整的遊戲寫法，讓使用者看到整條詞綴的內容。
+   * 標籤用市集寫法（正負向跟市集一致）：官方市集 → 詞綴字典的標準寫法 → 最低階級的遊戲文字。
+   * 複合詞綴逐行套用；市集把兩行合成一條，或數值個數與遊戲不同的行保留遊戲文字。
    */
-  const resolveGroupLabel = (firstTier: ModTier): string => {
+  const resolveGroupLabel = (
+    firstTier: ModTier,
+  ): Pick<ModGroup, 'displayTemplate' | 'marketLabelLines'> => {
     const template = firstTier.displayTemplate || '';
     const ids = firstTier.ids ?? (firstTier.id ? [firstTier.id] : []);
-    if (ids.length !== 1 || template.includes('|||||')) return template;
-    return (
-      getOfficialStatLabel(ids[0], version, getActiveDisplayLocale()) ??
-      lexiconStatLabel(ids[0]) ??
-      template
-    );
+    const lines = template.split('|||||');
+    if (ids.length !== lines.length) return { displayTemplate: template };
+    const marketLabel = (statId: string) =>
+      getOfficialStatLabel(statId, version, getActiveDisplayLocale()) ?? lexiconStatLabel(statId);
+    if (lines.length === 1) return { displayTemplate: marketLabel(ids[0]) ?? template };
+
+    const marketLines = lines.map((line, index) => {
+      const statId = ids[index];
+      if (!statId || ids.indexOf(statId) !== ids.lastIndexOf(statId)) return null;
+      const label = marketLabel(statId);
+      return label && countPlaceholders(label) === countPlaceholders(line) ? label : null;
+    });
+    return {
+      displayTemplate: lines.map((line, index) => marketLines[index] ?? line).join('|||||'),
+      marketLabelLines: marketLines.map((label) => label !== null),
+    };
   };
 
   /**
@@ -280,7 +294,7 @@ export function useFilterData(
   const getModGroups = (type: string): ModGroup[] =>
     getModGroupStructures(type).map(({ firstTier, ...group }) => ({
       ...group,
-      displayTemplate: resolveGroupLabel(firstTier),
+      ...resolveGroupLabel(firstTier),
     }));
 
   const currentTypeGroups = computed(() =>

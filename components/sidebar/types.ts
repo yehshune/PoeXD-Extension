@@ -32,6 +32,8 @@ export interface ModGroup {
   displayTemplate?: string;
   details: string;
   tiers: ModTier[];
+  /** 複合詞綴各行的 displayTemplate 是否採用市集名稱；數值的正負號要跟著名稱走 */
+  marketLabelLines?: readonly boolean[];
   /** 各行「至少此階」要填的欄位，由未經物品等級篩選的完整階級表算出；看不出走向的行為 undefined */
   ladderBounds?: readonly (TierBound | undefined)[];
   generation_type: string;

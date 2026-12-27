@@ -80,29 +80,32 @@ export const omitLeadingValuePlaceholder = (text: string): string =>
 
 /**
  * 把一個階級的數值整理成逐行文字（行數與 `|||||` 拆開的詞綴名一致），供詞綴列直接比較。
- * 複合詞綴的名稱是遊戲原文（「減少 #%」），數值因此維持遊戲顯示的正數，不看 tradeNegatedLines。
+ * 複合詞綴只有採用市集名稱的行（marketLabelLines）才換成市集的正負號；遊戲原文（「減少 #%」）維持正數。
  * 沒有數值的行回傳空字串；同一行有兩個數值（如「附加 # 至 #」）以 ` / ` 分隔。
  */
 export const formatTierValueLines = (
   key: string,
-  tier: Pick<ModTier, 'values' | 'tradeNegated'>,
+  tier: Pick<ModTier, 'values' | 'tradeNegated' | 'tradeNegatedLines'>,
+  marketLabelLines?: readonly boolean[],
 ): string[] => {
   const values = tier.values ?? [];
   let valueIndex = 0;
-  return key.split('|||||').map((line) =>
-    Array.from(line.matchAll(/#(%?)/g))
+  return key.split('|||||').map((line, lineIndex) => {
+    const isNegated =
+      tier.tradeNegated || (marketLabelLines?.[lineIndex] && tier.tradeNegatedLines?.[lineIndex]);
+    return Array.from(line.matchAll(/#(%?)/g))
       .flatMap(([, percent]) => {
         const range = values[valueIndex++];
         if (!range || range.length === 0) return [];
         const [min, max = min] = range;
-        const bounds = tier.tradeNegated ? negateBounds(min, max) : { min, max };
+        const bounds = isNegated ? negateBounds(min, max) : { min, max };
         const separator = bounds.min.startsWith('-') || bounds.max.startsWith('-') ? ' ~ ' : '–';
         const text =
           bounds.min === bounds.max ? bounds.min : `${bounds.min}${separator}${bounds.max}`;
         return [`${text}${percent}`];
       })
-      .join(' / '),
-  );
+      .join(' / ');
+  });
 };
 
 const getUnsignedTierMinMaxList = (

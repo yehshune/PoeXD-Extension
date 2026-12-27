@@ -172,7 +172,7 @@ const bestTier = computed(() => {
   const index = mod.tiers?.findLastIndex((tier) => !isTierItemLevelLocked(tier)) ?? -1;
   if (index === -1) return null;
   const tier = mod.tiers[index];
-  const lines = formatTierValueLines(mod.key, tier);
+  const lines = formatTierValueLines(mod.key, tier, mod.marketLabelLines);
   if (!lines.some(Boolean)) return null;
   return {
     lines,

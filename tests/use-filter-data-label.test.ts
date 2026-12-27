@@ -56,28 +56,45 @@ describe('選擇器的詞綴標籤', () => {
     expect(group.tiers[0].displayTemplate).toBe('減少 #% 能力值需求');
   });
 
-  it('複合詞綴維持完整的遊戲寫法', () => {
-    setTradeLabelTestData({
-      version: 'poe2',
-      officialStats: {
-        'zh-TW': {
-          stats: {
-            'explicit.stat_a': '增加#%護甲值',
-            'explicit.stat_b': '增加#%暈眩恢復',
-          },
-        },
-      },
+  describe('複合詞綴', () => {
+    const labelOf = (stats: Record<string, string>, ids: string[], displayTemplate: string) => {
+      setTradeLabelTestData({ version: 'poe2', officialStats: { 'zh-TW': { stats } } });
+      const [group] = groupsFor({ hybrid: [tier({ ids, key: 'hybrid', displayTemplate })] });
+      return [group.displayTemplate, group.marketLabelLines];
+    };
+
+    it('逐行用官方市集的寫法，查不到的行保留遊戲文字', () => {
+      const ids = ['explicit.stat_a', 'explicit.stat_b'];
+      const template = '增加 #% 恢復量|||||減少 #% 恢復率';
+      expect(
+        labelOf(
+          { 'explicit.stat_a': '增加#%恢復量', 'explicit.stat_b': '增加#%恢復率' },
+          ids,
+          template,
+        ),
+      ).toEqual(['增加#%恢復量|||||增加#%恢復率', [true, true]]);
+      expect(labelOf({ 'explicit.stat_a': '增加#%恢復量' }, ids, template)).toEqual([
+        '增加#%恢復量|||||減少 #% 恢復率',
+        [true, false],
+      ]);
     });
-    const [group] = groupsFor({
-      hybrid: [
-        tier({
-          ids: ['explicit.stat_a', 'explicit.stat_b'],
-          key: 'hybrid',
-          displayTemplate: '增加 #% 護甲|||||增加 #% 暈眩恢復',
-        }),
-      ],
+
+    it('兩行共用同一條市集詞綴，或數值個數不同時保留遊戲文字', () => {
+      expect(
+        labelOf(
+          { 'explicit.stat_a': '範圍升級為大 減少#%效果' },
+          ['explicit.stat_a', 'explicit.stat_a'],
+          '範圍升級為大|||||減少 #% 效果',
+        ),
+      ).toEqual(['範圍升級為大|||||減少 #% 效果', [false, false]]);
+      expect(
+        labelOf(
+          { 'explicit.stat_a': '一個額外神殿', 'explicit.stat_b': '增加#%持續時間' },
+          ['explicit.stat_a', 'explicit.stat_b'],
+          '#個額外神殿|||||增加 #% 持續時間',
+        ),
+      ).toEqual(['#個額外神殿|||||增加#%持續時間', [false, true]]);
     });
-    expect(group.displayTemplate).toBe('增加 #% 護甲|||||增加 #% 暈眩恢復');
   });
 
   it('官方沒有翻譯時保留原本的標籤', () => {
