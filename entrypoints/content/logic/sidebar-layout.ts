@@ -428,10 +428,7 @@ export async function mountSidebarLayout(
       scale: currentScale,
       maximized: affixPanelMaximized,
       currentSide: affixPanelSide,
-      reservedSidebar:
-        currentPinned && !currentCollapsed
-          ? { width: resolveEffectiveWidth(), position: currentPosition }
-          : null,
+      sidebar: resolveOccupancy(),
     });
     // 放大成整頁時記住原本那一側，還原後回到同一邊
     affixPanelSide = placement.side ?? affixPanelSide;
