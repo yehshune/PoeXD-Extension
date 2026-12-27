@@ -56,7 +56,7 @@ describe('live-search-league-manager', () => {
     it('依序採用 preferences > resumeStore > bookmark > officialLeagues > Standard', async () => {
       const preferences = {
         read: () => ({ liveSearchSelectedLeague: 'Mercenaries' }),
-        update: vi.fn(async () => {}),
+        update: vi.fn(async () => ({ ok: true, changed: true })),
       } as unknown as PreferencesModule;
 
       const { manager: fromPref } = createManager({ preferences });
@@ -177,7 +177,7 @@ describe('live-search-league-manager', () => {
     it('偏好裡存的小寫聯盟會校正並寫回', async () => {
       const preferences = {
         read: () => ({ liveSearchSelectedLeague: 'conquerors of wraeclast' }),
-        update: vi.fn(async () => {}),
+        update: vi.fn(async () => ({ ok: true, changed: true })),
       } as unknown as PreferencesModule;
       const { manager } = createManager({ preferences, fetchLeagues });
 
@@ -216,6 +216,59 @@ describe('live-search-league-manager', () => {
       manager.startStartupTasks();
       await manager.ensureStartupResolved();
       expect(manager.getSelectedLeague()).toBe('Covens');
+    });
+
+    it('校正後的聯盟存不進偏好時留下警告', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const error = { code: 'unavailable', message: 'quota' };
+      const preferences = {
+        read: () => ({ liveSearchSelectedLeague: 'standard' }),
+        update: vi.fn(async () => ({ ok: false, error })),
+      } as unknown as PreferencesModule;
+      const { manager } = createManager({ preferences, fetchLeagues });
+      manager.startStartupTasks();
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.any(String), error));
+      warn.mockRestore();
+    });
+
+    it('切換期間官方清單才載入時，偏好仍存官方寫法', async () => {
+      let releaseTeardown!: () => void;
+      const teardown = new Promise<void>((resolve) => {
+        releaseTeardown = resolve;
+      });
+      const preferences = {
+        read: () => ({ liveSearchSelectedLeague: 'Standard' }),
+        update: vi.fn(async () => ({ ok: true, changed: true })),
+      } as unknown as PreferencesModule;
+      const { manager, notify } = createManager({
+        preferences,
+        fetchLeagues,
+        liveController: createFakeLiveController(() => teardown),
+      });
+      const switching = manager.switchLeague('conquerors of wraeclast');
+      notify.mockClear();
+      manager.startStartupTasks();
+      await vi.waitFor(() => expect(notify).toHaveBeenCalled());
+      releaseTeardown();
+      expect(await switching).toBe(true);
+      expect(preferences.update).toHaveBeenLastCalledWith({
+        liveSearchSelectedLeague: 'Conquerors of Wraeclast',
+      });
+    });
+
+    it('沒有官方清單時，聯盟選單從連線網址取回大小寫', () => {
+      const { manager } = createManager({
+        initialLeague: 'Standard',
+        getLatestResumeIdentities: () => [
+          {
+            gameVersion: 'poe1',
+            league: 'covens',
+            searchId: 'H4sIa',
+            url: 'https://www.pathofexile.com/trade/search/Covens/H4sIa',
+          },
+        ],
+      });
+      expect(manager.getAvailableLeagues()).toEqual(['Covens', 'Standard']);
     });
   });
 
@@ -296,7 +349,7 @@ describe('live-search-league-manager', () => {
     it('同聯盟不重複切換；切換成功會遞增 generation 並寫入 preferences', async () => {
       const preferences = {
         read: () => ({ liveSearchSelectedLeague: 'Standard' }),
-        update: vi.fn(async () => {}),
+        update: vi.fn(async () => ({ ok: true, changed: true })),
       } as unknown as PreferencesModule;
 
       const { manager, liveController, onSelectedLeagueChanged } = createManager({

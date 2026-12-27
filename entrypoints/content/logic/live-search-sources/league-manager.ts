@@ -50,6 +50,12 @@ export interface LiveSearchLeagueManager {
   dispose(): void;
 }
 
+/** 紀錄裡的 league 是比對用的小寫，網址才有原本的大小寫 */
+function readLeagueName(league: string, url: string | undefined): string {
+  const label = getTradeSearchLeagueLabel(url ?? '');
+  return label && sameLeague(label, league) ? label : league.trim();
+}
+
 export function createLiveSearchLeagueManager(
   deps: LiveSearchLeagueManagerDeps,
 ): LiveSearchLeagueManager {
@@ -85,10 +91,11 @@ export function createLiveSearchLeagueManager(
     }
     const stored = deps.preferences?.read().liveSearchSelectedLeague?.trim();
     if (!deps.preferences || !stored || toOfficialLeague(stored) === stored) return;
-    try {
-      await deps.preferences.update({ liveSearchSelectedLeague: toOfficialLeague(stored) });
-    } catch (err) {
-      console.warn('[PoeXD LiveSearch] Failed to save corrected league name:', err);
+    const outcome = await deps.preferences.update({
+      liveSearchSelectedLeague: toOfficialLeague(stored),
+    });
+    if (!outcome.ok) {
+      console.warn('[PoeXD LiveSearch] Failed to save corrected league name:', outcome.error);
     }
   }
 
@@ -125,13 +132,13 @@ export function createLiveSearchLeagueManager(
 
     for (const c of deps.getTemporarySearches()) {
       if (c.canonicalIdentity.gameVersion === currentGameVersion) {
-        addLeague(c.canonicalIdentity.league);
+        addLeague(readLeagueName(c.canonicalIdentity.league, c.url));
       }
     }
 
     for (const r of deps.getLatestResumeIdentities()) {
       if (r.gameVersion === currentGameVersion) {
-        addLeague(r.league);
+        addLeague(readLeagueName(r.league, r.url));
       }
     }
 
@@ -163,9 +170,7 @@ export function createLiveSearchLeagueManager(
         if (res.ok && res.value.identities.length > 0) {
           const match = res.value.identities.find((id) => id.gameVersion === currentGameVersion);
           if (match && match.league.trim()) {
-            // 紀錄裡的 league 是比對用的小寫，網址才有原本的大小寫
-            const label = getTradeSearchLeagueLabel(match.url ?? '');
-            setSelectedLeague(label && sameLeague(label, match.league) ? label : match.league);
+            setSelectedLeague(readLeagueName(match.league, match.url));
             hasExplicitLeague = true;
             isLeagueResolved = true;
             return;
@@ -300,7 +305,10 @@ export function createLiveSearchLeagueManager(
         isLeagueResolved = true;
         if (deps.preferences) {
           try {
-            await deps.preferences.update({ liveSearchSelectedLeague: trimmed });
+            await deps.preferences.update({
+              // 切換期間官方清單可能才載入
+              liveSearchSelectedLeague: toOfficialLeague(trimmed),
+            });
           } catch {}
         }
         if (switchId !== currentSwitchId || deps.isDisposed()) {
