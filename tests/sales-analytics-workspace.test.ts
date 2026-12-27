@@ -63,7 +63,7 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
     const { workspace } = await setup([sale({ daysAgo: 200 }), sale({ daysAgo: 260 })]);
 
     expect(workspace.period.view.value.preset).toBe('all');
-    expect(workspace.kpis.value.count).toBe(2);
+    expect(workspace.overview.view.value.kpis.count).toBe(2);
   });
 
   it('keeps a range the user picked even when it is empty', async () => {
@@ -83,17 +83,17 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
       sale({ amount: 50, daysAgo: 45 }),
     ]);
 
-    expect(workspace.kpis.value).toMatchObject({
+    expect(workspace.overview.view.value.kpis).toMatchObject({
       count: 4,
       total: 26,
       median: 2.5,
       average: 6.5,
       excluded: 0,
     });
-    expect(workspace.kpis.value.highest?.value).toBe(20);
+    expect(workspace.overview.view.value.kpis.highest?.value).toBe(20);
 
     workspace.period.setPreset('all');
-    expect(workspace.kpis.value).toMatchObject({ count: 5, total: 76 });
+    expect(workspace.overview.view.value.kpis).toMatchObject({ count: 5, total: 76 });
   });
 
   it('leaves sales without a sale-time rate unconverted instead of guessing a rate', async () => {
@@ -103,9 +103,9 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
     ]);
 
     // 200c/div：只換算有成交時匯率的那筆，另一筆只算進實收通貨
-    expect(workspace.kpis.value.total).toBeCloseTo(1);
-    expect(workspace.kpis.value.excluded).toBe(1);
-    expect(workspace.kpis.value.perCurrency).toEqual([
+    expect(workspace.overview.view.value.kpis.total).toBeCloseTo(1);
+    expect(workspace.overview.view.value.kpis.excluded).toBe(1);
+    expect(workspace.overview.view.value.kpis.perCurrency).toEqual([
       { currency: 'chaos', amount: 500, count: 2 },
     ]);
   });
@@ -117,9 +117,9 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
       sale({ realm: 'tencent', amount: 1, valuation: null }),
     ]);
 
-    expect(workspace.kpis.value).toMatchObject({ count: 3, excluded: 3 });
-    expect(workspace.kpis.value.total).toBeUndefined();
-    expect(workspace.kpis.value.perCurrency).toEqual([
+    expect(workspace.overview.view.value.kpis).toMatchObject({ count: 3, excluded: 3 });
+    expect(workspace.overview.view.value.kpis.total).toBeUndefined();
+    expect(workspace.overview.view.value.kpis.perCurrency).toEqual([
       { currency: 'chaos', amount: 150, count: 1 },
       { currency: 'divine', amount: 3, count: 2 },
     ]);
@@ -134,8 +134,8 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
     ]);
 
     // 200c/div：300c = 1.5 div；崇高石沒有匯率，不給換算值
-    expect(workspace.kpis.value.total).toBeCloseTo(4.5);
-    expect(workspace.kpis.value.perCurrency).toEqual([
+    expect(workspace.overview.view.value.kpis.total).toBeCloseTo(4.5);
+    expect(workspace.overview.view.value.kpis.perCurrency).toEqual([
       { currency: 'divine', amount: 3, count: 2, value: 3 },
       { currency: 'chaos', amount: 300, count: 1, value: 1.5 },
       { currency: 'exalted', amount: 50, count: 1 },
@@ -156,7 +156,7 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
     expect(workspace.canConvert.value).toBe(true);
     // 範圍內只剩沒有成交時匯率的舊售出：KPI 沒有換算值，圖表與表格也不該顯示
     workspace.period.setCustomRange({ from: NOW - 25 * DAY, to: NOW - 10 * DAY });
-    expect(workspace.kpis.value.total).toBeUndefined();
+    expect(workspace.overview.view.value.kpis.total).toBeUndefined();
     expect(workspace.canConvert.value).toBe(false);
   });
 });
@@ -187,21 +187,21 @@ describe('SalesAnalyticsWorkspace trend', () => {
     const divine = (amount: number, count: number) => [
       { currency: 'divine', amount, count, value: amount },
     ];
-    expect(workspace.trend.value).toEqual([
+    expect(workspace.overview.view.value.trend).toEqual([
       { key: '2026-12-07', count: 1, revenue: 1, excluded: 0, perCurrency: divine(1, 1) },
       { key: '2026-12-08', count: 0, revenue: 0, excluded: 0, perCurrency: [] },
       { key: '2026-12-09', count: 2, revenue: 5, excluded: 0, perCurrency: divine(5, 2) },
     ]);
 
     workspace.period.toggleDay('2026-12-09');
-    expect(workspace.tableRows.value).toHaveLength(2);
+    expect(workspace.table.view.value.rows).toHaveLength(2);
     workspace.period.toggleDay('2026-12-09');
-    expect(workspace.tableRows.value).toHaveLength(3);
+    expect(workspace.table.view.value.rows).toHaveLength(3);
 
     workspace.period.toggleDay('2026-12-09');
     workspace.period.clearDay();
     expect(workspace.period.view.value.selectedDay).toBeNull();
-    expect(workspace.tableRows.value).toHaveLength(3);
+    expect(workspace.table.view.value.rows).toHaveLength(3);
   });
 
   it('groups weekly from Monday', async () => {
@@ -211,10 +211,12 @@ describe('SalesAnalyticsWorkspace trend', () => {
       sale({ daysAgo: 8 }),
     ]);
     workspace.period.setGranularity('week');
-    expect(workspace.trend.value.map((bucket) => [bucket.key, bucket.count])).toEqual([
-      ['2026-11-30', 1],
-      ['2026-12-07', 2],
-    ]);
+    expect(workspace.overview.view.value.trend.map((bucket) => [bucket.key, bucket.count])).toEqual(
+      [
+        ['2026-11-30', 1],
+        ['2026-12-07', 2],
+      ],
+    );
   });
 });
 
@@ -240,22 +242,30 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     const { workspace } = await setup(eyeSales());
 
     expect(
-      workspace.ranking.value.map((row) => [row.name, row.count, row.revenue, row.median]),
+      workspace.overview.view.value.ranking.map((row) => [
+        row.name,
+        row.count,
+        row.revenue,
+        row.median,
+      ]),
     ).toEqual([
       ["Watcher's Eye", 3, 90, 30],
       ['Ruby Ring', 1, 4, 4],
       ['Amethyst Ring', 1, 2, 2],
     ]);
-    expect(workspace.hasMixedKinds.value).toBe(true);
-    workspace.rankingKind.value = 'base';
-    expect(workspace.ranking.value.map((row) => row.name)).toEqual(['Ruby Ring', 'Amethyst Ring']);
+    expect(workspace.overview.view.value.hasMixedKinds).toBe(true);
+    workspace.overview.showKind('base');
+    expect(workspace.overview.view.value.ranking.map((row) => row.name)).toEqual([
+      'Ruby Ring',
+      'Amethyst Ring',
+    ]);
   });
 
   it('ignores the ranking kind when every item is the same kind', async () => {
     const { workspace } = await setup([sale({ amount: 2 }), sale({ amount: 3 })]);
-    workspace.rankingKind.value = 'unique';
-    expect(workspace.hasMixedKinds.value).toBe(false);
-    expect(workspace.ranking.value.map((row) => row.name)).toEqual(['Amethyst Ring']);
+    workspace.overview.showKind('unique');
+    expect(workspace.overview.view.value.hasMixedKinds).toBe(false);
+    expect(workspace.overview.view.value.ranking.map((row) => row.name)).toEqual(['Amethyst Ring']);
   });
 
   it('shows official item art in the ranking and ignores art from other hosts', async () => {
@@ -263,8 +273,10 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
       sale({ item: { typeLine: 'Ruby Ring', icon: 'https://evil.example/ruby.png' } }),
       sale({ item: { typeLine: 'Ruby Ring', icon: 'https://web.poecdn.com/gen/image/ruby.png' } }),
     ]);
-    expect(workspace.ranking.value[0]?.icon).toBe('https://web.poecdn.com/gen/image/ruby.png');
-    expect(workspace.ranking.value[0]?.rarity).toBeUndefined();
+    expect(workspace.overview.view.value.ranking[0]?.icon).toBe(
+      'https://web.poecdn.com/gen/image/ruby.png',
+    );
+    expect(workspace.overview.view.value.ranking[0]?.rarity).toBeUndefined();
   });
 
   it('assigns fixed rarity colours in the ranking for uniques, gems, currency and divination cards', async () => {
@@ -274,7 +286,7 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
       sale({ amount: 2, item: { typeLine: 'The Doctor', frameType: 6 } }),
       sale({ amount: 1, item: { typeLine: 'Ruby Ring', frameType: 2 } }),
     ]);
-    expect(workspace.ranking.value.map((row) => [row.name, row.rarity])).toEqual([
+    expect(workspace.overview.view.value.ranking.map((row) => [row.name, row.rarity])).toEqual([
       ["Watcher's Eye", 'unique'],
       ['Awakened Multistrike', 'gem'],
       ['The Doctor', 'divination'],
@@ -284,9 +296,9 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
 
   it('opens a detail view for one unique with its mods, observed value ranges and table columns', async () => {
     const { workspace } = await setup(eyeSales());
-    workspace.selectTarget(workspace.ranking.value[0].key);
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
 
-    const detail = workspace.itemDetail.value;
+    const detail = workspace.detail.view.value!.summary;
     expect(detail.all).toMatchObject({ count: 3, min: 10, median: 30, max: 50 });
     expect(detail.mods[0]).toMatchObject({
       label: '#% to maximum Energy Shield',
@@ -300,61 +312,63 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     )!;
     expect(discipline).toMatchObject({ count: 2, valued: 2, min: 38, max: 40 });
     expect(detail.columns).toEqual([detail.mods[0].key, discipline.key]);
-    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([10, 30, 50]);
+    expect(workspace.detail.view.value!.rows.map((row) => row.value)).toEqual([10, 30, 50]);
   });
 
   it('filters the detail by actual mod values and exports only the matching sales', async () => {
     const { workspace, effects } = await setup(eyeSales());
-    workspace.selectTarget(workspace.ranking.value[0].key);
-    const discipline = workspace.itemDetail.value.mods.find(
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
+    const discipline = workspace.detail.view.value!.summary.mods.find(
       (mod) => mod.label === 'Discipline: # to maximum Energy Shield',
     )!;
 
-    workspace.setModFilter(discipline.key, { min: 39 });
-    expect(workspace.itemDetail.value.matched).toMatchObject({ count: 1, median: 30 });
-    expect(workspace.itemDetail.value.points.map((point) => point.matches)).toEqual([
+    workspace.detail.setModFilter(discipline.key, { min: 39 });
+    expect(workspace.detail.view.value!.summary.matched).toMatchObject({ count: 1, median: 30 });
+    expect(workspace.detail.view.value!.summary.points.map((point) => point.matches)).toEqual([
       false,
       true,
       false,
     ]);
-    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([30]);
+    expect(workspace.detail.view.value!.rows.map((row) => row.value)).toEqual([30]);
 
     workspace.exportCsv();
     const lines = effects.downloads[0].content.replace('\uFEFF', '').split('\r\n');
     expect(lines.filter((line) => line.length > 0)).toHaveLength(2);
 
-    workspace.setModFilter(discipline.key, {});
-    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([30, 50]);
-    workspace.clearModFilters();
-    expect(workspace.detailRows.value).toHaveLength(3);
+    workspace.detail.setModFilter(discipline.key, {});
+    expect(workspace.detail.view.value!.rows.map((row) => row.value)).toEqual([30, 50]);
+    workspace.detail.clearModFilters();
+    expect(workspace.detail.view.value!.rows).toHaveLength(3);
   });
 
   it('opens the detail view of the item a sale row belongs to', async () => {
     const { workspace } = await setup(eyeSales());
-    const eye = workspace.tableRows.value.find((entry) => entry.name.includes("Watcher's Eye"))!;
-    workspace.openSale(eye.record);
-    expect(workspace.target.value?.kind).toBe('unique');
-    expect(workspace.modFilters.value.size).toBe(0);
-    expect(workspace.detailRows.value).toHaveLength(3);
+    const eye = workspace.table.view.value.rows.find((entry) =>
+      entry.name.includes("Watcher's Eye"),
+    )!;
+    workspace.detail.openSale(eye.record);
+    expect(workspace.detail.view.value?.target.kind).toBe('unique');
+    expect(workspace.detail.view.value!.filters.size).toBe(0);
+    expect(workspace.detail.view.value!.rows).toHaveLength(3);
     // 物品卡可以顯示這件物品的每一筆售出，並帶著詞綴
-    expect(workspace.detailSales.value).toHaveLength(3);
-    expect(workspace.detailSales.value[0].mods.length).toBeGreaterThan(0);
+    expect(workspace.detail.view.value!.sales).toHaveLength(3);
+    expect(workspace.detail.view.value!.sales[0].mods.length).toBeGreaterThan(0);
 
     // 已在看同一件物品時不重設篩選
-    const discipline = workspace.itemDetail.value.mods.find((mod) =>
+    const discipline = workspace.detail.view.value!.summary.mods.find((mod) =>
       mod.label.startsWith('Discipline: # to maximum'),
     )!;
-    workspace.setModFilter(discipline.key, {});
-    workspace.openSale(eye.record);
-    expect(workspace.modFilters.value.size).toBe(1);
+    workspace.detail.setModFilter(discipline.key, {});
+    workspace.detail.openSale(eye.record);
+    expect(workspace.detail.view.value!.filters.size).toBe(1);
 
     // 換到另一件物品時清掉舊的篩選
-    const rubyRecord = workspace.records.value.find(
-      (record) => record.item.typeLine === 'Ruby Ring',
-    )!;
-    workspace.openSale(rubyRecord);
-    expect(workspace.target.value?.name).toBe('Ruby Ring');
-    expect(workspace.modFilters.value.size).toBe(0);
+    const rubyRecord = workspace.table.view.value.rows.find(
+      ({ record }) => record.item.typeLine === 'Ruby Ring',
+    )!.record;
+    workspace.detail.openSale(rubyRecord);
+    expect(workspace.detail.view.value?.target.name).toBe('Ruby Ring');
+    expect(workspace.detail.view.value!.filters.size).toBe(0);
   });
 
   it('charts the focused mod as actual price against its value, without any trend or baseline', async () => {
@@ -369,17 +383,17 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
         }),
       ),
     );
-    workspace.selectTarget(workspace.ranking.value[0].key);
-    const discipline = workspace.itemDetail.value.mods.find(
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
+    const discipline = workspace.detail.view.value!.summary.mods.find(
       (mod) => mod.label === 'Discipline: # to maximum Energy Shield',
     )!;
-    workspace.focusOn(discipline.key);
+    workspace.detail.focusOn(discipline.key);
 
-    expect(workspace.focusSeries.value.points.map(({ x, y }) => [x, y])).toEqual(
+    expect(workspace.detail.view.value!.focusSeries.points.map(({ x, y }) => [x, y])).toEqual(
       rolls.map((roll, index) => [roll, prices[index]]),
     );
-    expect(Object.keys(workspace.focusSeries.value)).toEqual(['points']);
-    expect(workspace.focusValues.value.size).toBe(4);
+    expect(Object.keys(workspace.detail.view.value!.focusSeries)).toEqual(['points']);
+    expect(workspace.detail.view.value!.focusValues.size).toBe(4);
   });
 
   it('applies the clicked trend day to the detail and exports from the detail only while it shows', async () => {
@@ -390,11 +404,11 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
       sale({ amount: 5, daysAgo: 20, item: watchersEye([]) }),
       sale({ amount: 2, daysAgo: 1 }),
     ]);
-    workspace.selectTarget(workspace.ranking.value[0].key);
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
     workspace.period.toggleDay('2026-12-09');
-    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([10, 20]);
-    expect(workspace.itemDetail.value.all.count).toBe(4);
-    expect(workspace.itemDetail.value.matched.count).toBe(2);
+    expect(workspace.detail.view.value!.rows.map((row) => row.value)).toEqual([10, 20]);
+    expect(workspace.detail.view.value!.summary.all.count).toBe(4);
+    expect(workspace.detail.view.value!.summary.matched.count).toBe(2);
   });
 
   it('exports the sales table once the selected item has no sales in the new range', async () => {
@@ -402,9 +416,11 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
       sale({ amount: 30, daysAgo: 3, item: watchersEye([]) }),
       sale({ amount: 2, daysAgo: 1 }),
     ]);
-    workspace.selectTarget(workspace.ranking.value.find((row) => row.kind === 'unique')!.key);
+    workspace.detail.open(
+      workspace.overview.view.value.ranking.find((row) => row.kind === 'unique')!.key,
+    );
     workspace.period.setCustomRange({ from: NOW - 2 * DAY, to: NOW });
-    expect(workspace.target.value).toBeUndefined();
+    expect(workspace.detail.view.value?.target).toBeUndefined();
 
     workspace.exportCsv();
     const lines = effects.downloads[0].content.split('\r\n').filter((line) => line.length > 0);
@@ -417,18 +433,20 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
       sale({ amount: 10, daysAgo: 1, item: watchersEye([]) }),
       sale({ amount: 30, daysAgo: 10, item: watchersEye(['Haste: 10% chance to gain Onslaught']) }),
     ]);
-    workspace.selectTarget(workspace.ranking.value[0].key);
-    const haste = workspace.itemDetail.value.mods.find((mod) => mod.label.startsWith('Haste'))!;
-    workspace.setModFilter(haste.key, {});
-    expect(workspace.detailRows.value).toHaveLength(1);
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
+    const haste = workspace.detail.view.value!.summary.mods.find((mod) =>
+      mod.label.startsWith('Haste'),
+    )!;
+    workspace.detail.setModFilter(haste.key, {});
+    expect(workspace.detail.view.value!.rows).toHaveLength(1);
 
     workspace.period.setPreset('7d');
-    expect(workspace.modFilters.value.size).toBe(0);
-    expect(workspace.detailRows.value).toHaveLength(1);
+    expect(workspace.detail.view.value!.filters.size).toBe(0);
+    expect(workspace.detail.view.value!.rows).toHaveLength(1);
     // 換回有這條詞綴的範圍時，原本的篩選又看得到、也照常套用
     workspace.period.setPreset('30d');
-    expect(workspace.modFilters.value.size).toBe(1);
-    expect(workspace.detailRows.value).toHaveLength(1);
+    expect(workspace.detail.view.value!.filters.size).toBe(1);
+    expect(workspace.detail.view.value!.rows).toHaveLength(1);
   });
 
   it('falls back to a mod whose values vary when the picked mod has no number', async () => {
@@ -443,31 +461,32 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
         }),
       ),
     );
-    workspace.selectTarget(workspace.ranking.value[0].key);
-    const frozen = workspace.detailSales.value[0].mods.find(
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
+    const frozen = workspace.detail.view.value!.sales[0].mods.find(
       (mod) => mod.label === 'Cannot be Frozen',
     )!;
-    workspace.focusOn(frozen.key);
-    expect(workspace.focusMod.value).not.toBe(frozen.key);
-    expect(workspace.focusMod.value).toBe(
-      workspace.itemDetail.value.mods.find((mod) => mod.label.startsWith('Discipline'))!.key,
+    workspace.detail.focusOn(frozen.key);
+    expect(workspace.detail.view.value!.focusMod).not.toBe(frozen.key);
+    expect(workspace.detail.view.value!.focusMod).toBe(
+      workspace.detail.view.value!.summary.mods.find((mod) => mod.label.startsWith('Discipline'))!
+        .key,
     );
   });
 
   it('jumps to a sale hidden by a mod filter by clearing the filter', async () => {
     const { workspace } = await setup(eyeSales());
-    workspace.selectTarget(workspace.ranking.value[0].key);
-    const discipline = workspace.itemDetail.value.mods.find(
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
+    const discipline = workspace.detail.view.value!.summary.mods.find(
       (mod) => mod.label === 'Discipline: # to maximum Energy Shield',
     )!;
-    workspace.setModFilter(discipline.key, { min: 39 });
-    const hidden = workspace.itemDetail.value.points.find((point) => !point.matches)!;
+    workspace.detail.setModFilter(discipline.key, { min: 39 });
+    const hidden = workspace.detail.view.value!.summary.points.find((point) => !point.matches)!;
 
-    workspace.jumpToSale(hidden.itemId);
+    workspace.table.jumpToSale(hidden.itemId);
 
-    expect(workspace.modFilters.value.size).toBe(0);
-    expect(workspace.target.value?.kind).toBe('unique');
-    expect(workspace.saleJump.value?.itemId).toBe(hidden.itemId);
+    expect(workspace.detail.view.value!.filters.size).toBe(0);
+    expect(workspace.detail.view.value?.target.kind).toBe('unique');
+    expect(workspace.table.view.value.jump?.itemId).toBe(hidden.itemId);
   });
 });
 
@@ -485,17 +504,19 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
         },
       }),
     ]);
-    workspace.selectTarget(workspace.ranking.value.find((row) => row.kind === 'unique')!.key);
-    expect(workspace.detailRows.value).toHaveLength(1);
+    workspace.detail.open(
+      workspace.overview.view.value.ranking.find((row) => row.kind === 'unique')!.key,
+    );
+    expect(workspace.detail.view.value!.rows).toHaveLength(1);
 
-    workspace.clearComparison();
-    expect(workspace.target.value).toBeUndefined();
-    expect(workspace.tableRows.value).toHaveLength(3);
-    workspace.query.value = 'strength';
-    expect(workspace.tableRows.value.map((row) => row.name)).toEqual(['Ruby Ring']);
-    workspace.query.value = '';
-    workspace.currency.value = 'chaos';
-    expect(workspace.tableRows.value.map((row) => row.name)).toEqual(['Amethyst Ring']);
+    workspace.detail.close();
+    expect(workspace.detail.view.value?.target).toBeUndefined();
+    expect(workspace.table.view.value.rows).toHaveLength(3);
+    workspace.table.search('strength');
+    expect(workspace.table.view.value.rows.map((row) => row.name)).toEqual(['Ruby Ring']);
+    workspace.table.search('');
+    workspace.table.filterCurrency('chaos');
+    expect(workspace.table.view.value.rows.map((row) => row.name)).toEqual(['Amethyst Ring']);
   });
 
   it('exports the filtered table as CSV with spreadsheet-safe cells', async () => {
@@ -526,9 +547,11 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
       sale({ amount: 1, daysAgo: 2 }),
     ]);
     workspace.period.toggleDay('2026-12-08');
-    workspace.jumpToSale(workspace.kpis.value.highest!.record.itemId);
+    workspace.table.jumpToSale(workspace.overview.view.value.kpis.highest!.record.itemId);
     expect(workspace.period.view.value.selectedDay).toBeNull();
-    expect(workspace.saleJump.value?.itemId).toBe(workspace.kpis.value.highest!.record.itemId);
+    expect(workspace.table.view.value.jump?.itemId).toBe(
+      workspace.overview.view.value.kpis.highest!.record.itemId,
+    );
   });
 });
 
@@ -544,17 +567,17 @@ describe('SalesAnalyticsWorkspace display translation', () => {
     });
     await workspace.ledger.refresh();
 
-    expect(workspace.ranking.value).toHaveLength(1);
-    expect(workspace.ranking.value[0].name).toBe('看守之眼');
-    expect(workspace.tableRows.value[0].name).toBe('看守之眼 三相珠寶');
+    expect(workspace.overview.view.value.ranking).toHaveLength(1);
+    expect(workspace.overview.view.value.ranking[0].name).toBe('看守之眼');
+    expect(workspace.table.view.value.rows[0].name).toBe('看守之眼 三相珠寶');
 
-    workspace.query.value = "watcher's";
-    expect(workspace.tableRows.value).toHaveLength(2);
-    workspace.query.value = '能量護盾';
-    expect(workspace.tableRows.value).toHaveLength(2);
+    workspace.table.search("watcher's");
+    expect(workspace.table.view.value.rows).toHaveLength(2);
+    workspace.table.search('能量護盾');
+    expect(workspace.table.view.value.rows).toHaveLength(2);
 
-    workspace.selectTarget(workspace.ranking.value[0].key);
-    expect(workspace.detailSales.value[0].mods[0]).toMatchObject({
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
+    expect(workspace.detail.view.value!.sales[0].mods[0]).toMatchObject({
       key: 'explicit:stat_2482852589',
       text: '增加 5% 最大能量護盾',
     });
@@ -584,18 +607,21 @@ describe('SalesAnalyticsWorkspace display language', () => {
       }),
     )!;
     await workspace.ledger.refresh();
-    workspace.selectTarget(workspace.ranking.value[0]!.key);
-    const mod = workspace.itemDetail.value.mods.find(({ max }) => max === 15)!;
-    workspace.setModFilter(mod.key, { min: 12 });
-    expect(workspace.detailRows.value).toHaveLength(1);
-    const original = workspace.detailRows.value[0]!.name;
+    workspace.detail.open(workspace.overview.view.value.ranking[0]!.key);
+    const mod = workspace.detail.view.value!.summary.mods.find(({ max }) => max === 15)!;
+    workspace.detail.setModFilter(mod.key, { min: 12 });
+    expect(workspace.detail.view.value!.rows).toHaveLength(1);
+    const original = workspace.detail.view.value!.rows[0]!.name;
     expect(original).toContain("Watcher's Eye");
 
     locale.value = 'zh-TW';
-    await vi.waitFor(() => expect(workspace.detailRows.value[0]?.name).not.toBe(original), 5000);
-    expect(workspace.target.value?.name).not.toContain("Watcher's Eye");
-    expect(workspace.modFilters.value.get(mod.key)).toEqual({ min: 12 });
-    expect(workspace.detailRows.value).toHaveLength(1);
+    await vi.waitFor(
+      () => expect(workspace.detail.view.value!.rows[0]?.name).not.toBe(original),
+      5000,
+    );
+    expect(workspace.detail.view.value?.target.name).not.toContain("Watcher's Eye");
+    expect(workspace.detail.view.value!.filters.get(mod.key)).toEqual({ min: 12 });
+    expect(workspace.detail.view.value!.rows).toHaveLength(1);
     scope.stop();
   });
 });

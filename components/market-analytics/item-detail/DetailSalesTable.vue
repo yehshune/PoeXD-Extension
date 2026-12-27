@@ -4,20 +4,14 @@ import { useElementSize } from '@vueuse/core';
 import { ArrowDown, ArrowUp } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
-import type { SaleMod } from '../sales-workspace/mod-comparison';
+import type { DetailRow } from '../sales-workspace/detail-selection';
 import { findUniversalStaticModKeys, type ModSummary } from '../sales-workspace/item-detail';
-import type { ValuedSale } from '../sales-workspace/sales-projections';
 import CurrencyAmount from '../CurrencyAmount.vue';
 import SaleItemThumb from '../SaleItemThumb.vue';
 import InfoHint from '../InfoHint.vue';
 import { saleItemIcon } from '../sale-item-view';
 import { formatDateTime } from '../format';
 import { formatModValue } from './detail-format';
-
-export interface DetailRow extends ValuedSale {
-  readonly name: string;
-  readonly mods: readonly SaleMod[];
-}
 
 /**
  * 單品售出明細表：每筆售出一列，多數售出都有的詞綴各自一欄（附推算階級或傳奇擲值），

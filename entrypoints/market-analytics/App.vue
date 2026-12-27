@@ -30,6 +30,9 @@ const workspace = createSalesAnalyticsWorkspace(host, {
 });
 const { view: ledgerView } = workspace.ledger;
 const { view: periodView } = workspace.period;
+const { view: overviewView } = workspace.overview;
+const { view: detailView } = workspace.detail;
+const { view: tableView } = workspace.table;
 const ledger = useLedgerManagement(workspace.ledger, host);
 
 const loadError = shallowRef<string | null>(null);
@@ -79,10 +82,10 @@ const onGranularity = (value: unknown) => {
   if (value === 'day' || value === 'week') workspace.period.setGranularity(value);
 };
 
-// 進入詳細檢視時捲到頂端（總覽的關鍵數字與營收圖會收起來），返回時回到原本看到的位置
+// 依實際顯示的物品捲動：進入詳細檢視時捲到頂端（總覽的關鍵數字與營收圖會收起來），返回時回到原本看到的位置
 let overviewScroll = 0;
 watch(
-  () => workspace.targetKey.value,
+  () => detailView.value?.target.key ?? null,
   async (next, previous) => {
     if (next === previous) return;
     if (previous === null) overviewScroll = window.scrollY;
@@ -326,23 +329,15 @@ onMounted(async () => {
 
           <!-- 單一物品詳細檢視 -->
           <ItemDetailView
-            v-else-if="workspace.target.value"
+            v-else-if="detailView"
             class="ma-enter"
-            :target="workspace.target.value"
-            :detail="workspace.itemDetail.value"
-            :kpis="workspace.targetKpis.value"
-            :rows="workspace.detailRows.value"
-            :sales="workspace.detailSales.value"
-            :filters="workspace.modFilters.value"
-            :focus-mod="workspace.focusMod.value"
-            :focus-series="workspace.focusSeries.value"
-            :focus-values="workspace.focusValues.value"
+            :view="detailView"
             :localizer="workspace.localizer.value"
             :day-filter="periodView.selectedDay"
-            @close="workspace.clearComparison"
-            @focus="workspace.focusOn"
-            @set-filter="workspace.setModFilter"
-            @clear-filters="workspace.clearModFilters"
+            @close="workspace.detail.close"
+            @focus="workspace.detail.focusOn"
+            @set-filter="workspace.detail.setModFilter"
+            @clear-filters="workspace.detail.clearModFilters"
             @clear-day="workspace.period.clearDay"
             @export-csv="workspace.exportCsv"
           />
@@ -350,9 +345,9 @@ onMounted(async () => {
           <!-- 總覽：KPI 帶 → 雙欄分析首屏（左趨勢圖／右營收排行）→ 全寬售出明細表 -->
           <template v-else>
             <SalesKpiRow
-              :kpis="workspace.kpis.value"
+              :kpis="overviewView.kpis"
               :localizer="workspace.localizer.value"
-              @jump="workspace.jumpToSale"
+              @jump="workspace.table.jumpToSale"
             />
 
             <div class="grid items-stretch gap-6 lg:grid-cols-[minmax(0,1.75fr)_minmax(340px,1fr)]">
@@ -397,7 +392,7 @@ onMounted(async () => {
                 </header>
                 <div class="flex flex-1 items-center px-4 py-3">
                   <SalesTrendChart
-                    :buckets="workspace.trend.value"
+                    :buckets="overviewView.trend"
                     :selected="periodView.selectedDay"
                     :granularity="periodView.granularity"
                     :show-value="workspace.canConvert.value"
@@ -408,29 +403,29 @@ onMounted(async () => {
 
               <aside data-ma-rail class="ma-panel flex min-h-0 min-w-0 flex-col">
                 <SalesRanking
-                  :rows="workspace.ranking.value"
-                  :kind="workspace.rankingKind.value"
-                  :show-kinds="workspace.hasMixedKinds.value"
+                  :rows="overviewView.ranking"
+                  :kind="overviewView.rankingKind"
+                  :show-kinds="overviewView.hasMixedKinds"
                   :show-value="workspace.canConvert.value"
-                  @update:kind="workspace.rankingKind.value = $event"
-                  @select="workspace.selectTarget"
+                  @update:kind="workspace.overview.showKind"
+                  @select="workspace.detail.open"
                 />
               </aside>
             </div>
 
             <SalesTable
-              :rows="workspace.tableRows.value"
-              :query="workspace.query.value"
-              :currency="workspace.currency.value"
-              :currencies="workspace.currencies.value"
-              :jump="workspace.saleJump.value"
+              :rows="tableView.rows"
+              :query="tableView.query"
+              :currency="tableView.currency"
+              :currencies="tableView.currencies"
+              :jump="tableView.jump"
               :localizer="workspace.localizer.value"
               :day-filter="periodView.selectedDay"
               :show-value="workspace.canConvert.value"
               :show-account="ledgerView.showsAllAccounts"
-              @update:query="workspace.query.value = $event"
-              @update:currency="workspace.currency.value = $event"
-              @open="workspace.openSale"
+              @update:query="workspace.table.search"
+              @update:currency="workspace.table.filterCurrency"
+              @open="workspace.detail.openSale"
               @clear-day="workspace.period.clearDay"
               @export-csv="workspace.exportCsv"
             />

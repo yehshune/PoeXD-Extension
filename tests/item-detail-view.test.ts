@@ -70,28 +70,20 @@ async function mountDetail() {
     dayKey: (ms) => new Date(ms).toISOString().slice(0, 10),
   });
   await workspace.ledger.refresh();
-  workspace.selectTarget(workspace.ranking.value[0].key);
+  workspace.detail.open(workspace.overview.view.value.ranking[0].key);
   const container = document.createElement('div');
   document.body.appendChild(container);
   app = createApp({
     render: () =>
-      workspace.target.value
+      workspace.detail.view.value
         ? h(ItemDetailView, {
-            target: workspace.target.value,
-            detail: workspace.itemDetail.value,
-            kpis: workspace.targetKpis.value,
-            rows: workspace.detailRows.value,
-            sales: workspace.detailSales.value,
-            filters: workspace.modFilters.value,
-            focusMod: workspace.focusMod.value,
-            focusSeries: workspace.focusSeries.value,
-            focusValues: workspace.focusValues.value,
+            view: workspace.detail.view.value!,
             localizer: workspace.localizer.value,
             dayFilter: workspace.period.view.value.selectedDay,
-            onClose: workspace.clearComparison,
-            onFocus: workspace.focusOn,
-            onSetFilter: workspace.setModFilter,
-            onClearFilters: workspace.clearModFilters,
+            onClose: workspace.detail.close,
+            onFocus: workspace.detail.focusOn,
+            onSetFilter: workspace.detail.setModFilter,
+            onClearFilters: workspace.detail.clearModFilters,
             onClearDay: () => workspace.period.clearDay(),
             onExportCsv: workspace.exportCsv,
           })
@@ -157,7 +149,9 @@ describe('ItemDetailView', () => {
     min.dispatchEvent(new Event('change'));
     await nextTick();
 
-    expect(workspace.modFilters.value.get(row.getAttribute('data-ma-detail-filter')!)).toEqual({
+    expect(
+      workspace.detail.view.value!.filters.get(row.getAttribute('data-ma-detail-filter')!),
+    ).toEqual({
       min: 90,
     });
     expect(all(container, 'tbody [data-ma-detail-row]')).toHaveLength(4);
@@ -168,24 +162,26 @@ describe('ItemDetailView', () => {
     max.value = '85';
     max.dispatchEvent(new Event('change'));
     await nextTick();
-    expect(workspace.modFilters.value.get(row.getAttribute('data-ma-detail-filter')!)).toEqual({
+    expect(
+      workspace.detail.view.value!.filters.get(row.getAttribute('data-ma-detail-filter')!),
+    ).toEqual({
       min: 85,
       max: 90,
     });
 
     container.querySelector<HTMLButtonElement>('[data-ma-detail-filter-clear]')!.click();
     await nextTick();
-    expect(workspace.modFilters.value.size).toBe(0);
+    expect(workspace.detail.view.value!.filters.size).toBe(0);
 
     // 輸入後再清空就移除這條篩選，不留下看不出來的有無篩選
     min.value = '80';
     min.dispatchEvent(new Event('change'));
     await nextTick();
-    expect(workspace.modFilters.value.size).toBe(1);
+    expect(workspace.detail.view.value!.filters.size).toBe(1);
     min.value = '';
     min.dispatchEvent(new Event('change'));
     await nextTick();
-    expect(workspace.modFilters.value.size).toBe(0);
+    expect(workspace.detail.view.value!.filters.size).toBe(0);
   });
 
   it('toggles a presence filter from the mod label', async () => {
@@ -196,7 +192,7 @@ describe('ItemDetailView', () => {
     haste.querySelector<HTMLButtonElement>('[data-ma-detail-filter-require]')!.click();
     await nextTick();
     expect(all(container, 'tbody [data-ma-detail-row]')).toHaveLength(4);
-    expect(workspace.modFilters.value.size).toBe(1);
+    expect(workspace.detail.view.value!.filters.size).toBe(1);
   });
 
   it('sorts the table by actual price and closes back to the overview', async () => {
@@ -204,7 +200,7 @@ describe('ItemDetailView', () => {
     container.querySelector<HTMLButtonElement>('[data-ma-detail-sort="value"]')!.click();
     await nextTick();
     const valueOf = new Map(
-      workspace.detailRows.value.map((row) => [row.record.itemId, row.value!]),
+      workspace.detail.view.value!.rows.map((row) => [row.record.itemId, row.value!]),
     );
     const values = all(container, 'tbody [data-ma-detail-row]').map((row) =>
       valueOf.get(row.getAttribute('data-ma-detail-row')!)!,
@@ -216,7 +212,7 @@ describe('ItemDetailView', () => {
 
     container.querySelector<HTMLButtonElement>('[data-ma-detail-close]')!.click();
     await nextTick();
-    expect(workspace.target.value).toBeUndefined();
+    expect(workspace.detail.view.value?.target).toBeUndefined();
     expect(container.querySelector('[data-closed]')).not.toBeNull();
   });
 
@@ -256,7 +252,7 @@ describe('ItemDetailView', () => {
     expect(haste).toBeDefined();
     haste.click();
     await nextTick();
-    expect(workspace.focusMod.value).toBe(haste.dataset.maCardMod);
+    expect(workspace.detail.view.value!.focusMod).toBe(haste.dataset.maCardMod);
     // 換了詞綴後卡片仍釘選，並標出目前看的詞綴
     expect(popover()?.dataset.pinned).toBe('true');
     expect(
@@ -303,7 +299,7 @@ describe('ItemDetailView', () => {
   it('keeps the pinned card on the page when its dot leaves the mod chart after picking another mod', async () => {
     const { container, workspace } = await mountDetail();
     // 第 2 筆沒有 Haste：釘選它在詞綴圖上的點，再從卡片改看 Haste，這個點就不在詞綴圖上了
-    const id = workspace.detailSales.value[1].record.itemId;
+    const id = workspace.detail.view.value!.sales[1].record.itemId;
     const dots = container.querySelectorAll<SVGGElement>(`[data-ma-detail-point="${id}"]`);
     expect(dots).toHaveLength(2);
     dots[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -313,10 +309,10 @@ describe('ItemDetailView', () => {
     );
     // 這筆沒有 Haste，卡片上沒有這條可點；改用工作區切換詞綴
     expect(haste).toBeUndefined();
-    const hasteKey = workspace.itemDetail.value.mods.find((mod) =>
+    const hasteKey = workspace.detail.view.value!.summary.mods.find((mod) =>
       mod.label.startsWith('Haste'),
     )!.key;
-    workspace.focusOn(hasteKey);
+    workspace.detail.focusOn(hasteKey);
     await nextTick();
     await nextTick();
     await nextTick();
@@ -338,27 +334,19 @@ describe('ItemDetailView', () => {
       dayKey: (ms) => new Date(ms).toISOString().slice(0, 10),
     });
     await workspace.ledger.refresh();
-    workspace.selectTarget(workspace.ranking.value[0].key);
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
     const container = document.createElement('div');
     document.body.appendChild(container);
     app = createApp({
       render: () =>
         h(ItemDetailView, {
-          target: workspace.target.value!,
-          detail: workspace.itemDetail.value,
-          kpis: workspace.targetKpis.value,
-          rows: workspace.detailRows.value,
-          sales: workspace.detailSales.value,
-          filters: workspace.modFilters.value,
-          focusMod: workspace.focusMod.value,
-          focusSeries: workspace.focusSeries.value,
-          focusValues: workspace.focusValues.value,
+          view: workspace.detail.view.value!,
           localizer: workspace.localizer.value,
           dayFilter: workspace.period.view.value.selectedDay,
-          onClose: workspace.clearComparison,
-          onFocus: workspace.focusOn,
-          onSetFilter: workspace.setModFilter,
-          onClearFilters: workspace.clearModFilters,
+          onClose: workspace.detail.close,
+          onFocus: workspace.detail.focusOn,
+          onSetFilter: workspace.detail.setModFilter,
+          onClearFilters: workspace.detail.clearModFilters,
           onClearDay: () => workspace.period.clearDay(),
           onExportCsv: workspace.exportCsv,
         }),

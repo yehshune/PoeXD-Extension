@@ -16,6 +16,11 @@ export interface ValuedSale {
   readonly value?: number;
 }
 
+/** 帶著顯示名稱（依顯示語言翻譯）的售出，表格用 */
+export interface NamedSale extends ValuedSale {
+  readonly name: string;
+}
+
 /**
  * 每筆售出的 divine 等值：只用售出時鎖定的匯率（`record.valuation`）。沒有售出時匯率的紀錄不換算，
  * 只計入實收的各通貨數量，不拿今天的匯率去猜當時值多少。

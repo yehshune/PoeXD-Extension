@@ -135,9 +135,9 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
       analyzer,
     });
     await workspace.ledger.refresh();
-    workspace.selectTarget(workspace.ranking.value[0].key);
+    workspace.detail.open(workspace.overview.view.value.ranking[0].key);
 
-    const life = workspace.itemDetail.value.mods.find(
+    const life = workspace.detail.view.value!.summary.mods.find(
       (mod) => mod.key === 'explicit:stat_3299347043',
     )!;
     expect(life).toMatchObject({ count: 3, valued: 3, min: 95, max: 135 });
@@ -145,16 +145,18 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
       { tier: 1, count: 2, min: 131, max: 135 },
       { tier: 4, count: 1, min: 95, max: 95 },
     ]);
-    expect(workspace.detailRows.value[0].mods.find((mod) => mod.key === life.key)?.tier).toBe(1);
+    expect(
+      workspace.detail.view.value!.rows[0].mods.find((mod) => mod.key === life.key)?.tier,
+    ).toBe(1);
 
-    workspace.setModFilter(life.key, { min: 131, max: 135 });
-    expect(workspace.itemDetail.value.matched).toMatchObject({
+    workspace.detail.setModFilter(life.key, { min: 131, max: 135 });
+    expect(workspace.detail.view.value!.summary.matched).toMatchObject({
       count: 2,
       min: 30,
       median: 40,
       max: 50,
     });
-    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([50, 30]);
+    expect(workspace.detail.view.value!.rows.map((row) => row.value)).toEqual([50, 30]);
   });
 });
 

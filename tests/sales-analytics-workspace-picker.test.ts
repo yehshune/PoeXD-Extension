@@ -59,12 +59,12 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       league: 'Standard',
       account: 'Exile#1234',
     });
-    expect(workspace.records.value).toHaveLength(0);
+    expect(workspace.table.view.value.rows).toHaveLength(0);
     expect(workspace.ledger.view.value.canSync).toBe(true);
 
     // 切換到已停用聯盟（Settlers）：可檢視歷史紀錄，不能同步
     await workspace.ledger.selectLeague('Settlers');
-    expect(workspace.records.value).toHaveLength(1);
+    expect(workspace.table.view.value.rows).toHaveLength(1);
     expect(workspace.ledger.view.value.canSync).toBe(false);
 
     // 切換到開著的 PoE2 分頁（尚無帳本紀錄）：仍可選到 Dawn 並準備手動同步
@@ -203,7 +203,7 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
     resolvers.Keepers?.();
     await pKeepers;
     expect(workspace.ledger.view.value.isLoading).toBe(false);
-    expect(workspace.records.value[0]?.league).toBe('Keepers');
+    expect(workspace.table.view.value.rows[0]?.record.league).toBe('Keepers');
 
     // 重疊的 refreshSources：舊的先送出但後回來，不得覆蓋較新的 sources
     let finishFirstSources!: (s: typeof fake.state.sources) => void;

@@ -83,7 +83,7 @@ describe('All accounts view', () => {
 
     await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
-    expect(workspace.records.value).toHaveLength(3);
+    expect(workspace.table.view.value.rows).toHaveLength(3);
     expect(prepared).toEqual(['poe1|international|zh-TW']);
   });
 
@@ -98,16 +98,16 @@ describe('All accounts view', () => {
     await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
     expect(workspace.ledger.view.value.showsAllAccounts).toBe(true);
-    expect(workspace.records.value.map((record) => record.account)).toEqual([
+    expect(workspace.table.view.value.rows.map(({ record }) => record.account)).toEqual([
       'Main#1',
       'Alt#2',
       UNIDENTIFIED_ACCOUNT,
     ]);
-    expect(workspace.kpis.value.count).toBe(3);
-    expect(workspace.tableRows.value).toHaveLength(3);
+    expect(workspace.overview.view.value.kpis.count).toBe(3);
+    expect(workspace.table.view.value.rows).toHaveLength(3);
 
-    workspace.query.value = 'alt#2';
-    expect(workspace.tableRows.value.map((row) => row.record.account)).toEqual(['Alt#2']);
+    workspace.table.search('alt#2');
+    expect(workspace.table.view.value.rows.map((row) => row.record.account)).toEqual(['Alt#2']);
   });
 
   it('keeps All accounts when switching to another league that also has several accounts', async () => {
@@ -128,7 +128,7 @@ describe('All accounts view', () => {
       league: 'Standard',
       account: ALL_ACCOUNTS,
     });
-    expect(workspace.records.value).toHaveLength(2);
+    expect(workspace.table.view.value.rows).toHaveLength(2);
 
     await workspace.ledger.selectLeague('Event');
     expect(workspace.ledger.view.value.partition).toMatchObject({
@@ -164,7 +164,7 @@ describe('All accounts view', () => {
     await workspace.ledger.refresh();
 
     expect(workspace.ledger.view.value.partition?.account).toBe('Main#1');
-    expect(workspace.records.value).toHaveLength(1);
+    expect(workspace.table.view.value.rows).toHaveLength(1);
   });
 
   it('stays in the same league when deleting an account leaves All accounts with one account', async () => {
@@ -195,13 +195,13 @@ describe('All accounts view', () => {
     ]);
     await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
-    workspace.query.value = 'unidentified';
-    expect(workspace.tableRows.value.map((row) => row.record.account)).toEqual([
+    workspace.table.search('unidentified');
+    expect(workspace.table.view.value.rows.map((row) => row.record.account)).toEqual([
       UNIDENTIFIED_ACCOUNT,
     ]);
     // 內部代號的底線不會讓未辨識的紀錄都符合
-    workspace.query.value = '__';
-    expect(workspace.tableRows.value).toEqual([]);
+    workspace.table.search('__');
+    expect(workspace.table.view.value.rows).toEqual([]);
   });
 
   it('opens an old league with every sale outside the default range on All time', async () => {
@@ -217,7 +217,7 @@ describe('All accounts view', () => {
     await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
     expect(workspace.period.view.value.preset).toBe('all');
-    expect(workspace.kpis.value.count).toBe(2);
+    expect(workspace.overview.view.value.kpis.count).toBe(2);
   });
 });
 

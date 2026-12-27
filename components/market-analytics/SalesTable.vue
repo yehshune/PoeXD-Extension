@@ -13,7 +13,7 @@ import {
 import { t } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
-import type { ValuedSale } from './sales-workspace/sales-projections';
+import type { NamedSale } from './sales-workspace/sales-projections';
 import type { SaleJump } from './sales-workspace/workspace';
 import CurrencyAmount from './CurrencyAmount.vue';
 import { useSaleCurrency } from './currency-context';
@@ -24,12 +24,8 @@ import { useSaleItemCard } from './useSaleItemCard';
 import { SALE_RARITY_COLOR, saleItemIcon, saleItemRarity } from './sale-item-view';
 import { accountLabel, formatDateTime } from './format';
 
-export interface SalesTableRow extends ValuedSale {
-  readonly name: string;
-}
-
 const props = defineProps<{
-  rows: readonly SalesTableRow[];
+  rows: readonly NamedSale[];
   query: string;
   currency: string | null;
   currencies: readonly string[];

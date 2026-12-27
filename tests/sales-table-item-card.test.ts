@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, shallowRef, type App } from 'vue';
-import SalesTable, { type SalesTableRow } from '@/components/market-analytics/SalesTable.vue';
+import SalesTable from '@/components/market-analytics/SalesTable.vue';
+import type { NamedSale } from '@/components/market-analytics/sales-workspace/sales-projections';
 import type { SaleJump } from '@/components/market-analytics/sales-workspace/workspace';
 import SaleItemCard from '@/components/market-analytics/SaleItemCard.vue';
 import { resetI18nStateForTests } from '@/utils/i18n';
@@ -26,7 +27,7 @@ const record = (itemId: string, typeLine: string): SaleRecord => ({
   price: { amount: 2, currency: 'divine' },
 });
 
-const row = (itemId: string, typeLine: string): SalesTableRow => ({
+const row = (itemId: string, typeLine: string): NamedSale => ({
   record: record(itemId, typeLine),
   value: 2,
   name: typeLine,
