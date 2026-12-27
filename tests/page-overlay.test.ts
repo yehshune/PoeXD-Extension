@@ -14,7 +14,6 @@ import {
 import {
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
-  mountResultBoardQuickFilterHost,
 } from '@/entrypoints/content/logic/result-board-quick-filter-host';
 import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
 import {
@@ -22,9 +21,9 @@ import {
   mountSimilarSearchPanelHost,
 } from '@/entrypoints/content/logic/similar-search-panel-host';
 import type { SimilarSearchSession } from '@/entrypoints/content/logic/similar-search-session';
-import { disposeResultBoardWorkspace } from '@/components/result-board/workspace';
 import { DEFAULT_PREFERENCES, type PreferencesModule } from '@/utils/preferences';
 import { TradeResultCache } from '@/utils/trade-result-cache';
+import { mountResultBoardPanels } from './helpers/result-board-panels';
 
 vi.mock('@/entrypoints/content/logic/filter-shortcut-controller', () => ({
   createFilterShortcutController: () => ({
@@ -164,11 +163,10 @@ describe('page overlays disposed before mounting finishes', () => {
     });
   const startQuickFilter = () => {
     const runtime = new ResultBoardRuntime(new TradeResultCache(), document);
-    const host = mountResultBoardQuickFilterHost({ ctx: {}, runtime });
+    const host = mountResultBoardPanels(runtime, { ctx: {} });
     return {
       dispose() {
         host.dispose();
-        disposeResultBoardWorkspace(runtime);
         runtime.cleanup();
       },
     };

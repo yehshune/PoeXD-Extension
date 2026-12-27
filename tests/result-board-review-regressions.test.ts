@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disposeResultBoardWorkspace } from '@/components/result-board/workspace';
 import { nextTick } from 'vue';
 import {
-  mountResultBoardQuickFilterHost,
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
   type ResultBoardQuickFilterHost,
@@ -16,6 +14,7 @@ import { serializeSearchResultSummary } from '@/utils/result-board/board-events'
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
+import { mountResultBoardPanels } from './helpers/result-board-panels';
 
 const { runtimeHolder } = vi.hoisted(() => ({
   runtimeHolder: { current: undefined as ResultBoardRuntime | undefined },
@@ -109,7 +108,6 @@ describe('Result Board code-review regressions', () => {
   afterEach(() => {
     host?.dispose();
     host = undefined;
-    disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
     runtimeHolder.current = undefined;
     vi.restoreAllMocks();
@@ -126,7 +124,7 @@ describe('Result Board code-review regressions', () => {
       { id: 'b3', account: 'Beta', name: 'Ring B3', amount: 50 },
     ]);
 
-    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    host = mountResultBoardPanels(runtime);
     await flush();
 
     const sellerToggleBtn = document.querySelector<HTMLButtonElement>(
@@ -164,7 +162,7 @@ describe('Result Board code-review regressions', () => {
       's1',
     );
 
-    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    host = mountResultBoardPanels(runtime);
     await flush();
 
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();

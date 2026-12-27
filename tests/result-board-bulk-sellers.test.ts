@@ -6,7 +6,7 @@ import { RESULT_BOARD_WORKSPACE_KEY } from '@/components/result-board-overlay/ov
 import {
   createResultBoardWorkspace,
   type ResultBoardWorkspace,
-} from '@/components/result-board/workspace';
+} from '@/components/result-board/workspace/workspace';
 import { createFakeResultBoardWorkspaceHost } from '@/components/result-board/workspace/fake-host';
 import type { TradeResultEntry } from '@/utils/trade-result-cache';
 import type { SellerFinderState } from '@/entrypoints/content/logic/result-board-seller-finder';

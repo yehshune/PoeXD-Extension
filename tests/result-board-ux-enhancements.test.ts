@@ -1,10 +1,8 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disposeResultBoardWorkspace } from '@/components/result-board/workspace';
 import { nextTick } from 'vue';
 import {
-  mountResultBoardQuickFilterHost,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
   type ResultBoardQuickFilterHost,
 } from '@/entrypoints/content/logic/result-board-quick-filter-host';
@@ -21,6 +19,7 @@ import {
 } from '@/utils/result-board/board-events';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
+import { mountResultBoardPanels } from './helpers/result-board-panels';
 
 const { runtimeHolder } = vi.hoisted(() => ({
   runtimeHolder: { current: undefined as ResultBoardRuntime | undefined },
@@ -120,7 +119,6 @@ describe('Result Board UX enhancements', () => {
   afterEach(() => {
     host?.dispose();
     host = undefined;
-    disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
     runtimeHolder.current = undefined;
     vi.restoreAllMocks();
@@ -138,7 +136,7 @@ describe('Result Board UX enhancements', () => {
       { resultCount: 40 },
     );
 
-    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    host = mountResultBoardPanels(runtime);
     await flush();
 
     runtime.filters.setKeyword('Ring');
@@ -216,7 +214,7 @@ describe('Result Board UX enhancements', () => {
     });
 
     try {
-      host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+      host = mountResultBoardPanels(runtime);
       await flush();
 
       document
@@ -288,7 +286,7 @@ describe('Result Board UX enhancements', () => {
       { resultCount: 50 },
     );
 
-    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    host = mountResultBoardPanels(runtime);
     await flush();
 
     // Turn on both seller filter (>= 3 -> 0 sellers) and secondary keyword filter
@@ -352,7 +350,7 @@ describe('Result Board UX enhancements', () => {
       value: { writeText },
     });
 
-    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    host = mountResultBoardPanels(runtime);
     await flush();
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();
@@ -392,7 +390,7 @@ describe('Result Board UX enhancements', () => {
       { id: 'b2', account: 'Beta', name: 'Ring B2', amount: 40, currency: 'chaos' },
     ]);
 
-    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    host = mountResultBoardPanels(runtime);
     await flush();
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();
@@ -426,7 +424,7 @@ describe('Result Board UX enhancements', () => {
       { id: 'c2', account: 'Most', name: 'C2', amount: 50, currency: 'chaos', stash: tab('1') },
       { id: 'c3', account: 'Most', name: 'C3', amount: 50, currency: 'chaos', stash: tab('1') },
     ]);
-    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    host = mountResultBoardPanels(runtime);
     await flush();
     runtime.filters.setSellerThreshold(2);
     await flush();
@@ -447,7 +445,7 @@ describe('Result Board UX enhancements', () => {
       { id: 'a1', account: 'TwoTabs', name: 'A1', amount: 1, currency: 'chaos', stash: tab('One') },
       { id: 'a2', account: 'TwoTabs', name: 'A2', amount: 1, currency: 'chaos', stash: tab('Two') },
     ]);
-    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+    host = mountResultBoardPanels(runtime);
     await flush();
     runtime.filters.setSellerThreshold(2);
     await flush();
@@ -489,7 +487,7 @@ describe('Result Board UX enhancements', () => {
       );
 
       runtime.filters.setSellerThreshold(2);
-      host = mountResultBoardQuickFilterHost({ runtime, doc: document });
+      host = mountResultBoardPanels(runtime);
       await flush();
 
       const stripShadow = getSellerStripShadow();

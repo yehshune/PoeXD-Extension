@@ -1,13 +1,8 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  disposeResultBoardWorkspace,
-  getResultBoardWorkspace,
-} from '@/components/result-board/workspace';
 import { nextTick } from 'vue';
 import {
-  mountResultBoardQuickFilterHost,
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
   type ResultBoardQuickFilterHost,
@@ -20,6 +15,7 @@ import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { setSimilarBatchActive } from '@/utils/similar-search-ids';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
+import { mountResultBoardPanels } from './helpers/result-board-panels';
 
 const { runtimeHolder } = vi.hoisted(() => ({
   runtimeHolder: { current: undefined as ResultBoardRuntime | undefined },
@@ -116,23 +112,18 @@ describe('result-board-quick-filter-host', () => {
     runtime = new ResultBoardRuntime(cache, document);
     runtimeHolder.current = runtime;
     runtime.setEnabled(true);
-    host = mountResultBoardQuickFilterHost({
-      runtime,
-      doc: document,
-      workspace: getResultBoardWorkspace(runtime, {
-        loadRates: vi.fn(async () => ({
-          primary: 'chaos',
-          rates: { chaos: 1, divine: 200 },
-        })),
-        loadDictionaries: vi.fn(async () => undefined),
-      }),
+    host = mountResultBoardPanels(runtime, {
+      loadRates: vi.fn(async () => ({
+        primary: 'chaos',
+        rates: { chaos: 1, divine: 200 },
+      })),
+      loadDictionaries: vi.fn(async () => undefined),
     });
     await flush();
   });
 
   afterEach(() => {
     host.dispose();
-    disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
     sidebarOccupancy.publish(null);
     document.body.innerHTML = '';

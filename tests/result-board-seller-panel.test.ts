@@ -9,7 +9,7 @@ import {
 import {
   createResultBoardWorkspace,
   type ResultBoardWorkspace,
-} from '@/components/result-board/workspace';
+} from '@/components/result-board/workspace/workspace';
 import { createFakeResultBoardWorkspaceHost } from '@/components/result-board/workspace/fake-host';
 import type { SellerFinderState } from '@/entrypoints/content/logic/result-board-seller-finder';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';

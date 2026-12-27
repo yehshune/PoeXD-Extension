@@ -1,5 +1,6 @@
 /** 頁內功能清單（ADR-0029）：在這裡把每個功能需要的依賴交給它，runtime 只看得到共用的 interface。 */
-import { disposeResultBoardWorkspace } from '@/components/result-board/workspace';
+import { createChromeResultBoardWorkspaceHost } from '@/components/result-board/workspace/chrome-host';
+import { createResultBoardWorkspace } from '@/components/result-board/workspace/workspace';
 import type { PageFeatureHealth } from '@/utils/page-feature-health';
 import type { Preferences, PreferencesModule } from '@/utils/preferences';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -135,9 +136,13 @@ export function createPageFeatures(input: PageFeaturesInput): readonly PageFeatu
       install({ preferences: initial, onRelease }) {
         const runtime = getResultBoardRuntime();
         onRelease(() => runtime.cleanup());
-        onRelease(() => disposeResultBoardWorkspace(runtime));
+        const workspace = createResultBoardWorkspace(
+          createChromeResultBoardWorkspaceHost(runtime, version),
+          { version },
+        );
+        onRelease(workspace.dispose);
         runtime.setEnabled(true);
-        const host = mountResultBoardQuickFilterHost({ ctx, runtime });
+        const host = mountResultBoardQuickFilterHost({ ctx, runtime, workspace });
         onRelease(host.dispose);
         const apply = (snapshot: Readonly<Preferences>) => {
           runtime.ensureShortcut();

@@ -168,6 +168,25 @@ describe('頁內功能清單', () => {
     expect(page.health.read()).toEqual([]);
   });
 
+  it('結果快速篩選關閉後，面板背後的 Workspace 不再回應篩選變化', async () => {
+    const board = getResultBoardRuntime();
+    const page = run('result-quick-filter', { sidebarModuleResultBoard: true });
+    const updates = vi.spyOn(board, 'updateQuickFilterButtons');
+    board.filters.setSellerThreshold(3);
+    await vi.waitFor(() => expect(updates).toHaveBeenCalled());
+
+    page.change({ sidebarModuleResultBoard: false });
+    updates.mockClear();
+    board.filters.resetAllFilters();
+    board.filters.setSellerThreshold(4);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(updates).not.toHaveBeenCalled();
+
+    board.filters.resetAllFilters();
+    updates.mockRestore();
+    page.dispose();
+  });
+
   it('找相似安裝到一半失敗時不留下面板，並回報暫停', async () => {
     const panels = () => document.querySelectorAll(SIMILAR_PANEL_HOST_TAG).length;
     const working = run('similar-search', {});

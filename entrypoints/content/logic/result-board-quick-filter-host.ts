@@ -12,10 +12,7 @@ import {
   RESULT_BOARD_WORKSPACE_KEY,
   SELLER_PANEL_FRAME_KEY,
 } from '@/components/result-board-overlay/overlay-context';
-import {
-  getResultBoardWorkspace,
-  type ResultBoardWorkspace,
-} from '@/components/result-board/workspace';
+import type { ResultBoardWorkspace } from '@/components/result-board/workspace/workspace';
 import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
 import {
   pushedViewportInsets,
@@ -61,18 +58,17 @@ export interface MountResultBoardQuickFilterHostInput {
   ctx?: unknown;
   runtime: ResultBoardRuntime;
   doc?: Document;
-  /** 本頁共用的 Workspace；省略時依 runtime 取得 */
-  workspace?: ResultBoardWorkspace;
+  /** 由呼叫端建立與釋放；宿主先釋放，Workspace 才能結束 */
+  workspace: ResultBoardWorkspace;
   occupancy?: SidebarOccupancyReader;
 }
 
 export function mountResultBoardQuickFilterHost(
   input: MountResultBoardQuickFilterHostInput,
 ): ResultBoardQuickFilterHost {
-  const { runtime, occupancy = sidebarOccupancy } = input;
+  const { runtime, workspace, occupancy = sidebarOccupancy } = input;
   const doc = input.doc ?? document;
   const win = doc.defaultView ?? window;
-  const workspace = input.workspace ?? getResultBoardWorkspace(runtime);
   const { openPanel, sellers } = workspace;
 
   const scope = effectScope();

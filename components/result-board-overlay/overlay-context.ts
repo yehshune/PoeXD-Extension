@@ -4,7 +4,7 @@
  */
 import { inject, type InjectionKey, type Ref } from 'vue';
 import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-overlay-placement';
-import type { ResultBoardWorkspace } from '@/components/result-board/workspace';
+import type { ResultBoardWorkspace } from '@/components/result-board/workspace/workspace';
 import type { SellerPanelMode } from '@/utils/seller-panel-layout';
 
 /** 篩選彈窗（二次篩選／賣家門檻）的位置 */
