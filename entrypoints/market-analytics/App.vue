@@ -28,13 +28,15 @@ const { host, toasts } = createChromeSalesHost();
 const workspace = createSalesAnalyticsWorkspace(host, {
   analyzer: createSaleModAnalyzer(loadExtensionJson),
 });
-const ledger = useLedgerManagement(workspace, host);
+const { view: ledgerView } = workspace.ledger;
+const { view: periodView } = workspace.period;
+const ledger = useLedgerManagement(workspace.ledger, host);
 
 const loadError = shallowRef<string | null>(null);
 const settingsOpen = shallowRef(false);
 
 // 通貨圖示依遊戲版本；其他通貨的譯名來自官方 trade-static
-const gameVersion = computed(() => workspace.source.value?.gameVersion ?? 'poe1');
+const gameVersion = computed(() => ledgerView.value.source?.gameVersion ?? 'poe1');
 const currencyNames = shallowRef<Readonly<Record<string, string>>>({});
 const displayLocale = getActiveDisplayLocaleRef();
 watch(
@@ -57,24 +59,24 @@ provideSaleCurrency({
 });
 
 const emptyMessage = computed(() =>
-  workspace.sourceOptions.value.length === 0
+  ledgerView.value.sourceOptions.length === 0
     ? t('marketAnalytics.partition.empty')
     : t('marketAnalytics.league.empty'),
 );
 const syncBlockedMessage = computed(() => {
-  const state = workspace.syncability.value;
+  const state = ledgerView.value.syncability;
   if (state.ok) return undefined;
   return state.reason === 'account-mismatch'
     ? t('marketAnalytics.sync.accountMismatch', { account: accountLabel(state.openAccount) })
     : t('marketAnalytics.sync.viewOnly');
 });
 const noRecordsMessage = computed(() =>
-  workspace.canSync.value
+  ledgerView.value.canSync
     ? t('marketAnalytics.partition.noRecords')
     : (syncBlockedMessage.value ?? t('marketAnalytics.sync.viewOnly')),
 );
 const onGranularity = (value: unknown) => {
-  if (value === 'day' || value === 'week') workspace.setGranularity(value);
+  if (value === 'day' || value === 'week') workspace.period.setGranularity(value);
 };
 
 // 進入詳細檢視時捲到頂端（總覽的關鍵數字與營收圖會收起來），返回時回到原本看到的位置
@@ -118,19 +120,19 @@ onBeforeUnmount(() => {
   clearTimeout(release);
 });
 const syncButtonTitle = computed(() => {
-  if (workspace.partition.value && !workspace.canSync.value) {
+  if (ledgerView.value.partition && !ledgerView.value.canSync) {
     return syncBlockedMessage.value;
   }
   if (!quota.value.manualAllowed) return formatSyncQuota(quota.value);
   // 看「全部帳號」時同步的是分頁上登入的帳號
-  const target = workspace.syncPartition.value;
-  return workspace.showsAllAccounts.value && target
+  const target = ledgerView.value.syncPartition;
+  return ledgerView.value.showsAllAccounts && target
     ? t('marketAnalytics.sync.accountTarget', { account: accountLabel(target.account) })
     : undefined;
 });
 
 const onFocus = () => {
-  if (!loadError.value) void workspace.refreshSources().catch(() => undefined);
+  if (!loadError.value) void workspace.ledger.refreshSources().catch(() => undefined);
 };
 
 /** 從市集分頁開啟時網址帶著那個分頁的版本與聯盟；選取後清掉，同一個分頁再開一次也會重新選 */
@@ -138,7 +140,7 @@ const takeFocusFromHash = () => {
   if (!location.hash) return false;
   const focus = parseFocusHash(location.hash);
   history.replaceState(null, '', location.pathname + location.search);
-  if (focus) workspace.queueFocus(focus);
+  if (focus) workspace.ledger.queueFocus(focus);
   return focus !== undefined;
 };
 const onHashChange = () => {
@@ -208,7 +210,7 @@ onMounted(async () => {
             />
             <Button
               size="sm"
-              :disabled="!workspace.canSync.value || ledger.isSyncing.value || !quota.manualAllowed"
+              :disabled="!ledgerView.canSync || ledger.isSyncing.value || !quota.manualAllowed"
               :title="syncButtonTitle"
               data-ma-sync-now
               @click="ledger.syncNow()"
@@ -238,7 +240,7 @@ onMounted(async () => {
         </div>
       </header>
 
-      <SalesFilterBar :workspace="workspace" />
+      <SalesFilterBar :ledger="workspace.ledger" :period="workspace.period" />
 
       <LedgerSettingsDrawer v-model:open="settingsOpen" :ledger="ledger" />
 
@@ -279,7 +281,7 @@ onMounted(async () => {
 
       <main class="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 px-6 py-6">
         <div
-          v-if="!loadError && !workspace.isLoading.value && !workspace.partition.value"
+          v-if="!loadError && !ledgerView.isLoading && !ledgerView.partition"
           data-ma-empty
           class="ma-panel max-w-[680px] p-6"
         >
@@ -288,7 +290,7 @@ onMounted(async () => {
           </p>
         </div>
 
-        <template v-else-if="workspace.partition.value">
+        <template v-else-if="ledgerView.partition">
           <div
             v-if="workspace.phase.value === 'loading'"
             data-ma-loading
@@ -312,11 +314,11 @@ onMounted(async () => {
           >
             <span>{{ t('marketAnalytics.range.empty') }}</span>
             <Button
-              v-if="workspace.rangePreset.value !== 'all'"
+              v-if="periodView.preset !== 'all'"
               variant="outline"
               size="sm"
               data-ma-show-all
-              @click="workspace.setRangePreset('all')"
+              @click="workspace.period.setPreset('all')"
             >
               {{ t('marketAnalytics.range.showAll') }}
             </Button>
@@ -336,12 +338,12 @@ onMounted(async () => {
             :focus-series="workspace.focusSeries.value"
             :focus-values="workspace.focusValues.value"
             :localizer="workspace.localizer.value"
-            :day-filter="workspace.selectedDay.value"
+            :day-filter="periodView.selectedDay"
             @close="workspace.clearComparison"
             @focus="workspace.focusOn"
             @set-filter="workspace.setModFilter"
             @clear-filters="workspace.clearModFilters"
-            @clear-day="workspace.selectedDay.value = null"
+            @clear-day="workspace.period.clearDay"
             @export-csv="workspace.exportCsv"
           />
 
@@ -363,23 +365,23 @@ onMounted(async () => {
                       {{ t('marketAnalytics.trend.title') }}
                     </h2>
                     <button
-                      v-if="workspace.selectedDay.value"
+                      v-if="periodView.selectedDay"
                       type="button"
                       data-active="true"
                       class="ma-chip inline-flex h-6 cursor-pointer items-center gap-1 px-2 text-[length:var(--pxd-font-micro)] tabular-nums"
                       :aria-label="
                         t('marketAnalytics.trend.clearFilter', {
-                          date: workspace.selectedDay.value,
+                          date: periodView.selectedDay,
                         })
                       "
-                      @click="workspace.selectedDay.value = null"
+                      @click="workspace.period.clearDay"
                     >
-                      {{ workspace.selectedDay.value }}
+                      {{ periodView.selectedDay }}
                       <X class="size-3" aria-hidden="true" />
                     </button>
                   </div>
                   <ToggleGroup
-                    :model-value="workspace.granularity.value"
+                    :model-value="periodView.granularity"
                     type="single"
                     variant="outline"
                     size="sm"
@@ -396,10 +398,10 @@ onMounted(async () => {
                 <div class="flex flex-1 items-center px-4 py-3">
                   <SalesTrendChart
                     :buckets="workspace.trend.value"
-                    :selected="workspace.selectedDay.value"
-                    :granularity="workspace.granularity.value"
+                    :selected="periodView.selectedDay"
+                    :granularity="periodView.granularity"
                     :show-value="workspace.canConvert.value"
-                    @select="workspace.toggleDay"
+                    @select="workspace.period.toggleDay"
                   />
                 </div>
               </section>
@@ -423,13 +425,13 @@ onMounted(async () => {
               :currencies="workspace.currencies.value"
               :jump="workspace.saleJump.value"
               :localizer="workspace.localizer.value"
-              :day-filter="workspace.selectedDay.value"
+              :day-filter="periodView.selectedDay"
               :show-value="workspace.canConvert.value"
-              :show-account="workspace.showsAllAccounts.value"
+              :show-account="ledgerView.showsAllAccounts"
               @update:query="workspace.query.value = $event"
               @update:currency="workspace.currency.value = $event"
               @open="workspace.openSale"
-              @clear-day="workspace.selectedDay.value = null"
+              @clear-day="workspace.period.clearDay"
               @export-csv="workspace.exportCsv"
             />
           </template>

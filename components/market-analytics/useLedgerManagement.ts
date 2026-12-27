@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, shallowRef, watch } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import { t } from '@/utils/i18n';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
@@ -14,7 +14,7 @@ import type {
   SalePollingSettings,
 } from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { SalesAnalyticsHost } from './sales-workspace/host';
-import type { SalesAnalyticsWorkspace } from './sales-workspace/workspace';
+import type { LedgerView, SalesAnalyticsWorkspace } from './sales-workspace/workspace';
 import { accountLabel, describeSyncOutcome } from './format';
 import { groupStoredLedger, type PartitionSizes } from './ledger-storage';
 
@@ -37,10 +37,10 @@ function orFallback<T, F>(promise: Promise<T>, fallback: F, what: string): Promi
   });
 }
 
-export type LedgerWorkspacePort = Pick<
-  SalesAnalyticsWorkspace,
-  'partition' | 'partitions' | 'syncPartition' | 'refreshPartitions' | 'selectPartition'
->;
+/** 帳本管理需要的部分：目前選的帳本，以及重新讀取與改選 */
+export type LedgerPort = Pick<SalesAnalyticsWorkspace['ledger'], 'refresh' | 'selectPartition'> & {
+  readonly view: Readonly<Ref<Pick<LedgerView, 'partition' | 'partitions' | 'syncPartition'>>>;
+};
 
 export type LedgerHostPort = Pick<SalesAnalyticsHost, 'toast' | 'now' | 'downloadText'>;
 
@@ -49,17 +49,17 @@ export type LedgerHostPort = Pick<SalesAnalyticsHost, 'toast' | 'now' | 'downloa
  * 已存資料（各聯盟各帳號的筆數）與逐聯盟、逐帳號刪除、備份還原。
  * Background 廣播變動時重新整理 Workspace。
  */
-export function useLedgerManagement(workspace: LedgerWorkspacePort, host: LedgerHostPort) {
+export function useLedgerManagement(ledger: LedgerPort, host: LedgerHostPort) {
   const status = shallowRef<SaleLedgerStatus | null>(null);
   const settings = shallowRef<SalePollingSettings | null>(null);
   const usageBytes = shallowRef<number | null>(null);
   const isSyncing = shallowRef(false);
 
   const unidentified = computed(() => {
-    const current = workspace.partition.value;
+    const current = ledger.view.value.partition;
     if (!current) return null;
     return (
-      workspace.partitions.value.find(
+      ledger.view.value.partitions.find(
         (entry) => entry.account === UNIDENTIFIED_ACCOUNT && isSameLeagueKey(entry, current),
       ) ?? null
     );
@@ -67,9 +67,9 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
 
   /** 未辨識紀錄可合併到同聯盟中已辨識的帳號 */
   const mergeTargets = computed(() => {
-    const current = workspace.partition.value;
+    const current = ledger.view.value.partition;
     if (!current) return [];
-    return workspace.partitions.value
+    return ledger.view.value.partitions
       .filter((entry) => entry.account !== UNIDENTIFIED_ACCOUNT && isSameLeagueKey(entry, current))
       .map((entry) => entry.account);
   });
@@ -103,14 +103,14 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
 
   /** 資料抽屜列出的已存資料：所有版本、聯盟、帳號，與目前檢視的分區無關 */
   const stored = computed(() =>
-    groupStoredLedger(workspace.partitions.value, partitionSizes.value),
+    groupStoredLedger(ledger.view.value.partitions, partitionSizes.value),
   );
 
   // 看「全部帳號」時同步狀態與額度是分頁上登入的帳號；不能同步時沒有狀態
   let statusSeq = 0;
   const refreshStatus = async () => {
     const seq = ++statusSeq;
-    const current = workspace.syncPartition.value;
+    const current = ledger.view.value.syncPartition;
     const next = current
       ? await orFallback(callMarketAnalytics('status', current), null, '同步狀態')
       : null;
@@ -127,7 +127,7 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
   };
 
   const refreshAll = async () => {
-    await workspace.refreshPartitions();
+    await ledger.refresh();
     await Promise.all([
       refreshStatus(),
       refreshMeta(),
@@ -137,7 +137,7 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
 
   watch(
     () =>
-      workspace.syncPartition.value ? partitionKeyString(workspace.syncPartition.value) : null,
+      ledger.view.value.syncPartition ? partitionKeyString(ledger.view.value.syncPartition) : null,
     () => void refreshStatus(),
   );
 
@@ -191,7 +191,7 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
     refreshAll,
 
     async syncNow() {
-      const current = workspace.partition.value;
+      const current = ledger.view.value.partition;
       if (!current || isSyncing.value) return;
       isSyncing.value = true;
       try {
@@ -211,7 +211,7 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
             current.account === UNIDENTIFIED_ACCOUNT &&
             outcome.partition.account !== current.account
           ) {
-            await workspace.selectPartition(outcome.partition);
+            await ledger.selectPartition(outcome.partition);
           }
         }
         await refreshStatus();

@@ -29,13 +29,13 @@ describe('SalesAnalyticsWorkspace phase', () => {
       immediate: true,
       flush: 'sync',
     });
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
     stop();
     expect(phases).toEqual(['no-records', 'loading', 'ready']);
 
-    workspace.setRangePreset('7d');
+    workspace.period.setPreset('7d');
     expect(workspace.phase.value).toBe('empty-range');
-    workspace.setRangePreset('all');
+    workspace.period.setPreset('all');
     expect(workspace.phase.value).toBe('ready');
   });
 
@@ -52,8 +52,8 @@ describe('SalesAnalyticsWorkspace phase', () => {
       ],
     });
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.refreshPartitions();
-    expect(workspace.partition.value?.league).toBe('Keepers');
+    await workspace.ledger.refresh();
+    expect(workspace.ledger.view.value.partition?.league).toBe('Keepers');
     expect(workspace.phase.value).toBe('no-records');
   });
 });
@@ -62,16 +62,16 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
   it('widens the default range to all time when the ledger has no sale inside it', async () => {
     const { workspace } = await setup([sale({ daysAgo: 200 }), sale({ daysAgo: 260 })]);
 
-    expect(workspace.rangePreset.value).toBe('all');
+    expect(workspace.period.view.value.preset).toBe('all');
     expect(workspace.kpis.value.count).toBe(2);
   });
 
   it('keeps a range the user picked even when it is empty', async () => {
     const { workspace } = await setup([sale({ daysAgo: 200 })]);
-    workspace.setRangePreset('7d');
-    await workspace.refreshPartitions();
+    workspace.period.setPreset('7d');
+    await workspace.ledger.refresh();
 
-    expect(workspace.rangePreset.value).toBe('7d');
+    expect(workspace.period.view.value.preset).toBe('7d');
   });
 
   it('summarises revenue with median and average within the selected date range', async () => {
@@ -92,7 +92,7 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
     });
     expect(workspace.kpis.value.highest?.value).toBe(20);
 
-    workspace.setRangePreset('all');
+    workspace.period.setPreset('all');
     expect(workspace.kpis.value).toMatchObject({ count: 5, total: 76 });
   });
 
@@ -155,7 +155,7 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
     ]);
     expect(workspace.canConvert.value).toBe(true);
     // 範圍內只剩沒有成交時匯率的舊售出：KPI 沒有換算值，圖表與表格也不該顯示
-    workspace.setCustomRange({ from: NOW - 25 * DAY, to: NOW - 10 * DAY });
+    workspace.period.setCustomRange({ from: NOW - 25 * DAY, to: NOW - 10 * DAY });
     expect(workspace.kpis.value.total).toBeUndefined();
     expect(workspace.canConvert.value).toBe(false);
   });
@@ -164,17 +164,17 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
 describe('SalesAnalyticsWorkspace trend', () => {
   it('groups by week when the sales span more than 90 days, unless the user picked a granularity', async () => {
     const { workspace } = await setup([sale({ daysAgo: 1 }), sale({ daysAgo: 120 })]);
-    workspace.setRangePreset('all');
+    workspace.period.setPreset('all');
 
-    expect(workspace.granularity.value).toBe('week');
-    workspace.setGranularity('day');
-    expect(workspace.granularity.value).toBe('day');
+    expect(workspace.period.view.value.granularity).toBe('week');
+    workspace.period.setGranularity('day');
+    expect(workspace.period.view.value.granularity).toBe('day');
   });
 
   it('keeps daily buckets for a short span', async () => {
     const { workspace } = await setup([sale({ daysAgo: 1 }), sale({ daysAgo: 20 })]);
 
-    expect(workspace.granularity.value).toBe('day');
+    expect(workspace.period.view.value.granularity).toBe('day');
   });
 
   it('buckets revenue and volume by day, filling empty days, and filters the table by a clicked day', async () => {
@@ -193,9 +193,14 @@ describe('SalesAnalyticsWorkspace trend', () => {
       { key: '2026-12-09', count: 2, revenue: 5, excluded: 0, perCurrency: divine(5, 2) },
     ]);
 
-    workspace.toggleDay('2026-12-09');
+    workspace.period.toggleDay('2026-12-09');
     expect(workspace.tableRows.value).toHaveLength(2);
-    workspace.toggleDay('2026-12-09');
+    workspace.period.toggleDay('2026-12-09');
+    expect(workspace.tableRows.value).toHaveLength(3);
+
+    workspace.period.toggleDay('2026-12-09');
+    workspace.period.clearDay();
+    expect(workspace.period.view.value.selectedDay).toBeNull();
     expect(workspace.tableRows.value).toHaveLength(3);
   });
 
@@ -205,7 +210,7 @@ describe('SalesAnalyticsWorkspace trend', () => {
       sale({ daysAgo: 3 }),
       sale({ daysAgo: 8 }),
     ]);
-    workspace.setGranularity('week');
+    workspace.period.setGranularity('week');
     expect(workspace.trend.value.map((bucket) => [bucket.key, bucket.count])).toEqual([
       ['2026-11-30', 1],
       ['2026-12-07', 2],
@@ -386,7 +391,7 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
       sale({ amount: 2, daysAgo: 1 }),
     ]);
     workspace.selectTarget(workspace.ranking.value[0].key);
-    workspace.toggleDay('2026-12-09');
+    workspace.period.toggleDay('2026-12-09');
     expect(workspace.detailRows.value.map((row) => row.value)).toEqual([10, 20]);
     expect(workspace.itemDetail.value.all.count).toBe(4);
     expect(workspace.itemDetail.value.matched.count).toBe(2);
@@ -398,7 +403,7 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
       sale({ amount: 2, daysAgo: 1 }),
     ]);
     workspace.selectTarget(workspace.ranking.value.find((row) => row.kind === 'unique')!.key);
-    workspace.setCustomRange({ from: NOW - 2 * DAY, to: NOW });
+    workspace.period.setCustomRange({ from: NOW - 2 * DAY, to: NOW });
     expect(workspace.target.value).toBeUndefined();
 
     workspace.exportCsv();
@@ -417,11 +422,11 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     workspace.setModFilter(haste.key, {});
     expect(workspace.detailRows.value).toHaveLength(1);
 
-    workspace.setRangePreset('7d');
+    workspace.period.setPreset('7d');
     expect(workspace.modFilters.value.size).toBe(0);
     expect(workspace.detailRows.value).toHaveLength(1);
     // 換回有這條詞綴的範圍時，原本的篩選又看得到、也照常套用
-    workspace.setRangePreset('30d');
+    workspace.period.setPreset('30d');
     expect(workspace.modFilters.value.size).toBe(1);
     expect(workspace.detailRows.value).toHaveLength(1);
   });
@@ -520,9 +525,9 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
       sale({ amount: 9, daysAgo: 1 }),
       sale({ amount: 1, daysAgo: 2 }),
     ]);
-    workspace.toggleDay('2026-12-08');
+    workspace.period.toggleDay('2026-12-08');
     workspace.jumpToSale(workspace.kpis.value.highest!.record.itemId);
-    expect(workspace.selectedDay.value).toBeNull();
+    expect(workspace.period.view.value.selectedDay).toBeNull();
     expect(workspace.saleJump.value?.itemId).toBe(workspace.kpis.value.highest!.record.itemId);
   });
 });
@@ -537,7 +542,7 @@ describe('SalesAnalyticsWorkspace display translation', () => {
       analyzer: createSaleModAnalyzer(readPublicJson),
       displayLocale: () => 'zh-TW',
     });
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
 
     expect(workspace.ranking.value).toHaveLength(1);
     expect(workspace.ranking.value[0].name).toBe('看守之眼');
@@ -578,7 +583,7 @@ describe('SalesAnalyticsWorkspace display language', () => {
         displayLocale: () => locale.value,
       }),
     )!;
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
     workspace.selectTarget(workspace.ranking.value[0]!.key);
     const mod = workspace.itemDetail.value.mods.find(({ max }) => max === 15)!;
     workspace.setModFilter(mod.key, { min: 12 });

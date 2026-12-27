@@ -17,26 +17,29 @@ import type { DateRangePreset, SalesAnalyticsWorkspace } from './sales-workspace
  * 篩選列：左側為「帳本來源」（版本、聯盟、帳號），右側為「時間區間」（預設區間或自訂起訖），
  * 兩組明確分邊。帳號只有一個時不顯示帳號選單；選單切換只讀本機帳本，不主動打官方 API。
  */
-const { workspace } = defineProps<{ workspace: SalesAnalyticsWorkspace }>();
+const { ledger, period } = defineProps<{
+  ledger: SalesAnalyticsWorkspace['ledger'];
+  period: SalesAnalyticsWorkspace['period'];
+}>();
 
 const RANGES: readonly DateRangePreset[] = ['7d', '30d', '90d', 'all'];
 
 const sourceKey = computed(() =>
-  workspace.source.value ? ledgerSourceKey(workspace.source.value) : '',
+  ledger.view.value.source ? ledgerSourceKey(ledger.view.value.source) : '',
 );
 const onSource = (key: unknown) => {
-  if (typeof key === 'string') void workspace.selectSource(key);
+  if (typeof key === 'string') void ledger.selectSource(key);
 };
 const onLeague = (league: unknown) => {
-  if (typeof league === 'string') void workspace.selectLeague(league);
+  if (typeof league === 'string') void ledger.selectLeague(league);
 };
 const onAccount = (account: unknown) => {
-  if (typeof account === 'string') void workspace.selectAccount(account);
+  if (typeof account === 'string') void ledger.selectAccount(account);
 };
 const onRange = (value: unknown) => {
-  if (value === 'custom') workspace.setCustomRange(workspace.range.value);
+  if (value === 'custom') period.setCustomRange(period.view.value.range);
   const preset = RANGES.find((entry) => entry === value);
-  if (preset) workspace.setRangePreset(preset);
+  if (preset) period.setPreset(preset);
 };
 
 /** 自訂起訖：以本地日期的整天為單位 */
@@ -53,12 +56,12 @@ const fromDateInput = (value: string, endOfDay: boolean) => {
     ? new Date(year, month - 1, day, 23, 59, 59, 999).getTime()
     : new Date(year, month - 1, day).getTime();
 };
-const rangeFrom = computed(() => toDateInput(workspace.range.value.from));
-const rangeTo = computed(() => toDateInput(workspace.range.value.to));
+const rangeFrom = computed(() => toDateInput(period.view.value.range.from));
+const rangeTo = computed(() => toDateInput(period.view.value.range.to));
 const onCustomDate = (edge: 'from' | 'to', event: Event) => {
-  const { [edge]: _previous, ...rest } = workspace.range.value;
+  const { [edge]: _previous, ...rest } = period.view.value.range;
   const time = fromDateInput((event.target as HTMLInputElement).value, edge === 'to');
-  workspace.setCustomRange(time === undefined ? rest : { ...rest, [edge]: time });
+  period.setCustomRange(time === undefined ? rest : { ...rest, [edge]: time });
 };
 
 const DATE_INPUT =
@@ -73,7 +76,7 @@ const DATE_INPUT =
       <div class="flex flex-wrap items-center gap-2">
         <Select
           :model-value="sourceKey"
-          :disabled="workspace.sourceOptions.value.length === 0"
+          :disabled="ledger.view.value.sourceOptions.length === 0"
           @update:model-value="onSource"
         >
           <SelectTrigger
@@ -86,7 +89,7 @@ const DATE_INPUT =
           </SelectTrigger>
           <SelectContent>
             <SelectItem
-              v-for="option in workspace.sourceOptions.value"
+              v-for="option in ledger.view.value.sourceOptions"
               :key="option.key"
               :value="option.key"
             >
@@ -98,8 +101,8 @@ const DATE_INPUT =
           </SelectContent>
         </Select>
         <Select
-          :model-value="workspace.partition.value?.league ?? ''"
-          :disabled="workspace.leagueOptions.value.length === 0"
+          :model-value="ledger.view.value.partition?.league ?? ''"
+          :disabled="ledger.view.value.leagueOptions.length === 0"
           @update:model-value="onLeague"
         >
           <SelectTrigger
@@ -112,7 +115,7 @@ const DATE_INPUT =
           </SelectTrigger>
           <SelectContent>
             <SelectItem
-              v-for="option in workspace.leagueOptions.value"
+              v-for="option in ledger.view.value.leagueOptions"
               :key="option.league"
               :value="option.league"
             >
@@ -125,8 +128,8 @@ const DATE_INPUT =
           </SelectContent>
         </Select>
         <Select
-          v-if="workspace.accountOptions.value.length > 1"
-          :model-value="workspace.partition.value?.account ?? ''"
+          v-if="ledger.view.value.accountOptions.length > 1"
+          :model-value="ledger.view.value.partition?.account ?? ''"
           @update:model-value="onAccount"
         >
           <SelectTrigger
@@ -139,7 +142,7 @@ const DATE_INPUT =
           </SelectTrigger>
           <SelectContent>
             <SelectItem
-              v-for="account in workspace.accountOptions.value"
+              v-for="account in ledger.view.value.accountOptions"
               :key="account"
               :value="account"
             >
@@ -151,7 +154,7 @@ const DATE_INPUT =
 
       <div class="flex flex-wrap items-center gap-2">
         <ToggleGroup
-          :model-value="workspace.rangePreset.value"
+          :model-value="period.view.value.preset"
           type="single"
           variant="outline"
           size="sm"
@@ -166,7 +169,7 @@ const DATE_INPUT =
           </ToggleGroupItem>
         </ToggleGroup>
         <div
-          v-if="workspace.rangePreset.value === 'custom'"
+          v-if="period.view.value.preset === 'custom'"
           class="flex items-center gap-1.5"
           data-ma-custom-range
         >

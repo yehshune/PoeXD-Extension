@@ -37,7 +37,7 @@ const tab = (account: string | null, leagues = ['Keepers']): SaleSyncSource => (
 async function open(records: SaleRecord[], sources: SaleSyncSource[] = [tab('Main#1')]) {
   const fake = createFakeSalesHost(records, { now: NOW, sources });
   const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-  await workspace.refreshPartitions();
+  await workspace.ledger.refresh();
   return { workspace, fake };
 }
 
@@ -49,12 +49,12 @@ describe('All accounts view', () => {
       sale({ league: 'Standard', account: 'Main#1' }),
     ]);
 
-    expect(workspace.accountOptions.value).toEqual([ALL_ACCOUNTS, 'Main#1', 'Alt#2']);
+    expect(workspace.ledger.view.value.accountOptions).toEqual([ALL_ACCOUNTS, 'Main#1', 'Alt#2']);
     // 預設仍是分頁上登入的帳號，不會自動換成全部帳號
-    expect(workspace.partition.value?.account).toBe('Main#1');
+    expect(workspace.ledger.view.value.partition?.account).toBe('Main#1');
 
-    await workspace.selectLeague('Standard');
-    expect(workspace.accountOptions.value).toEqual(['Main#1']);
+    await workspace.ledger.selectLeague('Standard');
+    expect(workspace.ledger.view.value.accountOptions).toEqual(['Main#1']);
   });
 
   it('prepares game data once per load even when All accounts reads several accounts', async () => {
@@ -78,10 +78,10 @@ describe('All accounts view', () => {
       analyzer,
       displayLocale: () => 'zh-TW',
     });
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
     prepared.length = 0;
 
-    await workspace.selectAccount(ALL_ACCOUNTS);
+    await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
     expect(workspace.records.value).toHaveLength(3);
     expect(prepared).toEqual(['poe1|international|zh-TW']);
@@ -95,9 +95,9 @@ describe('All accounts view', () => {
       sale({ league: 'Standard', account: 'Alt#2', amount: 100 }),
     ]);
 
-    await workspace.selectAccount(ALL_ACCOUNTS);
+    await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
-    expect(workspace.showsAllAccounts.value).toBe(true);
+    expect(workspace.ledger.view.value.showsAllAccounts).toBe(true);
     expect(workspace.records.value.map((record) => record.account)).toEqual([
       'Main#1',
       'Alt#2',
@@ -121,14 +121,20 @@ describe('All accounts view', () => {
       ],
       [tab('Main#1', ['Keepers', 'Standard', 'Event'])],
     );
-    await workspace.selectAccount(ALL_ACCOUNTS);
+    await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
-    await workspace.selectLeague('Standard');
-    expect(workspace.partition.value).toMatchObject({ league: 'Standard', account: ALL_ACCOUNTS });
+    await workspace.ledger.selectLeague('Standard');
+    expect(workspace.ledger.view.value.partition).toMatchObject({
+      league: 'Standard',
+      account: ALL_ACCOUNTS,
+    });
     expect(workspace.records.value).toHaveLength(2);
 
-    await workspace.selectLeague('Event');
-    expect(workspace.partition.value).toMatchObject({ league: 'Event', account: 'Main#1' });
+    await workspace.ledger.selectLeague('Event');
+    expect(workspace.ledger.view.value.partition).toMatchObject({
+      league: 'Event',
+      account: 'Main#1',
+    });
   });
 
   it('syncs and shows quota for the account signed in on the Trade tab while viewing all accounts', async () => {
@@ -136,15 +142,15 @@ describe('All accounts view', () => {
       sale({ account: 'Main#1' }),
       sale({ account: 'Alt#2' }),
     ]);
-    await workspace.selectAccount(ALL_ACCOUNTS);
+    await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
-    expect(workspace.syncPartition.value).toEqual({ ...KEEPERS, account: 'Main#1' });
-    expect(workspace.canSync.value).toBe(true);
+    expect(workspace.ledger.view.value.syncPartition).toEqual({ ...KEEPERS, account: 'Main#1' });
+    expect(workspace.ledger.view.value.canSync).toBe(true);
 
     fake.state.sources = [tab('Main#1', ['Standard'])];
-    await workspace.refreshSources();
-    expect(workspace.syncPartition.value).toBeNull();
-    expect(workspace.canSync.value).toBe(false);
+    await workspace.ledger.refreshSources();
+    expect(workspace.ledger.view.value.syncPartition).toBeNull();
+    expect(workspace.ledger.view.value.canSync).toBe(false);
   });
 
   it('falls back to a single account once only one account is left in the league', async () => {
@@ -152,12 +158,12 @@ describe('All accounts view', () => {
       sale({ account: 'Main#1' }),
       sale({ account: 'Alt#2' }),
     ]);
-    await workspace.selectAccount(ALL_ACCOUNTS);
+    await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
     fake.state.records = fake.state.records.filter((record) => record.account !== 'Alt#2');
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
 
-    expect(workspace.partition.value?.account).toBe('Main#1');
+    expect(workspace.ledger.view.value.partition?.account).toBe('Main#1');
     expect(workspace.records.value).toHaveLength(1);
   });
 
@@ -170,13 +176,16 @@ describe('All accounts view', () => {
       ],
       [tab('Main#1', ['Keepers', 'Standard'])],
     );
-    await workspace.selectLeague('Keepers');
-    await workspace.selectAccount(ALL_ACCOUNTS);
+    await workspace.ledger.selectLeague('Keepers');
+    await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
     fake.state.records = fake.state.records.filter((record) => record.account !== 'Alt#2');
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
 
-    expect(workspace.partition.value).toMatchObject({ league: 'Keepers', account: 'Main#1' });
+    expect(workspace.ledger.view.value.partition).toMatchObject({
+      league: 'Keepers',
+      account: 'Main#1',
+    });
   });
 
   it('searches the unidentified account by its shown name in All accounts', async () => {
@@ -184,7 +193,7 @@ describe('All accounts view', () => {
       sale({ account: 'Main#1' }),
       sale({ account: UNIDENTIFIED_ACCOUNT, daysAgo: 2 }),
     ]);
-    await workspace.selectAccount(ALL_ACCOUNTS);
+    await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
     workspace.query.value = 'unidentified';
     expect(workspace.tableRows.value.map((row) => row.record.account)).toEqual([
@@ -204,10 +213,10 @@ describe('All accounts view', () => {
       ],
       [tab('Main#1')],
     );
-    await workspace.selectLeague('Settlers');
-    await workspace.selectAccount(ALL_ACCOUNTS);
+    await workspace.ledger.selectLeague('Settlers');
+    await workspace.ledger.selectAccount(ALL_ACCOUNTS);
 
-    expect(workspace.rangePreset.value).toBe('all');
+    expect(workspace.period.view.value.preset).toBe('all');
     expect(workspace.kpis.value.count).toBe(2);
   });
 });

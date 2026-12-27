@@ -94,19 +94,29 @@ describe('Market Analytics page focus from the opening Trade tab', () => {
       },
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    workspace.queueFocus({ gameVersion: 'poe2', realm: 'international', league: 'Standard' });
-    await workspace.refreshPartitions();
-    expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe2', league: 'Standard' });
+    workspace.ledger.queueFocus({
+      gameVersion: 'poe2',
+      realm: 'international',
+      league: 'Standard',
+    });
+    await workspace.ledger.refresh();
+    expect(workspace.ledger.view.value.partition).toMatchObject({
+      gameVersion: 'poe2',
+      league: 'Standard',
+    });
 
     // 已開著的頁面再從另一個分頁開啟：改選那個分頁的版本；沒有聯盟時選該版本最近有成交的聯盟
-    workspace.queueFocus({ gameVersion: 'poe1', realm: 'international' });
-    await workspace.refreshPartitions();
-    expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe1', league: 'Keepers' });
+    workspace.ledger.queueFocus({ gameVersion: 'poe1', realm: 'international' });
+    await workspace.ledger.refresh();
+    expect(workspace.ledger.view.value.partition).toMatchObject({
+      gameVersion: 'poe1',
+      league: 'Keepers',
+    });
 
     // 焦點只套用一次，之後的重新整理保留使用者自己的選擇
-    await workspace.selectSource('poe2|international');
-    await workspace.refreshPartitions();
-    expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe2' });
+    await workspace.ledger.selectSource('poe2|international');
+    await workspace.ledger.refresh();
+    expect(workspace.ledger.view.value.partition).toMatchObject({ gameVersion: 'poe2' });
   });
 
   it('keeps the queued focus when the page regains focus while partitions are being read', async () => {
@@ -118,15 +128,18 @@ describe('Market Analytics page focus from the opening Trade tab', () => {
       { now: NOW, sources: [] },
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.refreshPartitions();
-    expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe1' });
+    await workspace.ledger.refresh();
+    expect(workspace.ledger.view.value.partition).toMatchObject({ gameVersion: 'poe1' });
 
     // 從分頁開啟：hashchange 開始重讀分區，同時視窗取得焦點觸發 refreshSources
-    workspace.queueFocus({ gameVersion: 'poe2', realm: 'international', league: 'Dawn' });
-    const reading = workspace.refreshPartitions();
-    await workspace.refreshSources();
+    workspace.ledger.queueFocus({ gameVersion: 'poe2', realm: 'international', league: 'Dawn' });
+    const reading = workspace.ledger.refresh();
+    await workspace.ledger.refreshSources();
     await reading;
-    expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe2', league: 'Dawn' });
+    expect(workspace.ledger.view.value.partition).toMatchObject({
+      gameVersion: 'poe2',
+      league: 'Dawn',
+    });
   });
 
   it('falls back to the default selection when the opening version has no records and no tab', async () => {
@@ -138,8 +151,11 @@ describe('Market Analytics page focus from the opening Trade tab', () => {
       },
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    workspace.queueFocus({ gameVersion: 'poe2', realm: 'tencent', league: 'Dawn' });
-    await workspace.refreshPartitions();
-    expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe1', league: 'Keepers' });
+    workspace.ledger.queueFocus({ gameVersion: 'poe2', realm: 'tencent', league: 'Dawn' });
+    await workspace.ledger.refresh();
+    expect(workspace.ledger.view.value.partition).toMatchObject({
+      gameVersion: 'poe1',
+      league: 'Keepers',
+    });
   });
 });

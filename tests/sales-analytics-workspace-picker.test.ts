@@ -39,37 +39,43 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       },
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
 
     // 預設選最近有紀錄的 Keepers（PoE1）；官方聯盟在前、已停用聯盟（Settlers）在後且僅供檢視
-    expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe1', league: 'Keepers' });
-    expect(workspace.canSync.value).toBe(true);
-    expect(workspace.leagueOptions.value).toEqual([
+    expect(workspace.ledger.view.value.partition).toMatchObject({
+      gameVersion: 'poe1',
+      league: 'Keepers',
+    });
+    expect(workspace.ledger.view.value.canSync).toBe(true);
+    expect(workspace.ledger.view.value.leagueOptions).toEqual([
       { league: 'Keepers', text: 'Keepers', syncable: true, count: 1 },
       { league: 'Standard', text: 'Standard', syncable: true, count: 0 },
       { league: 'Settlers', text: 'Settlers', syncable: false, count: 1 },
     ]);
 
     // 切換到空的官方聯盟（Standard）：可同步，但尚未同步前顯示 0 筆
-    await workspace.selectLeague('Standard');
-    expect(workspace.partition.value).toMatchObject({ league: 'Standard', account: 'Exile#1234' });
+    await workspace.ledger.selectLeague('Standard');
+    expect(workspace.ledger.view.value.partition).toMatchObject({
+      league: 'Standard',
+      account: 'Exile#1234',
+    });
     expect(workspace.records.value).toHaveLength(0);
-    expect(workspace.canSync.value).toBe(true);
+    expect(workspace.ledger.view.value.canSync).toBe(true);
 
     // 切換到已停用聯盟（Settlers）：可檢視歷史紀錄，不能同步
-    await workspace.selectLeague('Settlers');
+    await workspace.ledger.selectLeague('Settlers');
     expect(workspace.records.value).toHaveLength(1);
-    expect(workspace.canSync.value).toBe(false);
+    expect(workspace.ledger.view.value.canSync).toBe(false);
 
     // 切換到開著的 PoE2 分頁（尚無帳本紀錄）：仍可選到 Dawn 並準備手動同步
-    await workspace.selectSource('poe2|international');
-    expect(workspace.partition.value).toEqual({
+    await workspace.ledger.selectSource('poe2|international');
+    expect(workspace.ledger.view.value.partition).toEqual({
       gameVersion: 'poe2',
       realm: 'international',
       league: 'Dawn',
       account: 'Exile#1234',
     });
-    expect(workspace.canSync.value).toBe(true);
+    expect(workspace.ledger.view.value.canSync).toBe(true);
   });
 
   it('keeps existing ledger accounts when the open tab is logged out, and refreshes open sources on focus', async () => {
@@ -88,15 +94,15 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       ],
     });
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
 
-    expect(workspace.accountOptions.value).toEqual(['Exile#1234']);
-    expect(workspace.partition.value?.account).toBe('Exile#1234');
-    expect(workspace.canSync.value).toBe(true);
+    expect(workspace.ledger.view.value.accountOptions).toEqual(['Exile#1234']);
+    expect(workspace.ledger.view.value.partition?.account).toBe('Exile#1234');
+    expect(workspace.ledger.view.value.canSync).toBe(true);
 
     // 切到空的 Standard（未登入分頁）會暫用 _unidentified，分頁登入並回到視窗後自動升級為帳號名稱
-    await workspace.selectLeague('Standard');
-    expect(workspace.partition.value?.account).toBe(UNIDENTIFIED_ACCOUNT);
+    await workspace.ledger.selectLeague('Standard');
+    expect(workspace.ledger.view.value.partition?.account).toBe(UNIDENTIFIED_ACCOUNT);
     fake.state.sources = [
       {
         gameVersion: 'poe1',
@@ -108,14 +114,14 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
         ],
       },
     ];
-    await workspace.refreshSources();
-    expect(workspace.partition.value?.account).toBe('Exile#1234');
+    await workspace.ledger.refreshSources();
+    expect(workspace.ledger.view.value.partition?.account).toBe('Exile#1234');
 
     // 關掉官方分頁並回到視窗：有紀錄的聯盟仍保留但變成唯讀，空的聯盟改選其他有紀錄的聯盟
     fake.state.sources = [];
-    await workspace.refreshSources();
-    expect(workspace.partition.value?.league).toBe('Keepers');
-    expect(workspace.canSync.value).toBe(false);
+    await workspace.ledger.refreshSources();
+    expect(workspace.ledger.view.value.partition?.league).toBe('Keepers');
+    expect(workspace.ledger.view.value.canSync).toBe(false);
   });
 
   it('treats historical accounts as view-only when another account is logged in on the Trade tab', async () => {
@@ -137,15 +143,15 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       },
     );
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
 
-    expect(workspace.partition.value?.account).toBe('Active#2');
-    expect(workspace.canSync.value).toBe(true);
+    expect(workspace.ledger.view.value.partition?.account).toBe('Active#2');
+    expect(workspace.ledger.view.value.canSync).toBe(true);
 
-    await workspace.selectAccount('OldAccount#1');
-    expect(workspace.partition.value?.account).toBe('OldAccount#1');
-    expect(workspace.canSync.value).toBe(false);
-    expect(workspace.syncability.value).toEqual({
+    await workspace.ledger.selectAccount('OldAccount#1');
+    expect(workspace.ledger.view.value.partition?.account).toBe('OldAccount#1');
+    expect(workspace.ledger.view.value.canSync).toBe(false);
+    expect(workspace.ledger.view.value.syncability).toEqual({
       ok: false,
       reason: 'account-mismatch',
       openAccount: 'Active#2',
@@ -178,25 +184,25 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       });
 
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    const startPromise = workspace.refreshPartitions();
+    const startPromise = workspace.ledger.refresh();
     await new Promise((r) => setTimeout(r, 0));
     resolvers.Keepers?.();
     await startPromise;
 
     // 切到 Standard 後馬上切回 Keepers：較慢的 Standard 完成與 finally 不得提早關閉 loading
-    const pStandard = workspace.selectLeague('Standard');
-    const pKeepers = workspace.selectLeague('Keepers');
-    expect(workspace.isLoading.value).toBe(true);
+    const pStandard = workspace.ledger.selectLeague('Standard');
+    const pKeepers = workspace.ledger.selectLeague('Keepers');
+    expect(workspace.ledger.view.value.isLoading).toBe(true);
     await new Promise((r) => setTimeout(r, 0));
 
     resolvers.Standard?.();
     await pStandard;
-    expect(workspace.isLoading.value).toBe(true);
-    expect(workspace.partition.value?.league).toBe('Keepers');
+    expect(workspace.ledger.view.value.isLoading).toBe(true);
+    expect(workspace.ledger.view.value.partition?.league).toBe('Keepers');
 
     resolvers.Keepers?.();
     await pKeepers;
-    expect(workspace.isLoading.value).toBe(false);
+    expect(workspace.ledger.view.value.isLoading).toBe(false);
     expect(workspace.records.value[0]?.league).toBe('Keepers');
 
     // 重疊的 refreshSources：舊的先送出但後回來，不得覆蓋較新的 sources
@@ -222,13 +228,15 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
       ]);
     };
 
-    const staleRefresh = workspace.refreshSources();
-    const freshRefresh = workspace.refreshSources();
+    const staleRefresh = workspace.ledger.refreshSources();
+    const freshRefresh = workspace.ledger.refreshSources();
     await freshRefresh;
     finishFirstSources([]);
     await staleRefresh;
 
-    expect(workspace.leagueOptions.value.map(({ league }) => league)).toContain('Event');
-    expect(workspace.canSync.value).toBe(true);
+    expect(workspace.ledger.view.value.leagueOptions.map(({ league }) => league)).toContain(
+      'Event',
+    );
+    expect(workspace.ledger.view.value.canSync).toBe(true);
   });
 });

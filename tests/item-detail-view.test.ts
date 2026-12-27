@@ -69,7 +69,7 @@ async function mountDetail() {
   const workspace = createSalesAnalyticsWorkspace(fake.host, {
     dayKey: (ms) => new Date(ms).toISOString().slice(0, 10),
   });
-  await workspace.refreshPartitions();
+  await workspace.ledger.refresh();
   workspace.selectTarget(workspace.ranking.value[0].key);
   const container = document.createElement('div');
   document.body.appendChild(container);
@@ -87,12 +87,12 @@ async function mountDetail() {
             focusSeries: workspace.focusSeries.value,
             focusValues: workspace.focusValues.value,
             localizer: workspace.localizer.value,
-            dayFilter: workspace.selectedDay.value,
+            dayFilter: workspace.period.view.value.selectedDay,
             onClose: workspace.clearComparison,
             onFocus: workspace.focusOn,
             onSetFilter: workspace.setModFilter,
             onClearFilters: workspace.clearModFilters,
-            onClearDay: () => (workspace.selectedDay.value = null),
+            onClearDay: () => workspace.period.clearDay(),
             onExportCsv: workspace.exportCsv,
           })
         : h('p', { 'data-closed': '' }),
@@ -337,7 +337,7 @@ describe('ItemDetailView', () => {
     const workspace = createSalesAnalyticsWorkspace(fake.host, {
       dayKey: (ms) => new Date(ms).toISOString().slice(0, 10),
     });
-    await workspace.refreshPartitions();
+    await workspace.ledger.refresh();
     workspace.selectTarget(workspace.ranking.value[0].key);
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -354,12 +354,12 @@ describe('ItemDetailView', () => {
           focusSeries: workspace.focusSeries.value,
           focusValues: workspace.focusValues.value,
           localizer: workspace.localizer.value,
-          dayFilter: workspace.selectedDay.value,
+          dayFilter: workspace.period.view.value.selectedDay,
           onClose: workspace.clearComparison,
           onFocus: workspace.focusOn,
           onSetFilter: workspace.setModFilter,
           onClearFilters: workspace.clearModFilters,
-          onClearDay: () => (workspace.selectedDay.value = null),
+          onClearDay: () => workspace.period.clearDay(),
           onExportCsv: workspace.exportCsv,
         }),
     });

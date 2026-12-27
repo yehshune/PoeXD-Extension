@@ -76,6 +76,30 @@ export interface SaleJump {
   readonly itemId: string;
 }
 
+export interface LedgerView {
+  readonly source: LedgerSource | null;
+  readonly partition: SalePartition | null;
+  readonly partitions: readonly SalePartitionSummary[];
+  readonly sourceOptions: ReturnType<typeof listSourceOptions>;
+  readonly leagueOptions: ReturnType<typeof listLeagueOptions>;
+  readonly accountOptions: ReturnType<typeof listAccountOptions>;
+  readonly showsAllAccounts: boolean;
+  /** 「立即同步」看的分區；看「全部帳號」時是分頁上登入的帳號 */
+  readonly syncPartition: SalePartition | null;
+  readonly syncability: PartitionSyncability;
+  readonly canSync: boolean;
+  readonly isLoading: boolean;
+}
+
+export interface PeriodView {
+  /** 'custom'：使用者自選起訖日期 */
+  readonly preset: DateRangePreset | 'custom';
+  readonly range: DateRange;
+  readonly granularity: TrendGranularity;
+  /** 趨勢圖點選的日期或週；表格與詳細檢視都套用 */
+  readonly selectedDay: string | null;
+}
+
 export interface SalesWorkspaceOptions {
   /** 日期分組（預設本地時區）；測試以 UTC 固定 */
   readonly dayKey?: DayKeyFn;
@@ -530,28 +554,108 @@ export function createSalesAnalyticsWorkspace(
       ? describePartitionSyncability(syncPartition.value, sources.value)
       : { ok: false, reason: 'view-only' },
   );
-  const canSync = computed(() => syncability.value.ok);
+
+  const ledgerView = computed<LedgerView>(() => ({
+    source: selectedSource.value,
+    partition: partition.value,
+    partitions: partitions.value,
+    sourceOptions: sourceOptions.value,
+    leagueOptions: leagueOptions.value,
+    accountOptions: accountOptions.value,
+    showsAllAccounts: showsAllAccounts.value,
+    syncPartition: syncPartition.value,
+    syncability: syncability.value,
+    canSync: syncability.value.ok,
+    isLoading: isLoading.value,
+  }));
+  const periodView = computed<PeriodView>(() => ({
+    preset: rangePreset.value,
+    range: range.value,
+    granularity: granularity.value,
+    selectedDay: selectedDay.value,
+  }));
 
   return {
-    partitions: shallowReadonly(partitions),
-    source: shallowReadonly(selectedSource),
-    partition: shallowReadonly(partition),
-    sourceOptions,
-    leagueOptions,
-    accountOptions,
-    showsAllAccounts,
-    syncPartition,
-    syncability,
-    canSync,
+    /** 選擇版本、聯盟、帳號與讀取紀錄 */
+    ledger: {
+      view: ledgerView,
+      /** 重新讀取帳本並選最近有成交的分區（保留原本選取的分區） */
+      refresh: refreshPartitions,
+      refreshSources,
+      selectPartition,
+      /** 下一次 `refresh` 改選這個版本與聯盟（從市集分頁開啟時） */
+      queueFocus(focus: MarketAnalyticsFocus) {
+        pendingFocus = focus;
+      },
+
+      /** 切換版本（含伺服器）：只讀本機帳本，不會送 history 請求 */
+      selectSource(key: string) {
+        const option = sourceOptions.value.find((entry) => entry.key === key);
+        if (!option || (selectedSource.value && ledgerSourceKey(selectedSource.value) === key))
+          return;
+        selectedSource.value = {
+          gameVersion: option.gameVersion,
+          realm: option.realm,
+        };
+        return selectPartition(resolvePartition(option, partitions.value, sources.value));
+      },
+
+      /** 切換聯盟：只讀本機帳本，要更新請按同步 */
+      selectLeague(league: string) {
+        const current = partition.value;
+        if (!current || current.league.toLowerCase() === league.toLowerCase()) return;
+        return selectPartition(
+          resolvePartition(current, partitions.value, sources.value, {
+            league,
+            account: current.account,
+          }),
+        );
+      },
+
+      selectAccount(account: string) {
+        const current = partition.value;
+        if (!current || current.account === account) return;
+        if (!accountOptions.value.includes(account)) return;
+        return selectPartition({ ...current, account });
+      },
+    },
+
+    /** 日期範圍、圖表粒度與趨勢圖點選的那一天 */
+    period: {
+      view: periodView,
+
+      setPreset(preset: DateRangePreset) {
+        rangeChosen = true;
+        applyPreset(preset);
+        selectedDay.value = null;
+      },
+
+      setCustomRange(next: DateRange) {
+        rangeChosen = true;
+        rangePreset.value = 'custom';
+        range.value = next;
+        selectedDay.value = null;
+      },
+
+      setGranularity(next: TrendGranularity) {
+        chosenGranularity.value = next;
+        selectedDay.value = null;
+      },
+
+      /** 點趨勢圖的長條：篩選表格到那一天（週）；再點一次取消 */
+      toggleDay(key: string) {
+        selectedDay.value = selectedDay.value === key ? null : key;
+      },
+
+      clearDay() {
+        selectedDay.value = null;
+      },
+    },
+
     records: shallowReadonly(records),
-    isLoading: shallowReadonly(isLoading),
     phase,
     /** 物品快照的顯示翻譯（物品卡用） */
     localizer,
-    rangePreset,
-    range,
-    granularity,
-    selectedDay,
     rankingKind,
     hasMixedKinds,
     canConvert,
@@ -573,69 +677,6 @@ export function createSalesAnalyticsWorkspace(
     trend,
     ranking,
     tableRows,
-
-    /** 載入分區清單並選最近有成交的分區（保留原本選取的分區） */
-    refreshPartitions,
-    refreshSources,
-    selectPartition,
-    /** 下一次 `refreshPartitions` 改選這個版本與聯盟（從市集分頁開啟時） */
-    queueFocus(focus: MarketAnalyticsFocus) {
-      pendingFocus = focus;
-    },
-
-    /** 切換版本（含伺服器）：只讀本機帳本，不會送 history 請求 */
-    selectSource(key: string) {
-      const option = sourceOptions.value.find((entry) => entry.key === key);
-      if (!option || (selectedSource.value && ledgerSourceKey(selectedSource.value) === key))
-        return;
-      selectedSource.value = {
-        gameVersion: option.gameVersion,
-        realm: option.realm,
-      };
-      return selectPartition(resolvePartition(option, partitions.value, sources.value));
-    },
-
-    /** 切換聯盟：只讀本機帳本，要更新請按同步 */
-    selectLeague(league: string) {
-      const current = partition.value;
-      if (!current || current.league.toLowerCase() === league.toLowerCase()) return;
-      return selectPartition(
-        resolvePartition(current, partitions.value, sources.value, {
-          league,
-          account: current.account,
-        }),
-      );
-    },
-
-    selectAccount(account: string) {
-      const current = partition.value;
-      if (!current || current.account === account) return;
-      if (!accountOptions.value.includes(account)) return;
-      return selectPartition({ ...current, account });
-    },
-
-    setRangePreset(preset: DateRangePreset) {
-      rangeChosen = true;
-      applyPreset(preset);
-      selectedDay.value = null;
-    },
-
-    setCustomRange(next: DateRange) {
-      rangeChosen = true;
-      rangePreset.value = 'custom';
-      range.value = next;
-      selectedDay.value = null;
-    },
-
-    setGranularity(next: TrendGranularity) {
-      chosenGranularity.value = next;
-      selectedDay.value = null;
-    },
-
-    /** 點趨勢圖的長條：篩選表格到那一天（週）；再點一次取消 */
-    toggleDay(key: string) {
-      selectedDay.value = selectedDay.value === key ? null : key;
-    },
 
     /** 從排行選物品：下方工作區換成這件物品的詳細檢視，清除舊的篩選 */
     selectTarget(key: string | null) {

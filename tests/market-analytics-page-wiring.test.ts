@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { computed, createApp, effectScope, h, nextTick, shallowRef, type App } from 'vue';
+import { createApp, effectScope, h, nextTick, shallowRef, type App } from 'vue';
 
 const callMarketAnalytics = vi.fn();
 vi.mock('@/utils/market-analytics/client', () => ({
@@ -27,7 +27,7 @@ import {
   useLedgerManagement,
   type LedgerHostPort,
   type LedgerManagement,
-  type LedgerWorkspacePort,
+  type LedgerPort,
 } from '@/components/market-analytics/useLedgerManagement';
 import { groupStoredLedger } from '@/components/market-analytics/ledger-storage';
 import { ALL_ACCOUNTS } from '@/components/market-analytics/sales-workspace/ledger-picker';
@@ -219,24 +219,25 @@ describe('Ledger settings stored data', () => {
 
 describe('Ledger storage measurement', () => {
   function setup(partition: SalePartition = PARTITION) {
-    const workspace: LedgerWorkspacePort = {
-      partition: shallowRef(partition),
-      syncPartition: computed(() => partition),
-      partitions: shallowRef([]),
-      refreshPartitions: vi.fn(async () => undefined),
+    const view = shallowRef<LedgerPort['view']['value']>({
+      partition,
+      syncPartition: partition,
+      partitions: [],
+    });
+    const port: LedgerPort = {
+      view,
+      refresh: vi.fn(async () => undefined),
       selectPartition: vi.fn(async () => undefined),
     };
     const host: LedgerHostPort = { toast: vi.fn(), now: () => 0, downloadText: vi.fn() };
     const scope = effectScope();
-    const ledger = scope.run(() => useLedgerManagement(workspace, host))!;
-    return { ledger, workspace, host, scope };
+    const ledger = scope.run(() => useLedgerManagement(port, host))!;
+    return { ledger, port, view, host, scope };
   }
 
   it('measures partition sizes only while the stored list is tracking them', async () => {
-    const { ledger, workspace, scope } = setup();
-    (workspace.partitions as { value: unknown }).value = [
-      { ...PARTITION, count: 1, lastSoldAt: 0 },
-    ];
+    const { ledger, view, scope } = setup();
+    view.value = { ...view.value, partitions: [{ ...PARTITION, count: 1, lastSoldAt: 0 }] };
     callMarketAnalytics.mockImplementation(async (cmd: string) =>
       cmd === 'partitionSizes' ? { [partitionKeyString(PARTITION)]: MB } : null,
     );
@@ -283,12 +284,12 @@ describe('Ledger storage measurement', () => {
       realm: 'international',
       league: 'Dawn',
     });
-    expect(anon.workspace.selectPartition).toHaveBeenCalledWith(syncedPartition);
+    expect(anon.port.selectPartition).toHaveBeenCalledWith(syncedPartition);
     anon.scope.stop();
 
     const other = setup({ ...unidentified, account: 'OldAccount#1' });
     await other.ledger.syncNow();
-    expect(other.workspace.selectPartition).not.toHaveBeenCalled();
+    expect(other.port.selectPartition).not.toHaveBeenCalled();
     other.scope.stop();
   });
 });
