@@ -5,6 +5,7 @@ import TierDropdownHost from '@/components/injected/TierDropdownHost.vue';
 import {
   clearTierSlots,
   getTierAtLeastBound,
+  getTierLadderBound,
   syncTierSlots,
   type TierDropdownItemSpec,
 } from '@/utils/tier-slot-registry';
@@ -21,6 +22,57 @@ describe('getTierAtLeastBound', () => {
     ['無數值', { min: '', max: '' }, 'min'],
   ] as const)('%s', (_name, values, expected) => {
     expect(getTierAtLeastBound(values)).toBe(expected);
+  });
+});
+
+const ladder = (rows: [level: number, min: string, max: string][]): TierDropdownItemSpec[] =>
+  rows.map(([tierLevel, valMin, valMax], i) => ({
+    id: `t${i + 1}`,
+    type: 'tier',
+    label: `T${i + 1}`,
+    tierName: `T${i + 1}`,
+    tierLevel,
+    valMin,
+    valMax,
+  }));
+
+const flaskPenalty = ladder([
+  [80, '-39', '-36'],
+  [60, '-43', '-40'],
+  [40, '-47', '-44'],
+]);
+const costMultiplier = ladder([
+  [48, '92', '92'],
+  [36, '94', '94'],
+  [24, '96', '96'],
+]);
+
+describe('getTierLadderBound', () => {
+  it('依高階往低階的數值走向決定欄位', () => {
+    expect(getTierLadderBound(flaskPenalty)).toBe('min');
+    expect(getTierLadderBound(costMultiplier)).toBe('max');
+  });
+
+  it('階數太少、等級沒有逐階下降或數值不單調時不判斷', () => {
+    expect(getTierLadderBound(costMultiplier.slice(0, 2))).toBeUndefined();
+    expect(
+      getTierLadderBound(
+        ladder([
+          [1, '12', '16'],
+          [1, '20', '24'],
+          [1, '26', '30'],
+        ]),
+      ),
+    ).toBeUndefined();
+    expect(
+      getTierLadderBound(
+        ladder([
+          [3, '15', '16'],
+          [2, '13', '14'],
+          [1, '17', '19'],
+        ]),
+      ),
+    ).toBeUndefined();
   });
 });
 
@@ -108,6 +160,75 @@ describe('T 階選單選取', () => {
     expect(menu.row(1).title).toContain('-31');
     await menu.pick(1);
     expect(menu.fields()).toEqual({ min: '', max: '-31' });
+  });
+
+  it('附帶減益與越低越好的正值詞綴填入正確的一側', async () => {
+    const penalty = await mountMenu(flaskPenalty);
+    await penalty.open();
+    expect(penalty.row(1).querySelector('[data-slot="tier-threshold"]')?.textContent).toBe('-39');
+    await penalty.pick(1);
+    expect(penalty.fields()).toEqual({ min: '-39', max: '' });
+    app?.unmount();
+    document.body.replaceChildren();
+
+    const multiplier = await mountMenu(costMultiplier);
+    await multiplier.open();
+    await multiplier.pick(2);
+    expect(multiplier.fields()).toEqual({ min: '', max: '94' });
+  });
+
+  it.each([
+    [
+      '一般',
+      ladder([
+        [3, '100', '109'],
+        [2, '90', '99'],
+        [1, '80', '89'],
+      ]),
+    ],
+    [
+      '負值',
+      ladder([
+        [3, '-35', '-31'],
+        [2, '-30', '-26'],
+        [1, '-25', '-21'],
+      ]),
+    ],
+  ])('%s詞綴重新打開後，Shift 仍從原本的起點延伸', async (_name, items) => {
+    const expected = (from: number, to: number) => {
+      const values = items.slice(from - 1, to).flatMap((i) => [Number(i.valMin), Number(i.valMax)]);
+      return { min: String(Math.min(...values)), max: String(Math.max(...values)) };
+    };
+    const menu = await mountMenu(items);
+
+    await menu.open();
+    await menu.pick(1);
+    await menu.open();
+    await menu.pick(3, true);
+    await menu.open();
+    await menu.pick(2, true);
+    expect(menu.fields()).toEqual(expected(1, 2));
+
+    // 起點選在最低階時同樣保留
+    await menu.open();
+    await menu.pick(3);
+    await menu.open();
+    await menu.pick(1, true);
+    await menu.open();
+    await menu.pick(2, true);
+    expect(menu.fields()).toEqual(expected(2, 3));
+  });
+
+  it('沒有記錄時（例如重新整理頁面），範圍一律以較高階為起點', async () => {
+    const items = ladder([
+      [3, '-35', '-31'],
+      [2, '-30', '-26'],
+      [1, '-25', '-21'],
+    ]);
+    const menu = await mountMenu(items, { min: '-35', max: '-21' });
+    await menu.open();
+    await menu.pick(2, true);
+    expect(menu.fields()).toEqual({ min: '-35', max: '-26' });
   });
 
   it('已套用單階時，Shift 點另一階填入範圍並關閉', async () => {

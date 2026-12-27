@@ -228,6 +228,7 @@ export function parseTierValues(tier: any, statId?: string | null): TierParsedVa
   let isRange = false;
   let valMin = '';
   let valMax = '';
+  let isNegated = Boolean(tier?.tradeNegated);
 
   if (tier && tier.values && tier.values.length > 0) {
     let targetRange: any = null;
@@ -243,6 +244,7 @@ export function parseTierValues(tier: any, statId?: string | null): TierParsedVa
       }
       if (targetIdx !== -1 && tier.values[targetIdx]) {
         targetRange = tier.values[targetIdx];
+        isNegated = isNegated || Boolean(tier.tradeNegatedLines?.[targetIdx]);
       }
     }
 
@@ -298,7 +300,7 @@ export function parseTierValues(tier: any, statId?: string | null): TierParsedVa
     }
   }
 
-  if (tier?.tradeNegated && (valMin || valMax)) {
+  if (isNegated && (valMin || valMax)) {
     const signed = negateBounds(valMin, valMax);
     valMin = signed.min;
     valMax = signed.max;

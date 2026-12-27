@@ -10,13 +10,14 @@ import {
 import {
   activeTierSlots,
   getTierAtLeastBound,
+  getTierLadderBound,
   getTierValues,
   type TierSlotDescriptor,
   type TierDropdownItemSpec,
 } from '@/utils/tier-slot-registry';
 import TierScrollItems, { type TierPickIntent } from './TierScrollItems.vue';
 
-/** 槽位目前套用在官方欄位的數值，以及對應到的階級（兩個 id 代表一段範圍） */
+/** 槽位目前套用在官方欄位的數值，以及對應到的階級（兩個 id 代表一段範圍，第一個是 Shift 延伸的起點） */
 interface SlotSelection {
   min: string;
   max: string;
@@ -69,11 +70,29 @@ function findMatchingTierIds(slot: TierSlotDescriptor, minVal: string, maxVal: s
     const startTier = tierItems.find((tier) => getTierValues(tier).max === max);
     const endTier = tierItems.find((tier) => getTierValues(tier).min === min);
     if (startTier && endTier && startTier.id !== endTier.id) {
-      return [startTier.id, endTier.id];
+      // 負值詞綴的上下限落在相反的階級，統一以較高階為起點
+      return tierItems
+        .filter((tier) => tier === startTier || tier === endTier)
+        .map((tier) => tier.id);
     }
   }
 
   return [];
+}
+
+/** 官方欄位沒變、且記住的階級在目前清單仍對應同樣數值時，沿用它以保留 Shift 的起點 */
+function isSelectionCurrent(
+  slot: TierSlotDescriptor,
+  selection: SlotSelection,
+  min: string,
+  max: string,
+): boolean {
+  if (selection.tierIds.length === 0 || selection.min !== min || selection.max !== max) {
+    return false;
+  }
+  const tierItems = slot.items.filter((i) => i.type === 'tier');
+  const bounds = getTierSelectionBounds(tierItems, selection.tierIds);
+  return (!min || bounds.min === min) && (!max || bounds.max === max);
 }
 
 function syncSelectionFromHost(slot: TierSlotDescriptor) {
@@ -81,6 +100,8 @@ function syncSelectionFromHost(slot: TierSlotDescriptor) {
   const current = slot.getCurrentValues();
   const min = current.min?.trim() || '';
   const max = current.max?.trim() || '';
+  const previous = selectionMap[slot.key];
+  if (previous && isSelectionCurrent(slot, previous, min, max)) return;
   selectionMap[slot.key] = { min, max, tierIds: findMatchingTierIds(slot, min, max) };
 }
 
@@ -221,7 +242,8 @@ function pickTier(slot: TierSlotDescriptor, item: TierDropdownItemSpec, intent: 
   }
 
   const values = getTierValues(item);
-  const mode = intent === 'exact' ? 'both' : getTierAtLeastBound(values);
+  const mode =
+    intent === 'exact' ? 'both' : getTierAtLeastBound(values, getTierLadderBound(slot.items));
   const min = mode === 'max' ? '' : values.min;
   const max = mode === 'min' ? '' : values.max;
   openStateMap[slot.key] = intent === 'extend';

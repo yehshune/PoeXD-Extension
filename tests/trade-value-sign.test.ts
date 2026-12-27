@@ -8,7 +8,7 @@ import {
   type LocaleStatsShard,
   type ModsTiersArtifact,
 } from '@/utils/affix-lexicon';
-import { isTradeValueNegated, negateRange } from '@/utils/trade-value-sign';
+import { getTradeNegatedLines, isTradeValueNegated, negateRange } from '@/utils/trade-value-sign';
 import { getTierMinMaxList } from '@/components/sidebar/utils';
 import { parseTierValues } from '@/entrypoints/content/logic/tier-domain-service';
 
@@ -33,6 +33,22 @@ describe('isTradeValueNegated', () => {
 
   it('多行模板不處理', () => {
     expect(isTradeValueNegated('{0:n}% reduced A|||||{1:d} B', '{0:d}% increased A')).toBe(false);
+  });
+});
+
+describe('getTradeNegatedLines', () => {
+  it('逐行比對，佔位符編號不同也能對上', () => {
+    expect(
+      getTradeNegatedLines('{0:n}% reduced A|||||{1:d}% increased B|||||Instant', [
+        '{0:d}% increased A',
+        '{0:d}% increased B',
+        undefined,
+      ]),
+    ).toEqual([true, false, false]);
+  });
+
+  it('行數與 ids 對不上時不翻號', () => {
+    expect(getTradeNegatedLines('{0:n}% reduced A', ['{0:d}% increased A', undefined])).toEqual([]);
   });
 });
 
@@ -78,5 +94,24 @@ describe('詞庫載入時標記市集數值翻號', () => {
     const tiers = findModTiersByStatId('explicit.stat_3639275092', 'poe1', 'en') ?? [];
     expect(tiers.length).toBeGreaterThan(0);
     expect(tiers.every((tier) => tier.tradeNegated)).toBe(true);
+  });
+
+  it('PoE1 藥劑「回復量減少」在複合詞綴中也換算成市集的負值', () => {
+    setAffixLexiconMockData(
+      'poe1',
+      readJson<ModsTiersArtifact>('public/json/poe1/mods-tiers.json'),
+      { en: readJson<LocaleStatsShard>('public/json/poe1/locales/en/stats.json') },
+    );
+    const statId = 'explicit.stat_700317374';
+    const tiers = findModTiersByStatId(statId, 'poe1', 'en') ?? [];
+    const penalty = tiers.find((tier) => tier.values[0]?.join() === '52,55')!;
+    expect(parseTierValues(penalty, statId)).toMatchObject({ valMin: '-55', valMax: '-52' });
+    // 同一詞綴的另一行（增加回復速度）不受影響
+    expect(parseTierValues(penalty, 'explicit.stat_173226756')).toMatchObject({
+      valMin: '135',
+      valMax: '135',
+    });
+    const bonus = tiers.find((tier) => tier.values[0]?.join() === '41,46')!;
+    expect(parseTierValues(bonus, statId)).toMatchObject({ valMin: '41', valMax: '46' });
   });
 });

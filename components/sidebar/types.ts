@@ -18,6 +18,8 @@ export interface ModTier {
   officialId?: string;
   /** 市集數值與遊戲顯示正負相反（遊戲「減少 18%」、市集「增加 #%」填 -18） */
   tradeNegated?: boolean;
+  /** 複合詞綴各行（順序同 ids）的市集數值是否與遊戲顯示的正負號相反；全部相同時省略 */
+  tradeNegatedLines?: readonly boolean[];
 }
 
 export interface ModGroup {

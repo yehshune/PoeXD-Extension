@@ -27,6 +27,42 @@ export function isTradeValueNegated(
   return [...tier].some(([index, negated]) => trade.has(index) && trade.get(index) !== negated);
 }
 
+/**
+ * 複合詞綴（以 `|||||` 分行）逐行判斷是否要翻號，順序同 tier 的 ids。
+ * 市集每行是獨立的 stat，佔位符編號與 tier 不同，因此依出現順序比對。行數與 ids 對不上時回傳空陣列。
+ */
+export function getTradeNegatedLines(
+  tierTemplate: string,
+  statTemplates: readonly (string | undefined)[],
+): boolean[] {
+  const lines = tierTemplate.split('|||||');
+  if (lines.length !== statTemplates.length) return [];
+  return lines.map((line, i) => {
+    const trade = [...negatedPlaceholders(statTemplates[i] ?? '').values()];
+    return [...negatedPlaceholders(line).values()].some(
+      (negated, k) => trade[k] !== undefined && trade[k] !== negated,
+    );
+  });
+}
+
+/** 階級的翻號標記：單行詞綴用 tradeNegated，複合詞綴另有逐行的 tradeNegatedLines；不需翻號時省略 */
+export function resolveTradeNegation(
+  tierTemplate: string,
+  tier: { id?: string; ids?: readonly string[] },
+  getStatTemplate: (id: string) => string | undefined,
+): { tradeNegated?: true; tradeNegatedLines?: readonly boolean[] } {
+  const lines =
+    tier.ids && tier.ids.length > 1
+      ? getTradeNegatedLines(tierTemplate, tier.ids.map(getStatTemplate))
+      : [];
+  return {
+    ...(tier.id && isTradeValueNegated(tierTemplate, getStatTemplate(tier.id))
+      ? { tradeNegated: true }
+      : {}),
+    ...(lines.includes(true) ? { tradeNegatedLines: lines } : {}),
+  };
+}
+
 const negate = (value: string) => {
   if (value === '') return '';
   const number = -Number(value);

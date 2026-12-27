@@ -79,12 +79,46 @@ export function getTierValues(item: TierDropdownItemSpec): { min: string; max: s
   return { min, max };
 }
 
+export type TierBound = 'min' | 'max';
+
+/** 至少要有這麼多階，才由數值走向判斷哪邊較好；兩階常是不同來源的詞綴湊在一起 */
+const MIN_TIERS_FOR_DIRECTION = 3;
+
 /**
- * 「至少此階」要填的欄位。市集數值為負時（減少需求、-# 承受傷害）數值越小越好，門檻落在最大值；
- * 其餘落在最小值。
+ * 由整張階級表（T1 在前）的走向判斷「至少此階」要填的欄位：越高階數值越大填最小，越小填最大。
+ * 附帶減益（藥劑的 -39% 回復量、96% 消耗倍率）只看正負號會判斷錯。
+ * 需求等級或數值沒有逐階變化時視為不同來源混在一起，回傳 undefined。
  */
-export function getTierAtLeastBound({ min, max }: { min: string; max: string }): 'min' | 'max' {
-  return Number(min) < 0 && Number(max) <= 0 ? 'max' : 'min';
+export function getTierLadderBound(items: readonly TierDropdownItemSpec[]): TierBound | undefined {
+  const tiers = items
+    .filter((item) => item.type === 'tier')
+    .map((item) => {
+      const { min, max } = getTierValues(item);
+      return {
+        level: Number(item.tierLevel ?? NaN),
+        min: min === '' ? NaN : Number(min),
+        max: max === '' ? NaN : Number(max),
+      };
+    });
+  if (tiers.length < MIN_TIERS_FOR_DIRECTION) return undefined;
+
+  const everyStep = (isStep: (higher: (typeof tiers)[0], lower: (typeof tiers)[0]) => boolean) =>
+    tiers.slice(1).every((lower, i) => isStep(tiers[i], lower));
+  if (!everyStep((higher, lower) => higher.level > lower.level)) return undefined;
+  if (everyStep((higher, lower) => higher.min > lower.min && higher.max > lower.max)) return 'min';
+  if (everyStep((higher, lower) => higher.min < lower.min && higher.max < lower.max)) return 'max';
+  return undefined;
+}
+
+/**
+ * 「至少此階」要填的欄位。優先用階級表的走向；看不出走向時依正負號：
+ * 市集數值為負（減少需求、-# 承受傷害）越小越好填最大，其餘填最小。
+ */
+export function getTierAtLeastBound(
+  { min, max }: { min: string; max: string },
+  ladderBound?: TierBound,
+): TierBound {
+  return ladderBound ?? (Number(min) < 0 && Number(max) <= 0 ? 'max' : 'min');
 }
 
 export interface TierSlotDescriptor {
