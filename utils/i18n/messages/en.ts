@@ -991,17 +991,14 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'tierDropdown.switchAction': 'Click to switch',
   'tierDropdown.noCategoryTiers': 'No affixes for this category',
   'tierDropdown.switchModGroup': 'Affix Group',
-  'tierDropdown.tuning': 'Tuning:',
   'tierDropdown.minPlaceholder': 'Min',
   'tierDropdown.maxPlaceholder': 'Max',
-  'tierDropdown.apply': 'Apply',
-  'tierDropdown.applyTitle': 'Apply custom values',
-  'tierDropdown.interactionHint': 'Click tier for range · Click value to fill',
-  'tierDropdown.rangeSelectTitle': 'Click to select tier range ({min} ~ {max})',
+  'tierDropdown.interactionHint': 'Shift-click another tier for a range',
+  'tierDropdown.atLeastMinTitle': 'This tier or better: fills min ({min})',
+  'tierDropdown.atLeastMaxTitle': 'This tier or better: fills max ({max})',
   'tierDropdown.tierSelectTitle': 'Click to select tier',
-  'tierDropdown.fillMinTitle': 'Fill minimum value ({min})',
-  'tierDropdown.fillBothTitle': 'Fill min and max ({min} ~ {max})',
-  'tierDropdown.fillMaxTitle': 'Fill maximum value ({max})',
+  'tierDropdown.exact': 'Only this',
+  'tierDropdown.exactTitle': 'Only this tier: fills {min} ~ {max}',
 
   // Result Enhancements (PoE 2 Normalizer & Price Presenter)
   'normalizer.btn.weaponTitle': 'Weapon override rune',
@@ -2042,11 +2039,11 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'guide.affixSelector.step2': 'Choose an item type, then type a keyword such as "maximum life".',
   'guide.affixSelector.step3':
     'Tick a mod or click a tier. It goes straight into the official filters.',
-  'guide.tierHelper.summary': 'Choose a tier to fill in its value range.',
+  'guide.tierHelper.summary': 'Choose a tier to fill in its value.',
   'guide.tierHelper.step1':
     'Click "T" next to a mod. If no tiers are listed, choose an item type first.',
   'guide.tierHelper.step2':
-    'Click a tier to use its range, or click two tiers to cover everything between them.',
+    'Click a tier to find that tier or better. Shift-click another tier to cover everything between them.',
   'guide.filterShortcuts.summary': 'Keep the filters you use most in a row of buttons.',
   'guide.filterShortcuts.step1':
     'Click a button to apply it, and again to clear it. Hover to pick another value.',

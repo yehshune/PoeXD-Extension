@@ -134,8 +134,8 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     // 4. 驗證 Content 實體 DOM 位於 ShadowRoot portalRoot
     const content = portalRoot.querySelector('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
-    expect(content?.textContent).toContain('T1 (Lv.84)');
-    expect(content?.textContent).toContain('T2 (Lv.70)');
+    expect(content?.textContent).toContain('T1Lv.84');
+    expect(content?.textContent).toContain('T2Lv.70');
 
     // 5. 驗證 Light DOM 或 document.body 絕無 Content 殘留
     expect(document.body.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
@@ -206,10 +206,10 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     trigger?.click();
     await flushPromises();
 
-    const minBtn = portalRoot.querySelector<HTMLElement>('[data-tier-action="min"]');
-    expect(minBtn).not.toBeNull();
+    const row = portalRoot.querySelector<HTMLElement>('[data-slot="tier-row"]');
+    expect(row).not.toBeNull();
 
-    minBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    row?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await flushPromises();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
@@ -217,7 +217,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
   });
 
-  it('invokes onSelect with both mode when selecting "~" DropdownMenuItem', async () => {
+  it('invokes onSelect with both mode when clicking the exact tier button', async () => {
     const items: TierDropdownItemSpec[] = [
       { id: 't1', type: 'tier', label: 'T1 (10 ~ 20)', valMin: '10', valMax: '20', isRange: true },
     ];
@@ -230,7 +230,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     trigger?.click();
     await flushPromises();
 
-    const bothItem = portalRoot.querySelector<HTMLElement>('[data-tier-action="both"]');
+    const bothItem = portalRoot.querySelector<HTMLElement>('[data-tier-action="exact"]');
     expect(bothItem).not.toBeNull();
 
     bothItem?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -238,30 +238,6 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(items[0], 'both');
-    expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
-  });
-
-  it('invokes onSelect with max mode when selecting max value DropdownMenuItem', async () => {
-    const items: TierDropdownItemSpec[] = [
-      { id: 't1', type: 'tier', label: 'T1 (10 ~ 20)', valMin: '10', valMax: '20', isRange: true },
-    ];
-    const onSelect = vi.fn();
-
-    syncTierSlots([{ key: 'slot-1', targetEl: slotEl1, items, onSelect }]);
-    await nextTick();
-
-    const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
-    trigger?.click();
-    await flushPromises();
-
-    const maxItem = portalRoot.querySelector<HTMLElement>('[data-tier-action="max"]');
-    expect(maxItem).not.toBeNull();
-
-    maxItem?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await flushPromises();
-
-    expect(onSelect).toHaveBeenCalledTimes(1);
-    expect(onSelect).toHaveBeenCalledWith(items[0], 'max');
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
   });
 
@@ -630,10 +606,9 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     expect(opt1.textContent).toContain('增加#%能量護盾\n#最大生命');
     expect(opt1.innerHTML).toContain('break-words');
 
-    // Right column holds tuning bar + tier rows
+    // Right column holds tier rows
     const rightCol = splitLayout?.querySelector<HTMLElement>('[data-slot="tier-list-column"]');
     expect(rightCol).not.toBeNull();
-    expect(rightCol?.querySelector('[data-slot="tier-tuning-bar"]')).not.toBeNull();
     expect(rightCol?.querySelectorAll('[data-slot="tier-row"]')).toHaveLength(1);
 
     // Clicking a mod group option invokes onSelect and keeps menu open
@@ -643,7 +618,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
   });
 
-  it('preserves tuning values when switching mod groups without cross-group tier selection bleed', async () => {
+  it('switches mod groups without cross-group tier selection bleed', async () => {
     const onSelect = vi.fn();
     const groupAItems: TierDropdownItemSpec[] = [
       { id: 'cat', type: 'switch_category', label: '胸甲 (點選切換)' },
@@ -722,36 +697,26 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger')?.click();
     await flushPromises();
 
-    // Select T1 in Group A
+    // Shift 選 Group A 的 T1：選單留著等第二階
     let content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]')!;
     let tierRows = content.querySelectorAll<HTMLElement>('[data-slot="tier-row"]');
-    tierRows[0].click();
-    await nextTick();
-    expect(tierRows[0].className).toContain('bg-primary/15');
+    tierRows[0].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    await flushPromises();
+    expect(tierRows[0].dataset.tierSelected).toBe('true');
 
-    let inputs = content.querySelectorAll<HTMLInputElement>('[data-slot="tier-tuning-bar"] input');
-    expect(inputs[0].value).toBe('101');
-    expect(inputs[1].value).toBe('110');
-
-    // Switch to Group B: tuning inputs stay 101 ~ 110, and Group B rows are NOT pre-highlighted
+    // Switch to Group B: rows are NOT pre-highlighted
     syncTierSlots([{ key: 'slot-1', targetEl: slotEl1, items: groupBItems, onSelect }]);
     await nextTick();
-
     content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]')!;
-    inputs = content.querySelectorAll<HTMLInputElement>('[data-slot="tier-tuning-bar"] input');
-    expect(inputs[0].value).toBe('101');
-    expect(inputs[1].value).toBe('110');
-
     tierRows = content.querySelectorAll<HTMLElement>('[data-slot="tier-row"]');
-    expect(tierRows[0].className).not.toContain('bg-primary/15');
-    expect(tierRows[1].className).not.toContain('bg-primary/15');
+    expect(content.querySelector('[data-tier-selected]')).toBeNull();
 
-    // Clicking Group B T2 cleanly selects only Group B T2 (6 ~ 13), not clearing or bleeding from Group A
-    tierRows[1].click();
-    await nextTick();
-    expect(tierRows[1].className).toContain('bg-primary/15');
-    expect(inputs[0].value).toBe('6');
-    expect(inputs[1].value).toBe('13');
+    // Group A 的起點不得延伸到 Group B：Shift 點 T2 只選到 T2
+    tierRows[1].dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    await flushPromises();
+    expect(tierRows[0].dataset.tierSelected).toBeUndefined();
+    expect(tierRows[1].dataset.tierSelected).toBe('true');
+    expect(onSelect).toHaveBeenLastCalledWith(groupBItems[4], 'min');
   });
 
   it('isolates scroll container for tier items while keeping top category controls pinned and applies 420px max height', async () => {
@@ -792,7 +757,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     expect(scrollSection.querySelectorAll('[data-slot="tier-row"]')).toHaveLength(2);
   });
 
-  it('correctly splits tier rows into unclickable tier/level tag, clickable range (min), between, and max buttons', async () => {
+  it('renders each tier row as one menu item with tier, level and value range', async () => {
     const items: TierDropdownItemSpec[] = [
       {
         id: 't1',
@@ -831,172 +796,19 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     const tierRows = content?.querySelectorAll<HTMLElement>('[data-slot="tier-row"]');
     expect(tierRows).toHaveLength(2);
 
-    // 檢查 T1 (區間詞綴) 結構
+    // 整列是單一選單項目，數值只是文字，唯一的按鈕是次要的「只找此階」
     const row1 = tierRows![0];
+    expect(row1.getAttribute('role')).toBe('menuitem');
     expect(row1.className).toContain('hover:bg-accent/50');
-    // 1. 階級與等級 (整行左半部為點擊熱區，可點選填入上方輸入框，懸停具備主題樣式)
-    const tag1 = row1.querySelector<HTMLElement>('[data-tier-action="tune"]');
-    expect(tag1).not.toBeNull();
-    expect(tag1?.textContent?.trim()).toBe('T1 (Lv.85)');
-    expect(tag1?.getAttribute('data-slot')).toBeNull(); // 不是 DropdownMenuItem
-    expect(tag1?.className).toContain('text-muted-foreground');
+    expect(row1.textContent).toContain('T1');
+    expect(row1.textContent).toContain('Lv.85');
+    expect(row1.querySelectorAll('button')).toHaveLength(1);
+    expect(row1.querySelector('[data-slot="tier-range"]')?.textContent).toMatch(/100\s*–\s*120/);
+    expect(row1.querySelector('[data-slot="tier-threshold"]')?.textContent).toBe('100');
 
-    // 2. 三段式數值按鈕組: [min] [~] [max] (無外層括號，固定最小寬度)
-    const pill1 = row1.children[1] as HTMLElement;
-    const minBtn1 = pill1.querySelector<HTMLElement>('[data-tier-action="min"]');
-    const bothBtn1 = pill1.querySelector<HTMLElement>('[data-tier-action="both"]');
-    const maxBtn1 = pill1.querySelector<HTMLElement>('[data-tier-action="max"]');
-    expect(minBtn1?.textContent?.trim()).toBe('100');
-    expect(minBtn1?.className).toContain('min-w-[46px]');
-    expect(bothBtn1?.textContent?.trim()).toBe('~');
-    expect(bothBtn1?.className).toContain('w-[32px]');
-    expect(maxBtn1?.textContent?.trim()).toBe('120');
-    expect(maxBtn1?.className).toContain('min-w-[46px]');
-
-    // 檢查 T2 (單值詞綴) 結構: 同樣顯示為 [50] [~] [50]
-    const row2 = tierRows![1];
-    const tag2 = row2.querySelector<HTMLElement>('[data-tier-action="tune"]');
-    expect(tag2).not.toBeNull();
-    expect(tag2?.textContent?.trim()).toBe('T2 (Lv.70)');
-    expect(tag2?.getAttribute('data-slot')).toBeNull();
-
-    const pill2 = row2.children[1] as HTMLElement;
-    const minBtn2 = pill2.querySelector<HTMLElement>('[data-tier-action="min"]');
-    const bothBtn2 = pill2.querySelector<HTMLElement>('[data-tier-action="both"]');
-    const maxBtn2 = pill2.querySelector<HTMLElement>('[data-tier-action="max"]');
-    expect(minBtn2?.textContent?.trim()).toBe('50');
-    expect(bothBtn2?.textContent?.trim()).toBe('~');
-    expect(maxBtn2?.textContent?.trim()).toBe('50');
-
-    // 點擊 T2 階級標籤，驗證填入上方微調輸入框
-    const inputs = content?.querySelectorAll<HTMLInputElement>(
-      '[data-slot="tier-tuning-bar"] input',
-    );
-    expect(inputs).toBeDefined();
-    tag2?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await nextTick();
-    expect(inputs![0].value).toBe('50');
-    expect(inputs![1].value).toBe('50');
-
-    // 點擊詞綴範圍驗證觸發 min mode
-    minBtn1?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    expect(onSelect).toHaveBeenCalledWith(items[0], 'min');
-  });
-
-  it('supports custom numeric tuning bar and multi-tier range selection', async () => {
-    const items: TierDropdownItemSpec[] = [
-      {
-        id: 't1',
-        type: 'tier',
-        label: 'T1 (Lv.85) (10 ~ 20)',
-        valMin: '10',
-        valMax: '20',
-        isRange: true,
-      },
-      {
-        id: 't2',
-        type: 'tier',
-        label: 'T2 (Lv.75) (7 ~ 12)',
-        valMin: '7',
-        valMax: '12',
-        isRange: true,
-      },
-      {
-        id: 't3',
-        type: 'tier',
-        label: 'T3 (Lv.65) (3 ~ 8)',
-        valMin: '3',
-        valMax: '8',
-        isRange: true,
-      },
-    ];
-    const onSelect = vi.fn();
-
-    syncTierSlots([{ key: 'slot-1', targetEl: slotEl1, items, onSelect }]);
-    await nextTick();
-
-    const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
-    trigger?.click();
-    await flushPromises();
-
-    const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
-    expect(content).not.toBeNull();
-
-    const tuningBar = content?.querySelector<HTMLElement>('[data-slot="tier-tuning-bar"]');
-    expect(tuningBar).not.toBeNull();
-    // 還原按鈕已被移除
-    expect(tuningBar?.querySelector('[data-slot="tuning-reset-btn"]')).toBeNull();
-
-    const inputs = tuningBar?.querySelectorAll<HTMLInputElement>('input');
-    expect(inputs).toHaveLength(2);
-    const minInput = inputs![0];
-    const maxInput = inputs![1];
-
-    const tierRows = content?.querySelectorAll<HTMLElement>('[data-slot="tier-row"]');
-    expect(tierRows).toHaveLength(3);
-
-    const tag1 = tierRows![0].querySelector<HTMLButtonElement>('[data-tier-action="tune"]');
-    const tag2 = tierRows![1].querySelector<HTMLButtonElement>('[data-tier-action="tune"]');
-    const tag3 = tierRows![2].querySelector<HTMLButtonElement>('[data-tier-action="tune"]');
-
-    // 1. 點選第 1 個 T 階級 (T1): T1 亮起，填入 T1 數值 (10 ~ 20)，即時連動 onSelect，選單保持開啟
-    tag1?.click();
-    await nextTick();
-    expect(tierRows![0].className).toContain('bg-primary/15');
-    expect(tierRows![1].className).not.toContain('bg-primary/15');
-    expect(minInput.value).toBe('10');
-    expect(maxInput.value).toBe('20');
-    expect(onSelect).toHaveBeenCalledWith(items[0], 'both');
-    expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
-
-    // 2. 點選第 2 個 T 階級 (T3): T1~T3 區間全亮，填入跨區間最小值 (3) 與最大值 (20)，即時連動
-    tag3?.click();
-    await nextTick();
-    expect(tierRows![0].className).toContain('bg-primary/15');
-    expect(tierRows![1].className).toContain('bg-primary/15');
-    expect(tierRows![2].className).toContain('bg-primary/15');
-    expect(minInput.value).toBe('3');
-    expect(maxInput.value).toBe('20');
-    expect(onSelect).toHaveBeenCalledWith(
-      expect.objectContaining({
-        valMin: '3',
-        valMax: '20',
-      }),
-      'both',
-    );
-    expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
-
-    // 3. 點選第 3 個 T 階級 (T2): 重新單選 T2，僅 T2 亮起，填入 (7 ~ 12)，即時連動
-    tag2?.click();
-    await nextTick();
-    expect(tierRows![0].className).not.toContain('bg-primary/15');
-    expect(tierRows![1].className).toContain('bg-primary/15');
-    expect(tierRows![2].className).not.toContain('bg-primary/15');
-    expect(minInput.value).toBe('7');
-    expect(maxInput.value).toBe('12');
-    expect(onSelect).toHaveBeenCalledWith(items[1], 'both');
-    expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
-
-    // 4. 修改 input 自訂數值並點擊套用按鈕：套用並關閉選單
-    minInput.value = '15';
-    minInput.dispatchEvent(new Event('input', { bubbles: true }));
-    maxInput.value = '25';
-    maxInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await nextTick();
-
-    const applyBtn = tuningBar?.querySelector<HTMLElement>('[data-slot="tuning-apply-btn"]');
-    expect(applyBtn).not.toBeNull();
-    applyBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await flushPromises();
-
-    expect(onSelect).toHaveBeenCalledWith(
-      expect.objectContaining({
-        valMin: '15',
-        valMax: '25',
-      }),
-      'both',
-    );
-    expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
+    // 單值詞綴只顯示一次數值
+    const range2 = tierRows![1].querySelector('[data-slot="tier-range"]');
+    expect(range2?.textContent?.trim()).toBe('50');
   });
 });
 
@@ -1408,7 +1220,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
       expect(content?.textContent).not.toContain('目前類別：');
       expect(content?.textContent).toContain('頭盔');
       expect(content?.textContent).toContain('點選切換');
-      expect(content?.textContent).toContain('30 ~ 40');
+      expect(content?.textContent).toContain('30 – 40');
 
       enhancements.cleanup();
     } finally {
@@ -1578,7 +1390,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
     }
   });
 
-  it('無數值之定性階級右側不顯示按鈕且無重複文字，整行可點選選取，且無數值時頂部微調列不顯示', async () => {
+  it('無數值之定性階級右側不顯示數值與按鈕且無重複文字，整行可點選', async () => {
     const onSelect = vi.fn();
     const items: TierDropdownItemSpec[] = [
       {
@@ -1602,29 +1414,24 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
     const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
 
-    // 1. 全無數值時，頂部自訂微調列不顯示
-    expect(content?.querySelector('[data-slot="tier-tuning-bar"]')).toBeNull();
+    // 1. 無數值時不顯示數值與「只找此階」
+    expect(content?.querySelector('[data-slot="tier-range"]')).toBeNull();
+    expect(content?.querySelector('[data-tier-action]')).toBeNull();
 
-    // 2. 右側三段式數值按鈕組與任何 data-tier-action 按鈕不顯示
-    expect(content?.querySelector('[data-tier-action="min"]')).toBeNull();
-    expect(content?.querySelector('[data-tier-action="both"]')).toBeNull();
-    expect(content?.querySelector('[data-tier-action="max"]')).toBeNull();
-
-    // 3. 階級整行存在，左側正確顯示 T1 (Lv.55)，且無任何重複的 T1 文字或按鈕
+    // 2. 階級整行存在，正確顯示 T1 與 Lv.55，且無任何重複的 T1 文字或按鈕
     const tierRow = content?.querySelector<HTMLElement>('[data-slot="tier-row"]');
     expect(tierRow).not.toBeNull();
-    expect(tierRow?.textContent?.trim()).toBe('T1 (Lv.55)');
+    expect(tierRow?.textContent?.replace(/\s/g, '')).toBe('T1Lv.55');
 
-    // 4. 點選該行，可正常觸發 onSelect 且整行亮起
+    // 3. 點選該行，可正常觸發 onSelect
     tierRow?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await flushPromises();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({ id: 't1', valMin: '', valMax: '' }),
-      'both',
+      'min',
     );
-    expect(tierRow?.classList.contains('bg-primary/15')).toBe(true);
   });
 
   it('renders affinityLabel badge above group label when mod_group_option provides affinityLabel', async () => {

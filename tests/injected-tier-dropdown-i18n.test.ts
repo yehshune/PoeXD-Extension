@@ -250,22 +250,19 @@ describe('Seam 2: In-Page Tier Dropdown (`TierDropdownHost.vue`) & Search Form I
     triggerBtn?.click();
     await nextTick();
 
-    const tuningBar = portalRoot.querySelector('[data-slot="tier-tuning-bar"]');
-    expect(tuningBar).toBeTruthy();
-    expect(tuningBar?.textContent).toContain('微調:');
-
-    const applyBtn = portalRoot.querySelector<HTMLButtonElement>('[data-slot="tuning-apply-btn"]');
-    expect(applyBtn?.textContent?.trim()).toBe('套用');
-    expect(applyBtn?.getAttribute('title')).toBe('套用自訂數值');
+    const row = portalRoot.querySelector<HTMLElement>('[data-slot="tier-row"]');
+    const exactBtn = row?.querySelector<HTMLButtonElement>('[data-tier-action="exact"]');
+    expect(row?.getAttribute('title')).toBe('至少此階：填入最小值 (100)');
+    expect(exactBtn?.textContent?.trim()).toBe('只找此階');
+    expect(exactBtn?.getAttribute('title')).toBe('只找此階：填入 100 ~ 120');
 
     // Now switch to en
     setActiveDisplayLocale('en');
     await nextTick();
 
     expect(triggerBtn?.getAttribute('title')).toBe('Configure affix tier');
-    expect(tuningBar?.textContent).toContain('Tuning:');
-    expect(applyBtn?.textContent?.trim()).toBe('Apply');
-    expect(applyBtn?.getAttribute('title')).toBe('Apply custom values');
+    expect(row?.getAttribute('title')).toBe('This tier or better: fills min (100)');
+    expect(exactBtn?.textContent?.trim()).toBe('Only this');
   });
 
   it('unlocks .poexd-send-to-console-btn and dispatches error toast when enqueue IPC times out', async () => {

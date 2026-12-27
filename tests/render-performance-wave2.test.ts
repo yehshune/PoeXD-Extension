@@ -6,6 +6,11 @@ import FilterAffixSection from '@/components/sidebar/FilterAffixSection.vue';
 import ModItem from '@/components/sidebar/ModItem.vue';
 import { provideStubFilterAffixListContext } from './helpers/context-stubs';
 import TierScrollItems from '@/components/injected/TierScrollItems.vue';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import SimilarParetoChart from '@/components/similar-search/SimilarParetoChart.vue';
 import type { ModGroup } from '@/components/sidebar/types';
 import type { RenderedCategoryGroup } from '@/components/sidebar/composables/useProgressiveAffixRender';
@@ -424,11 +429,13 @@ describe('Issue #64: Render Performance (Hot Paths)', () => {
       const getTierValuesSpy = vi.spyOn(tierSlotRegistry, 'getTierValues');
 
       const selectedIds = shallowRef<ReadonlySet<string>>(new Set());
-      const host = mountNode(() =>
-        h(TierScrollItems, {
-          items,
-          selectedIds: selectedIds.value,
-        }),
+      mountNode(() =>
+        h(DropdownMenu, { open: true }, () => [
+          h(DropdownMenuTrigger),
+          h(DropdownMenuContent, null, () =>
+            h(TierScrollItems, { items, selectedIds: selectedIds.value }),
+          ),
+        ]),
       );
       await nextTick();
 
@@ -441,7 +448,7 @@ describe('Issue #64: Render Performance (Hot Paths)', () => {
       selectedIds.value = new Set(['t1', 't2']);
       await nextTick();
 
-      const rows = host.querySelectorAll<HTMLElement>('[data-slot="tier-row"]');
+      const rows = document.querySelectorAll<HTMLElement>('[data-slot="tier-row"]');
       expect(rows[0].className).toContain('bg-primary/15');
       expect(rows[1].className).toContain('bg-primary/15');
       expect(rows[2].className).not.toContain('bg-primary/15');

@@ -79,6 +79,14 @@ export function getTierValues(item: TierDropdownItemSpec): { min: string; max: s
   return { min, max };
 }
 
+/**
+ * 「至少此階」要填的欄位。市集數值為負時（減少需求、-# 承受傷害）數值越小越好，門檻落在最大值；
+ * 其餘落在最小值。
+ */
+export function getTierAtLeastBound({ min, max }: { min: string; max: string }): 'min' | 'max' {
+  return Number(min) < 0 && Number(max) <= 0 ? 'max' : 'min';
+}
+
 export interface TierSlotDescriptor {
   key: string;
   targetEl: HTMLElement;

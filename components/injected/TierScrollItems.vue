@@ -1,8 +1,15 @@
+<script lang="ts">
+/** at-least：至少此階；exact：只找此階；extend：從已選階級延伸成範圍（Shift） */
+export type TierPickIntent = 'at-least' | 'exact' | 'extend';
+</script>
+
 <script setup lang="ts">
 import { computed } from 'vue';
+import { Check } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
+  getTierAtLeastBound,
   getTierParts,
   getTierValues,
   parseTierTagParts,
@@ -19,12 +26,15 @@ type TierScrollRow =
       kind: 'tier';
       id: string;
       item: TierDropdownItemSpec;
-      tag: string;
       tierCode: string;
       tierLevel: string;
       min: string;
       max: string;
       hasValues: boolean;
+      /** 點這一列會填入的那一側 */
+      bound: 'min' | 'max';
+      separator: string;
+      title: string;
     };
 
 const { items, selectedIds } = defineProps<{
@@ -33,8 +43,7 @@ const { items, selectedIds } = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  toggleTier: [item: TierDropdownItemSpec];
-  selectTier: [item: TierDropdownItemSpec, mode: 'min' | 'both' | 'max'];
+  pick: [item: TierDropdownItemSpec, intent: TierPickIntent];
 }>();
 
 const rows = computed<readonly TierScrollRow[]>(() => {
@@ -44,28 +53,67 @@ const rows = computed<readonly TierScrollRow[]>(() => {
       result.push({ kind: 'header', id: item.id, label: item.label });
     } else if (item.type === 'tier') {
       const { tag } = getTierParts(item);
-      const { tier, level } = tag ? parseTierTagParts(tag) : { tier: '', level: '' };
+      const { tier, level } = tag ? parseTierTagParts(tag) : { tier: item.label, level: '' };
       const { min, max } = getTierValues(item);
+      const hasValues = Boolean(min || max);
+      const bound = getTierAtLeastBound({ min, max });
+      let title = t('tierDropdown.tierSelectTitle');
+      if (hasValues) {
+        title =
+          bound === 'max'
+            ? t('tierDropdown.atLeastMaxTitle', { max })
+            : t('tierDropdown.atLeastMinTitle', { min });
+      }
       result.push({
         kind: 'tier',
         id: item.id,
         item,
-        tag,
         tierCode: tier,
-        tierLevel: level,
+        tierLevel: level.replace(/[()]/g, ''),
         min,
         max,
-        hasValues: Boolean(min || max),
+        hasValues,
+        bound,
+        separator: min.startsWith('-') ? '~' : '–',
+        title,
       });
     }
   }
   return result;
 });
+
+/**
+ * 選單項目以鍵盤選取時，會在 keydown 期間另外觸發一次不帶 shiftKey 的 click，
+ * 因此先記下按鍵當下的 Shift。
+ */
+let isShiftKeydown = false;
+let isExtending = false;
+
+function onKeydownCapture(event: KeyboardEvent) {
+  isShiftKeydown = event.shiftKey;
+}
+
+function onKeydownEnd() {
+  isShiftKeydown = false;
+}
+
+function onClickCapture(event: MouseEvent) {
+  isExtending = event.shiftKey || isShiftKeydown;
+}
+
+function onRowSelect(event: Event, item: TierDropdownItemSpec) {
+  // 選單開關由上層決定：Shift 選第一階後要留著等第二階
+  event.preventDefault();
+  emit('pick', item, isExtending ? 'extend' : 'at-least');
+}
 </script>
 
 <template>
   <div
-    class="flex-1 min-h-0 overflow-y-auto pxd-scrollbar flex flex-col gap-[var(--pxd-space-xs)] p-0.5 pr-1.5"
+    class="flex-1 min-h-0 overflow-y-auto pxd-scrollbar flex flex-col p-0.5 pr-1.5"
+    @keydown.capture="onKeydownCapture"
+    @keydown="onKeydownEnd"
+    @click.capture="onClickCapture"
   >
     <template v-for="row in rows" :key="row.id">
       <!-- 一般靜態狀態列 (例如無可用類別提示，繼承一般 menu item 尺寸) -->
@@ -78,122 +126,69 @@ const rows = computed<readonly TierScrollRow[]>(() => {
         {{ row.label }}
       </DropdownMenuItem>
 
-      <!-- Tier 資料項目 (統一為 [階級標籤] + [最小] [~] [最大] 三段式按鈕組) -->
-      <div
+      <!-- 階級列：整列只有一個主要動作（至少此階），重點色標出會填入的數字 -->
+      <DropdownMenuItem
         v-else
+        size="sm"
         data-slot="tier-row"
-        role="button"
-        tabindex="0"
-        class="shrink-0 flex items-center justify-between gap-[var(--pxd-space-xs)] px-[var(--pxd-space-xs)] py-0.5 rounded border transition-colors group cursor-pointer focus-visible:ring-1 focus-visible:ring-primary focus-visible:outline-hidden"
-        :class="[
+        :data-tier-selected="selectedIds.has(row.id) ? 'true' : undefined"
+        class="group shrink-0 gap-[var(--pxd-space-xs)] whitespace-nowrap tabular-nums focus:text-foreground"
+        :class="
           selectedIds.has(row.id)
-            ? 'bg-primary/15 border-primary/50'
-            : 'border-transparent hover:bg-accent/50',
-        ]"
-        @click="emit('toggleTier', row.item)"
-        @keydown.enter.prevent="emit('toggleTier', row.item)"
-        @keydown.space.prevent="emit('toggleTier', row.item)"
+            ? 'bg-primary/15 hover:bg-primary/20 focus:bg-primary/20'
+            : 'hover:bg-accent/50 focus:bg-accent/50'
+        "
+        :title="row.title"
+        :aria-label="`${row.tierCode} ${row.tierLevel} ${row.title}`"
+        @select="onRowSelect($event, row.item)"
       >
-        <!-- 1. 階級與等級 (左側區域為點擊熱區，固定欄寬垂直對齊，點選切換範圍選取並即時連動套用) -->
-        <div class="flex-1 min-w-0 flex items-center">
-          <div
-            v-if="row.tag"
-            data-tier-action="tune"
-            class="inline-flex items-baseline font-mono transition-colors select-none px-[var(--pxd-space-xs)] py-0.5 text-left whitespace-nowrap"
-            :class="
-              selectedIds.has(row.id)
-                ? 'text-primary font-bold'
-                : 'text-muted-foreground font-medium group-hover:text-foreground'
-            "
-            :title="
-              row.hasValues
-                ? t('tierDropdown.rangeSelectTitle', {
-                    min: row.min,
-                    max: row.max,
-                  })
-                : t('tierDropdown.tierSelectTitle')
-            "
+        <span class="min-w-[28px] shrink-0 font-medium">{{ row.tierCode }}</span>
+        <span
+          v-if="row.tierLevel"
+          class="min-w-[36px] shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          >{{ row.tierLevel }}</span
+        >
+
+        <template v-if="row.hasValues">
+          <!-- 次要動作：平時隱藏但保留寬度，避免滑過時版面跳動；鍵盤以 Shift+Enter 選已選的階級達成 -->
+          <button
+            type="button"
+            tabindex="-1"
+            data-tier-action="exact"
+            class="ml-auto shrink-0 cursor-pointer rounded-sm border border-border/60 bg-transparent px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-accent-foreground group-hover:opacity-100 group-focus:opacity-100"
+            :title="t('tierDropdown.exactTitle', { min: row.min, max: row.max })"
+            @click.stop="emit('pick', row.item, 'exact')"
           >
-            <template v-if="row.tierLevel">
+            {{ t('tierDropdown.exact') }}
+          </button>
+          <span
+            data-slot="tier-range"
+            class="min-w-[72px] shrink-0 text-right text-muted-foreground"
+          >
+            <template v-if="row.min === row.max">
+              <span data-slot="tier-threshold" class="font-medium text-primary">{{ row.min }}</span>
+            </template>
+            <template v-else>
               <span
-                class="inline-block w-[30px] shrink-0 text-[length:var(--pxd-font-secondary)]"
-                :class="
-                  selectedIds.has(row.id)
-                    ? 'text-primary font-bold'
-                    : 'text-foreground/90 font-medium group-hover:text-foreground'
-                "
-                >{{ row.tierCode }}</span
-              >{{ ' '
-              }}<span
-                class="text-[length:var(--pxd-font-caption)]"
-                :class="
-                  selectedIds.has(row.id)
-                    ? 'text-primary/80'
-                    : 'text-muted-foreground/80 group-hover:text-muted-foreground'
-                "
-                >{{ row.tierLevel }}</span
+                :data-slot="row.bound === 'min' ? 'tier-threshold' : undefined"
+                :class="row.bound === 'min' && 'font-medium text-primary'"
+                >{{ row.min }}</span
+              >
+              {{ row.separator }}
+              <span
+                :data-slot="row.bound === 'max' ? 'tier-threshold' : undefined"
+                :class="row.bound === 'max' && 'font-medium text-primary'"
+                >{{ row.max }}</span
               >
             </template>
-            <span v-else class="text-[length:var(--pxd-font-secondary)]">{{ row.tag }}</span>
-          </div>
-          <div
-            v-else
-            data-tier-action="tune"
-            class="text-[length:var(--pxd-font-secondary)] font-mono font-medium text-foreground select-none px-[var(--pxd-space-xs)] py-0.5"
-          >
-            {{ row.item.label }}
-          </div>
-        </div>
-
-        <!-- 2. 三段式數值按鈕組: [ 最小 ] [ ~ ] [ 最大 ] (原生按鈕，阻止冒泡以獨立快捷套用) -->
-        <div
-          v-if="row.hasValues"
-          class="inline-flex items-center ml-auto shrink-0 select-none font-mono text-[length:var(--pxd-font-secondary)]"
-          @click.stop
-        >
-          <div
-            class="inline-flex items-center rounded border border-border/70 bg-muted/20 overflow-hidden divide-x divide-border/50 shadow-xs"
-          >
-            <!-- 左側小值按鈕 (填入最小值) -->
-            <button
-              type="button"
-              data-tier-action="min"
-              class="h-[24px] min-w-[46px] px-[var(--pxd-space-xs)] py-0 cursor-pointer justify-center text-center font-mono hover:bg-accent hover:text-accent-foreground text-foreground select-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary focus-visible:outline-hidden"
-              :title="t('tierDropdown.fillMinTitle', { min: row.min })"
-              @click="emit('selectTier', row.item, 'min')"
-            >
-              {{ row.min }}
-            </button>
-
-            <!-- 中間波浪號按鈕 (填入最大與最小) -->
-            <button
-              type="button"
-              data-tier-action="both"
-              class="h-[24px] w-[32px] px-[var(--pxd-space-xs)] py-0 cursor-pointer justify-center text-center font-mono font-bold bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground select-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary focus-visible:outline-hidden"
-              :title="
-                t('tierDropdown.fillBothTitle', {
-                  min: row.min,
-                  max: row.max,
-                })
-              "
-              @click="emit('selectTier', row.item, 'both')"
-            >
-              ~
-            </button>
-
-            <!-- 右側大值按鈕 (填入最大值) -->
-            <button
-              type="button"
-              data-tier-action="max"
-              class="h-[24px] min-w-[46px] px-[var(--pxd-space-xs)] py-0 cursor-pointer justify-center text-center font-mono text-muted-foreground hover:bg-accent hover:text-accent-foreground select-none transition-colors focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary focus-visible:outline-hidden"
-              :title="t('tierDropdown.fillMaxTitle', { max: row.max })"
-              @click="emit('selectTier', row.item, 'max')"
-            >
-              {{ row.max }}
-            </button>
-          </div>
-        </div>
-      </div>
+          </span>
+        </template>
+        <Check
+          class="size-3.5 shrink-0 text-primary"
+          :class="[selectedIds.has(row.id) ? '' : 'invisible', !row.hasValues && 'ml-auto']"
+          aria-hidden="true"
+        />
+      </DropdownMenuItem>
     </template>
   </div>
 </template>

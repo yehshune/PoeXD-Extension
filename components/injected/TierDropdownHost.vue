@@ -9,36 +9,23 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   activeTierSlots,
+  getTierAtLeastBound,
   getTierValues,
   type TierSlotDescriptor,
   type TierDropdownItemSpec,
 } from '@/utils/tier-slot-registry';
-import TierTuningBar from './TierTuningBar.vue';
-import TierScrollItems from './TierScrollItems.vue';
+import TierScrollItems, { type TierPickIntent } from './TierScrollItems.vue';
 
-interface SlotTuningState {
+/** 槽位目前套用在官方欄位的數值，以及對應到的階級（兩個 id 代表一段範圍） */
+interface SlotSelection {
   min: string;
   max: string;
-  appliedMin: string;
-  appliedMax: string;
-  selectedTierIds: string[];
+  tierIds: readonly string[];
 }
 
-const EMPTY_TUNING: Readonly<{
-  min: string;
-  max: string;
-  appliedMin: string;
-  appliedMax: string;
-  selectedTierIds: readonly string[];
-}> = Object.freeze({
-  min: '',
-  max: '',
-  appliedMin: '',
-  appliedMax: '',
-  selectedTierIds: Object.freeze([]),
-});
+const EMPTY_SELECTION: SlotSelection = Object.freeze({ min: '', max: '', tierIds: [] });
 
-const slotTuningMap = reactive<Record<string, SlotTuningState>>({});
+const selectionMap = reactive<Record<string, SlotSelection>>({});
 const openStateMap = reactive<Record<string, boolean>>({});
 
 // 移除不再存在的 slot key，避免長期瀏覽市集頁後累積無用狀態
@@ -46,9 +33,9 @@ watch(
   () => activeTierSlots.value.map((slot) => slot.key),
   (keys) => {
     const activeKeySet = new Set(keys);
-    for (const key of Object.keys(slotTuningMap)) {
+    for (const key of Object.keys(selectionMap)) {
       if (!activeKeySet.has(key)) {
-        delete slotTuningMap[key];
+        delete selectionMap[key];
       }
     }
     for (const key of Object.keys(openStateMap)) {
@@ -89,22 +76,17 @@ function findMatchingTierIds(slot: TierSlotDescriptor, minVal: string, maxVal: s
   return [];
 }
 
-function syncTuningFromHost(slot: TierSlotDescriptor) {
+function syncSelectionFromHost(slot: TierSlotDescriptor) {
   if (!slot.getCurrentValues) return;
   const current = slot.getCurrentValues();
   const min = current.min?.trim() || '';
   const max = current.max?.trim() || '';
-  const tuning = ensureTuning(slot);
-  tuning.min = min;
-  tuning.max = max;
-  tuning.appliedMin = min;
-  tuning.appliedMax = max;
-  tuning.selectedTierIds = findMatchingTierIds(slot, min, max);
+  selectionMap[slot.key] = { min, max, tierIds: findMatchingTierIds(slot, min, max) };
 }
 
 function handleOpenChange(slot: TierSlotDescriptor, open: boolean) {
   if (open) {
-    syncTuningFromHost(slot);
+    syncSelectionFromHost(slot);
   }
   openStateMap[slot.key] = open;
 }
@@ -116,21 +98,21 @@ interface TierSlotView {
   headerActions: readonly TierDropdownItemSpec[];
   modGroupItems: readonly TierDropdownItemSpec[];
   hasModGroups: boolean;
-  hasTierItems: boolean;
+  canSelectRange: boolean;
 }
 
 const slotViews = computed<readonly TierSlotView[]>(() =>
   activeTierSlots.value.map((slot) => {
     const headerActions: TierDropdownItemSpec[] = [];
     const modGroupItems: TierDropdownItemSpec[] = [];
-    let hasTier = false;
+    let valuedTierCount = 0;
     for (const item of slot.items) {
       if (item.type === 'switch_category' || item.type === 'trigger_modal') {
         headerActions.push(item);
       } else if (item.type === 'mod_group_option') {
         modGroupItems.push(item);
       } else if (item.type === 'tier' && (item.valMin || item.valMax)) {
-        hasTier = true;
+        valuedTierCount += 1;
       }
     }
     return {
@@ -138,7 +120,7 @@ const slotViews = computed<readonly TierSlotView[]>(() =>
       headerActions,
       modGroupItems,
       hasModGroups: modGroupItems.length > 0,
-      hasTierItems: hasTier,
+      canSelectRange: valuedTierCount > 1,
     };
   }),
 );
@@ -172,7 +154,7 @@ function resolveSelectedTierIdSet(
 const selectedIdsBySlotKey = computed<ReadonlyMap<string, ReadonlySet<string>>>(() => {
   const map = new Map<string, ReadonlySet<string>>();
   for (const slot of activeTierSlots.value) {
-    const sel = slotTuningMap[slot.key]?.selectedTierIds;
+    const sel = selectionMap[slot.key]?.tierIds;
     map.set(
       slot.key,
       sel && sel.length > 0 ? resolveSelectedTierIdSet(slot.items, sel) : EMPTY_ID_SET,
@@ -181,106 +163,14 @@ const selectedIdsBySlotKey = computed<ReadonlyMap<string, ReadonlySet<string>>>(
   return map;
 });
 
-function readTuning(slot: TierSlotDescriptor) {
-  return slotTuningMap[slot.key] ?? EMPTY_TUNING;
-}
-
-function ensureTuning(slot: TierSlotDescriptor): SlotTuningState {
-  if (!slotTuningMap[slot.key]) {
-    slotTuningMap[slot.key] = {
-      min: '',
-      max: '',
-      appliedMin: '',
-      appliedMax: '',
-      selectedTierIds: [],
-    };
-  }
-  return slotTuningMap[slot.key];
-}
-
-function updateTuningField(slot: TierSlotDescriptor, field: 'min' | 'max', value: string) {
-  ensureTuning(slot)[field] = value;
-}
-
-function isTuningDirty(slot: TierSlotDescriptor): boolean {
-  const tuning = readTuning(slot);
-  return (
-    tuning.min.trim() !== tuning.appliedMin.trim() || tuning.max.trim() !== tuning.appliedMax.trim()
-  );
-}
-
 function isSlotActive(slot: TierSlotDescriptor): boolean {
-  const tuning = slotTuningMap[slot.key];
-  if (!tuning) return false;
-  return Boolean(
-    tuning.appliedMin.trim() || tuning.appliedMax.trim() || tuning.selectedTierIds.length > 0,
-  );
-}
-
-function selectTier(
-  slot: TierSlotDescriptor,
-  item: TierDropdownItemSpec,
-  mode: 'min' | 'both' | 'max',
-) {
-  const { min, max } = getTierValues(item);
-  const tuning = ensureTuning(slot);
-  const appliedMin = mode === 'max' ? '' : min;
-  const appliedMax = mode === 'min' ? '' : max;
-  tuning.min = appliedMin;
-  tuning.max = appliedMax;
-  tuning.appliedMin = appliedMin;
-  tuning.appliedMax = appliedMax;
-  tuning.selectedTierIds = [item.id];
-  openStateMap[slot.key] = false;
-  slot.onSelect(item, mode);
-}
-
-function applyTuning(slot: TierSlotDescriptor) {
-  const tuning = ensureTuning(slot);
-  const minVal = tuning.min?.trim() || '';
-  const maxVal = tuning.max?.trim() || '';
-  let mode: 'min' | 'both' | 'max' = 'both';
-  if (minVal && !maxVal) mode = 'min';
-  else if (!minVal && maxVal) mode = 'max';
-
-  tuning.appliedMin = minVal;
-  tuning.appliedMax = maxVal;
-  tuning.selectedTierIds = findMatchingTierIds(slot, minVal, maxVal);
-  openStateMap[slot.key] = false;
-  slot.onSelect(
-    {
-      id: 'custom-tuning',
-      type: 'tier',
-      label: 'custom',
-      valMin: minVal,
-      valMax: maxVal,
-    },
-    mode,
-  );
-}
-
-function clearTuning(slot: TierSlotDescriptor) {
-  const tuning = ensureTuning(slot);
-  tuning.min = '';
-  tuning.max = '';
-  tuning.appliedMin = '';
-  tuning.appliedMax = '';
-  tuning.selectedTierIds = [];
-  slot.onSelect(
-    {
-      id: 'custom-tuning',
-      type: 'tier',
-      label: 'custom',
-      valMin: '',
-      valMax: '',
-    },
-    'both',
-  );
+  const selection = selectionMap[slot.key];
+  return Boolean(selection && (selection.min || selection.max || selection.tierIds.length > 0));
 }
 
 function getTierSelectionBounds(
   tierItems: TierDropdownItemSpec[],
-  selectedIds: string[],
+  selectedIds: readonly string[],
 ): { min: string; max: string } {
   if (selectedIds.length === 0) return { min: '', max: '' };
   if (selectedIds.length === 1) {
@@ -310,64 +200,45 @@ function getTierSelectionBounds(
   return { min: minStr, max: maxStr };
 }
 
-function toggleTierSelection(slot: TierSlotDescriptor, item: TierDropdownItemSpec) {
-  const tuning = ensureTuning(slot);
+/**
+ * 選取階級並寫入官方欄位：
+ * - at-least：填「至少此階」；再選同一階則清除
+ * - exact：只找此階，最小與最大都填
+ * - extend（Shift）：從已選的階級延伸到此階；還沒選過時先選此階並讓選單開著，等第二階
+ */
+function pickTier(slot: TierSlotDescriptor, item: TierDropdownItemSpec, intent: TierPickIntent) {
+  const current = selectionMap[slot.key] ?? EMPTY_SELECTION;
   const tierItems = slot.items.filter((i) => i.type === 'tier');
-  const activeSelectedIds = tuning.selectedTierIds.filter((id) =>
-    tierItems.some((tier) => tier.id === id),
-  );
-  const vals = getTierValues(item);
+  const anchorId = current.tierIds.find((id) => tierItems.some((tier) => tier.id === id));
 
-  if (activeSelectedIds.length === 0) {
-    tuning.selectedTierIds = [item.id];
-    tuning.min = vals.min;
-    tuning.max = vals.max;
-    tuning.appliedMin = vals.min;
-    tuning.appliedMax = vals.max;
-    slot.onSelect(item, 'both');
-  } else if (activeSelectedIds.length === 1) {
-    if (activeSelectedIds[0] === item.id) {
-      tuning.selectedTierIds = [];
-      tuning.min = '';
-      tuning.max = '';
-      tuning.appliedMin = '';
-      tuning.appliedMax = '';
-      slot.onSelect(
-        {
-          id: 'custom-tuning',
-          type: 'tier',
-          label: 'custom',
-          valMin: '',
-          valMax: '',
-        },
-        'both',
-      );
-    } else {
-      tuning.selectedTierIds = [activeSelectedIds[0], item.id];
-      const bounds = getTierSelectionBounds(tierItems, tuning.selectedTierIds);
-      tuning.min = bounds.min;
-      tuning.max = bounds.max;
-      tuning.appliedMin = bounds.min;
-      tuning.appliedMax = bounds.max;
-      slot.onSelect(
-        {
-          id: 'range-tuning',
-          type: 'tier',
-          label: 'range',
-          valMin: bounds.min,
-          valMax: bounds.max,
-        },
-        'both',
-      );
-    }
-  } else {
-    tuning.selectedTierIds = [item.id];
-    tuning.min = vals.min;
-    tuning.max = vals.max;
-    tuning.appliedMin = vals.min;
-    tuning.appliedMax = vals.max;
-    slot.onSelect(item, 'both');
+  if (intent === 'extend' && anchorId !== undefined) {
+    const tierIds = anchorId === item.id ? [item.id] : [anchorId, item.id];
+    const { min, max } = getTierSelectionBounds(tierItems, tierIds);
+    selectionMap[slot.key] = { min, max, tierIds };
+    openStateMap[slot.key] = false;
+    slot.onSelect({ ...item, valMin: min, valMax: max }, 'both');
+    return;
   }
+
+  const values = getTierValues(item);
+  const mode = intent === 'exact' ? 'both' : getTierAtLeastBound(values);
+  const min = mode === 'max' ? '' : values.min;
+  const max = mode === 'min' ? '' : values.max;
+  openStateMap[slot.key] = intent === 'extend';
+
+  const isAlreadyApplied =
+    current.tierIds.length === 1 &&
+    anchorId === item.id &&
+    current.min === min &&
+    current.max === max;
+  if (intent === 'at-least' && isAlreadyApplied) {
+    selectionMap[slot.key] = EMPTY_SELECTION;
+    slot.onSelect({ ...item, valMin: '', valMax: '' }, 'both');
+    return;
+  }
+
+  selectionMap[slot.key] = { min, max, tierIds: [item.id] };
+  slot.onSelect(item, mode);
 }
 </script>
 
@@ -402,7 +273,7 @@ function toggleTierSelection(slot: TierSlotDescriptor, item: TierDropdownItemSpe
         class="overflow-hidden flex flex-col gap-[var(--pxd-space-xs)] max-h-[min(var(--pxd-tier-menu-max-height,420px),var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))]"
         :style="{ '--pxd-tier-menu-max-height': '420px' }"
       >
-        <!-- 1. 頂部固定控制區：類別切換橫跨上方；單欄時含微調列 -->
+        <!-- 1. 頂部固定控制區：類別切換橫跨上方 -->
         <div class="flex flex-col shrink-0 gap-[var(--pxd-space-xs)]">
           <template v-for="item in view.headerActions" :key="item.id">
             <!-- 分類切換按鈕 (有目前類別時) -->
@@ -440,20 +311,9 @@ function toggleTierSelection(slot: TierSlotDescriptor, item: TierDropdownItemSpe
               </DropdownMenuItem>
             </template>
           </template>
-
-          <TierTuningBar
-            v-if="!view.hasModGroups && view.hasTierItems"
-            :min="readTuning(view.slot).min"
-            :max="readTuning(view.slot).max"
-            :is-dirty="isTuningDirty(view.slot)"
-            @update:min="updateTuningField(view.slot, 'min', $event)"
-            @update:max="updateTuningField(view.slot, 'max', $event)"
-            @apply="applyTuning(view.slot)"
-            @clear="clearTuning(view.slot)"
-          />
         </div>
 
-        <!-- 2A. 多詞綴分組雙欄佈局：左側固定寬度可換行詞綴分組欄 + 右側微調與 T 階清單 -->
+        <!-- 2A. 多詞綴分組雙欄佈局：左側固定寬度可換行詞綴分組欄 + 右側 T 階清單 -->
         <div
           v-if="view.hasModGroups"
           data-slot="tier-split-layout"
@@ -514,21 +374,10 @@ function toggleTierSelection(slot: TierSlotDescriptor, item: TierDropdownItemSpe
             data-slot="tier-list-column"
             class="flex-1 min-w-0 min-h-0 flex flex-col gap-[var(--pxd-space-xs)]"
           >
-            <TierTuningBar
-              v-if="view.hasTierItems"
-              :min="readTuning(view.slot).min"
-              :max="readTuning(view.slot).max"
-              :is-dirty="isTuningDirty(view.slot)"
-              @update:min="updateTuningField(view.slot, 'min', $event)"
-              @update:max="updateTuningField(view.slot, 'max', $event)"
-              @apply="applyTuning(view.slot)"
-              @clear="clearTuning(view.slot)"
-            />
             <TierScrollItems
               :items="view.slot.items"
               :selected-ids="selectedIdsBySlotKey.get(view.slot.key) ?? EMPTY_ID_SET"
-              @toggle-tier="(item) => toggleTierSelection(view.slot, item)"
-              @select-tier="(item, mode) => selectTier(view.slot, item, mode)"
+              @pick="(item, intent) => pickTier(view.slot, item, intent)"
             />
           </div>
         </div>
@@ -538,13 +387,12 @@ function toggleTierSelection(slot: TierSlotDescriptor, item: TierDropdownItemSpe
           v-else
           :items="view.slot.items"
           :selected-ids="selectedIdsBySlotKey.get(view.slot.key) ?? EMPTY_ID_SET"
-          @toggle-tier="(item) => toggleTierSelection(view.slot, item)"
-          @select-tier="(item, mode) => selectTier(view.slot, item, mode)"
+          @pick="(item, intent) => pickTier(view.slot, item, intent)"
         />
 
-        <!-- 3. 底部微提示列：讓跨階範圍選取與數值快捷填入一目瞭然 -->
+        <!-- 3. 底部提示：範圍是次要操作，只在有第二階可選時說明 -->
         <div
-          v-if="view.hasTierItems"
+          v-if="view.canSelectRange"
           data-slot="tier-interaction-hint"
           class="shrink-0 border-t border-border/40 pt-1 px-1 text-center text-[length:var(--pxd-font-micro)] text-muted-foreground/80 select-none"
         >

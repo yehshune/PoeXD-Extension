@@ -40,7 +40,7 @@
   "tests/similar-item-search-craft-plan.test.ts": 812,
   "tests/similar-search-session.test.ts": 1096,
   "tests/temporary-search-dialog.test.ts": 829,
-  "tests/tier-dropdown-host.test.ts": 1676,
+  "tests/tier-dropdown-host.test.ts": 1483,
   "tests/tier-eligibility-dropdown.test.ts": 1577,
   "tests/tier-stat-category-ownership.test.ts": 2065,
   "utils/affix-lexicon.ts": 892,
