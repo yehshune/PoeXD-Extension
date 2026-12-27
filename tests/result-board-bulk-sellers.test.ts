@@ -6,9 +6,9 @@ import {
   SELLER_STRIP_KEY,
   type SellerStripContext,
 } from '@/components/result-board-overlay/quick-filter-overlay-context';
-import { createResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
-import type { BulkSellersView } from '@/components/sidebar/result-board-workspace/bulk-sellers';
-import { createFakeResultBoardWorkspaceHost } from '@/components/sidebar/result-board-workspace/fake-host';
+import { createResultBoardWorkspace } from '@/components/result-board/workspace';
+import type { BulkSellersView } from '@/components/result-board/workspace/bulk-sellers';
+import { createFakeResultBoardWorkspaceHost } from '@/components/result-board/workspace/fake-host';
 import type { TradeResultEntry } from '@/utils/trade-result-cache';
 import type { SellerFinderState } from '@/entrypoints/content/logic/result-board-seller-finder';
 import { rankSellers, type BulkSeller } from '@/utils/result-board/seller-finder';

@@ -16,17 +16,14 @@ import {
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import BoardCurrencyAmount from '@/components/sidebar/result-board/BoardCurrencyAmount.vue';
+import BoardCurrencyAmount from '@/components/result-board/BoardCurrencyAmount.vue';
 import {
   entryNameLines,
   entryTitle,
   rarityColour,
   rarityHeaderClass,
-} from '@/components/sidebar/result-board/result-board-format';
-import {
-  useStashSectionView,
-  type StashSection,
-} from '@/components/sidebar/result-board/stash-section';
+} from '@/components/result-board/result-board-format';
+import { useStashSectionView, type StashSection } from '@/components/result-board/stash-section';
 import { t } from '@/utils/i18n';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import type { BoardEntry } from '@/utils/result-board/board-entry';

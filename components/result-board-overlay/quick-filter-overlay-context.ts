@@ -5,8 +5,8 @@ import type {
   QuickFilterKind,
   TravelStateMap,
 } from '@/entrypoints/content/logic/result-board-runtime';
-import type { BulkSellersView } from '@/components/sidebar/result-board-workspace/bulk-sellers';
-import type { StashCopyFeedback } from '@/components/sidebar/result-board/stash-section';
+import type { BulkSellersView } from '@/components/result-board/workspace/bulk-sellers';
+import type { StashCopyFeedback } from '@/components/result-board/stash-section';
 import type { ConversionCurrency, CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
 import type { BoardEntry } from '@/utils/result-board/board-entry';

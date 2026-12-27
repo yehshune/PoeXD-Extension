@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
+import { disposeResultBoardWorkspace } from '@/components/result-board/workspace';
 import { nextTick } from 'vue';
 import {
   mountResultBoardQuickFilterHost,

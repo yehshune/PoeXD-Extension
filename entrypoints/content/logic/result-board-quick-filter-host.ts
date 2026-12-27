@@ -16,7 +16,7 @@ import {
 import {
   getResultBoardWorkspace,
   type ResultBoardWorkspace,
-} from '@/components/sidebar/result-board-workspace';
+} from '@/components/result-board/workspace';
 import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
 import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
 import {

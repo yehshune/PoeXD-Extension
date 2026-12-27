@@ -27,7 +27,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import BoardTotalAmount from '@/components/sidebar/result-board/BoardTotalAmount.vue';
+import BoardTotalAmount from '@/components/result-board/BoardTotalAmount.vue';
 import { t } from '@/utils/i18n';
 import { MIN_OFFICIAL_SELLER_COUNT } from '@/utils/result-board/board-filter-store';
 import {

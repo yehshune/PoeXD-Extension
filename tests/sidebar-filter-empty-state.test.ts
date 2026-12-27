@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick, type App } from 'vue';
 import SidebarFilterEmptyState from '@/components/sidebar/layout/SidebarFilterEmptyState.vue';
-import ResultBoardModFilterPanel from '@/components/sidebar/result-board/ResultBoardModFilterPanel.vue';
+import ResultBoardModFilterPanel from '@/components/result-board/ResultBoardModFilterPanel.vue';
 import ItemTypeSelectorPanel from '@/components/sidebar/ItemTypeSelectorPanel.vue';
 
 let activeApp: App | null = null;

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   disposeResultBoardWorkspace,
   getResultBoardWorkspace,
-} from '@/components/sidebar/result-board-workspace';
+} from '@/components/result-board/workspace';
 import { nextTick } from 'vue';
 import {
   mountResultBoardQuickFilterHost,

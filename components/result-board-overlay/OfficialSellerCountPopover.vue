@@ -5,7 +5,7 @@
  */
 import { X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import ResultBoardThresholdControls from '@/components/sidebar/result-board/ResultBoardThresholdControls.vue';
+import ResultBoardThresholdControls from '@/components/result-board/ResultBoardThresholdControls.vue';
 import { t } from '@/utils/i18n';
 
 const { minCount, sellerCount, matchedCount, totalCount, active } = defineProps<{

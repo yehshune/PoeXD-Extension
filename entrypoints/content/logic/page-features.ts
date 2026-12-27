@@ -1,5 +1,5 @@
 /** 頁內功能清單（ADR-0029）：在這裡把每個功能需要的依賴交給它，runtime 只看得到共用的 interface。 */
-import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
+import { disposeResultBoardWorkspace } from '@/components/result-board/workspace';
 import type { PageFeatureHealth } from '@/utils/page-feature-health';
 import type { Preferences, PreferencesModule } from '@/utils/preferences';
 import type { PoeVersion } from '@/utils/trade-context';

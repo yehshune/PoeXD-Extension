@@ -4,8 +4,8 @@ import { h, nextTick } from 'vue';
 import PageGuideHost from '@/components/sidebar/page-guide/PageGuideHost.vue';
 import { createPageGuideSession } from '@/components/sidebar/page-guide/usePageGuide';
 import { useResumePlanState } from '@/components/sidebar/live-search/useResumePlanState';
-import { createFakeResultBoardWorkspaceHost } from '@/components/sidebar/result-board-workspace/fake-host';
-import { createResultBoardWorkspace } from '@/components/sidebar/result-board-workspace/workspace';
+import { createFakeResultBoardWorkspaceHost } from '@/components/result-board/workspace/fake-host';
+import { createResultBoardWorkspace } from '@/components/result-board/workspace/workspace';
 import { createInMemoryPreferencesStorage, createPreferencesModule } from '@/utils/preferences';
 import {
   cleanupTrackedVueResources,

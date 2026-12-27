@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/scroll-area';
 import { t, type I18nKey } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
-import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
+import SidebarFilterEmptyState from '@/components/sidebar/layout/SidebarFilterEmptyState.vue';
 import {
   BOARD_MOD_QUICK_FILTERS,
   BOARD_MOD_TIER_CAPS,

@@ -6,12 +6,12 @@ import {
   createFakeResultBoardWorkspaceHost,
   type FakeResultBoardWorkspaceHost,
   type FakeResultBoardWorkspaceHostState,
-} from '@/components/sidebar/result-board-workspace/fake-host';
+} from '@/components/result-board/workspace/fake-host';
 import {
   createResultBoardWorkspace,
   type ResultBoardWorkspace,
-} from '@/components/sidebar/result-board-workspace/workspace';
-import { STASH_COPY_FEEDBACK_MS } from '@/components/sidebar/result-board-workspace/actions';
+} from '@/components/result-board/workspace/workspace';
+import { STASH_COPY_FEEDBACK_MS } from '@/components/result-board/workspace/actions';
 import { DEFAULT_SEARCH_DEBOUNCE_MS } from '@/components/sidebar/composables/useDebouncedSearch';
 import { flushPromises } from './helpers/vue-test';
 import { rawResult } from './helpers/result-board-fixtures';

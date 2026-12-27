@@ -23,7 +23,7 @@ import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-w
 import type { Bookmark, BookmarkGroup } from '@/components/sidebar/bookmark-types';
 import PobBuildImportDialog from '@/components/sidebar/pob-build/PobBuildImportDialog.vue';
 import StatGroupTemplateToolbar from '@/components/sidebar/stat-group-templates/StatGroupTemplateToolbar.vue';
-import ResultBoardMinCountStepper from '@/components/sidebar/result-board/ResultBoardMinCountStepper.vue';
+import ResultBoardMinCountStepper from '@/components/result-board/ResultBoardMinCountStepper.vue';
 import SimilarBudgetField from '@/components/similar-search/SimilarBudgetField.vue';
 import SimilarDraftEditor from '@/components/similar-search/SimilarDraftEditor.vue';
 import SimilarDraftStatRow from '@/components/similar-search/SimilarDraftStatRow.vue';

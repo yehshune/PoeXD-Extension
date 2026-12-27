@@ -11,8 +11,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
-import ResultBoardModFilterPanel from '@/components/sidebar/result-board/ResultBoardModFilterPanel.vue';
-import PriceCurrencyToggle from '@/components/sidebar/result-board/PriceCurrencyToggle.vue';
+import ResultBoardModFilterPanel from '@/components/result-board/ResultBoardModFilterPanel.vue';
+import PriceCurrencyToggle from '@/components/result-board/PriceCurrencyToggle.vue';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 import type {

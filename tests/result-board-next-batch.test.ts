@@ -11,8 +11,8 @@ import {
   queueResultList,
   readResultList,
 } from '@/entrypoints/main-world/official-result-list-adapter';
-import { createResultBoardWorkspace } from '@/components/sidebar/result-board-workspace/workspace';
-import { createFakeResultBoardWorkspaceHost } from '@/components/sidebar/result-board-workspace/fake-host';
+import { createResultBoardWorkspace } from '@/components/result-board/workspace/workspace';
+import { createFakeResultBoardWorkspaceHost } from '@/components/result-board/workspace/fake-host';
 import { buildOfficialFilterSyncPayload } from '@/utils/result-board/board-load-preset';
 import { listedResultCount, ResultBoardSession } from '@/utils/result-board/board-session';
 import {

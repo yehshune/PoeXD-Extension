@@ -4,7 +4,7 @@ import {
   entryTitle,
   formatAmount,
   rarityColour,
-} from '@/components/sidebar/result-board/result-board-format';
+} from '@/components/result-board/result-board-format';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
 import { formatConvertedAmount } from '@/utils/price-comparison';
 import { toBoardEntry } from '@/utils/result-board/board-entry';

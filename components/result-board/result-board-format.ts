@@ -10,7 +10,10 @@ import {
 } from '@/utils/price-comparison';
 import { getPoeVersion, type PoeVersion } from '@/utils/trade-context';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
-import { RARITY_COLOURS, resolveRarityClass } from '../pinned-items/pinned-item-card';
+import {
+  RARITY_COLOURS,
+  resolveRarityClass,
+} from '@/components/sidebar/pinned-items/pinned-item-card';
 
 export function rarityHeaderClass(entry: BoardEntry): string {
   return `item-popup__header--${resolveRarityClass({ frameType: entry.frameType })}`;

@@ -3,11 +3,11 @@
 import { computed } from 'vue';
 import { EyeOff } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import BoardTotalAmount from '@/components/sidebar/result-board/BoardTotalAmount.vue';
+import BoardTotalAmount from '@/components/result-board/BoardTotalAmount.vue';
 import {
   buildGroupStashRegex,
   buildSellerStashSections,
-} from '@/components/sidebar/result-board/stash-section';
+} from '@/components/result-board/stash-section';
 import { t } from '@/utils/i18n';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import { sumPrices, type SellerSummary } from '@/utils/result-board/board-projection';

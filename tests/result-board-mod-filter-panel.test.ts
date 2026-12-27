@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, h, type App } from 'vue';
-import ResultBoardModFilterPanel from '@/components/sidebar/result-board/ResultBoardModFilterPanel.vue';
+import ResultBoardModFilterPanel from '@/components/result-board/ResultBoardModFilterPanel.vue';
 import type { BoardModCondition, BoardModOption } from '@/utils/result-board/board-projection';
 
 const option = {

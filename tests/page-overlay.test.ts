@@ -22,7 +22,7 @@ import {
   mountSimilarSearchPanelHost,
 } from '@/entrypoints/content/logic/similar-search-panel-host';
 import type { SimilarSearchSession } from '@/entrypoints/content/logic/similar-search-session';
-import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
+import { disposeResultBoardWorkspace } from '@/components/result-board/workspace';
 import { DEFAULT_PREFERENCES, type PreferencesModule } from '@/utils/preferences';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 

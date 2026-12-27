@@ -2,7 +2,7 @@ import { getCurrentScope, onScopeDispose, readonly, shallowRef, type Ref } from 
 import {
   buildGroupStashRegex,
   type StashCopyFeedback,
-} from '@/components/sidebar/result-board/stash-section';
+} from '@/components/result-board/stash-section';
 import {
   pickBoardTravelTarget,
   resolveStashRegexAutoCopy,
