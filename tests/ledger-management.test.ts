@@ -46,6 +46,12 @@ async function open(records: SaleRecord[], sources: SaleSyncSource[] = []) {
   return { ...fake, workspace, management, scope, stored, shown, callsOf };
 }
 
+const failed = () => Promise.reject(new MarketAnalyticsCommandError('command-failed'));
+const errorToast = () => ({
+  message: t('marketAnalytics.error', { message: 'command-failed' }),
+  tone: 'error',
+});
+
 const threeAccounts = () => [
   sale({ account: 'Main#1', daysAgo: 1 }),
   sale({ account: 'Alt#2', daysAgo: 2 }),
@@ -177,12 +183,6 @@ describe('Backing up and restoring', () => {
 });
 
 describe('Failed ledger commands', () => {
-  const failed = () => Promise.reject(new MarketAnalyticsCommandError('command-failed'));
-  const errorToast = () => ({
-    message: t('marketAnalytics.error', { message: 'command-failed' }),
-    tone: 'error',
-  });
-
   it('shows an error and keeps the ledger when deleting fails', async () => {
     const page = await open(threeAccounts());
     const before = await page.stored();
@@ -284,6 +284,40 @@ describe('Changes made elsewhere', () => {
     await deleteElsewhere('Keepers', 'Main#1');
     await vi.advanceTimersByTimeAsync(1000);
     expect(reads()).toBe(readsAtOpen + 1);
+  });
+});
+
+describe('Rereading the ledger fails', () => {
+  it('shows an error after a change made elsewhere, and recovers with the next change', async () => {
+    vi.useFakeTimers();
+    const page = await open(threeAccounts());
+    const before = page.shown();
+    const deleteElsewhere = (account: string) =>
+      page.host.ledger.call('deletePartition', { ...KEEPERS, account });
+
+    page.replace('listPartitions', failed);
+    await deleteElsewhere('Alt#2');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(page.effects.toasts).toEqual([errorToast()]);
+    expect(page.shown()).toEqual(before);
+
+    page.replace('listPartitions', (_, run) => run());
+    await deleteElsewhere('Main#1');
+    await vi.advanceTimersByTimeAsync(400);
+    expect(page.effects.toasts).toHaveLength(1);
+    expect(page.shown()).toEqual(['Standard/Main#1']);
+  });
+
+  it('reports both the finished delete and the failed reread', async () => {
+    const page = await open(threeAccounts());
+    page.replace('listPartitions', failed);
+
+    await page.management.deletePartition({ ...KEEPERS, account: 'Alt#2' });
+
+    expect(page.effects.toasts).toEqual([
+      { message: t('marketAnalytics.settings.deleted', { count: 2 }), tone: 'success' },
+      errorToast(),
+    ]);
   });
 });
 

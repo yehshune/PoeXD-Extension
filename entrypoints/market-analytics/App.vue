@@ -159,9 +159,7 @@ const takeFocusFromHash = () => {
 };
 const onHashChange = () => {
   if (!takeFocusFromHash() || loadError.value) return;
-  ledgerManagement.refreshAll().catch((error: unknown) => {
-    console.warn('[MarketAnalytics] 依分頁切換版本與聯盟後重新讀取失敗:', error);
-  });
+  void ledgerManagement.reread();
 };
 onBeforeUnmount(() => {
   window.removeEventListener('focus', onFocus);

@@ -339,6 +339,20 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
     expect(accountsSent).not.toContain(ALL_ACCOUNTS);
   });
 
+  it('shows an error when rereading for another Trade tab fails, and keeps the current sales', async () => {
+    const fake = createFakeSalesHost([{ ...sale(), soldAt: Date.now() - 60_000 }]);
+    const view = await openPage(fake, '[data-ma-sale]');
+    fake.replace('listPartitions', () => Promise.reject(new Error('command-failed')));
+
+    location.hash = '#game=poe1&realm=international&league=Standard';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+    await vi.waitFor(() =>
+      expect(view.querySelector('[role="status"]')?.textContent).toContain('command-failed'),
+    );
+    expect(view.querySelectorAll('[data-ma-sale]')).toHaveLength(1);
+  });
+
   it('enables manual sync when the ledger is empty and an open Trade tab provides leagues', async () => {
     const fake = createFakeSalesHost([], {
       sources: [

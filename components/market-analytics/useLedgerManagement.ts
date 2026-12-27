@@ -127,6 +127,7 @@ export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesA
     usageBytes.value = usage?.bytes ?? null;
   };
 
+  /** 重新讀取整頁；讀取失敗時拋出，由開頁時顯示錯誤 */
   const refreshAll = async () => {
     await selection.refresh();
     await Promise.all([
@@ -135,24 +136,6 @@ export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesA
       ...(sizeTrackers > 0 ? [refreshSizes()] : []),
     ]);
   };
-
-  watch(
-    () =>
-      selection.view.value.syncPartition
-        ? partitionKeyString(selection.view.value.syncPartition)
-        : null,
-    () => void refreshStatus(),
-  );
-
-  let debounce: ReturnType<typeof setTimeout> | undefined;
-  const stopChanges = host.ledger.onChange(() => {
-    clearTimeout(debounce);
-    debounce = setTimeout(() => void refreshAll(), CHANGE_DEBOUNCE_MS);
-  });
-  onScopeDispose(() => {
-    clearTimeout(debounce);
-    stopChanges();
-  });
 
   const run = async <T>(action: () => Promise<T>): Promise<T | undefined> => {
     try {
@@ -167,6 +150,27 @@ export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesA
       return undefined;
     }
   };
+
+  /** 開頁之後的重新讀取：失敗時保留畫面上的資料並提示 */
+  const reread = () => run(refreshAll);
+
+  watch(
+    () =>
+      selection.view.value.syncPartition
+        ? partitionKeyString(selection.view.value.syncPartition)
+        : null,
+    () => void refreshStatus(),
+  );
+
+  let debounce: ReturnType<typeof setTimeout> | undefined;
+  const stopChanges = host.ledger.onChange(() => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => void reread(), CHANGE_DEBOUNCE_MS);
+  });
+  onScopeDispose(() => {
+    clearTimeout(debounce);
+    stopChanges();
+  });
 
   const downloadBackup = async (
     scope: SaleLedgerBackupScope | undefined,
@@ -192,6 +196,7 @@ export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesA
     mergeTargets,
     stored,
     refreshAll,
+    reread,
 
     async syncNow() {
       const current = selection.view.value.partition;
@@ -239,7 +244,7 @@ export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesA
       );
       if (moved !== undefined) {
         host.toast(t('marketAnalytics.unidentified.merged', { count: moved }), 'success');
-        await refreshAll();
+        await reread();
       }
     },
 
@@ -254,7 +259,7 @@ export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesA
       );
       if (deleted !== undefined) {
         host.toast(t('marketAnalytics.settings.deleted', { count: deleted }), 'success');
-        await refreshAll();
+        await reread();
       }
     },
 
@@ -266,7 +271,7 @@ export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesA
       );
       if (deleted !== undefined) {
         host.toast(t('marketAnalytics.settings.deleted', { count: deleted }), 'success');
-        await refreshAll();
+        await reread();
       }
     },
 
@@ -274,7 +279,7 @@ export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesA
       const deleted = await run(() => host.ledger.call('clearLedger'));
       if (deleted !== undefined) {
         host.toast(t('marketAnalytics.settings.deleted', { count: deleted }), 'success');
-        await refreshAll();
+        await reread();
       }
     },
 
@@ -334,7 +339,7 @@ export function useLedgerManagement(selection: LedgerSelectionPort, host: SalesA
         }),
         'success',
       );
-      await refreshAll();
+      await reread();
     },
   };
 }
