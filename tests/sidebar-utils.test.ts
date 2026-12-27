@@ -24,6 +24,19 @@ describe('tier ranges', () => {
     ).toEqual({ mins: ['20'], maxs: ['30'] });
   });
 
+  it('複合詞綴一行一格，前面有純文字或「附加 # 至 #」的行也不會錯位', () => {
+    expect(getTierMinMaxList('no life|||||#% damage|||||plain', [[], ['100'], []])).toEqual({
+      mins: ['', '100', ''],
+      maxs: ['', '', ''],
+    });
+    expect(
+      getTierMinMaxList('adds # to # fire damage|||||penetrates #% fire resistance', [
+        ['101', '164.5'],
+        ['5', '7'],
+      ]),
+    ).toEqual({ mins: ['101', '5'], maxs: ['164.5', '7'] });
+  });
+
   it('handles empty values, one-sided values and text without placeholders', () => {
     expect(getTierMinMaxList('plain text', [])).toEqual({ mins: [], maxs: [] });
     expect(getTierMinMaxList('# value|||||plain', [['5']])).toEqual({

@@ -83,6 +83,19 @@ describe('詞綴列的數值與標籤', () => {
     const flask = { values: [['41', '46'], ['33']], tradeNegatedLines: [false, true] };
     const flaskKey = '#% increased Amount Recovered|||||#% reduced Recovery rate';
     expect(formatTierValueLines(flaskKey, flask, [true, true])).toEqual(['41–46%', '-33%']);
+    expect(
+      formatTierValueLines('adds # to # fire damage|||||cannot be frozen|||||penetrates #%', {
+        values: [['8', '10'], [], ['5', '7']],
+        lineRolls: [
+          [
+            ['5', '7'],
+            ['11', '13'],
+          ],
+          undefined,
+          undefined,
+        ],
+      }),
+    ).toEqual(['5–7 / 11–13', '', '5–7%']);
     // 保留遊戲原文「減少 #%」的行，數值也維持正數
     expect(formatTierValueLines(flaskKey, flask, [true, false])).toEqual(['41–46%', '33%']);
     expect(formatTierValueLines('Cannot be Frozen', { values: [] })).toEqual(['']);

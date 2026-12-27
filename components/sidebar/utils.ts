@@ -85,17 +85,21 @@ export const omitLeadingValuePlaceholder = (text: string): string =>
  */
 export const formatTierValueLines = (
   key: string,
-  tier: Pick<ModTier, 'values' | 'tradeNegated' | 'tradeNegatedLines'>,
+  tier: Pick<ModTier, 'values' | 'lineRolls' | 'tradeNegated' | 'tradeNegatedLines'>,
   marketLabelLines?: readonly boolean[],
 ): string[] => {
   const values = tier.values ?? [];
-  let valueIndex = 0;
-  return key.split('|||||').map((line, lineIndex) => {
+  const lines = key.split('|||||');
+  return lines.map((line, lineIndex) => {
+    const ranges =
+      lines.length === 1
+        ? values
+        : (tier.lineRolls?.[lineIndex] ?? values.slice(lineIndex, lineIndex + 1));
     const isNegated =
       tier.tradeNegated || (marketLabelLines?.[lineIndex] && tier.tradeNegatedLines?.[lineIndex]);
     return Array.from(line.matchAll(/#(%?)/g))
-      .flatMap(([, percent]) => {
-        const range = values[valueIndex++];
+      .flatMap(([, percent], index) => {
+        const range = ranges[index];
         if (!range || range.length === 0) return [];
         const [min, max = min] = range;
         const bounds = isNegated ? negateBounds(min, max) : { min, max };
@@ -117,6 +121,13 @@ const getUnsignedTierMinMaxList = (
   if (!values || values.length === 0) return { mins, maxs };
 
   const subKeys = key.split('|||||');
+  if (subKeys.length > 1) {
+    const ranges = subKeys.map((line, i) => (line.includes('#') ? (values[i] ?? []) : []));
+    return {
+      mins: ranges.map(([min = '']) => min),
+      maxs: ranges.map(([, max = '']) => max),
+    };
+  }
   let valIdx = 0;
 
   subKeys.forEach((subKey) => {

@@ -26,7 +26,14 @@ const partialBondedMod: ModGroup = {
       key: 'Adds 6 to 10 Physical Damage to Attacks|||||Adds 1 to 16 Lightning damage to Attacks',
       displayKey: '攻擊附加6至10物理傷害|||||攻擊附加1至16閃電傷害',
       displayTemplate: '攻擊附加#至#物理傷害|||||攻擊附加#至#閃電傷害',
-      values: [['6'], ['10'], ['1'], ['16']],
+      values: [
+        ['8', '8'],
+        ['8.5', '8.5'],
+      ],
+      lineRolls: [
+        [['6'], ['10']],
+        [['1'], ['16']],
+      ],
       types: ['bow'],
       generation_type: '0',
       affinities: ['bonded'],

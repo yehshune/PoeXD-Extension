@@ -8,7 +8,12 @@ import {
   type LocaleStatsShard,
   type ModsTiersArtifact,
 } from '@/utils/affix-lexicon';
-import { getTradeNegatedLines, isTradeValueNegated, negateRange } from '@/utils/trade-value-sign';
+import {
+  getTradeNegatedLines,
+  isTradeValueNegated,
+  negateRange,
+  resolveLineValues,
+} from '@/utils/trade-value-sign';
 import { getTierMinMaxList } from '@/components/sidebar/utils';
 import { parseTierValues } from '@/entrypoints/content/logic/tier-domain-service';
 
@@ -49,6 +54,38 @@ describe('getTradeNegatedLines', () => {
 
   it('行數與 ids 對不上時不翻號', () => {
     expect(getTradeNegatedLines('{0:n}% reduced A', ['{0:d}% increased A', undefined])).toEqual([]);
+  });
+});
+
+describe('resolveLineValues', () => {
+  const template = 'Adds {0:d} to {1:d} Fire Damage|||||{2:d}% Converted';
+
+  it('「附加 # 至 #」的行換成平均範圍並保留原本兩段，T 階選單讀到相同數值', () => {
+    const resolved = resolveLineValues(template, {
+      params: [[5, 7], [11, 13], 25],
+      values: [['5', '13'], ['25']],
+    });
+    expect(resolved).toEqual({
+      values: [['8', '10'], ['25']],
+      lineRolls: [
+        [
+          ['5', '7'],
+          ['11', '13'],
+        ],
+        undefined,
+      ],
+    });
+    expect(parseTierValues({ ids: ['a', 'b'], ...resolved }, 'a')).toMatchObject({
+      valMin: '8',
+      valMax: '10',
+    });
+  });
+
+  it('單行詞綴、沒有成對數值或數值對不上時不改動', () => {
+    const flat = { params: [1, 4], values: [['1'], ['4']] };
+    expect(resolveLineValues('Adds {0:d} to {1:d} Damage', flat)).toEqual({ values: flat.values });
+    const mismatch = { params: [5, 9, 25], values: [['1', '2'], ['25']] };
+    expect(resolveLineValues(template, mismatch)).toEqual({ values: mismatch.values });
   });
 });
 

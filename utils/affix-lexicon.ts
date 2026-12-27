@@ -1,6 +1,6 @@
 import { shallowRef, type Ref } from 'vue';
 import type { ModTier } from '@/components/sidebar/types';
-import { resolveTradeNegation } from '@/utils/trade-value-sign';
+import { resolveLineValues, resolveTradeNegation } from '@/utils/trade-value-sign';
 import {
   SUPPORTED_AFFIX_LOCALES,
   type AffixDisplayLocalePreference,
@@ -532,7 +532,7 @@ function hydrateCompactTier(
     displayKey: renderedDisplayKey,
     displayTemplate: renderedDisplayTemplate,
     level: String(cTier.level),
-    values: cTier.values,
+    ...resolveLineValues(enRawTemplate, cTier),
     types,
     ...(families.length > 0 ? { families } : {}),
     ...(tags.length > 0 ? { tags } : {}),

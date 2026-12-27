@@ -8,7 +8,10 @@ export interface ModTier {
   displayKey?: string;
   displayTemplate?: string;
   level: string;
+  /** 單行詞綴一個 `#` 一格；複合詞綴一行一格（沒有數值的行為空陣列），「附加 # 至 #」為平均範圍 */
   values: string[][];
+  /** 複合詞綴中「附加 # 至 #」的行原本的兩段範圍，供顯示 */
+  lineRolls?: readonly (string[][] | undefined)[];
   types: string[];
   /** 互斥群組（`ModFamily.Id`），同一物品上前後綴有交集時無法共存 */
   families?: string[];
