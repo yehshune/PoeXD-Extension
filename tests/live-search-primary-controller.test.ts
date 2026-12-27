@@ -353,13 +353,13 @@ describe('LiveSearchPrimaryController Tests', () => {
       const controller: LiveSearchPrimaryController = twRuntime;
       await controller.addFromUrl('https://pathofexile.tw/trade/search/Standard/twSearch12');
       expect(createdSockets[createdSockets.length - 1]?.url).toBe(
-        'wss://pathofexile.tw/api/trade/live/standard/twSearch12',
+        'wss://pathofexile.tw/api/trade/live/Standard/twSearch12',
       );
 
       // Default origin when omitted (no window.location dependency)
       await runtime.addFromUrl('https://www.pathofexile.com/trade/search/Standard/defaultOrig1');
       expect(createdSockets[createdSockets.length - 1]?.url).toBe(
-        'wss://www.pathofexile.com/api/trade/live/standard/defaultOrig1',
+        'wss://www.pathofexile.com/api/trade/live/Standard/defaultOrig1',
       );
 
       // Fresh runtime with no active subscriptions falls back to injected getCurrentPageLeague

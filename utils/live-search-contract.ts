@@ -1,6 +1,10 @@
 import type { PoeVersion } from './trade-context';
 import type { MessageValue } from './localized-message';
-import { parseTradeSearchUrl, stripLiveSuffix } from './trade-search-identity';
+import {
+  getTradeSearchLeagueLabel,
+  parseTradeSearchUrl,
+  stripLiveSuffix,
+} from './trade-search-identity';
 
 /**
  * PoeXD 內部頁面角色契約 (與官方 TradePageMode 'search' | 'live' 分離)
@@ -147,7 +151,8 @@ export function createLiveSearchSubscriptionFromUrl(
   return {
     id,
     gameVersion: parsed.gameVersion,
-    league: parsed.league,
+    // 會送到官方（WebSocket 網址與結果容器），要保留網址裡的大小寫；比對時各處自行忽略大小寫
+    league: getTradeSearchLeagueLabel(cleanUrl) ?? parsed.league,
     searchId: parsed.searchId,
     url: cleanUrl,
     name: options?.name,

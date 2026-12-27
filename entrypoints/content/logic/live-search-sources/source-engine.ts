@@ -3,6 +3,7 @@ import { resolveBookmarkUrl } from '@/utils/bookmark-target';
 import { t } from '@/utils/i18n';
 import type { PoeVersion } from '@/utils/trade-context';
 import {
+  alignTradeLeagueCase,
   getTradeSearchCanonicalKey,
   getTradeSearchLeagueLabel,
   isLegacyTradeSearchUrl,
@@ -628,7 +629,10 @@ export function createLiveSearchSourceController(
         if (isLeagueTransitionStale(opGeneration, opLeague)) {
           return { success: false, error: t('liveSearch.error.leagueSwitchedCancelled') };
         }
-        const outcome = await liveController.addFromUrl(custom.url, { name: custom.name });
+        const outcome = await liveController.addFromUrl(
+          alignTradeLeagueCase(custom.url, opLeague),
+          { name: custom.name },
+        );
         if (isLeagueTransitionStale(opGeneration, opLeague)) {
           if (outcome.success) rollbackStaleSubscription(custom.canonicalKey);
           return { success: false, error: t('liveSearch.error.leagueSwitchedCancelled') };
@@ -729,10 +733,13 @@ export function createLiveSearchSourceController(
       if (isLeagueTransitionStale(opGeneration, opLeague)) {
         return { success: false, error: t('liveSearch.error.leagueSwitchedCancelled') };
       }
-      const outcome = await liveController.addFromUrl(bookmark.url, {
-        name: bookmark.name,
-        sourceBookmarkId: bookmark.id,
-      });
+      const outcome = await liveController.addFromUrl(
+        alignTradeLeagueCase(bookmark.url, opLeague),
+        {
+          name: bookmark.name,
+          sourceBookmarkId: bookmark.id,
+        },
+      );
       if (isLeagueTransitionStale(opGeneration, opLeague)) {
         if (outcome.success) rollbackStaleSubscription(searchKey);
         return { success: false, error: t('liveSearch.error.leagueSwitchedCancelled') };
@@ -747,13 +754,7 @@ export function createLiveSearchSourceController(
           sourceBookmarkId: bookmark.id,
         });
         if (resumeStore) {
-          await persistResumeIdentities([
-            {
-              gameVersion: parsed.gameVersion,
-              league: parsed.league,
-              searchId: parsed.searchId,
-            },
-          ]);
+          await persistResumeIdentities([parsed]);
         }
       }
       return outcome;
@@ -929,11 +930,7 @@ export function createLiveSearchSourceController(
     if (eligibleCandidates.length > 0) {
       const activeIdentities = currentLiveSubscriptions
         .filter((sub) => sub.status !== 'closed')
-        .map((sub) => ({
-          gameVersion: sub.gameVersion,
-          league: sub.league,
-          searchId: sub.searchId,
-        }));
+        .map(({ gameVersion, league, searchId }) => ({ gameVersion, league, searchId }));
       await connectionDedup.resolveMany([
         ...eligibleCandidates.map((candidate) => candidate.parsed),
         ...activeIdentities,

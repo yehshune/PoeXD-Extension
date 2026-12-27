@@ -108,4 +108,49 @@ describe('主控台的聯盟大小寫', () => {
     expect(preferences.read().liveSearchSelectedLeague).toBe('Conquerors of Wraeclast');
     sources.dispose();
   });
+
+  it.each([
+    ['書籤', true],
+    ['暫時搜尋', false],
+  ])('啟用小寫網址的%s時，以主控台的官方大小寫建立連線', async (_label, isBookmark) => {
+    const url = `${BASE}/conquerors%20of%20wraeclast/H4sIlower`;
+    const controller = createController();
+    const bookmark = {
+      id: 'b1',
+      searchRecordId: 'sr_b1',
+      gameVersion: 'poe2' as const,
+      order: 0,
+      name: 'Amulet',
+      url,
+      groupId: 'g1',
+      // 固定聯盟的書籤不會隨目前聯盟改寫網址
+      leaguePinned: true as const,
+    };
+    const sources = createLiveSearchSourceController(
+      {
+        readCollection: async () => ({
+          ok: true,
+          value: { groups: [], bookmarks: isBookmark ? [bookmark] : [] },
+        }),
+        subscribe: () => () => {},
+      },
+      controller,
+      {
+        origin: 'https://pathofexile2.com',
+        initialLeague: 'Conquerors of Wraeclast',
+        fetchLeagues: async () => OFFICIAL_LEAGUES,
+      },
+    );
+
+    const outcome = isBookmark
+      ? await sources.enable('b1')
+      : await sources.enqueueIncomingConnections!([{ url, name: 'New' }]);
+
+    expect(outcome.success).toBe(true);
+    expect(controller.addFromUrl).toHaveBeenCalledExactlyOnceWith(
+      `${BASE}/Conquerors%20of%20Wraeclast/H4sIlower`,
+      expect.anything(),
+    );
+    sources.dispose();
+  });
 });

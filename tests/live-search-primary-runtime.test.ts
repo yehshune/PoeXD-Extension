@@ -208,7 +208,7 @@ describe('LiveSearch Primary Runtime & Subscription Pipeline', () => {
 
       expect(sub).toBeDefined();
       expect(sub!.gameVersion).toBe('poe1');
-      expect(sub!.league).toBe('settlers');
+      expect(sub!.league).toBe('Settlers');
       expect(sub!.searchId).toBe('abc1234');
       expect(sub!.url).toBe('https://www.pathofexile.com/trade/search/Settlers/abc1234');
       expect(sub!.name).toBe('Settlers Boots');
@@ -225,7 +225,7 @@ describe('LiveSearch Primary Runtime & Subscription Pipeline', () => {
 
       expect(sub).toBeDefined();
       expect(sub!.gameVersion).toBe('poe2');
-      expect(sub!.league).toBe('standard');
+      expect(sub!.league).toBe('Standard');
       expect(sub!.searchId).toBe('xyz987');
       expect(sub!.url).toBe('https://www.pathofexile.com/trade2/search/poe2/Standard/xyz987');
       expect(sub!.sourceBookmarkId).toBeUndefined();
@@ -237,7 +237,7 @@ describe('LiveSearch Primary Runtime & Subscription Pipeline', () => {
 
       expect(sub).toBeDefined();
       expect(sub!.gameVersion).toBe('poe1');
-      expect(sub!.league).toBe('settlers');
+      expect(sub!.league).toBe('Settlers');
       expect(sub!.searchId).toBe('live123');
       // canonical url 應為移除 /live 後的乾淨網址
       expect(sub!.url).toBe('https://www.pathofexile.com/trade/search/Settlers/live123');
