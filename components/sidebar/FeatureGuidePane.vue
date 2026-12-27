@@ -75,9 +75,12 @@ async function setEnabled({ switchId }: FeatureGuide, value: boolean) {
 // 只用頁內功能的狀態；匯率等資料狀態在系統設定的功能狀態
 const statuses = usePageFeatureStatus({ rates: 'empty', active: () => active });
 const statusById = computed(() => new Map(statuses.value.map((entry) => [entry.id, entry])));
-const statusOf = ({ switchId, pausedWith }: FeatureGuide) => {
+const statusOf = (guide: FeatureGuide) => {
+  const { switchId, pausedWith } = guide;
   const feature = pageFeatureForSwitch(switchId);
   if (feature) return statusById.value.get(feature);
+  // 自己的開關關閉時就是「已關閉」，不受依附的功能影響
+  if (!isEnabled(guide)) return undefined;
   const host = pausedWith && statusById.value.get(pausedWith);
   return host?.status === 'paused' ? host : undefined;
 };

@@ -314,6 +314,14 @@ describe('FeatureGuidePane', () => {
     expect(inItem(id, '[data-guide-action="point"]')).toBeNull();
   });
 
+  it('自己的開關關閉時顯示已關閉，不因依附的功能暫停而標示暫停', async () => {
+    await mountPane(undefined, { enableAutoHideOfficialHeader: false });
+    pageFeatureHealth.setMissing([{ feature: 'two-column', detail: '.gone' }]);
+    await open('auto-hide-header');
+    expect(inItem('auto-hide-header', '[data-guide-status="off"]')).not.toBeNull();
+    expect(inItem('auto-hide-header', '[data-guide-status="paused"]')).toBeNull();
+  });
+
   it('釘選物品暫停時仍可打開分頁，但不能在頁面上指出；關閉後兩者都沒有', async () => {
     await mountPane();
     pageFeatureHealth.setMissing([{ feature: 'result-pin', detail: '.pin' }]);
