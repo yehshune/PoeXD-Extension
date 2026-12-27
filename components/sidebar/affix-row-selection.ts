@@ -48,12 +48,12 @@ const allStatIds = (mod: ModGroup): string[] => [
 
 /** 一列（或其中一階）要寫入的官方條件；沒有官方 ID 的子行略過 */
 export function resolveStatParts(mod: ModGroup, tier?: ModTier): StatPart[] {
-  const bounds = tier ? getTierFilterBounds(mod.key, tier).atLeast : undefined;
+  const bounds = tier ? getTierFilterBounds(mod, tier) : undefined;
   const ids = tier?.ids ?? mod.ids;
   const statIds =
     ids && ids.length > 1 ? ids : [(tier && getFirstOfficialId(tier)) || getFirstOfficialId(mod)];
   return statIds.flatMap((statId, index) =>
-    statId ? [{ statId, min: bounds?.mins?.[index], max: bounds?.maxs?.[index] }] : [],
+    statId ? [{ statId, min: bounds?.[index]?.min, max: bounds?.[index]?.max }] : [],
   );
 }
 

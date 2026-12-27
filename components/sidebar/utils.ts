@@ -1,30 +1,68 @@
 import type { ModGroup, ModTier } from './types';
+import {
+  getAtLeastBound,
+  getLadderBound,
+  type TierBound,
+  type TierBoundValues,
+} from '@/utils/tier-bound';
 import { negateBounds } from '@/utils/trade-value-sign';
 
 // 靜態數據與輔助計算函數
 
 /**
- * 依詞綴模板拆出各行的上下限。tradeNegated 時回傳市集的帶號數值（取負並交換上下限），
- * 「至少此階」因此落在最大值。
+ * 依詞綴模板拆出各行的上下限。tradeNegated 的行回傳市集的帶號數值（取負並交換上下限）；
+ * 複合詞綴各行正負號可能不同，可傳入逐行的陣列。
  */
 export const getTierMinMaxList = (
   key: string,
   values: string[][],
-  tradeNegated = false,
+  tradeNegated: boolean | readonly boolean[] = false,
 ): { mins: string[]; maxs: string[] } => {
-  const bounds = getUnsignedTierMinMaxList(key, values);
-  if (!tradeNegated) return bounds;
-  const signed = bounds.mins.map((min, i) => negateBounds(min, bounds.maxs[i] ?? ''));
-  return { mins: signed.map((b) => b.min), maxs: signed.map((b) => b.max) };
+  const { mins, maxs } = getUnsignedTierMinMaxList(key, values);
+  const lines = mins.map((min, i) => {
+    const isNegated = typeof tradeNegated === 'boolean' ? tradeNegated : tradeNegated[i];
+    return isNegated ? negateBounds(min, maxs[i]) : { min, max: maxs[i] };
+  });
+  return { mins: lines.map((line) => line.min), maxs: lines.map((line) => line.max) };
 };
 
-/** 選取階級時「至少此階」與「上限」各自要填的欄位 */
-export const getTierFilterBounds = (key: string, tier: ModTier) => {
-  const { mins, maxs } = getTierMinMaxList(key, tier.values, tier.tradeNegated);
-  return tier.tradeNegated
-    ? { atLeast: { mins: undefined, maxs }, capField: 'mins' as const, cap: mins }
-    : { atLeast: { mins, maxs: undefined }, capField: 'maxs' as const, cap: maxs };
+/** 一階在市集上各行的上下限；單一數值只有一側時兩側補成相同 */
+const getTradeLines = (key: string, tier: ModTier): TierBoundValues[] => {
+  const { mins, maxs } = getTierMinMaxList(
+    key,
+    tier.values,
+    tier.tradeNegated || tier.tradeNegatedLines,
+  );
+  return mins.map((min, i) => ({ min: min || maxs[i], max: maxs[i] || min }));
 };
+
+/** 各行「至少此階」的走向；tiers 為完整階級表，由低階到高階 */
+export const getModLadderBounds = (
+  key: string,
+  tiers: readonly ModTier[],
+): (TierBound | undefined)[] => {
+  const ladder = [...tiers].reverse().map((tier) => ({
+    level: parseTierLevel(tier.level) ?? NaN,
+    lines: getTradeLines(key, tier),
+  }));
+  return key
+    .split('|||||')
+    .map((_, line) =>
+      getLadderBound(
+        ladder.map(({ level, lines }) => ({ level, ...(lines[line] ?? { min: '', max: '' }) })),
+      ),
+    );
+};
+
+/** 選取階級時各行「至少此階」要寫入的官方欄位 */
+export const getTierFilterBounds = (
+  mod: Pick<ModGroup, 'key' | 'ladderBounds'>,
+  tier: ModTier,
+): { min?: string; max?: string }[] =>
+  getTradeLines(mod.key, tier).map((values, line) => {
+    const bound = getAtLeastBound(values, mod.ladderBounds?.[line]);
+    return { [bound]: values[bound] };
+  });
 
 /**
  * 詞綴名的顯示用寫法：數值已另外列出時，省略句首的數值佔位（`+# 最大生命` → `最大生命`）。
@@ -42,6 +80,7 @@ export const omitLeadingValuePlaceholder = (text: string): string =>
 
 /**
  * 把一個階級的數值整理成逐行文字（行數與 `|||||` 拆開的詞綴名一致），供詞綴列直接比較。
+ * 複合詞綴的名稱是遊戲原文（「減少 #%」），數值因此維持遊戲顯示的正數，不看 tradeNegatedLines。
  * 沒有數值的行回傳空字串；同一行有兩個數值（如「附加 # 至 #」）以 ` / ` 分隔。
  */
 export const formatTierValueLines = (

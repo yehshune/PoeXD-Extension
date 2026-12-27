@@ -9,14 +9,13 @@ import { Check } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import {
-  getTierAtLeastBound,
   getTierLadderBound,
   getTierParts,
   getTierValues,
   parseTierTagParts,
-  type TierBound,
   type TierDropdownItemSpec,
 } from '@/utils/tier-slot-registry';
+import { getAtLeastBound, type TierBound } from '@/utils/tier-bound';
 
 type TierScrollRow =
   | {
@@ -59,7 +58,7 @@ const rows = computed<readonly TierScrollRow[]>(() => {
       const { tier, level } = tag ? parseTierTagParts(tag) : { tier: item.label, level: '' };
       const { min, max } = getTierValues(item);
       const hasValues = Boolean(min || max);
-      const bound = getTierAtLeastBound({ min, max }, ladderBound);
+      const bound = getAtLeastBound({ min, max }, ladderBound);
       let title = t('tierDropdown.tierSelectTitle');
       if (hasValues) {
         title =

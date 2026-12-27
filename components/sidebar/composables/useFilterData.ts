@@ -27,6 +27,7 @@ import { getOfficialStatLabel } from '@/utils/trade-label-resolver';
 import { getKnownStatsRef } from '@/utils/known-stats-store';
 import { orderDisplayModTags } from '@/utils/mod-tag-catalog';
 import type { ModGroup, ModTier } from '../types';
+import { getModLadderBounds } from '../utils';
 
 /** 一個詞綴群組不含顯示標籤的結構；firstTier 留給標籤解析用 */
 type ModGroupStructure = Omit<ModGroup, 'displayTemplate'> & { firstTier: ModTier };
@@ -84,6 +85,7 @@ function buildModGroupStructures(
           .map((tier) => `Lv.${tier.level}: ${tier.displayKey ? `${tier.displayKey} ` : ''}`)
           .join('\n'),
         tiers: sortedTiers,
+        ladderBounds: getModLadderBounds(modKey, sortedTiers),
         generation_type: group.generationType,
         affinities: [group.affinity],
         ...(families ? { families } : {}),

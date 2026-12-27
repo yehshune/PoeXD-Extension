@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   filterModGroupsByItemLevel,
+  getModLadderBounds,
+  getTierFilterBounds,
   getTierMinMaxList,
   isTierLockedByItemLevelMax,
 } from '@/components/sidebar/utils';
-import type { ModGroup } from '@/components/sidebar/types';
+import type { ModGroup, ModTier } from '@/components/sidebar/types';
 
 describe('tier ranges', () => {
   it('extracts single and averaged double-value ranges', () => {
@@ -28,6 +30,63 @@ describe('tier ranges', () => {
       mins: ['5', ''],
       maxs: ['', ''],
     });
+  });
+});
+
+describe('「至少此階」寫入官方的欄位', () => {
+  const tier = (level: string, values: string[][], extra: Partial<ModTier> = {}): ModTier => ({
+    affinities: ['normal'],
+    generation_type: '1',
+    key: '',
+    level,
+    values,
+    types: ['flask'],
+    ...extra,
+  });
+  const flaskKey = '#% reduced amount recovered|||||#% increased recovery rate';
+  const flaskNegated = { tradeNegatedLines: [true, false] };
+  // 由低階到高階，與選擇器的階級順序相同
+  const flaskTiers = [
+    tier('3', [['52', '55'], ['135']], flaskNegated),
+    tier('22', [['48', '51'], ['135']], flaskNegated),
+    tier('41', [['44', '47'], ['135']], flaskNegated),
+  ];
+
+  it('複合詞綴只翻反向的那一行，附帶減益填最小值', () => {
+    const mod = { key: flaskKey, ladderBounds: getModLadderBounds(flaskKey, flaskTiers) };
+    expect(mod.ladderBounds).toEqual(['min', undefined]);
+    expect(getTierFilterBounds(mod, flaskTiers[2])).toEqual([{ min: '-47' }, { min: '135' }]);
+  });
+
+  it('物品等級篩掉部分階級後，沿用完整階級表的方向', () => {
+    const mod: ModGroup = {
+      id: 'flask',
+      key: flaskKey,
+      details: '',
+      generation_type: '1',
+      affinities: ['normal'],
+      tiers: flaskTiers,
+      ladderBounds: getModLadderBounds(flaskKey, flaskTiers),
+    };
+    const [filtered] = filterModGroupsByItemLevel([mod], 10);
+    expect(filtered.tiers).toHaveLength(1);
+    expect(getTierFilterBounds(filtered, filtered.tiers[0])[0]).toEqual({ min: '-55' });
+  });
+
+  it('越低越好的正值填最大值；負值增益填最大值；一般詞綴填最小值', () => {
+    const boundsOf = (key: string, tiers: ModTier[]) =>
+      getTierFilterBounds({ key, ladderBounds: getModLadderBounds(key, tiers) }, tiers.at(-1)!);
+    expect(
+      boundsOf('#% cost multiplier', [
+        tier('24', [['96']]),
+        tier('36', [['94']]),
+        tier('48', [['92']]),
+      ]),
+    ).toEqual([{ max: '92' }]);
+    expect(boundsOf('#% requirements', [tier('1', [['18']], { tradeNegated: true })])).toEqual([
+      { max: '-18' },
+    ]);
+    expect(boundsOf('# to life', [tier('1', [['10', '19']])])).toEqual([{ min: '10' }]);
   });
 });
 

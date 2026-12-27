@@ -9,12 +9,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   activeTierSlots,
-  getTierAtLeastBound,
   getTierLadderBound,
   getTierValues,
   type TierSlotDescriptor,
   type TierDropdownItemSpec,
 } from '@/utils/tier-slot-registry';
+import { getAtLeastBound } from '@/utils/tier-bound';
 import TierScrollItems, { type TierPickIntent } from './TierScrollItems.vue';
 
 /** 槽位目前套用在官方欄位的數值，以及對應到的階級（兩個 id 代表一段範圍，第一個是 Shift 延伸的起點） */
@@ -243,7 +243,7 @@ function pickTier(slot: TierSlotDescriptor, item: TierDropdownItemSpec, intent: 
 
   const values = getTierValues(item);
   const mode =
-    intent === 'exact' ? 'both' : getTierAtLeastBound(values, getTierLadderBound(slot.items));
+    intent === 'exact' ? 'both' : getAtLeastBound(values, getTierLadderBound(slot.items));
   const min = mode === 'max' ? '' : values.min;
   const max = mode === 'min' ? '' : values.max;
   openStateMap[slot.key] = intent === 'extend';

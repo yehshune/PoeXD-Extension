@@ -1,4 +1,5 @@
 // 詞綴與前端狀態共享型別宣告
+import type { TierBound } from '@/utils/tier-bound';
 
 export interface ModTier {
   affinities: string[];
@@ -31,6 +32,8 @@ export interface ModGroup {
   displayTemplate?: string;
   details: string;
   tiers: ModTier[];
+  /** 各行「至少此階」要填的欄位，由未經物品等級篩選的完整階級表算出；看不出走向的行為 undefined */
+  ladderBounds?: readonly (TierBound | undefined)[];
   generation_type: string;
   affinities: string[];
   /** 互斥群組（`ModFamily.Id`），由該組各階級彙整 */

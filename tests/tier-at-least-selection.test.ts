@@ -4,14 +4,14 @@ import { createApp, h, nextTick, type App } from 'vue';
 import TierDropdownHost from '@/components/injected/TierDropdownHost.vue';
 import {
   clearTierSlots,
-  getTierAtLeastBound,
   getTierLadderBound,
   syncTierSlots,
   type TierDropdownItemSpec,
 } from '@/utils/tier-slot-registry';
+import { getAtLeastBound } from '@/utils/tier-bound';
 import { flushPromises } from './helpers/vue-test';
 
-describe('getTierAtLeastBound', () => {
+describe('getAtLeastBound', () => {
   it.each([
     ['一般詞綴', { min: '100', max: '109' }, 'min'],
     ['單一正值', { min: '1', max: '1' }, 'min'],
@@ -21,7 +21,7 @@ describe('getTierAtLeastBound', () => {
     ['跨越 0', { min: '-5', max: '5' }, 'min'],
     ['無數值', { min: '', max: '' }, 'min'],
   ] as const)('%s', (_name, values, expected) => {
-    expect(getTierAtLeastBound(values)).toBe(expected);
+    expect(getAtLeastBound(values)).toBe(expected);
   });
 });
 
