@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope, shallowRef } from 'vue';
 import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
@@ -423,7 +424,7 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
 
     expect(workspace.modFilters.value.size).toBe(0);
     expect(workspace.target.value?.kind).toBe('unique');
-    expect(workspace.highlightedItemId.value).toBe(hidden.itemId);
+    expect(workspace.saleJump.value?.itemId).toBe(hidden.itemId);
   });
 });
 
@@ -484,7 +485,7 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
     workspace.toggleDay('2026-12-08');
     workspace.jumpToSale(workspace.kpis.value.highest!.record.itemId);
     expect(workspace.selectedDay.value).toBeNull();
-    expect(workspace.highlightedItemId.value).toBe(workspace.kpis.value.highest!.record.itemId);
+    expect(workspace.saleJump.value?.itemId).toBe(workspace.kpis.value.highest!.record.itemId);
   });
 });
 
@@ -514,5 +515,44 @@ describe('SalesAnalyticsWorkspace display translation', () => {
       key: 'explicit:stat_2482852589',
       text: '增加 5% 最大能量護盾',
     });
+  });
+});
+
+describe('SalesAnalyticsWorkspace display language', () => {
+  it('retranslates open records and keeps the opened item and its filters', async () => {
+    const locale = shallowRef('en');
+    const fake = createFakeSalesHost(
+      [
+        sale({
+          item: watchersEye(['Damage Penetrates 10% Cold Resistance while affected by Hatred']),
+        }),
+        sale({
+          item: watchersEye(['Damage Penetrates 15% Cold Resistance while affected by Hatred']),
+        }),
+      ],
+      { now: NOW },
+    );
+    const scope = effectScope();
+    const workspace = scope.run(() =>
+      createSalesAnalyticsWorkspace(fake.host, {
+        dayKey: utcDayKey,
+        analyzer: createSaleModAnalyzer(readPublicJson),
+        displayLocale: () => locale.value,
+      }),
+    )!;
+    await workspace.start();
+    workspace.selectTarget(workspace.ranking.value[0]!.key);
+    const mod = workspace.itemDetail.value.mods.find(({ max }) => max === 15)!;
+    workspace.setModFilter(mod.key, { min: 12 });
+    expect(workspace.detailRows.value).toHaveLength(1);
+    const original = workspace.detailRows.value[0]!.name;
+    expect(original).toContain("Watcher's Eye");
+
+    locale.value = 'zh-TW';
+    await vi.waitFor(() => expect(workspace.detailRows.value[0]?.name).not.toBe(original), 5000);
+    expect(workspace.target.value?.name).not.toContain("Watcher's Eye");
+    expect(workspace.modFilters.value.get(mod.key)).toEqual({ min: 12 });
+    expect(workspace.detailRows.value).toHaveLength(1);
+    scope.stop();
   });
 });

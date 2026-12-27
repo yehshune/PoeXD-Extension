@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, shallowRef, type App } from 'vue';
 import SalesTable, { type SalesTableRow } from '@/components/market-analytics/SalesTable.vue';
+import type { SaleJump } from '@/components/market-analytics/sales-workspace/workspace';
 import SaleItemCard from '@/components/market-analytics/SaleItemCard.vue';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import { UNTRANSLATED_SALE_TEXT } from '@/utils/market-analytics/sale-text-localizer';
@@ -33,7 +34,7 @@ const row = (itemId: string, typeLine: string): SalesTableRow => ({
 
 let app: App | undefined;
 const open = vi.fn();
-const highlighted = shallowRef<string | null>(null);
+const jump = shallowRef<SaleJump | null>(null);
 beforeEach(() => resetI18nStateForTests('en'));
 afterEach(() => {
   vi.useRealTimers();
@@ -41,7 +42,7 @@ afterEach(() => {
   app = undefined;
   document.body.innerHTML = '';
   open.mockReset();
-  highlighted.value = null;
+  jump.value = null;
 });
 
 async function mountTable() {
@@ -54,7 +55,7 @@ async function mountTable() {
         query: '',
         currency: null,
         currencies: ['divine'],
-        highlighted: highlighted.value,
+        jump: jump.value,
         dayFilter: null,
         localizer: UNTRANSLATED_SALE_TEXT,
         showValue: true,
@@ -154,7 +155,7 @@ describe('Sales table item card', () => {
   it('pins the card of a sale jumped to, keeps it while hovering others, and unpins with Escape', async () => {
     vi.useFakeTimers();
     await mountTable();
-    highlighted.value = 'a';
+    jump.value = { itemId: 'a' };
     await vi.advanceTimersByTimeAsync(0);
     await nextTick();
     expect(popover()?.dataset.pinned).toBe('true');
@@ -181,7 +182,7 @@ describe('Sales table item card', () => {
           query: '',
           currency: null,
           currencies: ['divine'],
-          highlighted: null,
+          jump: null,
           dayFilter: null,
           localizer: UNTRANSLATED_SALE_TEXT,
           showValue: false,

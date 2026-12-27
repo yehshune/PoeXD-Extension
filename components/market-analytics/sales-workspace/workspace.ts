@@ -1,4 +1,4 @@
-import { computed, shallowReadonly, shallowRef } from 'vue';
+import { computed, shallowReadonly, shallowRef, watch } from 'vue';
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { MarketAnalyticsFocus } from '@/utils/market-analytics/page-focus';
@@ -68,12 +68,17 @@ export interface DateRange {
   readonly to?: number;
 }
 
+/** 跳到某筆售出；每次跳轉都是新物件，連續跳到同一筆時表格也會再捲過去 */
+export interface SaleJump {
+  readonly itemId: string;
+}
+
 export interface SalesWorkspaceOptions {
   /** 日期分組（預設本地時區）；測試以 UTC 固定 */
   readonly dayKey?: DayKeyFn;
   /** 詞綴分析與物品文字翻譯；省略時不讀遊戲資料（數字換成 # 的句型、不翻譯） */
   readonly analyzer?: SaleModAnalyzer;
-  /** 目前的顯示語言（預設擴充的顯示語言設定） */
+  /** 目前的顯示語言（預設擴充的顯示語言設定）；讀取響應式來源時，變更後會重新翻譯 */
   readonly displayLocale?: () => string;
 }
 
@@ -122,7 +127,7 @@ export function createSalesAnalyticsWorkspace(
   const chosenFocusMod = shallowRef<string | null>(null);
   const query = shallowRef('');
   const currency = shallowRef<string | null>(null);
-  const highlightedItemId = shallowRef<string | null>(null);
+  const saleJump = shallowRef<SaleJump | null>(null);
 
   const modsOf = (record: SaleRecord) => analysis.value.analyze(record);
 
@@ -319,7 +324,7 @@ export function createSalesAnalyticsWorkspace(
     selectedDay.value = null;
     targetKey.value = null;
     clearDetailState();
-    highlightedItemId.value = null;
+    saleJump.value = null;
   };
 
   let loadSeq = 0;
@@ -370,6 +375,13 @@ export function createSalesAnalyticsWorkspace(
       if (seq === loadSeq) isLoading.value = false;
     }
   };
+
+  // 物品名稱與詞綴的譯文在載入時準備，換顯示語言要重新準備；選取與篩選保持不變
+  watch(displayLocale, () => {
+    loadRecords().catch((error: unknown) => {
+      console.warn('[MarketAnalytics] 切換顯示語言後重新讀取失敗，物品名稱維持原本的語言:', error);
+    });
+  });
 
   const selectPartition = async (next: SalePartition | null) => {
     partition.value = next;
@@ -549,7 +561,7 @@ export function createSalesAnalyticsWorkspace(
     query,
     currency,
     currencies,
-    highlightedItemId,
+    saleJump: shallowReadonly(saleJump),
     kpis,
     trend,
     ranking,
@@ -671,7 +683,7 @@ export function createSalesAnalyticsWorkspace(
           storedModFilters.value = new Map();
         }
       }
-      highlightedItemId.value = itemId;
+      saleJump.value = { itemId };
     },
 
     exportCsv() {

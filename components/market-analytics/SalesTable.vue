@@ -14,6 +14,7 @@ import { t } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
 import type { ValuedSale } from './sales-workspace/sales-projections';
+import type { SaleJump } from './sales-workspace/workspace';
 import CurrencyAmount from './CurrencyAmount.vue';
 import { useSaleCurrency } from './currency-context';
 import SaleItemPopover from './SaleItemPopover.vue';
@@ -32,7 +33,8 @@ const props = defineProps<{
   query: string;
   currency: string | null;
   currencies: readonly string[];
-  highlighted: string | null;
+  /** 最近一次跳到的售出 */
+  jump: SaleJump | null;
   dayFilter: string | null;
   localizer: SaleTextLocalizer;
   /** 顯示換算欄 */
@@ -67,9 +69,10 @@ const card = useSaleItemCard({
 
 // 跳到某筆售出：確保它在可見範圍內、捲到畫面中央並固定它的物品卡
 watch(
-  () => props.highlighted,
-  async (itemId) => {
-    if (!itemId) return;
+  () => props.jump,
+  async (jump) => {
+    if (!jump) return;
+    const { itemId } = jump;
     const index = props.rows.findIndex((row) => row.record.itemId === itemId);
     if (index < 0) return;
     visibleCount.value = Math.max(visibleCount.value, index + 1);
@@ -210,7 +213,7 @@ const onCurrency = (value: unknown) => {
       v-for="row in visibleRows"
       :key="row.record.itemId"
       :data-ma-sale="row.record.itemId"
-      :data-active="highlighted === row.record.itemId ? 'true' : undefined"
+      :data-active="jump?.itemId === row.record.itemId ? 'true' : undefined"
       tabindex="0"
       role="button"
       class="ma-row group grid cursor-pointer items-center gap-3 px-5 py-2.5 outline-none"
