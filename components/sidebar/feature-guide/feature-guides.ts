@@ -72,7 +72,10 @@ export interface FeatureGuide {
   readonly switchId: FeatureSwitchId;
   /** 設定頁除了開關還有其他選項時，才顯示「更多設定」 */
   readonly hasMoreSettings?: true;
-  /** 開關不同、但依附在這項頁內功能上：它暫停時一起標示暫停，其他狀態不顯示 */
+  /**
+   * 開關不同、但依附在這項頁內功能上：它暫停時一起標示暫停，其他狀態不顯示。
+   * 開關本身有對應的頁內功能時以那一項為準，不看這裡。
+   */
   readonly pausedWith?: PageFeatureId;
   readonly pointTarget?: PageGuideTargetId;
   readonly opens?: FeatureGuideDestination;
@@ -458,13 +461,13 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
 export const featureGuideLabelKey = ({ labelKey, switchId }: FeatureGuide): I18nKey =>
   labelKey ?? getFeatureSwitch(switchId).labelKey;
 
-const GUIDES_BY_SETTING_ROW: ReadonlyMap<string, FeatureGuide> = new Map(
+const GUIDES_BY_SWITCH: ReadonlyMap<string, FeatureGuide> = new Map(
   FEATURE_GUIDES.map((guide) => [guide.switchId, guide]),
 );
 
 /** 設定列對應的功能說明；沒有就是只在設定頁說明的選項 */
 export function featureGuideForSetting(rowId: string): FeatureGuide | undefined {
-  return GUIDES_BY_SETTING_ROW.get(rowId);
+  return GUIDES_BY_SWITCH.get(rowId);
 }
 
 /** 由側邊欄提供：切到功能說明並展開指定項目 */
