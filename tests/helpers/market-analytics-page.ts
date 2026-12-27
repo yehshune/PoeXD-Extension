@@ -1,6 +1,8 @@
 import { createApp, h, shallowRef } from 'vue';
-import type { PageToast } from '@/components/market-analytics/sales-workspace/chrome-host';
-import type { SalesAnalyticsHost } from '@/components/market-analytics/sales-workspace/host';
+import type {
+  PageToast,
+  SalesAnalyticsHost,
+} from '@/components/market-analytics/sales-workspace/host';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import MarketAnalyticsApp from '@/entrypoints/market-analytics/App.vue';
 import type { createFakeSalesHost } from './fake-sales-host';

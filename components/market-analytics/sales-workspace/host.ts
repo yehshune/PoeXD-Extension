@@ -2,6 +2,13 @@ import type { callMarketAnalytics } from '@/utils/market-analytics/client';
 
 export type SalesToastTone = 'default' | 'success' | 'error';
 
+/** 顯示在頁面右下的提示 */
+export interface PageToast {
+  readonly id: number;
+  readonly message: string;
+  readonly tone: SalesToastTone;
+}
+
 /** 市集統計頁呼叫 Background 帳本的唯一途徑 */
 export interface SaleLedgerClient {
   /** 指令、參數與回傳型別都來自 MarketAnalyticsCommandMap；失敗時拋出 MarketAnalyticsCommandError */

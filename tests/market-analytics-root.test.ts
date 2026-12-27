@@ -20,7 +20,15 @@ vi.mock('@/utils/preferences', async (importOriginal) => {
 });
 
 vi.mock('@/entrypoints/market-analytics/App.vue', () => ({
-  default: defineComponent({ render: () => h('div', { 'data-ma-app': '' }) }),
+  default: defineComponent({
+    props: ['host', 'toasts'],
+    setup: (props) => () =>
+      h('button', {
+        'data-ma-app': '',
+        'data-toasts': props.toasts.length,
+        onClick: () => props.host.toast('hi'),
+      }),
+  }),
 }));
 
 const { default: Root } = await import('@/entrypoints/market-analytics/Root.vue');
@@ -65,5 +73,11 @@ describe('Market Analytics page root', () => {
     app.mount(container);
 
     await vi.waitFor(() => expect(container.querySelector('[data-ma-app]')).not.toBeNull());
+
+    // 頁面拿到的提示清單就是 host 顯示提示的那一份
+    const page = container.querySelector<HTMLElement>('[data-ma-app]')!;
+    expect(page.dataset.toasts).toBe('0');
+    page.click();
+    await vi.waitFor(() => expect(page.dataset.toasts).toBe('1'));
   });
 });

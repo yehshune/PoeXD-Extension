@@ -24,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const scope of scopes.splice(0)) scope.stop();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 /** 真的 Workspace 與帳本管理，接上記憶體帳本；`stored` 直接讀帳本，不經過畫面狀態 */
@@ -167,6 +168,7 @@ describe('Backing up and restoring', () => {
 
     await page.management.importBackup(backupFile(content));
 
+    expect(page.shown()).toEqual(await page.stored());
     expect(await page.store.listAllRecords()).toEqual(before);
     expect(page.effects.toasts).toEqual([
       { message: t('marketAnalytics.settings.backupInvalid'), tone: 'error' },
@@ -195,6 +197,41 @@ describe('Failed ledger commands', () => {
     expect(await page.stored()).toEqual(before);
     expect(page.shown()).toEqual(before);
     expect(page.effects.toasts).toEqual([errorToast(), errorToast(), errorToast()]);
+  });
+
+  it('shows an error and keeps the ledger when merging, importing, exporting or syncing fails', async () => {
+    const page = await open([
+      sale({ account: 'Main#1', daysAgo: 1 }),
+      sale({ account: UNIDENTIFIED_ACCOUNT, daysAgo: 2 }),
+    ]);
+    const before = await page.stored();
+    for (const type of ['mergeUnidentified', 'importBackup', 'exportBackup', 'syncNow'] as const)
+      page.replace(type, failed);
+
+    await page.management.mergeInto('Main#1');
+    await page.management.importBackup(new File(['{}'], 'backup.json'));
+    await page.management.exportBackup();
+    await page.management.syncNow();
+
+    expect(await page.stored()).toEqual(before);
+    expect(page.shown()).toEqual(before);
+    expect(page.effects.downloads).toEqual([]);
+    expect(page.management.isSyncing.value).toBe(false);
+    expect(page.effects.toasts).toEqual(Array(4).fill(errorToast()));
+  });
+
+  it('answers with fixed codes like Background, never the original error', async () => {
+    const page = await open(threeAccounts());
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(page.store, 'deletePartition').mockRejectedValue(new Error('disk details'));
+
+    await page.management.deletePartition({ ...KEEPERS, account: 'Alt#2' });
+    expect(page.effects.toasts).toEqual([errorToast()]);
+    expect(logged).toHaveBeenCalledOnce();
+
+    await expect(page.host.ledger.call('deleteLeague', { ...KEEPERS, league: '' })).rejects.toThrow(
+      new MarketAnalyticsCommandError('invalid-command'),
+    );
   });
 
   it('keeps the previous polling settings when saving fails', async () => {

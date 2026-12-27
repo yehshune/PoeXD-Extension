@@ -67,8 +67,10 @@ export function createFakeSalesHost(
       return await executeMarketAnalyticsCommand(coordinator, store, command, {
         now: () => clock.now,
       });
-    } catch (cause) {
-      throw new MarketAnalyticsCommandError('command-failed', { cause });
+    } catch (error) {
+      // 和 Background 一樣：細節只留在 console，頁面只收到固定代碼
+      console.error('[fake ledger] Command failed:', command.type, error);
+      throw new MarketAnalyticsCommandError('command-failed');
     }
   };
   const call = async (type: MarketAnalyticsCommandName, request?: unknown) => {

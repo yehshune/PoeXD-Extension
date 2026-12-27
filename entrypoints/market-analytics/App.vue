@@ -14,8 +14,10 @@ import SalesTable from '@/components/market-analytics/SalesTable.vue';
 import SalesTrendChart from '@/components/market-analytics/SalesTrendChart.vue';
 import SyncQuotaStatus from '@/components/market-analytics/SyncQuotaStatus.vue';
 import { describeSyncQuota } from '@/components/market-analytics/sync-quota';
-import type { PageToast } from '@/components/market-analytics/sales-workspace/chrome-host';
-import type { SalesAnalyticsHost } from '@/components/market-analytics/sales-workspace/host';
+import type {
+  PageToast,
+  SalesAnalyticsHost,
+} from '@/components/market-analytics/sales-workspace/host';
 import { createSaleModAnalyzer } from '@/components/market-analytics/sales-workspace/sale-mod-analyzer';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';

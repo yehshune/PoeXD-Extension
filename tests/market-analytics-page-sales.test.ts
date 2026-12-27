@@ -38,7 +38,8 @@ describe('售出紀錄頁面', () => {
   async function mountPage(extra: readonly SaleRecord[] = []) {
     records = [recent(1, 'Amethyst Ring', 1), recent(9, 'Ruby Ring', 2), ...extra];
     ({ app } = mountMarketAnalyticsPage(createFakeSalesHost(records)));
-    await vi.waitFor(() => expect(q('[data-ma-kpi="highest"]')).not.toBeNull());
+    // 開頁會讀 `public/` 的真實遊戲資料，全套測試同時跑時可能超過預設的 1 秒
+    await vi.waitFor(() => expect(q('[data-ma-kpi="highest"]')).not.toBeNull(), { timeout: 4000 });
   }
 
   afterEach(() => {

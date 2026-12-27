@@ -2,13 +2,7 @@ import { shallowRef } from 'vue';
 import { downloadTextFile } from '@/utils/download-file';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
-import type { SalesAnalyticsHost, SalesToastTone } from './host';
-
-export interface PageToast {
-  readonly id: number;
-  readonly message: string;
-  readonly tone: SalesToastTone;
-}
+import type { PageToast, SalesAnalyticsHost } from './host';
 
 const TOAST_DURATION_MS = 3500;
 
