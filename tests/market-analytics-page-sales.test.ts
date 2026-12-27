@@ -146,4 +146,34 @@ describe('售出紀錄頁面', () => {
     await isOpen(false);
     await scrolledTo(640);
   });
+
+  it('經過完全沒有成交的日期後，關閉詳細檢視仍回到原位置', async () => {
+    await mountPage();
+    // 沒有成交時頁面很短，瀏覽器會把捲動位置壓回頂端
+    vi.stubGlobal(
+      'scrollTo',
+      vi.fn(({ top }: { top: number }) =>
+        vi.stubGlobal('scrollY', q('[data-ma-empty-range]') ? 0 : top),
+      ),
+    );
+    vi.stubGlobal('scrollY', 640);
+    q('[data-ma-target]')!.click();
+    await vi.waitFor(() => expect(q('[data-ma-detail]')).not.toBeNull());
+
+    [...document.querySelectorAll<HTMLElement>('[data-ma-filter-bar] button')]
+      .find((button) => button.textContent?.trim() === t('marketAnalytics.range.custom'))!
+      .click();
+    await vi.waitFor(() => expect(q('[data-ma-custom-range]')).not.toBeNull());
+    const from = document.querySelector<HTMLInputElement>('[data-ma-custom-range] input')!;
+    from.value = '2099-01-01';
+    from.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(q('[data-ma-show-all]')).not.toBeNull());
+    await vi.waitFor(() => expect(window.scrollY).toBe(0));
+
+    q('[data-ma-show-all]')!.click();
+    await vi.waitFor(() => expect(q('[data-ma-detail]')).not.toBeNull());
+    q('[data-ma-detail-close]')!.click();
+    await vi.waitFor(() => expect(q('[data-ma-table]')).not.toBeNull());
+    await vi.waitFor(() => expect(window.scrollY).toBe(640));
+  });
 });

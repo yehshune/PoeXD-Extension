@@ -17,6 +17,7 @@ import { describeSyncQuota } from '@/components/market-analytics/sync-quota';
 import { createChromeSalesHost } from '@/components/market-analytics/sales-workspace/chrome-host';
 import { createSaleModAnalyzer } from '@/components/market-analytics/sales-workspace/sale-mod-analyzer';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
+import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import { parseFocusHash } from '@/utils/market-analytics/page-focus';
 import { useLedgerManagement } from '@/components/market-analytics/useLedgerManagement';
 import { accountLabel, formatSyncQuota } from '@/components/market-analytics/format';
@@ -33,7 +34,7 @@ const { view: periodView } = workspace.period;
 const { view: overviewView } = workspace.overview;
 const { view: detailView } = workspace.detail;
 const { view: tableView } = workspace.table;
-const ledger = useLedgerManagement(workspace.ledger, host);
+const ledgerManagement = useLedgerManagement(workspace.ledger, host);
 
 const loadError = shallowRef<string | null>(null);
 const settingsOpen = shallowRef(false);
@@ -82,15 +83,22 @@ const onGranularity = (value: unknown) => {
   if (value === 'day' || value === 'week') workspace.period.setGranularity(value);
 };
 
-// 依實際顯示的物品捲動：進入詳細檢視時捲到頂端（總覽的關鍵數字與營收圖會收起來），返回時回到原本看到的位置
+// 依實際顯示的物品捲動：進入詳細檢視時捲到頂端（總覽的關鍵數字與營收圖會收起來），返回時回到原本看到的位置。
+// 位置只在使用者打開物品時記住：換日期造成的退回與重新打開可能經過很短的頁面，那時的位置不是使用者看的地方
 let overviewScroll = 0;
+const openTarget = (key: string) => {
+  overviewScroll = window.scrollY;
+  workspace.detail.open(key);
+};
+const openSale = (record: SaleRecord) => {
+  overviewScroll = window.scrollY;
+  workspace.detail.openSale(record);
+};
 watch(
   () => detailView.value?.target.key ?? null,
-  async (next, previous) => {
-    if (next === previous) return;
-    if (previous === null) overviewScroll = window.scrollY;
+  async (key) => {
     await nextTick();
-    window.scrollTo({ top: next === null ? overviewScroll : 0 });
+    window.scrollTo({ top: key === null ? overviewScroll : 0 });
   },
 );
 
@@ -99,7 +107,7 @@ const now = shallowRef(Date.now());
 const clock = setInterval(() => {
   now.value = Date.now();
 }, 30_000);
-const quota = computed(() => describeSyncQuota(ledger.status.value, now.value));
+const quota = computed(() => describeSyncQuota(ledgerManagement.status.value, now.value));
 // 短時間上限常常只擋幾十秒：在解除的那一刻就重算，不用等下一個 30 秒
 let release: ReturnType<typeof setTimeout> | undefined;
 watch(
@@ -148,7 +156,7 @@ const takeFocusFromHash = () => {
 };
 const onHashChange = () => {
   if (!takeFocusFromHash() || loadError.value) return;
-  ledger.refreshAll().catch((error: unknown) => {
+  ledgerManagement.refreshAll().catch((error: unknown) => {
     console.warn('[MarketAnalytics] 依分頁切換版本與聯盟後重新讀取失敗:', error);
   });
 };
@@ -162,7 +170,7 @@ onMounted(async () => {
   window.addEventListener('hashchange', onHashChange);
   takeFocusFromHash();
   try {
-    await ledger.refreshAll();
+    await ledgerManagement.refreshAll();
   } catch (error) {
     loadError.value = error instanceof Error ? error.message : String(error);
   }
@@ -207,24 +215,26 @@ onMounted(async () => {
 
           <div class="ml-auto flex min-w-0 items-center gap-3">
             <SyncQuotaStatus
-              v-if="ledger.status.value"
-              :last-sync-at="ledger.status.value.lastSyncAt"
+              v-if="ledgerManagement.status.value"
+              :last-sync-at="ledgerManagement.status.value.lastSyncAt"
               :quota="quota"
             />
             <Button
               size="sm"
-              :disabled="!ledgerView.canSync || ledger.isSyncing.value || !quota.manualAllowed"
+              :disabled="
+                !ledgerView.canSync || ledgerManagement.isSyncing.value || !quota.manualAllowed
+              "
               :title="syncButtonTitle"
               data-ma-sync-now
-              @click="ledger.syncNow()"
+              @click="ledgerManagement.syncNow()"
             >
               <RefreshCw
                 class="size-3.5"
-                :class="ledger.isSyncing.value ? 'animate-spin' : ''"
+                :class="ledgerManagement.isSyncing.value ? 'animate-spin' : ''"
                 aria-hidden="true"
               />
               {{
-                ledger.isSyncing.value
+                ledgerManagement.isSyncing.value
                   ? t('marketAnalytics.sync.syncing')
                   : t('marketAnalytics.sync.now')
               }}
@@ -245,7 +255,7 @@ onMounted(async () => {
 
       <SalesFilterBar :ledger="workspace.ledger" :period="workspace.period" />
 
-      <LedgerSettingsDrawer v-model:open="settingsOpen" :ledger="ledger" />
+      <LedgerSettingsDrawer v-model:open="settingsOpen" :ledger="ledgerManagement" />
 
       <div v-if="loadError" class="border-b border-destructive/40 bg-destructive/10">
         <p class="m-0 mx-auto max-w-[1440px] px-6 py-3 text-destructive">
@@ -254,27 +264,29 @@ onMounted(async () => {
       </div>
 
       <div
-        v-if="ledger.unidentified.value"
+        v-if="ledgerManagement.unidentified.value"
         data-ma-unidentified
         class="border-b border-[var(--pxd-o-edge)] bg-[var(--pxd-o-selected)]"
       >
         <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-3 px-6 py-2.5">
           <span class="text-[length:var(--pxd-font-secondary)] text-foreground">
             {{
-              t('marketAnalytics.unidentified.notice', { count: ledger.unidentified.value.count })
+              t('marketAnalytics.unidentified.notice', {
+                count: ledgerManagement.unidentified.value.count,
+              })
             }}
           </span>
           <Button
-            v-for="account in ledger.mergeTargets.value"
+            v-for="account in ledgerManagement.mergeTargets.value"
             :key="account"
             variant="outline"
             size="sm"
-            @click="ledger.mergeInto(account)"
+            @click="ledgerManagement.mergeInto(account)"
           >
             {{ t('marketAnalytics.unidentified.mergeInto', { account: accountLabel(account) }) }}
           </Button>
           <span
-            v-if="ledger.mergeTargets.value.length === 0"
+            v-if="ledgerManagement.mergeTargets.value.length === 0"
             class="text-[length:var(--pxd-font-caption)] text-muted-foreground"
           >
             {{ t('marketAnalytics.unidentified.noTarget') }}
@@ -408,7 +420,7 @@ onMounted(async () => {
                   :show-kinds="overviewView.hasMixedKinds"
                   :show-value="workspace.canConvert.value"
                   @update:kind="workspace.overview.showKind"
-                  @select="workspace.detail.open"
+                  @select="openTarget"
                 />
               </aside>
             </div>
@@ -425,7 +437,7 @@ onMounted(async () => {
               :show-account="ledgerView.showsAllAccounts"
               @update:query="workspace.table.search"
               @update:currency="workspace.table.filterCurrency"
-              @open="workspace.detail.openSale"
+              @open="openSale"
               @clear-day="workspace.period.clearDay"
               @export-csv="workspace.exportCsv"
             />

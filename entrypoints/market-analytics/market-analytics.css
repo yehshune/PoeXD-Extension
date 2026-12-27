@@ -59,8 +59,7 @@
   background-color: var(--pxd-o-cell);
 }
 
-.ma-row[data-active='true'],
-.ma-row[aria-pressed='true'] {
+.ma-row[data-active='true'] {
   background-color: var(--pxd-o-selected);
   box-shadow: inset 2px 0 0 var(--pxd-o-mark);
 }

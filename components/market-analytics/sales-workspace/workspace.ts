@@ -86,9 +86,9 @@ const PRESET_DAYS: Readonly<Record<Exclude<DateRangePreset, 'all'>, number>> = {
 };
 
 /**
- * 市集統計「售出紀錄」模組的單一深層模組：選擇帳本分區、估值模式、日期範圍，投影出 KPI、
- * 趨勢、營收排行與售出表格；選了某件傳奇或底材時再投影出這件物品的詳細檢視（行情、溢價、詞綴影響、
- * 數值篩選）。帳本與瀏覽器動作經過 `SalesAnalyticsHost`，遊戲資料經過 `SaleModAnalyzer`。
+ * 市集統計「售出紀錄」模組的單一深層模組：依選擇的帳本與日期投影出關鍵數字、趨勢、營收排行與售出表格，
+ * 選了某件傳奇或底材時再投影出它的詳細檢視。每組是唯讀的 `view` 加上動作，「改 A 要清掉 B」的規則都在這裡。
+ * 帳本與瀏覽器動作經過 `SalesAnalyticsHost`，遊戲資料經過 `SaleModAnalyzer`。
  */
 export function createSalesAnalyticsWorkspace(
   host: SalesAnalyticsHost,
@@ -102,6 +102,7 @@ export function createSalesAnalyticsWorkspace(
       host,
       analyzer: options.analyzer ?? FALLBACK_SALE_MOD_ANALYZER,
       displayLocale: options.displayLocale ?? getActiveDisplayLocale,
+      // 只在選分區時呼叫，那時下面的日期與選取狀態都已建立
       onSelect: (lastSoldAt) => {
         resetSelections();
         // 預設範圍內沒有任何成交時改看全部，避免一打開就是空的（例如已結束的聯盟）
@@ -112,8 +113,7 @@ export function createSalesAnalyticsWorkspace(
     });
   const localizer = computed(() => analysis.value.localizer);
 
-  /** 'custom'：使用者自選起訖日期 */
-  const rangePreset = shallowRef<DateRangePreset | 'custom'>('30d');
+  const rangePreset = shallowRef<PeriodView['preset']>('30d');
   const range = shallowRef<DateRange>({});
   /** 使用者選的粒度；沒選時依資料跨度自動決定 */
   const chosenGranularity = shallowRef<TrendGranularity | null>(null);
