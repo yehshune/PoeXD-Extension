@@ -24,9 +24,9 @@ import {
 
 const emit = defineEmits<{ back: [] }>();
 
-const { bulkSellers: finder, sellers: sellerGroup } = useResultBoardWorkspace();
-const { view: bulkSellers } = finder;
-const { panelView: sellerStripView } = sellerGroup;
+const { bulkSellers, sellers: sellerGroup } = useResultBoardWorkspace();
+const { view: bulkView } = bulkSellers;
+const { panelView } = sellerGroup;
 
 const STOP_MESSAGES = {
   stopped: 'resultBoard.bulkSellers.stopped',
@@ -42,7 +42,7 @@ const PROGRESS_MESSAGES = {
 
 /** 查詢中的進度，或沒有查完、查不到的原因；正常查完時不必多說 */
 const status = computed(() => {
-  const { phase, done, total, waiting, stop, sellers } = bulkSellers.value;
+  const { phase, done, total, waiting, stop, sellers } = bulkView.value;
   if (phase !== 'idle' && phase !== 'done') {
     const progress = t(PROGRESS_MESSAGES[phase], { done, total });
     return waiting ? t('resultBoard.bulkSellers.waiting', { progress }) : progress;
@@ -66,7 +66,7 @@ function sellerHint({
 
 /** 標價不是主要通貨時補上換算值，看得出排名是怎麼比的 */
 function convertedHint({ quote }: BulkSellersView['sellers'][number]): string {
-  const primary = sellerStripView.value?.rates?.primary;
+  const primary = panelView.value?.rates?.primary;
   if (!primary || quote.total === undefined || quote.mixed) return '';
   return quote.prices[0]?.currency === primary
     ? ''
@@ -79,7 +79,7 @@ function stockMessage({ atLeast }: { atLeast?: boolean }, enough: boolean): I18n
 }
 
 const chips = computed(() => {
-  const { sellers, quantity } = bulkSellers.value;
+  const { sellers, quantity } = bulkView.value;
   return sellers.map((seller) => {
     const { prices, complete, mixed } = seller.quote;
     const enough = seller.count >= quantity;
@@ -93,7 +93,7 @@ const chips = computed(() => {
       total:
         prices.length > 0 && (complete || !enough)
           ? // 同一種通貨直接相加，跨通貨才換算
-            sumPrices(prices, mixed ? sellerStripView.value?.rates : undefined)
+            sumPrices(prices, mixed ? panelView.value?.rates : undefined)
           : undefined,
       mixed,
     };
@@ -102,13 +102,13 @@ const chips = computed(() => {
 
 /** 已載入到清單裡的選中賣家；還在載入時沒有倉庫可列 */
 const selectedSummary = computed(() => {
-  const view = sellerStripView.value;
+  const view = panelView.value;
   return view?.sellers.find(({ account }) => account === view.selectedSellerAccount);
 });
 
-const quantityDraft = shallowRef<string | number>(bulkSellers.value.quantity);
+const quantityDraft = shallowRef<string | number>(bulkView.value.quantity);
 watch(
-  () => bulkSellers.value.quantity,
+  () => bulkView.value.quantity,
   (quantity) => {
     quantityDraft.value = quantity;
   },
@@ -118,16 +118,16 @@ async function commitQuantity(event: Event): Promise<void> {
   // 輸入框的 v-model 晚一拍才更新，直接讀目前的值
   const { value } = event.target as HTMLInputElement;
   quantityDraft.value = value;
-  const applied = finder.setQuantity(value);
+  const applied = bulkSellers.setQuantity(value);
   await nextTick();
   // 超出範圍的輸入不會套用，改回目前的件數
-  quantityDraft.value = bulkSellers.value.quantity;
+  quantityDraft.value = bulkView.value.quantity;
   await applied;
 }
 </script>
 
 <template>
-  <div v-if="sellerStripView" class="flex min-h-0 flex-1 flex-col" data-board-bulk-sellers>
+  <div v-if="panelView" class="flex min-h-0 flex-1 flex-col" data-board-bulk-sellers>
     <div
       class="flex flex-col gap-[var(--pxd-space-xs)] border-0 border-b border-solid border-border/70 p-[var(--pxd-space-sm)]"
     >
@@ -157,34 +157,34 @@ async function commitQuantity(event: Event): Promise<void> {
             class="w-[6ch] px-0 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             :min="MIN_BUY_QUANTITY"
             :max="MAX_BUY_QUANTITY"
-            :disabled="bulkSellers.showDisabled"
+            :disabled="bulkView.showDisabled"
             data-board-bulk-quantity
             @change="commitQuantity($event)"
           />
           {{ t('resultBoard.bulkSellers.items') }}
         </label>
         <Button
-          v-if="!bulkSellers.running"
+          v-if="!bulkView.running"
           variant="ghost"
           size="icon-sm"
           class="shrink-0"
-          :disabled="bulkSellers.showDisabled"
+          :disabled="bulkView.showDisabled"
           :title="t('resultBoard.bulkSellers.again')"
           :aria-label="t('resultBoard.bulkSellers.again')"
           data-board-bulk-again
-          @click="finder.run()"
+          @click="bulkSellers.run()"
         >
           <RotateCcw />
         </Button>
       </div>
       <Button
-        v-if="bulkSellers.running"
+        v-if="bulkView.running"
         variant="secondary"
         size="sm"
         class="h-auto min-h-[var(--control-height-sm)] whitespace-normal tabular-nums"
         :title="t('resultBoard.load.stop')"
         data-board-bulk-stop
-        @click="finder.stop()"
+        @click="bulkSellers.stop()"
       >
         <Loader2 class="animate-spin" />
         {{ status }}
@@ -201,14 +201,14 @@ async function commitQuantity(event: Event): Promise<void> {
       </p>
       <div class="flex items-center gap-[var(--pxd-space-xs)] empty:hidden">
         <Button
-          v-if="!bulkSellers.running && bulkSellers.nextCount > 0"
+          v-if="!bulkView.running && bulkView.nextCount > 0"
           variant="outline"
           size="sm"
           class="flex-1"
-          :disabled="bulkSellers.showDisabled"
-          :title="t('resultBoard.bulkSellers.moreHint', { count: bulkSellers.nextCount })"
+          :disabled="bulkView.showDisabled"
+          :title="t('resultBoard.bulkSellers.moreHint', { count: bulkView.nextCount })"
           data-board-bulk-more
-          @click="finder.more()"
+          @click="bulkSellers.more()"
         >
           {{ t('resultBoard.bulkSellers.more') }}
         </Button>
@@ -227,9 +227,9 @@ async function commitQuantity(event: Event): Promise<void> {
           ]"
           :title="seller.hint"
           :aria-pressed="seller.selected"
-          :disabled="bulkSellers.showDisabled"
+          :disabled="bulkView.showDisabled"
           :data-board-bulk-seller="seller.account"
-          @click="finder.show(seller.account)"
+          @click="bulkSellers.show(seller.account)"
         >
           <Loader2
             v-if="seller.loading"
@@ -246,16 +246,16 @@ async function commitQuantity(event: Event): Promise<void> {
             <template v-if="seller.mixed">≈</template>
             <BoardTotalAmount
               :total="seller.total"
-              :currencies="sellerStripView.currencies"
-              :rates="sellerStripView.rates"
-              :conversion-currency="sellerStripView.conversionCurrency"
+              :currencies="panelView.currencies"
+              :rates="panelView.rates"
+              :conversion-currency="panelView.conversionCurrency"
             />
           </span>
         </button>
         <OfficialSellerDetail
           v-if="seller.selected && !seller.loading && selectedSummary"
           :seller="selectedSummary"
-          :view="sellerStripView"
+          :view="panelView"
         />
       </li>
     </ul>

@@ -1,10 +1,11 @@
 /**
- * Result Board Workspace：每個 Trade 頁面一份，位於 `ResultBoardRuntime` 之上，
+ * Result Board Workspace：「結果篩選」啟用時由頁內功能清單建立，每頁最多一份，位於 `ResultBoardRuntime` 之上，
  * 供官方結果頁的二次篩選與賣家面板使用。只訂閱一次 runtime 的狀態流，只跑一份投影；
  * 沒有面板或篩選需要時投影、匯率與字典完全短路。
  *
  * 對外依用途分組：`secondary`（二次篩選）、`sellers`（賣家）、`loading`（載入）、
  * `bulkSellers`（找大量賣家）、`items`（物品動作）；每組是唯讀檢視加上動作，不公開篩選狀態本身。
+ * 開關篩選彈窗（`openPanel`、`showPanel`、`closePanel`）與恢復官方結果（`restoreAll`）跨越各組，放在最外層。
  */
 import { computed, effectScope, shallowRef, watch } from 'vue';
 import { isSellerFinderRunning } from '@/entrypoints/content/logic/result-board-seller-finder';

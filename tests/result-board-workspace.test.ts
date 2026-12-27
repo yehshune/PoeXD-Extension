@@ -369,14 +369,18 @@ describe('Result Board Workspace', () => {
 
   it('dispose 後取消所有訂閱，不再回應狀態變化', async () => {
     const { host, ws } = setup();
-    ws.secondary.setInstantOnly(true);
-    await flushPromises();
-
-    ws.dispose();
-    const updates = host.state.quickFilterButtons.length;
     host.ingest(sampleEntries());
     await flushPromises();
+    host.board.filters.setInstantOnly(true);
+    await flushPromises();
+    const updates = () => [host.state.quickFilterButtons.length, host.state.officialSyncs.length];
+    const [buttons, syncs] = updates();
+    expect(nonNullSyncs(host)).not.toEqual([]);
 
-    expect(host.state.quickFilterButtons).toHaveLength(updates);
+    ws.dispose();
+    host.board.filters.setSellerThreshold(3);
+    await flushPromises();
+
+    expect(updates()).toEqual([buttons, syncs]);
   });
 });

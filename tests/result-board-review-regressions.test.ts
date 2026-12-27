@@ -1,12 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
-import {
-  RESULT_BOARD_QUICK_FILTER_HOST_TAG,
-  RESULT_BOARD_SELLER_STRIP_HOST_TAG,
-  type ResultBoardQuickFilterHost,
-} from '@/entrypoints/content/logic/result-board-quick-filter-host';
+import { type ResultBoardQuickFilterHost } from '@/entrypoints/content/logic/result-board-quick-filter-host';
 import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
 import { dispatchPoeEvent, serializePoeFetchResponse } from '@/utils/event-contracts';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
@@ -14,7 +9,12 @@ import { serializeSearchResultSummary } from '@/utils/result-board/board-events'
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
-import { mountResultBoardPanels } from './helpers/result-board-panels';
+import {
+  flush,
+  getOverlayShadow,
+  getSellerStripShadow,
+  mountResultBoardPanels,
+} from './helpers/result-board-panels';
 
 const { runtimeHolder } = vi.hoisted(() => ({
   runtimeHolder: { current: undefined as ResultBoardRuntime | undefined },
@@ -70,25 +70,6 @@ function deliverResults(cache: TradeResultCache, items: RawResultOptions[], sear
   });
   dispatchPoeEvent('poexd-fetch-response', detail);
   cache.ingestFetchResponse(detail);
-}
-
-const flush = async () => {
-  for (let i = 0; i < 4; i += 1) {
-    await nextTick();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-};
-
-function getOverlayShadow(): ShadowRoot {
-  const host = document.querySelector(RESULT_BOARD_QUICK_FILTER_HOST_TAG);
-  if (!host?.shadowRoot) throw new Error('Quick filter overlay shadow host not mounted');
-  return host.shadowRoot;
-}
-
-function getSellerStripShadow(): ShadowRoot {
-  const host = document.querySelector(RESULT_BOARD_SELLER_STRIP_HOST_TAG);
-  if (!host?.shadowRoot) throw new Error('Seller strip shadow host not mounted');
-  return host.shadowRoot;
 }
 
 describe('Result Board code-review regressions', () => {

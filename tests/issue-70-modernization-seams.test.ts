@@ -155,7 +155,7 @@ describe('Issue #70 modernization seams', () => {
     expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('Result Board Workspace short-circuits projection until a surface needs it', () => {
+  it('Result Board Workspace short-circuits projection until a surface needs it', async () => {
     vi.mocked(projectBoardView).mockClear();
     const host = createFakeResultBoardWorkspaceHost();
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
@@ -173,6 +173,16 @@ describe('Issue #70 modernization seams', () => {
     host.ingest([rawResult({ id: 'a1' }), rawResult({ id: 'a2' })]);
     expect(workspace.secondary.view.value).toBeNull();
     expect(projectBoardView).toHaveBeenCalledTimes(1);
+
+    host.board.filters.setOfficialFilterMode('direct');
+    host.board.filters.setSellerThreshold(2);
+    expect(workspace.sellers.panelView.value).not.toBeNull();
+    host.board.filters.resetAllFilters();
+    expect(workspace.sellers.panelView.value).toBeNull();
+    vi.mocked(projectBoardView).mockClear();
+    host.ingest([rawResult({ id: 'a1' }), rawResult({ id: 'a2' }), rawResult({ id: 'a3' })]);
+    await nextTick();
+    expect(projectBoardView).not.toHaveBeenCalled();
     workspace.dispose();
   });
 });

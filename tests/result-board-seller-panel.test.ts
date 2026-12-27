@@ -113,6 +113,7 @@ describe('seller panel', () => {
     await mount({ mode: 'side' });
     expect(q('[data-board-strip-collapse]')).toBeNull();
     app!.unmount();
+    workspace!.dispose();
     await mount({ mode: 'cover' });
     await click('[data-board-strip-collapse]');
     expect(q('[data-board-strip-sellers]')).toBeNull();

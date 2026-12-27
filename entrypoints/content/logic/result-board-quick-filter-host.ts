@@ -1,5 +1,5 @@
 /**
- * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）與內嵌賣家帶的薄宿主：
+ * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）與賣家面板的薄宿主：
  * 只負責面板錨點與定位、開啟時的頁面監聽、雙獨立 Shadow DOM 掛載（`page-overlay.ts`）。
  * 篩選、投影、官方過濾同步與賣家動作都來自本頁共用的 Result Board Workspace，
  * 不需要開啟側邊欄。
@@ -57,7 +57,6 @@ export interface ResultBoardQuickFilterHost {
 export interface MountResultBoardQuickFilterHostInput {
   ctx?: unknown;
   runtime: ResultBoardRuntime;
-  doc?: Document;
   /** 由呼叫端建立與釋放；宿主先釋放，Workspace 才能結束 */
   workspace: ResultBoardWorkspace;
   occupancy?: SidebarOccupancyReader;
@@ -67,7 +66,7 @@ export function mountResultBoardQuickFilterHost(
   input: MountResultBoardQuickFilterHostInput,
 ): ResultBoardQuickFilterHost {
   const { runtime, workspace, occupancy = sidebarOccupancy } = input;
-  const doc = input.doc ?? document;
+  const doc = document;
   const win = doc.defaultView ?? window;
   const { openPanel, sellers } = workspace;
 

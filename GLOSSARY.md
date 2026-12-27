@@ -36,16 +36,16 @@ The PoB build store, the reference-data loader and the PoB bookmark bridge are p
 _Avoid_: PoB pane logic, usePobBuild, PoB composables
 
 **Result Board Workspace**:
-The single module behind the panels the extension adds to the official results: the secondary filter, the seller threshold, the seller ranking and the bulk seller search. Each Trade page has one. It exposes grouped read-only views with their actions:
+The single module behind the panels the extension adds to the official results: the secondary filter, the seller threshold, the seller ranking and the bulk seller search. It exists only on a normal Trade page while the Result Board is turned on, at most one per page. It opens and closes the filter popovers, restores the official results, and exposes grouped read-only views with their actions:
 
-- `secondary`: the secondary filter (keyword, price range, required modifiers)
+- `secondary`: the secondary filter (keyword, price range, instant buyout only, hide sold, required modifiers)
 - `sellers`: the seller threshold, the ranking, and picking or hiding a seller
 - `loading`: loading more listed results and continuing with the next batch
 - `bulkSellers`: finding sellers who hold many of the searched item
 - `items`: picking, locating, travelling to and copying the stash search of listed items
 
 The filter state behind these groups stays private. It talks to the official page, storage and extension messaging only through an injectable `ResultBoardWorkspaceHost` (`board`, `storage`, `feedback`, `sources`, `similar`), with a Chrome adapter in production and an in-memory fake in tests. Where the panels sit on the page belongs to their host, not to the Workspace.
-_Avoid_: board sidebar, filter store, overlay context
+_Avoid_: board sidebar, filter store
 
 **Stat Group Template (User-facing: 常用詞綴群組)**:
 A user-named, durable bundle of one or more stat groups (each with its group type, count/weight value, and stat filters) that the user treats as one reusable category, for example "life + resistances + movement speed". It holds no other criteria (item, listing status, or non-stat filter fields). It is captured from the stat groups on the current official search form, after the user confirms which of them to keep, and is stored as-is (no duplicate detection). It is game-version-specific but independent of realm and league, lives only on the local device, is never part of Bookmark Transfer, and is kept as one flat, user-ordered list managed in its own Sidebar pane. It is used through the official "add stat group" entry, where choosing one overlays its stat groups onto the current search.

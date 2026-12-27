@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
 import {
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
   RESULT_BOARD_SELLER_STRIP_HOST_TAG,
@@ -15,7 +14,12 @@ import { sidebarOccupancy } from '@/utils/sidebar-occupancy';
 import { setSimilarBatchActive } from '@/utils/similar-search-ids';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
-import { mountResultBoardPanels } from './helpers/result-board-panels';
+import {
+  flush,
+  getOverlayShadow,
+  getSellerStripShadow,
+  mountResultBoardPanels,
+} from './helpers/result-board-panels';
 
 const { runtimeHolder } = vi.hoisted(() => ({
   runtimeHolder: { current: undefined as ResultBoardRuntime | undefined },
@@ -73,25 +77,6 @@ function deliverResults(cache: TradeResultCache, items: RawResultOptions[], sear
   });
   dispatchPoeEvent('poexd-fetch-response', detail);
   cache.ingestFetchResponse(detail);
-}
-
-const flush = async () => {
-  for (let i = 0; i < 4; i += 1) {
-    await nextTick();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-};
-
-function getOverlayShadow(): ShadowRoot {
-  const host = document.querySelector(RESULT_BOARD_QUICK_FILTER_HOST_TAG);
-  if (!host?.shadowRoot) throw new Error('Quick filter overlay shadow host not mounted');
-  return host.shadowRoot;
-}
-
-function getSellerStripShadow(): ShadowRoot {
-  const host = document.querySelector(RESULT_BOARD_SELLER_STRIP_HOST_TAG);
-  if (!host?.shadowRoot) throw new Error('Seller strip shadow host not mounted');
-  return host.shadowRoot;
 }
 
 function hiddenRowIds(): string[] {
@@ -350,6 +335,32 @@ describe('result-board-quick-filter-host', () => {
     expect(runtime.filters.getState().itemMinSellerCount).toBe(0);
     expect(runtime.filters.getState().officialFilterMode).toBe('none');
     expect(hiddenRowIds()).toEqual([]);
+  });
+
+  it('stops listening to the page once the popover is closed from its own button', async () => {
+    const pressEscape = () => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const popover = () =>
+      getOverlayShadow().querySelector('[data-board-official-secondary-popover]');
+    const open = async () => {
+      document.querySelector<HTMLButtonElement>('[data-board-official-filter-toggle]')!.click();
+      await flush();
+      expect(popover()).not.toBeNull();
+    };
+    await open();
+    expect(pressEscape()).toBe(true);
+    await flush();
+
+    await open();
+    getOverlayShadow()
+      .querySelector<HTMLButtonElement>('[data-board-official-popover-close]')!
+      .click();
+    await flush();
+    expect(popover()).toBeNull();
+    expect(pressEscape()).toBe(false);
   });
 
   it('positions against the current viewport when the window shrank while the popover was closed', async () => {

@@ -1,5 +1,5 @@
 /**
- * 官方結果數列快速篩選浮動面板與內嵌賣家帶的幾何定位與 DOM 錨定；掛載在 `page-overlay.ts`。
+ * 官方結果數列快速篩選浮動面板與賣家面板的幾何定位與 DOM 錨定；掛載在 `page-overlay.ts`。
  */
 import type { ViewportInsets } from '@/utils/sidebar-occupancy';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';

@@ -47,7 +47,7 @@ export interface OfficialCoordinatorInput {
 
 /**
  * 官方頁過濾協調：`officialFilterMode`（none／direct）唯一的狀態機、
- * 官方結果數列快速篩選面板與內嵌賣家帶的檢視，以及按鈕徽章狀態。
+ * 官方結果數列快速篩選面板與賣家面板的檢視，以及按鈕徽章狀態。
  */
 export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
   const {
@@ -68,7 +68,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
 
   const mode = computed(() => filters.value.officialFilterMode);
 
-  /** 賣家數量篩選目前是否生效（官方結果列依賣家分組隱藏、內嵌賣家帶顯示） */
+  /** 賣家數量篩選目前是否生效（官方結果列依賣家分組隱藏、賣家面板顯示） */
   const sellerFilterActive = computed(
     () =>
       filters.value.officialFilterMode !== 'none' &&
@@ -128,7 +128,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     if (active) closePanel();
   });
 
-  /** 內嵌賣家帶：賣家數量篩選生效且不在找相似合成批次中（ADR-0020）時顯示；橫條與賣家帶共用這個判斷 */
+  /** 賣家面板：賣家數量篩選生效且不在找相似合成批次中（ADR-0020）時顯示；橫條與賣家面板共用這個判斷 */
   const sellerStripVisible = computed(() => !similarBatchActive.value && sellerFilterActive.value);
 
   // 賣家面板關掉或被找相似取代後看不到結果，不再花搜尋額度
@@ -308,7 +308,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     };
   });
 
-  /** 賣家帶的載入列獨立計算：載入中進度變動時不必重建整條賣家帶 */
+  /** 賣家面板的載入列獨立計算：載入中進度變動時不必重建整個賣家面板 */
   const sellerStripLoad = computed<OfficialSellerStripLoad | null>(() => {
     if (!sellerStripVisible.value) return null;
     const state = session.value;

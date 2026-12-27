@@ -50,7 +50,7 @@ import {
 
 const { secondary, sellers, loading, bulkSellers } = useResultBoardWorkspace();
 const { panelMode, portal, restoreOfficial } = useSellerPanelFrame();
-const { panelView: sellerStripView } = sellers;
+const { panelView } = sellers;
 const { view: load } = loading;
 const { view: bulkView } = bulkSellers;
 
@@ -61,7 +61,7 @@ const isBulkOpen = shallowRef(false);
 const isLoadMenuOpen = shallowRef(false);
 
 const selectedSeller = computed(() => {
-  const view = sellerStripView.value;
+  const view = panelView.value;
   if (!view) return null;
   if (view.selectedSellerAccount) {
     return view.sellers.find((seller) => seller.account === view.selectedSellerAccount) ?? null;
@@ -70,7 +70,7 @@ const selectedSeller = computed(() => {
 });
 
 const totalQualifyingItems = computed(() => {
-  const view = sellerStripView.value;
+  const view = panelView.value;
   if (!view) return 0;
   return view.sellers.reduce((sum, seller) => sum + seller.instantBuyoutCount, 0);
 });
@@ -92,7 +92,7 @@ interface SellerChipView {
 
 /** 預先計算每張賣家晶片的衍生狀態，避免 v-for 模板反覆執行 .some()/.every() */
 const sellerChipViews = computed<readonly SellerChipView[]>(() => {
-  const view = sellerStripView.value;
+  const view = panelView.value;
   if (!view) return [];
   return view.sellers.map((seller) => {
     let visited = false;
@@ -122,9 +122,9 @@ const sellerChipViews = computed<readonly SellerChipView[]>(() => {
 /** 只剩 1 位賣家時本來就只看他，點選沒有可切換的對象 */
 const isSoleSeller = computed(() => sellerChipViews.value.length === 1);
 
-// 換新搜尋時恢復展開，避免前一次搜尋收合後新搜尋看不到賣家帶內容
+// 換新搜尋時恢復展開，避免前一次搜尋收合後新搜尋看不到賣家面板內容
 watch(
-  () => sellerStripView.value?.searchKey,
+  () => panelView.value?.searchKey,
   () => {
     isCollapsedByUser.value = false;
     isBulkOpen.value = false;
@@ -179,7 +179,7 @@ const progressRatio = computed(() =>
 
 <template>
   <section
-    v-if="sellerStripView && load"
+    v-if="panelView && load"
     class="absolute top-0 box-border flex flex-col border border-solid border-border bg-card text-[length:var(--pxd-font-caption)] text-card-foreground"
     :class="
       collapsed
@@ -199,7 +199,7 @@ const progressRatio = computed(() =>
       </span>
       <div class="flex shrink-0 items-center">
         <Button
-          v-if="sellerStripView.secondaryActive"
+          v-if="panelView.secondaryActive"
           variant="ghost"
           size="icon-sm"
           :title="t('resultBoard.syncOfficial.clearSecondary')"
@@ -210,7 +210,7 @@ const progressRatio = computed(() =>
           <FunnelX />
         </Button>
         <Button
-          v-if="sellerStripView.secondaryActive"
+          v-if="panelView.secondaryActive"
           variant="ghost"
           size="icon-sm"
           :title="t('resultBoard.syncOfficial.showAll')"
@@ -221,19 +221,17 @@ const progressRatio = computed(() =>
           <RotateCcw />
         </Button>
         <Button
-          v-if="sellerStripView.hiddenSellerCount > 0"
+          v-if="panelView.hiddenSellerCount > 0"
           variant="ghost"
           size="sm"
           class="tabular-nums"
-          :title="t('resultBoard.hidden.restore', { count: sellerStripView.hiddenSellerCount })"
-          :aria-label="
-            t('resultBoard.hidden.restore', { count: sellerStripView.hiddenSellerCount })
-          "
+          :title="t('resultBoard.hidden.restore', { count: panelView.hiddenSellerCount })"
+          :aria-label="t('resultBoard.hidden.restore', { count: panelView.hiddenSellerCount })"
           data-board-strip-show-hidden
           @click="sellers.showAll()"
         >
           <EyeOff />
-          {{ sellerStripView.hiddenSellerCount }}
+          {{ panelView.hiddenSellerCount }}
         </Button>
         <Button
           v-if="panelMode === 'cover'"
@@ -392,28 +390,22 @@ const progressRatio = computed(() =>
             <BoardTotalAmount
               class="max-w-[45%] shrink-0 justify-end"
               :total="chip.seller.total"
-              :currencies="sellerStripView.currencies"
-              :rates="sellerStripView.rates"
-              :conversion-currency="sellerStripView.conversionCurrency"
+              :currencies="panelView.currencies"
+              :rates="panelView.rates"
+              :conversion-currency="panelView.conversionCurrency"
             />
           </component>
-          <OfficialSellerDetail
-            v-if="chip.selected"
-            :seller="chip.seller"
-            :view="sellerStripView"
-          />
+          <OfficialSellerDetail v-if="chip.selected" :seller="chip.seller" :view="panelView" />
         </li>
       </ul>
       <div
         v-else
         class="flex flex-col items-start gap-[var(--pxd-space-sm)] p-[var(--pxd-space-sm)] text-muted-foreground"
       >
-        {{
-          t('resultBoard.officialFilter.sellerStripEmpty', { minCount: sellerStripView.minCount })
-        }}
+        {{ t('resultBoard.officialFilter.sellerStripEmpty', { minCount: panelView.minCount }) }}
         <!-- 門檻 > 2 時可一鍵降回 ≥ 2 -->
         <Button
-          v-if="sellerStripView.minCount > MIN_OFFICIAL_SELLER_COUNT"
+          v-if="panelView.minCount > MIN_OFFICIAL_SELLER_COUNT"
           variant="outline"
           size="sm"
           class="tabular-nums"

@@ -136,12 +136,12 @@ export function createPageFeatures(input: PageFeaturesInput): readonly PageFeatu
       install({ preferences: initial, onRelease }) {
         const runtime = getResultBoardRuntime();
         onRelease(() => runtime.cleanup());
+        runtime.setEnabled(true);
         const workspace = createResultBoardWorkspace(
           createChromeResultBoardWorkspaceHost(runtime, version),
           { version },
         );
         onRelease(workspace.dispose);
-        runtime.setEnabled(true);
         const host = mountResultBoardQuickFilterHost({ ctx, runtime, workspace });
         onRelease(host.dispose);
         const apply = (snapshot: Readonly<Preferences>) => {
