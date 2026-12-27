@@ -651,7 +651,7 @@ onUnmounted(() => {
                       v-show="visibleTab === 'tools'"
                       :active="!isCollapsed && visibleTab === 'tools'"
                       :open-request="featureGuideRequest"
-                      @open-setting="openSettingsSection($event.section, $event.rowId)"
+                      @open-setting="openSettingsSection($event.section, $event.id)"
                       @open-destination="openGuideDestination"
                       @open-feature-status="openFeatureStatus"
                     />

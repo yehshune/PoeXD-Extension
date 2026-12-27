@@ -12,11 +12,8 @@ import { isSameCurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import { createPobItemExporter } from '@/utils/pob-item-export';
 import { restoreOfficialClasses } from '@/utils/official-class-compat';
-import {
-  createFeatureGuard,
-  type FeatureRunOptions,
-  type PageFeatureId,
-} from '@/utils/page-feature-health';
+import { createFeatureGuard, type FeatureRunOptions } from '@/utils/page-feature-health';
+import type { PageFeatureId } from '@/utils/page-feature-status';
 import type { Preferences } from '@/utils/preferences';
 import { isSimilarBatchActive, subscribeSimilarBatchActive } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';

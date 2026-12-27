@@ -1,9 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  RESULT_TOGGLE_ROWS,
-  SEARCH_TOGGLE_ROWS,
-} from '@/components/sidebar/settings/settings-toggle-rows';
 import { ACTIVE_FILTERS_BAR_CLASS } from '@/entrypoints/content/logic/active-filters-bar';
 import { FILTER_SHORTCUT_HOST_TAG } from '@/entrypoints/content/logic/filter-shortcut-host';
 import { FILTER_TITLES_STYLE_ID } from '@/entrypoints/content/logic/filter-titles';
@@ -18,11 +14,7 @@ import {
 } from '@/entrypoints/content/logic/result-enhancement-styles';
 import { RESULT_SIMILAR_BUTTON_CLASS } from '@/entrypoints/content/logic/similar-search-styles';
 import { STAT_GROUP_TEMPLATE_SLOT_CLASS } from '@/entrypoints/content/logic/stat-group-template-slots';
-import {
-  createPageFeatureHealth,
-  type PageFeatureId,
-  type PageFeatureIssue,
-} from '@/utils/page-feature-health';
+import { createPageFeatureHealth, type PageFeatureIssue } from '@/utils/page-feature-health';
 import {
   PAGE_FEATURE_DEFINITIONS,
   findWorkingFeatures,
@@ -30,10 +22,10 @@ import {
   resolvePageDataStatuses,
   resolvePageFeatureStatuses,
   type PageDataStatusInput,
+  type PageFeatureId,
   type PageFeatureStatusInput,
 } from '@/utils/page-feature-status';
 import { DEFAULT_PREFERENCES } from '@/utils/preferences';
-import { SIDEBAR_MODULES } from '@/utils/sidebar-modules';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { resolveTradePageKind } from '@/utils/trade-page-kind';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
@@ -74,7 +66,7 @@ describe('頁內功能狀態', () => {
   it('使用者關掉的功能附上設定位置，即使先前正常過', () => {
     expect(statusOf('result-pin', { working: pinWorking, preferences: pinOff })).toMatchObject({
       status: 'off',
-      setting: { section: 'modules', rowId: 'sidebar-module-pinned-items' },
+      setting: { section: 'modules', id: 'sidebar-module-pinned-items' },
     });
     expect(statusOf('result-pin', { preferences: null }).status).toBe('unchecked');
   });
@@ -118,21 +110,6 @@ describe('售出擷取', () => {
 });
 
 describe('登記表', () => {
-  it('「前往設定」指到的設定列都存在，且就是控制該功能的開關', () => {
-    const rows = new Map<string, string>([
-      ...SEARCH_TOGGLE_ROWS.map((row) => [row.id, row.key] as const),
-      ...RESULT_TOGGLE_ROWS.map((row) => [row.id, row.key] as const),
-      ...SIDEBAR_MODULES.map(
-        (module) => [`sidebar-module-${module.id}`, module.preferenceKey] as const,
-      ),
-      ['enable-hotkeys', 'enableHotkeys'],
-      ['enable-two-column-layout', 'enableTwoColumnLayout'],
-    ]);
-    for (const [feature, { setting }] of Object.entries(PAGE_FEATURE_DEFINITIONS)) {
-      if (setting) expect(rows.get(setting.rowId), feature).toBe(setting.keys[0]);
-    }
-  });
-
   it.each<[PageFeatureId, string]>([
     ['filter-shortcuts', FILTER_SHORTCUT_HOST_TAG],
     ['filter-active-bar', ACTIVE_FILTERS_BAR_CLASS],

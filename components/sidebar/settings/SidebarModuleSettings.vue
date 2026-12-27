@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { sidebarModuleSwitchId } from '@/utils/feature-switches';
 import { t } from '@/utils/i18n';
 import { SIDEBAR_MODULES, type SidebarModulePreferenceKey } from '@/utils/sidebar-modules';
 import {
@@ -18,8 +19,6 @@ const emit = defineEmits<{
   toggle: [key: SidebarModulePreferenceKey, value: boolean];
   openPobSharePermission: [];
 }>();
-
-const controlId = (id: string) => `sidebar-module-${id}`;
 </script>
 
 <template>
@@ -30,7 +29,7 @@ const controlId = (id: string) => `sidebar-module-${id}`;
           :label="getSidebarModuleLabel(module.id)"
           :details="getSidebarModuleDescription(module.id)"
           :keywords="module.id === 'pob-build' ? [t('pobShare.settings.label'), 'pastebin'] : []"
-          :control-id="controlId(module.id)"
+          :control-id="sidebarModuleSwitchId(module.id)"
           class="transition-opacity"
           :class="props.values[module.preferenceKey] ? '' : 'opacity-70'"
         >
@@ -56,7 +55,7 @@ const controlId = (id: string) => `sidebar-module-${id}`;
                 {{ t('pobShare.settings.manageBtn') }}
               </Button>
               <Switch
-                :id="controlId(module.id)"
+                :id="sidebarModuleSwitchId(module.id)"
                 :model-value="props.values[module.preferenceKey]"
                 :aria-describedby="describedBy"
                 @update:model-value="emit('toggle', module.preferenceKey, Boolean($event))"

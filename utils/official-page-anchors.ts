@@ -2,8 +2,7 @@
  * 頁內功能掛載時依賴的官方頁面位置。執行期監看（`official-anchor-monitor.ts`）以此判斷官方是否改版；
  * 每個選擇器也都要列在 `e2e/official-page-contract.ts`，由 `tests/official-page-anchors.test.ts` 把關。
  */
-import type { PageFeatureId } from './page-feature-health';
-import type { Preferences } from './preferences-contract';
+import type { PageFeatureId } from './page-feature-status';
 import { PAGE_FRAME_SELECTOR } from './trade-page-dom';
 
 /** 搜尋條件表單（篩選區增強都以它為起點） */
@@ -16,6 +15,7 @@ export const SEARCH_CONTROLS_SELECTOR = '.search-panel .controls';
 export const RESULT_ROW_SELECTOR = '.results .resultset .row[data-id]';
 export const RESULT_TOTAL_ROW_SELECTOR = '.results > .row.row-total';
 
+/** 功能的開關關閉時不檢查 */
 export interface OfficialPageAnchor {
   readonly feature: PageFeatureId;
   readonly selector: string;
@@ -23,8 +23,6 @@ export interface OfficialPageAnchor {
   readonly when?: string;
   /** `when` 至少要有幾個才檢查（例如單一結果可能本來就沒標價） */
   readonly minWhenCount?: number;
-  /** 對應的偏好關閉時不檢查 */
-  readonly preference?: keyof Preferences;
 }
 
 export const OFFICIAL_PAGE_ANCHORS: readonly OfficialPageAnchor[] = [
@@ -33,13 +31,11 @@ export const OFFICIAL_PAGE_ANCHORS: readonly OfficialPageAnchor[] = [
   {
     feature: 'send-to-console',
     selector: SEARCH_CONTROLS_SELECTOR,
-    preference: 'sidebarModuleLiveSearch',
   },
   {
     feature: 'filter-affix-button',
     selector: `${STAT_FILTER_GROUP_SELECTOR} ${ADD_STAT_FILTER_SELECTOR}`,
     when: STAT_FILTER_GROUP_SELECTOR,
-    preference: 'enableAffixSelector',
   },
   {
     feature: 'result-ordering',
@@ -50,13 +46,11 @@ export const OFFICIAL_PAGE_ANCHORS: readonly OfficialPageAnchor[] = [
     feature: 'result-quick-filter',
     selector: RESULT_TOTAL_ROW_SELECTOR,
     when: RESULT_ROW_SELECTOR,
-    preference: 'sidebarModuleResultBoard',
   },
   {
     feature: 'result-price',
     selector: `${RESULT_ROW_SELECTOR} [data-field="price"]`,
     when: RESULT_ROW_SELECTOR,
     minWhenCount: 5,
-    preference: 'enablePriceComparison',
   },
 ];

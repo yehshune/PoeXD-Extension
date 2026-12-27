@@ -3,12 +3,17 @@ import { computed } from 'vue';
 import { ChevronDown, Crosshair } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { getFeatureSwitch, type FeatureSwitch } from '@/utils/feature-switches';
 import { t } from '@/utils/i18n';
-import type { FeatureSetting, FeatureStatusEntry } from '@/utils/page-feature-status';
+import type { FeatureStatusEntry } from '@/utils/page-feature-status';
 import { usePageGuide } from '../page-guide/usePageGuide';
 import FeatureGuideFigure from './FeatureGuideFigure.vue';
 import FeatureGuideStep from './FeatureGuideStep.vue';
-import type { FeatureGuide, FeatureGuideDestination } from './feature-guides';
+import {
+  featureGuideLabelKey,
+  type FeatureGuide,
+  type FeatureGuideDestination,
+} from './feature-guides';
 
 const {
   guide,
@@ -31,12 +36,12 @@ const {
 const emit = defineEmits<{
   toggleExpanded: [];
   updateEnabled: [value: boolean];
-  openSetting: [setting: FeatureSetting];
+  openSetting: [setting: FeatureSwitch];
   openDestination: [destination: FeatureGuideDestination];
   openFeatureStatus: [];
 }>();
 
-const label = computed(() => t(guide.labelKey));
+const label = computed(() => t(featureGuideLabelKey(guide)));
 const panelId = computed(() => `pxd-feature-guide-${guide.id}`);
 const isPaused = computed(() => status?.status === 'paused');
 const isNotApplicable = computed(() => status?.status === 'not-applicable');
@@ -179,7 +184,7 @@ const pointOnPage = () => {
           size="sm"
           class="first:-ml-[var(--button-padding-x-sm)]"
           data-guide-action="setting"
-          @click="emit('openSetting', guide.setting)"
+          @click="emit('openSetting', getFeatureSwitch(guide.switchId))"
         >
           {{ t('guide.action.moreSettings') }}
         </Button>

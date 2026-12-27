@@ -7,38 +7,8 @@
  *
  * 狀態只存在這個分頁的記憶體，不寫入儲存空間、不上傳。
  */
-import type { I18nKey } from './i18n';
+import type { PageFeatureId } from './page-feature-status';
 import type { TradePageKind } from './trade-page-kind';
-
-export const PAGE_FEATURE_LABEL_KEYS = {
-  'page-frame': 'pageHealth.feature.pageFrame',
-  'search-form': 'pageHealth.feature.searchForm',
-  'result-rows': 'pageHealth.feature.resultRows',
-  'result-price': 'pageHealth.feature.resultPrice',
-  'result-ordering': 'pageHealth.feature.resultOrdering',
-  'result-mod-quick-filter': 'pageHealth.feature.resultModQuickFilter',
-  'result-mod-display': 'pageHealth.feature.resultModDisplay',
-  'result-mod-highlight': 'pageHealth.feature.resultModHighlight',
-  'result-pob-copy': 'pageHealth.feature.resultPobCopy',
-  'result-links': 'pageHealth.feature.resultLinks',
-  'result-pin': 'pageHealth.feature.resultPin',
-  'result-similar': 'pageHealth.feature.resultSimilar',
-  'result-quick-filter': 'pageHealth.feature.resultQuickFilter',
-  'filter-shortcuts': 'pageHealth.feature.filterShortcuts',
-  'filter-affix-button': 'pageHealth.feature.filterAffixButton',
-  'filter-tier': 'pageHealth.feature.filterTier',
-  'filter-active-bar': 'pageHealth.feature.filterActiveBar',
-  'filter-titles': 'pageHealth.feature.filterTitles',
-  'filter-reorder': 'pageHealth.feature.filterReorder',
-  'stat-group-button': 'pageHealth.feature.statGroupButton',
-  'send-to-console': 'pageHealth.feature.sendToConsole',
-  'two-column': 'pageHealth.feature.twoColumn',
-  'search-record': 'pageHealth.feature.searchRecord',
-  'input-helpers': 'pageHealth.feature.inputHelpers',
-  'sale-capture': 'pageHealth.feature.saleCapture',
-} as const satisfies Record<string, I18nKey>;
-
-export type PageFeatureId = keyof typeof PAGE_FEATURE_LABEL_KEYS;
 
 export interface PageFeatureIssue {
   readonly feature: PageFeatureId;

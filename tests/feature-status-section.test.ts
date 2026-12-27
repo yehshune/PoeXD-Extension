@@ -124,7 +124,7 @@ describe('FeatureStatusSection', () => {
     expect($('[data-feature="result-pob-copy"]')?.dataset.status).toBe('off');
     $('[data-open-setting="enable-result-pob-copy"]')!.click();
     expect(onOpenSetting).toHaveBeenCalledWith(
-      expect.objectContaining({ section: 'resultDisplay', rowId: 'enable-result-pob-copy' }),
+      expect.objectContaining({ section: 'resultDisplay', id: 'enable-result-pob-copy' }),
     );
   });
 

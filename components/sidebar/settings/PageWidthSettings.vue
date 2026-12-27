@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { getFeatureSwitch } from '@/utils/feature-switches';
 import { t } from '@/utils/i18n';
 import type { TwoColumnMaxWidth } from '@/utils/preferences-contract';
 import { useTwoColumnNarrowFallback } from '../composables/useTwoColumnNarrowFallback';
@@ -22,29 +23,26 @@ const twoColumnEnabled = defineModel<boolean>('twoColumnEnabled', { required: tr
 const twoColumnMaxWidth = defineModel<TwoColumnMaxWidth>('twoColumnMaxWidth', { required: true });
 const sidebarPinned = defineModel<boolean>('sidebarPinned', { required: true });
 
+const twoColumnSwitch = getFeatureSwitch('enable-two-column-layout');
 const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
 </script>
 
 <template>
   <SettingsRow
-    :label="t('settings.twoColumnLayout.label')"
+    :label="t(twoColumnSwitch.labelKey)"
     :details="t('settings.twoColumnLayout.tooltip')"
     :keywords="[t('settings.twoColumnLayout.keywords')]"
-    control-id="enable-two-column-layout"
+    :control-id="twoColumnSwitch.id"
   >
     <template #default="{ describedBy }">
-      <Switch
-        id="enable-two-column-layout"
-        v-model="twoColumnEnabled"
-        :aria-describedby="describedBy"
-      />
+      <Switch :id="twoColumnSwitch.id" v-model="twoColumnEnabled" :aria-describedby="describedBy" />
     </template>
   </SettingsRow>
   <template v-if="twoColumnEnabled">
     <SettingsSubgroup
       v-slot="{ extraVisible }"
       :extra-texts="[
-        t('settings.twoColumnLayout.label'),
+        t(twoColumnSwitch.labelKey),
         t('settings.twoColumnLayout.tooltip'),
         t('settings.twoColumnLayout.keywords'),
         t('settings.twoColumnLayout.narrowHint'),

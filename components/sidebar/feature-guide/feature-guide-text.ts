@@ -1,6 +1,6 @@
 import { t } from '@/utils/i18n';
 import { matchesSettingsQuery, normalizeSettingsQuery } from '../settings/settings-search';
-import type { FeatureGuide, FeatureGuidePart } from './feature-guides';
+import { featureGuideLabelKey, type FeatureGuide, type FeatureGuidePart } from './feature-guides';
 
 export const partText = ({ prefix = '', textKey, params }: Omit<FeatureGuidePart, 'kind'>) =>
   `${prefix}${textKey ? t(textKey, params) : ''}`;
@@ -37,7 +37,7 @@ export function matchFeatureGuide(
   const summary = t(guide.summaryKey);
   const sentences = [summary, ...guide.steps.map(({ textKey }) => t(textKey))];
   const texts = [
-    t(guide.labelKey),
+    t(featureGuideLabelKey(guide)),
     groupLabel,
     ...sentences,
     ...(guide.keywordKeys ?? []).map((key) => t(key)),

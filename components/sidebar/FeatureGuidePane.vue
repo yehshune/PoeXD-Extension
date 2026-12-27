@@ -5,9 +5,9 @@ import { Search, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { getFeatureSwitch, type FeatureSwitch } from '@/utils/feature-switches';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
-import type { FeatureSetting } from '@/utils/page-feature-status';
 import { getPreferences, type Preferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
 import { usePageFeatureStatus } from './composables/usePageFeatureStatus';
@@ -28,13 +28,16 @@ const { active = true, openRequest = null } = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'open-setting': [setting: FeatureSetting];
+  'open-setting': [setting: FeatureSwitch];
   'open-destination': [destination: FeatureGuideDestination];
   'open-feature-status': [];
 }>();
 
 const version = getPoeVersion();
-const guides = FEATURE_GUIDES.filter((guide) => !guide.version || guide.version === version);
+const guides = FEATURE_GUIDES.filter(({ switchId }) => {
+  const { version: only } = getFeatureSwitch(switchId);
+  return !only || only === version;
+});
 
 const preferences = shallowRef<PreferencesModule | null>(null);
 const snapshot = shallowRef<Readonly<Preferences> | null>(null);
@@ -55,12 +58,12 @@ onScopeDispose(() => {
   stopPreferences?.();
 });
 
-const isEnabled = (guide: FeatureGuide) =>
-  guide.setting.keys.some((key) => snapshot.value?.[key] === true);
+const isEnabled = ({ switchId }: FeatureGuide) =>
+  getFeatureSwitch(switchId).keys.some((key) => snapshot.value?.[key] === true);
 
-async function setEnabled(guide: FeatureGuide, value: boolean) {
+async function setEnabled({ switchId }: FeatureGuide, value: boolean) {
   const patch: Partial<Preferences> = Object.fromEntries(
-    guide.setting.keys.map((key) => [key, value]),
+    getFeatureSwitch(switchId).keys.map((key) => [key, value]),
   );
   const outcome = await preferences.value?.update(patch);
   if (outcome && !outcome.ok) {

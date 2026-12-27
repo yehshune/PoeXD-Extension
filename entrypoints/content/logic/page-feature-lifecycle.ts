@@ -3,11 +3,8 @@
  * 開關、故障隔離與釋放由這裡負責。功能之間互不依賴，安裝順序沒有意義。
  */
 import type { TradePageRole } from '@/utils/live-search-contract';
-import {
-  isExtensionContextInvalidated,
-  type PageFeatureHealth,
-  type PageFeatureId,
-} from '@/utils/page-feature-health';
+import { isExtensionContextInvalidated, type PageFeatureHealth } from '@/utils/page-feature-health';
+import type { PageFeatureId } from '@/utils/page-feature-status';
 import type { Preferences } from '@/utils/preferences';
 import { createDisposableStack, type DisposableStack } from './disposable-stack';
 

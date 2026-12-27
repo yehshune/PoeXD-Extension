@@ -10,10 +10,14 @@ import {
 } from '@/utils/official-page-anchors';
 import { parsePoeFetchResultBatch, type listenPoeEvent } from '@/utils/event-contracts';
 import { parseSearchResultSummary } from '@/utils/result-board/board-events';
-import { findWorkingFeatures } from '@/utils/page-feature-status';
+import {
+  findWorkingFeatures,
+  isPageFeatureOff,
+  type PageFeatureId,
+} from '@/utils/page-feature-status';
 import { resolveTradePageKind } from '@/utils/trade-page-kind';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
-import type { PageFeatureHealth, PageFeatureId } from '@/utils/page-feature-health';
+import type { PageFeatureHealth } from '@/utils/page-feature-health';
 import type { Preferences } from '@/utils/preferences-contract';
 
 const CONFIRM_DELAY_MS = 2000;
@@ -40,8 +44,8 @@ export function findMissingAnchors(
   anchors: readonly OfficialPageAnchor[] = OFFICIAL_PAGE_ANCHORS,
 ): MissingAnchor[] {
   return anchors
-    .filter(({ selector, when, minWhenCount = 1, preference }) => {
-      if (preference && !preferences[preference]) return false;
+    .filter(({ feature, selector, when, minWhenCount = 1 }) => {
+      if (isPageFeatureOff(feature, preferences)) return false;
       if (when && doc.querySelectorAll(when).length < minWhenCount) return false;
       return doc.querySelector(selector) === null;
     })

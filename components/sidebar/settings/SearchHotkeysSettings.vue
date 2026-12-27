@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { Switch } from '@/components/ui/switch';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { getFeatureSwitch } from '@/utils/feature-switches';
 import { t } from '@/utils/i18n';
 import type { HotkeyPreferenceKey, Preferences } from '@/utils/preferences-contract';
 import SettingsHotkeyInput from './SettingsHotkeyInput.vue';
@@ -30,6 +31,9 @@ const {
 const emit = defineEmits<{
   update: [patch: Partial<Preferences>];
 }>();
+
+const hotkeysSwitch = getFeatureSwitch('enable-hotkeys');
+const smartSearchSwitch = getFeatureSwitch('enable-smart-search');
 
 const smartSearchEnabled = computed({
   get: () => enableSearchTilde || enableFilterTilde,
@@ -73,9 +77,9 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
 </script>
 
 <template>
-  <SettingsRow :label="t('settings.hotkeys.enable')" control-id="enable-hotkeys">
+  <SettingsRow :label="t(hotkeysSwitch.labelKey)" :control-id="hotkeysSwitch.id">
     <Switch
-      id="enable-hotkeys"
+      :id="hotkeysSwitch.id"
       :model-value="enableHotkeys"
       @update:model-value="emit('update', { enableHotkeys: $event === true })"
     />
@@ -87,7 +91,7 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
     >
       <SettingsRow
         :label="t('settings.hotkeys.focusLabel')"
-        :keywords="[t('settings.hotkeys.enable')]"
+        :keywords="[t(hotkeysSwitch.labelKey)]"
       >
         <SettingsHotkeyInput
           :model-value="hotkeyFocus"
@@ -97,7 +101,7 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
       </SettingsRow>
       <SettingsRow
         :label="t('settings.hotkeys.clearLabel')"
-        :keywords="[t('settings.hotkeys.enable')]"
+        :keywords="[t(hotkeysSwitch.labelKey)]"
       >
         <SettingsHotkeyInput
           :model-value="hotkeyClear"
@@ -107,7 +111,7 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
       </SettingsRow>
       <SettingsRow
         :label="t('settings.hotkeys.toggleSidebarLabel')"
-        :keywords="[t('settings.hotkeys.enable')]"
+        :keywords="[t(hotkeysSwitch.labelKey)]"
       >
         <SettingsHotkeyInput
           :model-value="hotkeyToggleSidebar"
@@ -119,12 +123,12 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
   </template>
 
   <SettingsRow
-    :label="t('settings.smartSearch.label')"
+    :label="t(smartSearchSwitch.labelKey)"
     :details="t('settings.smartSearch.tooltip')"
     :keywords="['~', t('settings.smartSearch.keywords')]"
-    control-id="enable-smart-search"
+    :control-id="smartSearchSwitch.id"
   >
-    <Switch id="enable-smart-search" v-model="smartSearchEnabled" />
+    <Switch :id="smartSearchSwitch.id" v-model="smartSearchEnabled" />
   </SettingsRow>
 
   <SettingsRow

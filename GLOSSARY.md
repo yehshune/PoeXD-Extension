@@ -247,6 +247,10 @@ _Avoid_: Price Point, Quote, Market Price
 One capability PoeXD adds to the official Trade page that can fail on its own without affecting the others or the Sidebar. Every Page Feature is isolated this way, including those whose failure is not worth telling the user about.
 _Avoid_: Enhancement, injected control, module (that is a Sidebar module)
 
+**Feature Switch (功能開關)**:
+One switch the user flips in the settings page or the Feature Guide, with a fixed name and a fixed place in the settings page. One switch can control more than one Preference. It is not the same thing as a Page Feature: some Page Features have no switch, and some switches control no Page Feature.
+_Avoid_: Toggle, setting row, feature flag
+
 **Feature Guide (User-facing: 功能說明)**:
 The searchable list behind the "?" tab: what each feature is for, how to use it, its on/off switch, and where it is on the official page. It owns the usage text; the settings page shows the same purpose line and adds only the effects or limits of turning a feature off.
 _Avoid_: Tour, tutorial, page guide, tools pane
@@ -260,5 +264,5 @@ What the user can currently expect from each Page Feature that is shown to them,
 - **Not on this page (此頁不適用)**: this kind of page never offers it.
 - **Paused (暫停)**: it failed, or the place it needs on the official page cannot be found.
 
-Sidebar modules are outside Feature Status. The text the user copies for a bug report is the **Diagnostics (診斷資訊)**.
+When a Page Feature and a Feature Switch are the same thing to the user, the status uses the switch's name. Sidebar modules are outside Feature Status. The text the user copies for a bug report is the **Diagnostics (診斷資訊)**.
 _Avoid_: Health check, self-test, diagnostics panel

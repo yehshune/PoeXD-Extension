@@ -23,11 +23,10 @@ import {
   ShoppingCart,
   SlidersHorizontal,
 } from '@lucide/vue';
+import { getFeatureSwitch, type FeatureSwitchId } from '@/utils/feature-switches';
 import type { I18nKey } from '@/utils/i18n';
-import type { PageFeatureId } from '@/utils/page-feature-health';
-import type { FeatureSetting } from '@/utils/page-feature-status';
-import type { SidebarModuleId, SidebarPaneTabId } from '@/utils/sidebar-modules';
-import type { PoeVersion } from '@/utils/trade-context';
+import type { PageFeatureId } from '@/utils/page-feature-status';
+import type { SidebarPaneTabId } from '@/utils/sidebar-modules';
 import type { PageGuideTargetId } from '../page-guide/page-guide-targets';
 
 type FeatureGuideGroup = 'filters' | 'results' | 'layout' | 'sidebar';
@@ -61,39 +60,23 @@ export interface FeatureGuide {
   readonly id: string;
   readonly group: FeatureGuideGroup;
   readonly icon: Component;
-  readonly labelKey: I18nKey;
+  /** 自己的名稱；省略時使用開關的名稱 */
+  readonly labelKey?: I18nKey;
   readonly summaryKey: I18nKey;
   readonly steps: readonly FeatureGuideStep[];
   /** 只用來搜尋的其他說法 */
   readonly keywordKeys?: readonly I18nKey[];
   /** 整體圖解，只用在要看出位置關係的功能；其他圖樣放在各步驟 */
   readonly figure?: readonly FeatureGuidePart[];
-  /** 開關會一起切換 setting.keys */
-  readonly setting: FeatureSetting;
+  /** 控制這項功能的開關；只在某個遊戲版本提供的，說明也只在那個版本列出 */
+  readonly switchId: FeatureSwitchId;
   /** 設定頁除了開關還有其他選項時，才顯示「更多設定」 */
   readonly hasMoreSettings?: true;
   /** 對應的頁內功能，用來顯示暫停或尚未出現的原因 */
   readonly feature?: PageFeatureId;
   readonly pointTarget?: PageGuideTargetId;
   readonly opens?: FeatureGuideDestination;
-  readonly version?: PoeVersion;
 }
-
-const searchRow = (rowId: string, ...keys: FeatureSetting['keys'][number][]): FeatureSetting => ({
-  keys,
-  section: 'searchHotkeys',
-  rowId,
-});
-const resultRow = (rowId: string, key: FeatureSetting['keys'][number]): FeatureSetting => ({
-  keys: [key],
-  section: 'resultDisplay',
-  rowId,
-});
-const moduleRow = (id: SidebarModuleId, key: FeatureSetting['keys'][number]): FeatureSetting => ({
-  keys: [key],
-  section: 'modules',
-  rowId: `sidebar-module-${id}`,
-});
 
 export const FEATURE_GUIDE_GROUPS: readonly { id: FeatureGuideGroup; labelKey: I18nKey }[] = [
   { id: 'filters', labelKey: 'guide.group.filters' },
@@ -102,20 +85,19 @@ export const FEATURE_GUIDE_GROUPS: readonly { id: FeatureGuideGroup; labelKey: I
   { id: 'sidebar', labelKey: 'guide.group.sidebar' },
 ];
 
-/** 功能說明清單。名稱與設定頁相同；步驟裡引用的按鈕文字要和實際介面一致。 */
+/** 功能說明清單。步驟裡引用的按鈕文字要和實際介面一致。 */
 export const FEATURE_GUIDES: readonly FeatureGuide[] = [
   {
     id: 'affix-selector',
     group: 'filters',
     icon: ListChecks,
-    labelKey: 'settings.affixSelector.label',
     summaryKey: 'guide.affixSelector.summary',
     steps: [
       { textKey: 'guide.affixSelector.step1', button: { textKey: 'injectedControls.affixTable' } },
       { textKey: 'guide.affixSelector.step2' },
       { textKey: 'guide.affixSelector.step3' },
     ],
-    setting: searchRow('enable-affix-selector', 'enableAffixSelector'),
+    switchId: 'enable-affix-selector',
     feature: 'filter-affix-button',
     pointTarget: 'affix-selector',
   },
@@ -123,7 +105,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'tier-helper',
     group: 'filters',
     icon: ListOrdered,
-    labelKey: 'settings.tierHelper.label',
     summaryKey: 'guide.tierHelper.summary',
     steps: [
       {
@@ -145,7 +126,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
         ],
       },
     ],
-    setting: searchRow('enable-tier-helper', 'enableTierHelper'),
+    switchId: 'enable-tier-helper',
     feature: 'filter-tier',
     pointTarget: 'tier-trigger',
   },
@@ -153,7 +134,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'filter-shortcuts',
     group: 'filters',
     icon: Filter,
-    labelKey: 'settings.filterShortcuts.label',
     summaryKey: 'guide.filterShortcuts.summary',
     steps: [
       {
@@ -165,7 +145,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
       { textKey: 'guide.filterShortcuts.step2', example: [{ kind: 'button', icon: Pencil }] },
     ],
-    setting: searchRow('enable-filter-shortcuts', 'enableFilterShortcuts'),
+    switchId: 'enable-filter-shortcuts',
     feature: 'filter-shortcuts',
     pointTarget: 'filter-shortcut-bar',
   },
@@ -173,18 +153,16 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'smart-search',
     group: 'filters',
     icon: Search,
-    labelKey: 'settings.smartSearch.label',
     summaryKey: 'guide.smartSearch.summary',
     steps: [{ textKey: 'guide.smartSearch.step1' }],
     keywordKeys: ['settings.smartSearch.keywords'],
-    setting: searchRow('enable-smart-search', 'enableSearchTilde', 'enableFilterTilde'),
+    switchId: 'enable-smart-search',
     pointTarget: 'search-input',
   },
   {
     id: 'mod-quick-filter',
     group: 'results',
     icon: Filter,
-    labelKey: 'settings.resultModQuickFilter.label',
     summaryKey: 'guide.modQuickFilter.summary',
     steps: [
       {
@@ -197,7 +175,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
       { textKey: 'guide.modQuickFilter.step2' },
     ],
-    setting: resultRow('enable-result-mod-quick-filter', 'enableResultModQuickFilter'),
+    switchId: 'enable-result-mod-quick-filter',
     feature: 'result-mod-quick-filter',
     pointTarget: 'result-mod',
   },
@@ -205,7 +183,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'result-quick-filter',
     group: 'results',
     icon: ListFilter,
-    labelKey: 'settings.resultQuickFilter.label',
     summaryKey: 'guide.resultQuickFilter.summary',
     steps: [
       {
@@ -232,7 +209,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
     ],
     keywordKeys: ['settings.resultQuickFilter.keywords'],
-    setting: resultRow('enable-result-quick-filter', 'sidebarModuleResultBoard'),
+    switchId: 'enable-result-quick-filter',
     feature: 'result-quick-filter',
     pointTarget: 'result-quick-filter',
   },
@@ -240,7 +217,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'similar-search',
     group: 'results',
     icon: Blend,
-    labelKey: 'settings.resultSimilarSearch.label',
     summaryKey: 'guide.similarSearch.summary',
     steps: [
       {
@@ -252,7 +228,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
       { textKey: 'guide.similarSearch.step2', button: { textKey: 'similarSearch.start' } },
     ],
-    setting: resultRow('enable-result-similar-search', 'enableResultSimilarSearch'),
+    switchId: 'enable-result-similar-search',
     feature: 'result-similar',
     pointTarget: 'result-similar-search',
   },
@@ -260,7 +236,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'price-comparison',
     group: 'results',
     icon: Coins,
-    labelKey: 'settings.priceComparison.label',
     summaryKey: 'guide.priceComparison.summary',
     steps: [
       {
@@ -273,7 +248,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { textKey: 'guide.priceComparison.step2' },
     ],
     keywordKeys: ['guide.priceComparison.keywords'],
-    setting: resultRow('enable-price-comparison', 'enablePriceComparison'),
+    switchId: 'enable-price-comparison',
     hasMoreSettings: true,
     feature: 'result-price',
     pointTarget: 'result-price',
@@ -282,7 +257,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'mod-highlight',
     group: 'results',
     icon: Highlighter,
-    labelKey: 'settings.resultModHighlight.label',
     summaryKey: 'guide.modHighlight.summary',
     steps: [
       {
@@ -294,7 +268,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
       { textKey: 'guide.modHighlight.step2' },
     ],
-    setting: resultRow('enable-result-mod-highlight', 'enableResultModHighlight'),
+    switchId: 'enable-result-mod-highlight',
     hasMoreSettings: true,
     feature: 'result-mod-highlight',
     pointTarget: 'result-mod-highlight',
@@ -303,7 +277,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'mod-ranges',
     group: 'results',
     icon: Brackets,
-    labelKey: 'settings.resultModRanges.label',
     summaryKey: 'guide.modRanges.summary',
     steps: [
       {
@@ -321,7 +294,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
         ],
       },
     ],
-    setting: resultRow('enable-result-mod-ranges', 'enableResultModRanges'),
+    switchId: 'enable-result-mod-ranges',
     feature: 'result-mod-display',
     pointTarget: 'result-mod-ranges',
   },
@@ -329,13 +302,12 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'pob-copy',
     group: 'results',
     icon: Copy,
-    labelKey: 'settings.resultPobCopy.label',
     summaryKey: 'guide.pobCopy.summary',
     steps: [
       { textKey: 'guide.pobCopy.step1', button: { prefix: 'PoB' } },
       { textKey: 'guide.pobCopy.step2' },
     ],
-    setting: resultRow('enable-result-pob-copy', 'enableResultPobCopy'),
+    switchId: 'enable-result-pob-copy',
     feature: 'result-pob-copy',
     pointTarget: 'result-pob-copy',
   },
@@ -343,10 +315,9 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'external-links',
     group: 'results',
     icon: Database,
-    labelKey: 'settings.resultExternalLinks.label',
     summaryKey: 'guide.externalLinks.summary',
     steps: [{ textKey: 'guide.externalLinks.step1', button: { prefix: 'DB' } }],
-    setting: resultRow('enable-result-external-links', 'enableResultExternalLinks'),
+    switchId: 'enable-result-external-links',
     feature: 'result-links',
     pointTarget: 'result-external-links',
   },
@@ -354,7 +325,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'item-normalizer',
     group: 'results',
     icon: Anvil,
-    labelKey: 'settings.itemNormalizer.label',
     summaryKey: 'guide.itemNormalizer.summary',
     steps: [
       {
@@ -366,15 +336,13 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
         example: [{ kind: 'button', textKey: 'normalizer.sortShort.default' }],
       },
     ],
-    setting: resultRow('enable-item-normalizer', 'enableItemNormalizer'),
+    switchId: 'enable-item-normalizer',
     pointTarget: 'result-normalizer',
-    version: 'poe2',
   },
   {
     id: 'two-column',
     group: 'layout',
     icon: Columns2,
-    labelKey: 'settings.twoColumnLayout.label',
     summaryKey: 'guide.twoColumn.summary',
     steps: [
       { textKey: 'guide.twoColumn.step1' },
@@ -387,11 +355,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { kind: 'button', prefix: '‹', mark: 3 },
       { kind: 'field', textKey: 'guide.group.results' },
     ],
-    setting: {
-      keys: ['enableTwoColumnLayout'],
-      section: 'pageLayout',
-      rowId: 'enable-two-column-layout',
-    },
+    switchId: 'enable-two-column-layout',
     hasMoreSettings: true,
     feature: 'two-column',
   },
@@ -399,33 +363,26 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'auto-hide-header',
     group: 'layout',
     icon: PanelTopClose,
-    labelKey: 'settings.autoHideOfficialHeader.label',
     summaryKey: 'guide.autoHideHeader.summary',
     steps: [{ textKey: 'guide.autoHideHeader.step1' }, { textKey: 'guide.autoHideHeader.step2' }],
-    setting: {
-      keys: ['enableAutoHideOfficialHeader'],
-      section: 'pageLayout',
-      rowId: 'enable-auto-hide-official-header',
-    },
+    switchId: 'enable-auto-hide-official-header',
   },
   {
     id: 'bookmark',
     group: 'sidebar',
     icon: Bookmark,
-    labelKey: 'sidebar.nav.bookmarks',
     summaryKey: 'guide.bookmark.summary',
     steps: [{ textKey: 'guide.bookmark.step1' }, { textKey: 'guide.bookmark.step2' }],
-    setting: moduleRow('bookmark', 'sidebarModuleBookmarks'),
+    switchId: 'sidebar-module-bookmark',
     opens: { kind: 'tab', tab: 'bookmark' },
   },
   {
     id: 'history',
     group: 'sidebar',
     icon: History,
-    labelKey: 'sidebar.nav.history',
     summaryKey: 'guide.history.summary',
     steps: [{ textKey: 'guide.history.step1' }, { textKey: 'guide.history.step2' }],
-    setting: moduleRow('history', 'sidebarModuleHistory'),
+    switchId: 'sidebar-module-history',
     feature: 'search-record',
     opens: { kind: 'tab', tab: 'history' },
   },
@@ -433,7 +390,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'stat-group-template',
     group: 'sidebar',
     icon: SlidersHorizontal,
-    labelKey: 'sidebar.nav.statGroupTemplates',
     summaryKey: 'guide.statGroupTemplate.summary',
     steps: [
       {
@@ -442,7 +398,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
       { textKey: 'guide.statGroupTemplate.step2' },
     ],
-    setting: moduleRow('stat-group-template', 'sidebarModuleStatGroupTemplates'),
+    switchId: 'sidebar-module-stat-group-template',
     feature: 'stat-group-button',
     pointTarget: 'stat-group-template',
     opens: { kind: 'tab', tab: 'stat-group-template' },
@@ -451,7 +407,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'pob-build',
     group: 'sidebar',
     icon: ShoppingCart,
-    labelKey: 'sidebar.nav.pobBuild',
     summaryKey: 'guide.pobBuild.summary',
     steps: [
       { textKey: 'guide.pobBuild.step1', button: { textKey: 'pobBuild.addBuildBtn' } },
@@ -461,7 +416,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
         example: [{ kind: 'check', textKey: 'pobBuild.slot.mainHand' }],
       },
     ],
-    setting: moduleRow('pob-build', 'sidebarModulePobBuild'),
+    switchId: 'sidebar-module-pob-build',
     hasMoreSettings: true,
     opens: { kind: 'tab', tab: 'pob-build' },
   },
@@ -469,7 +424,6 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'pinned-items',
     group: 'sidebar',
     icon: Pin,
-    labelKey: 'sidebar.nav.pinnedItems',
     summaryKey: 'guide.pinnedItems.summary',
     steps: [
       {
@@ -481,7 +435,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       },
       { textKey: 'guide.pinnedItems.step2' },
     ],
-    setting: moduleRow('pinned-items', 'sidebarModulePinnedItems'),
+    switchId: 'sidebar-module-pinned-items',
     feature: 'result-pin',
     pointTarget: 'result-pin',
     opens: { kind: 'tab', tab: 'pinned-items' },
@@ -490,6 +444,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'live-search',
     group: 'sidebar',
     icon: Radio,
+    // 設定頁的名稱指的是主控台入口，這裡說明的是主控台本身
     labelKey: 'liveSearch.console.title',
     summaryKey: 'guide.liveSearch.summary',
     steps: [
@@ -497,7 +452,7 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
       { textKey: 'guide.liveSearch.step2' },
     ],
     keywordKeys: ['guide.liveSearch.keywords'],
-    setting: moduleRow('live-search', 'sidebarModuleLiveSearch'),
+    switchId: 'sidebar-module-live-search',
     feature: 'send-to-console',
     pointTarget: 'send-to-console',
     opens: { kind: 'page', page: 'live-search' },
@@ -506,16 +461,18 @@ export const FEATURE_GUIDES: readonly FeatureGuide[] = [
     id: 'market-analytics',
     group: 'sidebar',
     icon: ChartColumn,
-    labelKey: 'settings.modules.item.market-analytics.label',
     summaryKey: 'guide.marketAnalytics.summary',
     steps: [{ textKey: 'guide.marketAnalytics.step1' }, { textKey: 'guide.marketAnalytics.step2' }],
-    setting: moduleRow('market-analytics', 'sidebarModuleMarketAnalytics'),
+    switchId: 'sidebar-module-market-analytics',
     opens: { kind: 'page', page: 'market-analytics' },
   },
 ];
 
+export const featureGuideLabelKey = ({ labelKey, switchId }: FeatureGuide): I18nKey =>
+  labelKey ?? getFeatureSwitch(switchId).labelKey;
+
 const GUIDES_BY_SETTING_ROW: ReadonlyMap<string, FeatureGuide> = new Map(
-  FEATURE_GUIDES.map((guide) => [guide.setting.rowId, guide]),
+  FEATURE_GUIDES.map((guide) => [guide.switchId, guide]),
 );
 
 /** 設定列對應的功能說明；沒有就是只在設定頁說明的選項 */

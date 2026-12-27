@@ -1,3 +1,4 @@
+import { getFeatureSwitch, type FeatureSwitchId } from '@/utils/feature-switches';
 import type { I18nKey } from '@/utils/i18n';
 import type { BooleanPreferenceKey } from '@/utils/preferences-contract';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -17,24 +18,26 @@ export interface SettingsToggleRow {
   version?: PoeVersion;
 }
 
+/** 功能開關的列；代號、偏好、名稱與版本取自開關，這裡只補設定頁專用的文字 */
+function switchRow(
+  switchId: FeatureSwitchId,
+  texts: Pick<SettingsToggleRow, 'detailsKey' | 'keywordsKey'> = {},
+): SettingsToggleRow {
+  const { id, keys, labelKey, version } = getFeatureSwitch(switchId);
+  const [key, ...others] = keys;
+  // 清單裡的一列只能寫入一個偏好
+  if (!key || others.length > 0) throw new Error(`Not a single-preference switch: ${id}`);
+  return { id, key, labelKey, version, ...texts };
+}
+
 export const SEARCH_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
-  {
-    id: 'enable-filter-shortcuts',
-    key: 'enableFilterShortcuts',
-    labelKey: 'settings.filterShortcuts.label',
-  },
-  {
-    id: 'enable-tier-helper',
-    key: 'enableTierHelper',
-    labelKey: 'settings.tierHelper.label',
+  switchRow('enable-filter-shortcuts'),
+  switchRow('enable-tier-helper', {
     keywordsKey: 'popup.module.enableTierHelper.description',
-  },
-  {
-    id: 'enable-affix-selector',
-    key: 'enableAffixSelector',
-    labelKey: 'settings.affixSelector.label',
+  }),
+  switchRow('enable-affix-selector', {
     keywordsKey: 'popup.module.enableAffixSelector.description',
-  },
+  }),
   {
     id: 'prevent-number-input-wheel',
     key: 'preventNumberInputWheel',
@@ -45,37 +48,22 @@ export const SEARCH_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
 ]);
 
 export const RESULT_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
-  {
-    id: 'enable-price-comparison',
-    key: 'enablePriceComparison',
-    labelKey: 'settings.priceComparison.label',
+  switchRow('enable-price-comparison', {
     detailsKey: 'settings.priceComparison.tooltip',
     keywordsKey: 'popup.module.enablePriceComparison.description',
-  },
-  {
-    id: 'enable-result-quick-filter',
-    key: 'sidebarModuleResultBoard',
-    labelKey: 'settings.resultQuickFilter.label',
+  }),
+  switchRow('enable-result-quick-filter', {
     keywordsKey: 'settings.resultQuickFilter.keywords',
-  },
-  {
-    id: 'enable-result-mod-highlight',
-    key: 'enableResultModHighlight',
-    labelKey: 'settings.resultModHighlight.label',
+  }),
+  switchRow('enable-result-mod-highlight', {
     keywordsKey: 'popup.module.enableResultModHighlight.description',
-  },
-  {
-    id: 'enable-result-mod-quick-filter',
-    key: 'enableResultModQuickFilter',
-    labelKey: 'settings.resultModQuickFilter.label',
+  }),
+  switchRow('enable-result-mod-quick-filter', {
     keywordsKey: 'popup.module.enableResultModQuickFilter.description',
-  },
-  {
-    id: 'enable-result-mod-ranges',
-    key: 'enableResultModRanges',
-    labelKey: 'settings.resultModRanges.label',
+  }),
+  switchRow('enable-result-mod-ranges', {
     keywordsKey: 'popup.module.enableResultModRanges.description',
-  },
+  }),
   {
     id: 'enable-result-mod-hover-guide',
     key: 'enableResultModHoverGuide',
@@ -84,33 +72,20 @@ export const RESULT_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
     keywordsKey: 'popup.module.enableResultModHoverGuide.description',
     guideTarget: 'result-mod-hover-guide',
   },
-  {
-    id: 'enable-result-similar-search',
-    key: 'enableResultSimilarSearch',
-    labelKey: 'settings.resultSimilarSearch.label',
+  switchRow('enable-result-similar-search', {
     detailsKey: 'settings.resultSimilarSearch.tooltip',
     keywordsKey: 'popup.module.enableResultSimilarSearch.description',
-  },
-  {
-    id: 'enable-result-pob-copy',
-    key: 'enableResultPobCopy',
-    labelKey: 'settings.resultPobCopy.label',
+  }),
+  switchRow('enable-result-pob-copy', {
     detailsKey: 'settings.resultPobCopy.tooltip',
     keywordsKey: 'popup.module.enableResultPobCopy.description',
-  },
-  {
-    id: 'enable-result-external-links',
-    key: 'enableResultExternalLinks',
-    labelKey: 'settings.resultExternalLinks.label',
+  }),
+  switchRow('enable-result-external-links', {
     keywordsKey: 'popup.module.enableResultExternalLinks.description',
-  },
-  {
-    id: 'enable-item-normalizer',
-    key: 'enableItemNormalizer',
-    labelKey: 'settings.itemNormalizer.label',
+  }),
+  switchRow('enable-item-normalizer', {
     keywordsKey: 'popup.module.enableItemNormalizer.description',
-    version: 'poe2',
-  },
+  }),
 ]);
 
 export function filterRowsForVersion(

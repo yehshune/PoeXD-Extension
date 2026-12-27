@@ -70,6 +70,7 @@ import {
   type ResultModHighlightStyle,
 } from '@/utils/preferences-contract';
 import type { SettingsFocusRequest } from '@/utils/release-highlights';
+import { getFeatureSwitch } from '@/utils/feature-switches';
 import { runIfNotComposing } from '@/utils/ime';
 import { setActiveDisplayLocalePreference, t } from '@/utils/i18n';
 import { clampFontSizeScale } from '@/utils/appearance-preferences';
@@ -285,6 +286,7 @@ const handleResultModHighlightColorChange = (value: ResultModHighlightColor) => 
   savePreference('resultModHighlightColor');
 };
 
+const autoHideHeaderSwitch = getFeatureSwitch('enable-auto-hide-official-header');
 const resultToggleRows = filterRowsForVersion(RESULT_TOGGLE_ROWS, version);
 
 // Sidebar Module 開關
@@ -512,14 +514,14 @@ const openPobSharePermissionPage = () => {
           />
 
           <SettingsRow
-            :label="t('settings.autoHideOfficialHeader.label')"
+            :label="t(autoHideHeaderSwitch.labelKey)"
             :details="t('settings.autoHideOfficialHeader.tooltip')"
             :keywords="[t('settings.autoHideOfficialHeader.keywords')]"
-            control-id="enable-auto-hide-official-header"
+            :control-id="autoHideHeaderSwitch.id"
           >
             <template #default="{ describedBy }">
               <Switch
-                id="enable-auto-hide-official-header"
+                :id="autoHideHeaderSwitch.id"
                 v-model="enableAutoHideOfficialHeader"
                 :aria-describedby="describedBy"
                 @update:model-value="savePreference('enableAutoHideOfficialHeader')"
@@ -728,7 +730,7 @@ const openPobSharePermissionPage = () => {
         <SystemInfoSections
           :active="active"
           :feature-status-request="featureStatusRequest"
-          @open-setting="openSection($event.section, $event.rowId)"
+          @open-setting="openSection($event.section, $event.id)"
         />
 
         <!-- 搜尋無結果 -->

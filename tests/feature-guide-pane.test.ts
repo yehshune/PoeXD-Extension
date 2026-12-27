@@ -9,6 +9,7 @@ import {
 } from '@/components/sidebar/feature-guide/feature-guides';
 import { partText, splitAtButton } from '@/components/sidebar/feature-guide/feature-guide-text';
 import { usePageGuide } from '@/components/sidebar/page-guide/usePageGuide';
+import { getFeatureSwitch } from '@/utils/feature-switches';
 import { resetI18nStateForTests, t } from '@/utils/i18n';
 import { pageFeatureHealth } from '@/utils/page-feature-health';
 import { DEFAULT_PREFERENCES, type Preferences } from '@/utils/preferences';
@@ -260,7 +261,7 @@ describe('FeatureGuidePane', () => {
     await open('price-comparison');
     inItem('price-comparison', '[data-guide-action="setting"]')!.click();
     expect(events.onOpenSetting).toHaveBeenCalledWith(
-      expect.objectContaining({ rowId: 'enable-price-comparison' }),
+      expect.objectContaining({ id: 'enable-price-comparison' }),
     );
 
     await open('history');
@@ -313,10 +314,14 @@ describe('FeatureGuidePane', () => {
     app = createApp({ render: () => h(SettingsPane, { focusRequest: focusRequest.value }) });
     app.mount(container);
     await settle();
-    for (const [index, { id, setting }] of FEATURE_GUIDES.entries()) {
-      focusRequest.value = { section: setting.section, rowId: setting.rowId, seq: index + 1 };
+    for (const [index, { id, switchId }] of FEATURE_GUIDES.entries()) {
+      focusRequest.value = {
+        section: getFeatureSwitch(switchId).section,
+        rowId: switchId,
+        seq: index + 1,
+      };
       await settle();
-      expect($(`[data-settings-row-id="${setting.rowId}"]`), id).not.toBeNull();
+      expect($(`[data-settings-row-id="${switchId}"]`), id).not.toBeNull();
     }
   });
 });

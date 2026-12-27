@@ -212,6 +212,24 @@ describe('官方位置監看', () => {
     expect(findMissingAnchors(document, DEFAULT_PREFERENCES)).toEqual([]);
   });
 
+  it.each([
+    ['send-to-console', 'sidebarModuleLiveSearch'],
+    ['filter-affix-button', 'enableAffixSelector'],
+    ['result-quick-filter', 'sidebarModuleResultBoard'],
+    ['result-price', 'enablePriceComparison'],
+  ] as const)('關閉 %s 的開關後不回報它缺少位置，其他照常檢查', (feature, preference) => {
+    const unpricedRows = '<div class="row" data-id="1"></div>'.repeat(5);
+    document.body.innerHTML = `<div class="search-advanced-pane brown"><div class="filter-group"></div></div>
+      <div class="results"><div class="resultset">${unpricedRows}</div></div>`;
+    const missingWith = (preferences: typeof DEFAULT_PREFERENCES) =>
+      findMissingAnchors(document, preferences).map((item) => item.feature);
+    const all = missingWith(DEFAULT_PREFERENCES);
+    expect(all).toHaveLength(OFFICIAL_PAGE_ANCHORS.length);
+    expect(missingWith({ ...DEFAULT_PREFERENCES, [preference]: false })).toEqual(
+      all.filter((item) => item !== feature),
+    );
+  });
+
   it('位置持續消失才回報，重新出現後解除', () => {
     document.body.innerHTML = page(ROW, '');
     const first = start();

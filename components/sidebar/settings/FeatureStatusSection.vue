@@ -4,11 +4,11 @@ import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { Activity, ChevronDown } from '@lucide/vue';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
+import type { FeatureSwitch } from '@/utils/feature-switches';
 import { getActiveDisplayLocale, t, type I18nKey } from '@/utils/i18n';
 import {
   formatFeatureDiagnostics,
   type EconomyRatesState,
-  type FeatureSetting,
   type FeatureStatus,
   type FeatureStatusEntry,
   type FeatureStatusGroup,
@@ -30,7 +30,7 @@ const {
 }>();
 
 const emit = defineEmits<{
-  'open-setting': [setting: FeatureSetting];
+  'open-setting': [setting: FeatureSwitch];
 }>();
 
 /** 很少用到，按下才載入，免得側邊欄帶進整套搜尋網址解碼 */
@@ -239,7 +239,7 @@ async function copyDiagnostics() {
                 size="sm"
                 class="h-auto px-0 py-0 text-[length:var(--pxd-font-caption)]"
                 :aria-label="t('featureStatus.openSettingFor', { name: t(item.labelKey) })"
-                :data-open-setting="item.setting.rowId"
+                :data-open-setting="item.setting.id"
                 @click="emit('open-setting', item.setting)"
               >
                 {{ t('featureStatus.openSetting') }}

@@ -13,7 +13,7 @@ import { Coins, ExternalLink, Heart, Info, MessageCircle, Newspaper, RefreshCw }
 import SettingsSection from './SettingsSection.vue';
 import FeatureStatusSection from './FeatureStatusSection.vue';
 import { pageFeatureHealth } from '@/utils/page-feature-health';
-import type { FeatureSetting } from '@/utils/page-feature-status';
+import type { FeatureSwitch } from '@/utils/feature-switches';
 import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
@@ -43,7 +43,7 @@ const { active = true, featureStatusRequest = 0 } = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'open-setting': [setting: FeatureSetting];
+  'open-setting': [setting: FeatureSwitch];
 }>();
 
 const version = getPoeVersion();
