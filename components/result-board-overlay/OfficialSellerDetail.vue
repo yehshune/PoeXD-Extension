@@ -11,15 +11,13 @@ import {
 import { t } from '@/utils/i18n';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import { sumPrices, type SellerSummary } from '@/utils/result-board/board-projection';
-import {
-  useSellerStripContext,
-  type OfficialSellerStripView,
-} from './quick-filter-overlay-context';
+import type { OfficialSellerStripView } from '@/components/result-board/workspace/views';
+import { useResultBoardWorkspace } from './overlay-context';
 import OfficialSellerStashRow from './OfficialSellerStashRow.vue';
 
 const props = defineProps<{ seller: SellerSummary; view: OfficialSellerStripView }>();
 
-const { bulkSellers, hideSeller } = useSellerStripContext();
+const { bulkSellers, sellers } = useResultBoardWorkspace();
 
 function isPicked(entry: BoardEntry): boolean {
   const { marks, unpickedIds } = props.view;
@@ -39,7 +37,9 @@ const stashes = computed(() =>
 
 /** 官方回報這位賣家有更多件，但清單沒有全部列出時的件數 */
 const reportedCount = computed(() => {
-  const found = bulkSellers.value.sellers.find(({ account }) => account === props.seller.account);
+  const found = bulkSellers.view.value.sellers.find(
+    ({ account }) => account === props.seller.account,
+  );
   if (!found || found.atLeast || found.count <= props.seller.entries.length) return undefined;
   return found.count;
 });
@@ -102,7 +102,7 @@ const picked = computed(() => {
         :title="t('resultBoard.action.hideSeller')"
         :aria-label="t('resultBoard.action.hideSeller')"
         data-board-strip-hide-seller
-        @click="hideSeller(seller.account)"
+        @click="sellers.hide(seller.account)"
       >
         <EyeOff />
       </Button>

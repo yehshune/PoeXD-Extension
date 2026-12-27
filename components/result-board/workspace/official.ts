@@ -1,11 +1,5 @@
 import { computed, readonly, watch, type Ref, type ShallowRef } from 'vue';
 import type {
-  OfficialSecondaryPopoverView,
-  OfficialSellerCountPopoverView,
-  OfficialSellerStripLoad,
-  OfficialSellerStripView,
-} from '@/components/result-board-overlay/quick-filter-overlay-context';
-import type {
   QuickFilterKind,
   TravelStateMap,
 } from '@/entrypoints/content/logic/result-board-runtime';
@@ -21,11 +15,18 @@ import {
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
 import type { LoaderState } from '@/utils/result-board/board-loader';
+import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
 import { boardSearchKey, type BoardState } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { BoardContinuation } from './continuation';
 import type { ResultBoardWorkspaceHost } from './host';
 import type { BoardProjection } from './projection';
+import type {
+  OfficialSecondaryPopoverView,
+  OfficialSellerCountPopoverView,
+  OfficialSellerStripLoad,
+  OfficialSellerStripView,
+} from './views';
 
 export interface OfficialCoordinatorInput {
   host: ResultBoardWorkspaceHost;
@@ -104,6 +105,12 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
   function restoreAllResults(): void {
     board.showAllSellers();
     store.resetAllFilters();
+  }
+
+  /** 隱藏賣家；若正好是鎖定中的賣家一併解除鎖定，避免賣家面板卡在已隱藏的賣家 */
+  function hideSeller(account: string): void {
+    board.hideSeller(account);
+    if (filters.value.selectedSellerAccount === account) store.selectSellerAccount(null);
   }
 
   function closePanel(): void {
@@ -316,21 +323,47 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     };
   });
 
+  /** 還沒選幣別時輸入價格，就固定使用畫面上目前的幣別 */
+  const shownCurrency = () => projection.priceFilterModel.value.currencyCode;
+
   return {
-    mode,
     openPanel: readonly(openPanel),
     showPanel,
     closePanel,
-    toggleSellerFilter,
-    restoreAllResults,
-    closeSellerRanking: () => store.resetSellerFilter(),
-    loadMore: () => triggerBoardLoad(board, filters.value.loadPreset),
-    stopLoading: () => board.stopLoading(),
-    selectLoadPreset: input.selectPreset,
-    sellerFilterActive,
-    secondaryView,
-    sellerView,
-    sellerStripView,
-    sellerStripLoad,
+    restoreAll: restoreAllResults,
+    secondary: {
+      view: secondaryView,
+      setKeyword: (value: string) => store.setKeyword(value),
+      setPriceMin: (value: string) => store.setPriceMinText(value, shownCurrency()),
+      setPriceMax: (value: string) => store.setPriceMaxText(value, shownCurrency()),
+      setPriceCurrency: (currency: string) => store.setPriceCurrency(currency),
+      clearPrice: () => store.clearPriceRange(),
+      setInstantOnly: (value: boolean) => store.setInstantOnly(value),
+      setHideSold: (value: boolean) => store.setHideSold(value),
+      setModPickerQuery: (value: string) => store.setModPickerQuery(value),
+      setModQuickFilter: (value: BoardModQuickFilter) => store.setModQuickFilter(value),
+      selectMod: (key: string, maxTier?: BoardModTierCap) => store.setModCondition(key, maxTier),
+      toggleMod: (key: string) => store.toggleModOption(key),
+      removeMod: (key: string) => store.removeModCondition(key),
+      clearMods: () => store.clearModConditions(),
+      clear: () => store.resetSecondaryFilters(),
+    },
+    sellers: {
+      thresholdView: sellerView,
+      panelView: sellerStripView,
+      toggleFilter: toggleSellerFilter,
+      closeFilter: () => store.resetSellerFilter(),
+      setThreshold: (count: number) => store.setSellerThreshold(count),
+      select: (account: string | null) => store.selectSellerAccount(account),
+      hide: hideSeller,
+      showAll: () => board.showAllSellers(),
+    },
+    loading: {
+      view: sellerStripLoad,
+      loadMore: () => triggerBoardLoad(board, filters.value.loadPreset),
+      stop: () => board.stopLoading(),
+      continueResults: continuation.run,
+      selectPreset: input.selectPreset,
+    },
   };
 }

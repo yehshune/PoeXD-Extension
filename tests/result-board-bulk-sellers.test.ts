@@ -1,17 +1,16 @@
 // @vitest-environment happy-dom
-import { createApp, computed, nextTick, shallowRef, type App } from 'vue';
+import { createApp, nextTick, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OfficialBulkSellerRow from '@/components/result-board-overlay/OfficialBulkSellerRow.vue';
+import { RESULT_BOARD_WORKSPACE_KEY } from '@/components/result-board-overlay/overlay-context';
 import {
-  SELLER_STRIP_KEY,
-  type SellerStripContext,
-} from '@/components/result-board-overlay/quick-filter-overlay-context';
-import { createResultBoardWorkspace } from '@/components/result-board/workspace';
-import type { BulkSellersView } from '@/components/result-board/workspace/bulk-sellers';
+  createResultBoardWorkspace,
+  type ResultBoardWorkspace,
+} from '@/components/result-board/workspace';
 import { createFakeResultBoardWorkspaceHost } from '@/components/result-board/workspace/fake-host';
 import type { TradeResultEntry } from '@/utils/trade-result-cache';
 import type { SellerFinderState } from '@/entrypoints/content/logic/result-board-seller-finder';
-import { rankSellers, type BulkSeller } from '@/utils/result-board/seller-finder';
+import type { BulkSeller } from '@/utils/result-board/seller-finder';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
 
 const found = (account: string, count: number, amounts: number[]): BulkSeller => ({
@@ -53,18 +52,18 @@ describe('bulk sellers in the workspace', () => {
     host.ingest([...entriesOf('Other#1', 5), ...entriesOf('Whale#1234', count)]);
     host.board.filters.setSellerThreshold(options.threshold ?? 2);
     host.setSellerFinder(finderState());
-    return { host, workspace, bulk: workspace.official.bulkSellers };
+    return { host, workspace, bulk: workspace.bulkSellers };
   }
 
   it('shows only the clicked seller, and everything again on a second click', async () => {
     const { host, workspace, bulk } = openSeller(3);
     await bulk.show('Whale#1234');
     expect(host.state.shownSellers).toEqual(['Whale#1234']);
-    expect(workspace.filterStore.getState().selectedSellerAccount).toBe('Whale#1234');
+    expect(host.board.filters.getState().selectedSellerAccount).toBe('Whale#1234');
     expect(bulk.view.value.sellers[0].selected).toBe(true);
     await bulk.show('Whale#1234');
     expect(host.state.shownSellers).toHaveLength(1);
-    expect(workspace.filterStore.getState().selectedSellerAccount).toBeNull();
+    expect(host.board.filters.getState().selectedSellerAccount).toBeNull();
     workspace.dispose();
   });
 
@@ -80,7 +79,7 @@ describe('bulk sellers in the workspace', () => {
 
     const stored = createFakeResultBoardWorkspaceHost({ storedPrefs: { buyQuantity: 30 } });
     const next = createResultBoardWorkspace(stored, { version: 'poe1' });
-    await vi.waitFor(() => expect(next.official.bulkSellers.view.value.quantity).toBe(30));
+    await vi.waitFor(() => expect(next.bulkSellers.view.value.quantity).toBe(30));
     next.dispose();
   });
 
@@ -98,14 +97,14 @@ describe('bulk sellers in the workspace', () => {
     const { host, workspace, bulk } = openSeller(3, { threshold: 5 });
     await bulk.show('Whale#1234');
     expect(host.board.filters.getState().itemMinSellerCount).toBe(3);
-    expect(workspace.filterStore.getState().selectedSellerAccount).toBe('Whale#1234');
+    expect(host.board.filters.getState().selectedSellerAccount).toBe('Whale#1234');
     workspace.dispose();
   });
 
   it('says so when the seller cannot be shown', async () => {
     const { host, workspace, bulk } = openSeller(1);
     await bulk.show('Whale#1234');
-    expect(workspace.filterStore.getState().selectedSellerAccount).toBeNull();
+    expect(host.board.filters.getState().selectedSellerAccount).toBeNull();
     expect(host.state.toasts.at(-1)?.message).toBe('resultBoard.bulkSellers.notShown');
     host.state.showSellerOutcome = 'search-changed';
     await bulk.show('Whale#1234');
@@ -121,16 +120,17 @@ describe('bulk sellers in the workspace', () => {
     workspace.dispose();
   });
 
-  it.each(['closeSellerRanking', 'toggleSellerFilter', 'restoreAllResults'] as const)(
-    'stops looking when %s closes the seller panel',
-    (close) => {
-      const { host, workspace } = openSeller(3);
-      host.setSellerFinder(finderState({ phase: 'counting' }));
-      workspace.official[close]();
-      expect(host.state.sellerFinderCalls).toEqual(['stop']);
-      workspace.dispose();
-    },
-  );
+  it.each<[string, (workspace: ResultBoardWorkspace) => void]>([
+    ['closing the ranking', (workspace) => workspace.sellers.closeFilter()],
+    ['the seller filter toggle', (workspace) => workspace.sellers.toggleFilter()],
+    ['restoring all results', (workspace) => workspace.restoreAll()],
+  ])('stops looking when %s closes the seller panel', (_name, close) => {
+    const { host, workspace } = openSeller(3);
+    host.setSellerFinder(finderState({ phase: 'counting' }));
+    close(workspace);
+    expect(host.state.sellerFinderCalls).toEqual(['stop']);
+    workspace.dispose();
+  });
 
   it('stops looking when Find Similar takes over the results', () => {
     const { host, workspace } = openSeller(3);
@@ -153,13 +153,13 @@ describe('bulk sellers in the workspace', () => {
     const host = createFakeResultBoardWorkspaceHost();
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
     host.setContinuation({ available: true, running: true });
-    expect(workspace.official.bulkSellers.view.value.showDisabled).toBe(true);
-    await workspace.official.bulkSellers.run();
+    expect(workspace.bulkSellers.view.value.showDisabled).toBe(true);
+    await workspace.bulkSellers.run();
     expect(host.state.sellerFinderCalls).toEqual([]);
 
     host.setContinuation({ available: true, running: false });
     host.setSellerFinder(finderState({ phase: 'counting' }));
-    await workspace.official.continueResults();
+    await workspace.loading.continueResults();
     expect(host.state.continuations).toBe(0);
     workspace.dispose();
   });
@@ -180,7 +180,7 @@ describe('bulk sellers in the workspace', () => {
   it('does not start twice, or while similar items are shown', async () => {
     const host = createFakeResultBoardWorkspaceHost();
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
-    const { run } = workspace.official.bulkSellers;
+    const { run } = workspace.bulkSellers;
     await run();
     host.setSellerFinder(finderState({ phase: 'counting' }));
     await run();
@@ -194,93 +194,76 @@ describe('bulk sellers in the workspace', () => {
 
 describe('OfficialBulkSellerRow', () => {
   let app: App | undefined;
-  const actions = {
-    findBulkSellers: vi.fn(async () => undefined),
-    findMoreBulkSellers: vi.fn(async () => undefined),
-    stopBulkSellers: vi.fn(),
-    showBulkSeller: vi.fn(async () => undefined),
-    setBuyQuantity: vi.fn(async () => undefined),
-  };
+  let workspace: ResultBoardWorkspace | undefined;
 
   const back = vi.fn();
 
-  function mount(state: SellerFinderState, quantity = 2) {
-    const current = shallowRef(state);
-    const bulkSellers = computed<BulkSellersView>(() => ({
-      ...current.value,
-      nextCount: Math.min(current.value.remaining, 3),
-      showDisabled: false,
-      running: current.value.phase === 'sampling' || current.value.phase === 'counting',
-      quantity,
-      sellers: rankSellers(current.value.sellers, quantity).map((seller) => ({
-        ...seller,
-        selected: false,
-        loading: false,
-      })),
-    }));
-    const sellerStripView = shallowRef({
-      currencies: {},
-      conversionCurrency: 'auto',
-      rates: { primary: 'chaos', rates: { chaos: 1 } },
-    });
+  async function mount(state: SellerFinderState, buyQuantity = 2) {
+    const host = createFakeResultBoardWorkspaceHost({ storedPrefs: { buyQuantity } });
+    workspace = createResultBoardWorkspace(host, { version: 'poe1' });
+    // 賣家面板開著時才看得到這份結果
+    host.board.filters.setSellerThreshold(2);
+    host.setSellerFinder(state);
+    await vi.waitFor(() => expect(workspace?.bulkSellers.view.value.quantity).toBe(buyQuantity));
     const root = document.createElement('div');
     app = createApp(OfficialBulkSellerRow, { onBack: back });
-    app.provide(SELLER_STRIP_KEY, {
-      ...actions,
-      bulkSellers,
-      sellerStripView,
-    } as unknown as SellerStripContext);
+    app.provide(RESULT_BOARD_WORKSPACE_KEY, workspace);
     app.mount(root);
-    return { root, current };
+    return { root, host };
   }
 
   beforeEach(() => {
     setActiveDisplayLocalePreference('zh-TW');
     vi.clearAllMocks();
   });
-  afterEach(() => app?.unmount());
+  afterEach(() => {
+    app?.unmount();
+    workspace?.dispose();
+  });
 
   it('shows progress with a stop button, then the sellers with their real count', async () => {
-    const { root, current } = mount(
+    const { root, host } = await mount(
       finderState({ phase: 'counting', done: 4, total: 10, sellers: [] }),
     );
     const stop = root.querySelector<HTMLButtonElement>('[data-board-bulk-stop]')!;
     expect(stop.textContent).toContain('4/10');
     stop.click();
-    expect(actions.stopBulkSellers).toHaveBeenCalledTimes(1);
+    expect(host.state.sellerFinderCalls).toEqual(['stop']);
 
-    current.value = finderState();
+    host.setSellerFinder(finderState());
     await nextTick();
     const link = root.querySelector<HTMLButtonElement>('[data-board-bulk-seller="Whale#1234"]')!;
     expect(link.textContent).toContain('有 86 件');
     expect(link.querySelector('[data-board-bulk-total]')?.textContent).toContain('7');
     expect(link.textContent).toContain('Whale');
     link.click();
-    expect(actions.showBulkSeller).toHaveBeenCalledWith('Whale#1234');
+    expect(host.state.shownSellers).toEqual(['Whale#1234']);
     root.querySelector<HTMLButtonElement>('[data-board-bulk-back]')!.click();
     expect(back).toHaveBeenCalledTimes(1);
   });
 
   it('offers more sellers only while some are left', async () => {
-    const { root, current } = mount(finderState({ remaining: 8 }));
+    const { root, host } = await mount(finderState({ remaining: 8 }));
     const more = () => root.querySelector<HTMLButtonElement>('[data-board-bulk-more]');
     expect(more()?.textContent).toContain('繼續找');
     more()?.click();
-    expect(actions.findMoreBulkSellers).toHaveBeenCalledTimes(1);
-    current.value = finderState();
+    expect(host.state.sellerFinderCalls).toEqual(['more']);
+    host.setSellerFinder(finderState());
     await nextTick();
     expect(more()).toBeNull();
   });
 
-  it('explains a long wait instead of looking stuck', () => {
-    const { root } = mount(finderState({ phase: 'counting', done: 9, total: 10, waiting: true }));
+  it('explains a long wait instead of looking stuck', async () => {
+    const { root } = await mount(
+      finderState({ phase: 'counting', done: 9, total: 10, waiting: true }),
+    );
     const text = root.querySelector('[data-board-bulk-stop]')?.textContent;
     expect(text).toContain('9/10');
     expect(text).toContain('等候官方限速');
   });
 
-  it('says when a seller has too few items, and hides a total it does not know yet', () => {
-    const { root } = mount(
+  it('says when a seller has too few items, and hides a total it does not know yet', async () => {
+    const { root } = await mount(
       finderState({ sellers: [found('Few#1', 6, [1, 1]), found('Unknown#1', 50, [1, 1])] }),
       10,
     );
@@ -292,26 +275,30 @@ describe('OfficialBulkSellerRow', () => {
     expect(unknown.querySelector('[data-board-bulk-total]')).toBeNull();
   });
 
-  it('changes how many items to buy', async () => {
-    const { root } = mount(finderState());
+  it('changes how many items to buy, and ignores a number out of range', async () => {
+    const { root, host } = await mount(finderState());
     const input = root.querySelector<HTMLInputElement>('[data-board-bulk-quantity]')!;
+    const enter = (value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('change'));
+    };
     expect(input.value).toBe('2');
-    input.value = '20';
-    input.dispatchEvent(new Event('input'));
-    input.dispatchEvent(new Event('change'));
-    expect(actions.setBuyQuantity).toHaveBeenCalledTimes(1);
-    expect(Number((actions.setBuyQuantity.mock.calls as unknown[][])[0][0])).toBe(20);
+    enter('20');
+    expect(host.state.savedPrefs).toEqual([{ key: 'buyQuantity', value: 20 }]);
+    enter('0');
     // 沒有套用時改回目前的件數
-    await vi.waitFor(() => expect(input.value).toBe('2'));
+    await vi.waitFor(() => expect(input.value).toBe('20'));
+    expect(host.state.savedPrefs).toHaveLength(1);
   });
 
-  it('says why the list is incomplete', () => {
-    const { root } = mount(finderState({ stop: 'rate-limited' }));
+  it('says why the list is incomplete', async () => {
+    const { root } = await mount(finderState({ stop: 'rate-limited' }));
     expect(root.querySelector('[data-board-bulk-status]')?.textContent).toContain('限制');
   });
 
-  it('says when no bulk seller was found', () => {
-    const { root } = mount(finderState({ sellers: [] }));
+  it('says when no bulk seller was found', async () => {
+    const { root } = await mount(finderState({ sellers: [] }));
     expect(root.querySelector('[data-board-bulk-status]')?.textContent).toContain('沒有找到');
   });
 });

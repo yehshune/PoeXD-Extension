@@ -27,8 +27,8 @@ export interface BoardActionsInput {
 }
 
 /**
- * 賣家面板的結果與賣家動作：勾選、定位、前往藏身處（成功後自動複製倉庫搜尋字串）、
- * 手動複製與「已複製」回饋與隱藏賣家。所有提示與剪貼簿都經由 host。
+ * 賣家面板的物品動作：勾選、定位、前往藏身處（成功後自動複製倉庫搜尋字串）、
+ * 手動複製與「已複製」回饋。所有提示與剪貼簿都經由 host。
  */
 export function createBoardActions(input: BoardActionsInput) {
   const { host, version, session, filters } = input;
@@ -121,18 +121,11 @@ export function createBoardActions(input: BoardActionsInput) {
     if (!board.locate(id)) feedback.toast('resultBoard.locateFailed', 'error');
   }
 
-  /** 隱藏賣家；若正好是鎖定中的賣家一併解除鎖定，避免內嵌賣家帶卡在已隱藏的賣家 */
-  function hideSeller(account: string): void {
-    board.hideSeller(account);
-    if (filters.value.selectedSellerAccount === account) store.selectSellerAccount(null);
-  }
-
   return {
     locate,
     togglePicked,
+    togglePickedGroup: (ids: readonly string[]) => store.togglePickedIds(ids),
     travelEntries,
-    hideSeller,
-    showAllSellers: () => board.showAllSellers(),
     stashCopy: { copied: readonly(copiedStash), copy: copyStashRegex } satisfies StashCopyFeedback,
   };
 }

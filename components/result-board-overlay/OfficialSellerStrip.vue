@@ -38,7 +38,7 @@ import {
 } from '@/utils/result-board/board-load-preset';
 import { MAX_LISTED_RESULTS } from '@/utils/result-board/next-batch';
 import type { SellerSummary } from '@/utils/result-board/board-projection';
-import { useSellerStripContext } from './quick-filter-overlay-context';
+import { useResultBoardWorkspace, useSellerPanelFrame } from './overlay-context';
 import OfficialBulkSellerRow from './OfficialBulkSellerRow.vue';
 import OfficialSellerDetail from './OfficialSellerDetail.vue';
 import SearchQuotaLabel from './SearchQuotaLabel.vue';
@@ -48,8 +48,11 @@ import {
   SELLER_ROW_INTERACTIVE_CLASS,
 } from './seller-list-classes';
 
-const strip = useSellerStripContext();
-const { panelMode, portal, sellerStripView, sellerStripLoad: load, bulkSellers } = strip;
+const { secondary, sellers, loading, bulkSellers } = useResultBoardWorkspace();
+const { panelMode, portal, restoreOfficial } = useSellerPanelFrame();
+const { panelView: sellerStripView } = sellers;
+const { view: load } = loading;
+const { view: bulkView } = bulkSellers;
 
 /** 面板蓋在結果上時才提供收合；並排時不擋住任何東西 */
 const isCollapsedByUser = shallowRef(false);
@@ -129,19 +132,19 @@ watch(
 );
 
 const isBulkVisible = computed(
-  () => isBulkOpen.value && !collapsed.value && bulkSellers.value.phase !== 'idle',
+  () => isBulkOpen.value && !collapsed.value && bulkView.value.phase !== 'idle',
 );
 
 /** 還沒查過才開始查；查過的直接切回結果 */
 function openBulkSellers(): void {
   isCollapsedByUser.value = false;
   isBulkOpen.value = true;
-  if (bulkSellers.value.phase === 'idle') void strip.findBulkSellers();
+  if (bulkView.value.phase === 'idle') void bulkSellers.run();
 }
 
 function selectSeller(chip: SellerChipView): void {
   if (isSoleSeller.value) return;
-  strip.selectSellerAccount(chip.selected ? null : chip.seller.account);
+  sellers.select(chip.selected ? null : chip.seller.account);
 }
 
 const title = computed(() => {
@@ -202,7 +205,7 @@ const progressRatio = computed(() =>
           :title="t('resultBoard.syncOfficial.clearSecondary')"
           :aria-label="t('resultBoard.syncOfficial.clearSecondary')"
           data-board-strip-clear-secondary
-          @click="strip.clearSecondary()"
+          @click="secondary.clear()"
         >
           <FunnelX />
         </Button>
@@ -213,7 +216,7 @@ const progressRatio = computed(() =>
           :title="t('resultBoard.syncOfficial.showAll')"
           :aria-label="t('resultBoard.syncOfficial.showAll')"
           data-board-strip-restore
-          @click="strip.restoreOfficial()"
+          @click="restoreOfficial()"
         >
           <RotateCcw />
         </Button>
@@ -227,7 +230,7 @@ const progressRatio = computed(() =>
             t('resultBoard.hidden.restore', { count: sellerStripView.hiddenSellerCount })
           "
           data-board-strip-show-hidden
-          @click="strip.showAllSellers()"
+          @click="sellers.showAll()"
         >
           <EyeOff />
           {{ sellerStripView.hiddenSellerCount }}
@@ -251,7 +254,7 @@ const progressRatio = computed(() =>
           :title="t('resultBoard.syncOfficial.clearSeller')"
           :aria-label="t('resultBoard.syncOfficial.clearSeller')"
           data-board-strip-close
-          @click="strip.closeRanking()"
+          @click="sellers.closeFilter()"
         >
           <X />
         </Button>
@@ -268,7 +271,7 @@ const progressRatio = computed(() =>
             variant="outline"
             size="sm"
             class="flex-1"
-            :disabled="bulkSellers.phase === 'idle' && bulkSellers.showDisabled"
+            :disabled="bulkView.phase === 'idle' && bulkView.showDisabled"
             :title="t('resultBoard.bulkSellers.hint')"
             data-board-bulk-find
             @click="openBulkSellers()"
@@ -285,7 +288,7 @@ const progressRatio = computed(() =>
           size="sm"
           class="w-full tabular-nums"
           data-board-strip-load-stop
-          @click="strip.stopLoading()"
+          @click="loading.stop()"
         >
           <Loader2 class="animate-spin" />
           {{ t('resultBoard.sellerRank.stop', { progress: loadProgress }) }}
@@ -298,7 +301,7 @@ const progressRatio = computed(() =>
             :disabled="load.disabled"
             :title="t('resultBoard.sellerRank.loadHint', { preset: loadPresetLabel(load.preset) })"
             data-board-strip-load
-            @click="strip.loadMore()"
+            @click="loading.loadMore()"
           >
             {{ t('resultBoard.sellerRank.loadMore', { progress: loadProgress }) }}
           </Button>
@@ -322,7 +325,7 @@ const progressRatio = computed(() =>
                   :key="String(preset)"
                   :data-board-strip-load-option="String(preset)"
                   class="justify-between gap-[var(--pxd-space-md)]"
-                  @click="strip.selectLoadPreset(preset)"
+                  @click="loading.selectPreset(preset)"
                 >
                   <span>{{ loadPresetLabel(preset) }}</span>
                   <Check
@@ -342,7 +345,7 @@ const progressRatio = computed(() =>
           :disabled="load.nextBatch.running || load.disabled"
           :title="t('resultBoard.nextBatch.hint', { max: MAX_LISTED_RESULTS })"
           data-board-strip-next-batch
-          @click="strip.continueResults()"
+          @click="loading.continueResults()"
         >
           <Loader2 v-if="load.nextBatch.running" class="animate-spin" />
           {{ nextBatchLabel(load.nextBatch.running) }}
@@ -415,7 +418,7 @@ const progressRatio = computed(() =>
           size="sm"
           class="tabular-nums"
           data-board-strip-lower-min
-          @click="strip.setOfficialSellerThreshold(MIN_OFFICIAL_SELLER_COUNT)"
+          @click="sellers.setThreshold(MIN_OFFICIAL_SELLER_COUNT)"
         >
           {{ t('resultBoard.filter.minCountShort', { count: MIN_OFFICIAL_SELLER_COUNT }) }}
         </Button>

@@ -8,17 +8,15 @@ import { computed, createApp, effectScope, shallowReadonly, shallowRef, watch } 
 import OfficialQuickFilterHost from '@/components/result-board-overlay/OfficialQuickFilterHost.vue';
 import OfficialSellerStrip from '@/components/result-board-overlay/OfficialSellerStrip.vue';
 import {
-  QUICK_FILTER_POPOVER_KEY,
-  SELLER_STRIP_KEY,
-  type QuickFilterPopoverContext,
-  type SellerStripContext,
-} from '@/components/result-board-overlay/quick-filter-overlay-context';
+  QUICK_FILTER_POPOVER_FRAME_KEY,
+  RESULT_BOARD_WORKSPACE_KEY,
+  SELLER_PANEL_FRAME_KEY,
+} from '@/components/result-board-overlay/overlay-context';
 import {
   getResultBoardWorkspace,
   type ResultBoardWorkspace,
 } from '@/components/result-board/workspace';
 import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
-import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
 import {
   pushedViewportInsets,
   sidebarOccupancy,
@@ -75,7 +73,7 @@ export function mountResultBoardQuickFilterHost(
   const doc = input.doc ?? document;
   const win = doc.defaultView ?? window;
   const workspace = input.workspace ?? getResultBoardWorkspace(runtime);
-  const { official, actions, filterStore: store } = workspace;
+  const { openPanel, sellers } = workspace;
 
   const scope = effectScope();
 
@@ -109,7 +107,7 @@ export function mountResultBoardQuickFilterHost(
   }
 
   function refreshAnchorRect(): void {
-    const kind = official.openPanel.value;
+    const kind = openPanel.value;
     if (!kind) return;
     const el = runtime.getQuickFilterButton(kind);
     if (!el || !el.isConnected) {
@@ -127,7 +125,7 @@ export function mountResultBoardQuickFilterHost(
   }
 
   function close(): void {
-    official.closePanel();
+    workspace.closePanel();
     anchorRect.value = null;
     measuredPanelWidth.value = null;
     detachOpenListeners();
@@ -199,18 +197,18 @@ export function mountResultBoardQuickFilterHost(
 
   const placement = scope.run(() => {
     // Workspace 自行關閉面板時（換搜尋、找相似批次）一併收掉錨點與頁面監聽
-    watch(official.openPanel, (panel) => {
+    watch(openPanel, (panel) => {
       if (panel === null) close();
     });
 
     watch(
-      () => official.sellerStripView.value !== null,
+      () => sellers.panelView.value !== null,
       (visible) => syncInlineStripAnchor(visible),
       { immediate: true, flush: 'post' },
     );
 
     return computed(() => {
-      const kind = official.openPanel.value;
+      const kind = openPanel.value;
       const rect = anchorRect.value;
       void layoutTick.value;
       if (!kind || !rect) return null;
@@ -232,7 +230,7 @@ export function mountResultBoardQuickFilterHost(
   })!;
 
   function togglePanel(kind: QuickFilterKind, anchor: HTMLButtonElement): void {
-    if (official.openPanel.value === kind || !official.showPanel(kind)) {
+    if (openPanel.value === kind || !workspace.showPanel(kind)) {
       close();
       return;
     }
@@ -242,69 +240,10 @@ export function mountResultBoardQuickFilterHost(
     attachOpenListeners();
   }
 
-  const currencyCode = () => official.secondaryView.value?.currencyCode;
-
-  const popoverContext: QuickFilterPopoverContext = {
-    openPanel: official.openPanel,
-    portal: shallowReadonly(portal),
-    placement,
-    reportPanelWidth: (width: number) => {
-      if (width > 0) measuredPanelWidth.value = width;
-    },
-    secondaryView: official.secondaryView,
-    sellerView: official.sellerView,
-    setKeyword: (value: string) => store.setKeyword(value),
-    setPriceMin: (value: string) => store.setPriceMinText(value, currencyCode()),
-    setPriceMax: (value: string) => store.setPriceMaxText(value, currencyCode()),
-    setPriceCurrency: (currency: string) => store.setPriceCurrency(currency),
-    clearPrice: () => store.clearPriceRange(),
-    setInstantOnly: (value: boolean) => store.setInstantOnly(value),
-    setHideSold: (value: boolean) => store.setHideSold(value),
-    setModPickerQuery: (value: string) => store.setModPickerQuery(value),
-    setModQuickFilter: (value: BoardModQuickFilter) => store.setModQuickFilter(value),
-    selectMod: (key: string, maxTier?: BoardModTierCap) => store.setModCondition(key, maxTier),
-    toggleMod: (key: string) => store.toggleModOption(key),
-    removeMod: (key: string) => store.removeModCondition(key),
-    clearMods: () => store.clearModConditions(),
-    resetSecondary: () => store.resetSecondaryFilters(),
-    showAllSellers: actions.showAllSellers,
-    setOfficialSellerThreshold: (value: number) => store.setSellerThreshold(value),
-    close,
-  };
-
-  const sellerStripContext: SellerStripContext = {
-    sellerStripView: official.sellerStripView,
-    panelMode: shallowReadonly(panelMode),
-    sellerStripLoad: official.sellerStripLoad,
-    setOfficialSellerThreshold: (value: number) => store.setSellerThreshold(value),
-    selectSellerAccount: (account: string | null) => store.selectSellerAccount(account),
-    togglePickedEntry: actions.togglePicked,
-    togglePickedGroup: (ids: readonly string[]) => store.togglePickedIds(ids),
-    locate: actions.locate,
-    travelEntries: actions.travelEntries,
-    stashCopy: actions.stashCopy,
-    hideSeller: actions.hideSeller,
-    showAllSellers: actions.showAllSellers,
-    portal: shallowReadonly(stripPortal),
-    loadMore: official.loadMore,
-    stopLoading: official.stopLoading,
-    continueResults: official.continueResults,
-    bulkSellers: official.bulkSellers.view,
-    findBulkSellers: official.bulkSellers.run,
-    findMoreBulkSellers: official.bulkSellers.more,
-    showBulkSeller: official.bulkSellers.show,
-    stopBulkSellers: official.bulkSellers.stop,
-    setBuyQuantity: official.bulkSellers.setQuantity,
-    selectLoadPreset: official.selectLoadPreset,
-    clearSecondary: () => store.resetSecondaryFilters(),
-    closeRanking: official.closeSellerRanking,
-    restoreOfficial: () => restoreOfficialResults(doc, official.restoreAllResults),
-  };
-
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {
     if (kind === 'seller-toggle') {
       close();
-      official.toggleSellerFilter();
+      sellers.toggleFilter();
       return;
     }
     togglePanel(kind, anchor);
@@ -321,7 +260,14 @@ export function mountResultBoardQuickFilterHost(
       shadow.appendChild(portalTarget);
       portal.value = portalTarget;
       const app = createApp(OfficialQuickFilterHost);
-      app.provide(QUICK_FILTER_POPOVER_KEY, popoverContext);
+      app.provide(RESULT_BOARD_WORKSPACE_KEY, workspace);
+      app.provide(QUICK_FILTER_POPOVER_FRAME_KEY, {
+        portal: shallowReadonly(portal),
+        placement,
+        reportPanelWidth: (width) => {
+          if (width > 0) measuredPanelWidth.value = width;
+        },
+      });
       app.mount(container);
       return app;
     },
@@ -338,19 +284,24 @@ export function mountResultBoardQuickFilterHost(
     css: INLINE_STRIP_HOST_CSS,
     isDisposed: () => disposed,
     mountApp: (container, shadow, host) => {
-      host.hidden = official.sellerStripView.value === null;
+      host.hidden = sellers.panelView.value === null;
       const portalTarget = doc.createElement('div');
       shadow.appendChild(portalTarget);
       stripPortal.value = portalTarget;
       const app = createApp(OfficialSellerStrip);
-      app.provide(SELLER_STRIP_KEY, sellerStripContext);
+      app.provide(RESULT_BOARD_WORKSPACE_KEY, workspace);
+      app.provide(SELLER_PANEL_FRAME_KEY, {
+        portal: shallowReadonly(stripPortal),
+        panelMode: shallowReadonly(panelMode),
+        restoreOfficial: () => restoreOfficialResults(doc, workspace.restoreAll),
+      });
       app.mount(container);
       return app;
     },
     onMounted: (strip) => {
       mountedStrip = strip;
       applyAppearance();
-      syncInlineStripAnchor(official.sellerStripView.value !== null);
+      syncInlineStripAnchor(sellers.panelView.value !== null);
     },
   });
 

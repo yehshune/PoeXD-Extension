@@ -27,10 +27,8 @@ import { useStashSectionView, type StashSection } from '@/components/result-boar
 import { t } from '@/utils/i18n';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
-import {
-  useSellerStripContext,
-  type OfficialSellerStripView,
-} from './quick-filter-overlay-context';
+import type { OfficialSellerStripView } from '@/components/result-board/workspace/views';
+import { useResultBoardWorkspace } from './overlay-context';
 
 const props = defineProps<{
   group: StashSection;
@@ -38,7 +36,7 @@ const props = defineProps<{
   isPicked: (entry: BoardEntry) => boolean;
 }>();
 
-const strip = useSellerStripContext();
+const { items } = useResultBoardWorkspace();
 const isOpen = shallowRef(false);
 const itemsListRef = useTemplateRef<HTMLElement>('itemsList');
 
@@ -56,7 +54,7 @@ const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings
     marks: () => props.view.marks,
     isPicked: () => props.isPicked,
     travelStates: () => props.view.travelStates,
-    stashCopy: strip.stashCopy,
+    stashCopy: items.stashCopy,
   });
 
 /** 倉庫常直接用數字命名，加引號才不會和件數連在一起看 */
@@ -81,7 +79,7 @@ const copyLabel = computed(() =>
 );
 
 function pickGroup(): void {
-  strip.togglePickedGroup(
+  items.togglePickedGroup(
     props.group.entries
       .filter((entry) => entry.instantBuyout && !isSold(entry))
       .map((entry) => entry.id),
@@ -156,7 +154,7 @@ function coordsText({ stash }: BoardEntry): string {
         :disabled="tabBusy"
         :title="t('resultBoard.stash.travelTabTitle')"
         data-board-strip-stash-travel
-        @click="strip.travelEntries(group.entries)"
+        @click="items.travelEntries(group.entries)"
       >
         <Loader2 v-if="tabBusy" class="animate-spin" />
         <Home v-else />
@@ -221,7 +219,7 @@ function coordsText({ stash }: BoardEntry): string {
             :disabled="!entry.instantBuyout || isSold(entry)"
             :aria-label="t('resultBoard.seller.pick')"
             data-board-strip-item-pick
-            @update:model-value="strip.togglePickedEntry(entry)"
+            @update:model-value="items.togglePicked(entry)"
           />
           <div class="flex min-w-0 flex-1 flex-col">
             <span
@@ -259,7 +257,7 @@ function coordsText({ stash }: BoardEntry): string {
             :title="t('resultBoard.action.locate')"
             :aria-label="t('resultBoard.action.locate')"
             data-board-strip-item-locate
-            @click="strip.locate(entry.id)"
+            @click="items.locate(entry.id)"
           >
             <Crosshair />
           </Button>

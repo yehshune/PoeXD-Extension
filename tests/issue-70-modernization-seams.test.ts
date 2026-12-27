@@ -13,6 +13,8 @@ import {
   mountVue,
   runInScope,
 } from './helpers/vue-test';
+import { projectBoardView } from '@/utils/result-board/board-projection';
+import { rawResult } from './helpers/result-board-fixtures';
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -22,6 +24,11 @@ afterEach(() => {
   cleanupTrackedVueResources();
   document.body.innerHTML = '';
   vi.useRealTimers();
+});
+
+vi.mock('@/utils/result-board/board-projection', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/result-board/board-projection')>();
+  return { ...actual, projectBoardView: vi.fn(actual.projectBoardView) };
 });
 
 describe('Issue #70 modernization seams', () => {
@@ -149,18 +156,23 @@ describe('Issue #70 modernization seams', () => {
   });
 
   it('Result Board Workspace short-circuits projection until a surface needs it', () => {
-    const workspace = createResultBoardWorkspace(createFakeResultBoardWorkspaceHost(), {
-      version: 'poe1',
-    });
+    vi.mocked(projectBoardView).mockClear();
+    const host = createFakeResultBoardWorkspaceHost();
+    const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
+    host.ingest([rawResult({ id: 'a1' })]);
 
-    expect(workspace.projection.view.value).toBeNull();
+    expect(workspace.secondary.view.value).toBeNull();
+    expect(workspace.sellers.panelView.value).toBeNull();
+    expect(projectBoardView).not.toHaveBeenCalled();
 
-    workspace.filterStore.setOfficialFilterMode('direct');
-    expect(workspace.projection.view.value).not.toBeNull();
-    expect(workspace.projection.view.value?.filteredEntries).toEqual([]);
+    workspace.showPanel('secondary');
+    expect(workspace.secondary.view.value).toMatchObject({ matchedCount: 1, totalCount: 1 });
+    expect(projectBoardView).toHaveBeenCalledTimes(1);
 
-    workspace.filterStore.setOfficialFilterMode('none');
-    expect(workspace.projection.view.value).toBeNull();
+    workspace.closePanel();
+    host.ingest([rawResult({ id: 'a1' }), rawResult({ id: 'a2' })]);
+    expect(workspace.secondary.view.value).toBeNull();
+    expect(projectBoardView).toHaveBeenCalledTimes(1);
     workspace.dispose();
   });
 });

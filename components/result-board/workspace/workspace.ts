@@ -2,6 +2,9 @@
  * Result Board Workspace：每個 Trade 頁面一份，位於 `ResultBoardRuntime` 之上，
  * 供官方結果頁的二次篩選與賣家面板使用。只訂閱一次 runtime 的狀態流，只跑一份投影；
  * 沒有面板或篩選需要時投影、匯率與字典完全短路。
+ *
+ * 對外依用途分組：`secondary`（二次篩選）、`sellers`（賣家）、`loading`（載入）、
+ * `bulkSellers`（找大量賣家）、`items`（物品動作）；每組是唯讀檢視加上動作，不公開篩選狀態本身。
  */
 import { computed, effectScope, shallowReadonly, shallowRef, watch } from 'vue';
 import { isSellerFinderRunning } from '@/entrypoints/content/logic/result-board-seller-finder';
@@ -141,7 +144,7 @@ export function createResultBoardWorkspace(
       { flush: 'sync' },
     );
 
-    const actions = createBoardActions({ host, version, session, filters });
+    const items = createBoardActions({ host, version, session, filters });
 
     // 篩選條件的跨搜尋重設由 ResultBoardRuntime 負責；這裡只收掉開著的面板
     const searchKey = () => boardSearchKey(session.value);
@@ -151,7 +154,7 @@ export function createResultBoardWorkspace(
     watch(
       [
         () => official.openPanel.value === 'secondary',
-        () => official.sellerStripView.value !== null,
+        () => official.sellers.panelView.value !== null,
         () => filters.value.priceMinText !== '' || filters.value.priceMaxText !== '',
         () => session.value.ledger.entries.length,
         searchKey,
@@ -164,32 +167,11 @@ export function createResultBoardWorkspace(
       { immediate: true },
     );
 
-    return { projection, continuation, bulkSellers, official, actions };
+    return { ...official, bulkSellers, items };
   })!;
 
-  const { projection, continuation, bulkSellers, official, actions } = built;
-
   return {
-    filterStore: store,
-    projection,
-    official: {
-      openPanel: official.openPanel,
-      showPanel: official.showPanel,
-      closePanel: official.closePanel,
-      toggleSellerFilter: official.toggleSellerFilter,
-      restoreAllResults: official.restoreAllResults,
-      closeSellerRanking: official.closeSellerRanking,
-      loadMore: official.loadMore,
-      stopLoading: official.stopLoading,
-      continueResults: continuation.run,
-      selectLoadPreset: official.selectLoadPreset,
-      secondaryView: official.secondaryView,
-      sellerView: official.sellerView,
-      sellerStripView: official.sellerStripView,
-      sellerStripLoad: official.sellerStripLoad,
-      bulkSellers,
-    },
-    actions,
+    ...built,
     dispose(): void {
       if (disposed) return;
       disposed = true;

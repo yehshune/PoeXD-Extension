@@ -700,7 +700,7 @@ describe('next batch in the workspace', () => {
     });
     const workspace = createResultBoardWorkspace(host, { version: 'poe1' });
     host.setContinuation({ available: true, running: false });
-    await workspace.official.continueResults();
+    await workspace.loading.continueResults();
     expect(host.state.toasts.at(-1)?.message).toBe('resultBoard.load.stop.rateLimited');
     expect(host.state.loads).toEqual([]);
     workspace.dispose();

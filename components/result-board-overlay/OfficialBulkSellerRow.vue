@@ -13,7 +13,7 @@ import type { BulkSellersView } from '@/components/result-board/workspace/bulk-s
 import { t, type I18nKey } from '@/utils/i18n';
 import { sumPrices } from '@/utils/result-board/board-projection';
 import { MAX_BUY_QUANTITY, MIN_BUY_QUANTITY } from '@/utils/result-board/seller-finder';
-import { useSellerStripContext } from './quick-filter-overlay-context';
+import { useResultBoardWorkspace } from './overlay-context';
 import OfficialSellerDetail from './OfficialSellerDetail.vue';
 import SearchQuotaLabel from './SearchQuotaLabel.vue';
 import {
@@ -24,7 +24,9 @@ import {
 
 const emit = defineEmits<{ back: [] }>();
 
-const { bulkSellers, sellerStripView, ...strip } = useSellerStripContext();
+const { bulkSellers: finder, sellers: sellerGroup } = useResultBoardWorkspace();
+const { view: bulkSellers } = finder;
+const { panelView: sellerStripView } = sellerGroup;
 
 const STOP_MESSAGES = {
   stopped: 'resultBoard.bulkSellers.stopped',
@@ -116,7 +118,7 @@ async function commitQuantity(event: Event): Promise<void> {
   // 輸入框的 v-model 晚一拍才更新，直接讀目前的值
   const { value } = event.target as HTMLInputElement;
   quantityDraft.value = value;
-  const applied = strip.setBuyQuantity(value);
+  const applied = finder.setQuantity(value);
   await nextTick();
   // 超出範圍的輸入不會套用，改回目前的件數
   quantityDraft.value = bulkSellers.value.quantity;
@@ -170,7 +172,7 @@ async function commitQuantity(event: Event): Promise<void> {
           :title="t('resultBoard.bulkSellers.again')"
           :aria-label="t('resultBoard.bulkSellers.again')"
           data-board-bulk-again
-          @click="strip.findBulkSellers()"
+          @click="finder.run()"
         >
           <RotateCcw />
         </Button>
@@ -182,7 +184,7 @@ async function commitQuantity(event: Event): Promise<void> {
         class="h-auto min-h-[var(--control-height-sm)] whitespace-normal tabular-nums"
         :title="t('resultBoard.load.stop')"
         data-board-bulk-stop
-        @click="strip.stopBulkSellers()"
+        @click="finder.stop()"
       >
         <Loader2 class="animate-spin" />
         {{ status }}
@@ -206,7 +208,7 @@ async function commitQuantity(event: Event): Promise<void> {
           :disabled="bulkSellers.showDisabled"
           :title="t('resultBoard.bulkSellers.moreHint', { count: bulkSellers.nextCount })"
           data-board-bulk-more
-          @click="strip.findMoreBulkSellers()"
+          @click="finder.more()"
         >
           {{ t('resultBoard.bulkSellers.more') }}
         </Button>
@@ -227,7 +229,7 @@ async function commitQuantity(event: Event): Promise<void> {
           :aria-pressed="seller.selected"
           :disabled="bulkSellers.showDisabled"
           :data-board-bulk-seller="seller.account"
-          @click="strip.showBulkSeller(seller.account)"
+          @click="finder.show(seller.account)"
         >
           <Loader2
             v-if="seller.loading"

@@ -3,25 +3,20 @@ import { createApp, nextTick, shallowRef, type App } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OfficialSellerStrip from '@/components/result-board-overlay/OfficialSellerStrip.vue';
 import {
-  SELLER_STRIP_KEY,
-  type SellerStripContext,
-} from '@/components/result-board-overlay/quick-filter-overlay-context';
+  RESULT_BOARD_WORKSPACE_KEY,
+  SELLER_PANEL_FRAME_KEY,
+} from '@/components/result-board-overlay/overlay-context';
+import {
+  createResultBoardWorkspace,
+  type ResultBoardWorkspace,
+} from '@/components/result-board/workspace';
+import { createFakeResultBoardWorkspaceHost } from '@/components/result-board/workspace/fake-host';
+import type { SellerFinderState } from '@/entrypoints/content/logic/result-board-seller-finder';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
-import type { BoardEntry } from '@/utils/result-board/board-entry';
+import { rawResult } from './helpers/result-board-fixtures';
 
-function entry(id: string, account: string, stashName: string): BoardEntry {
-  return {
-    id,
-    seller: { account },
-    price: { amount: 1, currency: 'chaos' },
-    instantBuyout: true,
-    stash: { name: stashName, x: 0, y: 0 },
-    item: { typeLine: 'Ring', frameType: 2 },
-    name: '',
-    typeLine: 'Ring',
-    mods: [],
-  } as unknown as BoardEntry;
-}
+const entry = (id: string, account: string, stashName: string) =>
+  rawResult({ id, account, stash: { name: stashName, x: 0, y: 0 } });
 
 const ENTRIES = [
   entry('a1', 'Alpha#1', 'One'),
@@ -31,92 +26,43 @@ const ENTRIES = [
   entry('b2', 'Beta#2', 'Bulk'),
 ];
 
-function seller(account: string, stashTabCount: number) {
-  const entries = ENTRIES.filter((item) => item.seller.account === account);
-  return {
-    account,
-    entries,
-    count: entries.length,
-    instantBuyoutCount: entries.length,
-    stashTabCount,
-    allSold: false,
-    total: { kind: 'per-currency', totals: [] },
-  };
-}
-
 describe('seller panel', () => {
   let app: App | undefined;
+  let workspace: ResultBoardWorkspace | undefined;
   let root: HTMLElement;
 
   async function mount(options: {
     mode?: 'side' | 'cover';
-    selected?: string | null;
+    selected?: string;
     /** 官方回報這位賣家的件數（來自「找大量賣家」） */
-    reported?: { account: string; count: number; atLeast?: boolean };
-    bulkPhase?: string;
+    reported?: { account: string; count: number };
+    bulkPhase?: SellerFinderState['phase'];
   }) {
-    const sellerStripView = shallowRef({
-      searchKey: 's',
-      sellers: [seller('Alpha#1', 2), seller('Beta#2', 1)],
-      minCount: 2,
-      selectedSellerAccount: options.selected ?? null,
-      marks: {},
-      unpickedIds: new Set<string>(),
-      travelStates: {},
-      currencies: {},
-      conversionCurrency: 'auto',
-      hiddenSellerCount: 0,
-      secondaryActive: false,
-      version: 'poe2',
-    });
-    const load = shallowRef({
-      running: false,
-      canLoadMore: true,
-      retrievedCount: 5,
-      listedCount: 50,
-      preset: 50,
-      nextBatch: { available: false, running: false },
-    });
-    const { reported } = options;
-    const bulkSellers = shallowRef({
-      phase: options.bulkPhase ?? 'idle',
+    const { mode = 'side', selected, reported, bulkPhase = 'idle' } = options;
+    const host = createFakeResultBoardWorkspaceHost();
+    workspace = createResultBoardWorkspace(host, { version: 'poe2' });
+    host.ingest(ENTRIES);
+    workspace.sellers.toggleFilter();
+    if (selected) workspace.sellers.select(selected);
+    host.setSellerFinder({
+      phase: bulkPhase,
       done: 0,
       total: 0,
       remaining: 0,
-      nextCount: 0,
-      quantity: 2,
-      running: false,
-      showDisabled: false,
+      league: 'Standard',
       sellers: reported
-        ? [
-            {
-              ...reported,
-              prices: [],
-              pricedCount: 0,
-              resultIds: [],
-              quote: { prices: [], complete: false, mixed: false },
-              selected: reported.account === options.selected,
-              loading: false,
-            },
-          ]
+        ? [{ ...reported, searchId: 's', resultIds: [], pricedCount: 0, prices: [] }]
         : [],
     });
     root = document.createElement('div');
     document.body.append(root);
     app = createApp(OfficialSellerStrip);
-    app.provide(SELLER_STRIP_KEY, {
-      sellerStripView,
-      panelMode: shallowRef(options.mode ?? 'side'),
-      sellerStripLoad: load,
-      bulkSellers,
+    app.provide(RESULT_BOARD_WORKSPACE_KEY, workspace);
+    app.provide(SELLER_PANEL_FRAME_KEY, {
       portal: shallowRef(null),
-      stashCopy: { copied: shallowRef(null), copy: vi.fn() },
-      selectSellerAccount: (account: string | null) => {
-        sellerStripView.value = { ...sellerStripView.value, selectedSellerAccount: account };
-      },
-      findBulkSellers: vi.fn(),
-      closeRanking: vi.fn(),
-    } as unknown as SellerStripContext);
+      panelMode: shallowRef(mode),
+      restoreOfficial: vi.fn(),
+    });
     app.mount(root);
     await nextTick();
   }
@@ -132,6 +78,7 @@ describe('seller panel', () => {
   beforeEach(() => setActiveDisplayLocalePreference('zh-TW'));
   afterEach(() => {
     app?.unmount();
+    workspace?.dispose();
     document.body.innerHTML = '';
   });
 

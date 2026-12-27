@@ -15,66 +15,19 @@ import ResultBoardModFilterPanel from '@/components/result-board/ResultBoardModF
 import PriceCurrencyToggle from '@/components/result-board/PriceCurrencyToggle.vue';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
-import type {
-  BoardModQuickFilter,
-  BoardModTierCap,
-  PriceFilterCurrencyOption,
-} from '@/utils/result-board/board-projection';
-import type { CurrencyDisplay } from '@/utils/result-board/board-session';
-import type { BoardModFilterView } from './quick-filter-overlay-context';
+import type { OfficialSecondaryPopoverView } from '@/components/result-board/workspace/views';
+import { useResultBoardWorkspace } from './overlay-context';
 
-const keyword = defineModel<string>('keyword', { required: true });
-const priceMin = defineModel<string>('priceMin', { required: true });
-const priceMax = defineModel<string>('priceMax', { required: true });
-const instantOnly = defineModel<boolean>('instantOnly', { required: true });
-const hideSold = defineModel<boolean>('hideSold', { required: true });
-const modPickerQuery = defineModel<string>('modPickerQuery', { required: true });
-const modQuickFilter = defineModel<BoardModQuickFilter>('modQuickFilter', { required: true });
-
-const {
-  conversionAvailable,
-  hasMixedInstantBuyout,
-  hasSoldEntries,
-  primaryCurrency,
-  currencyCode,
-  currencyOptions,
-  modFilter,
-  matchedCount,
-  totalCount,
-  activeSecondaryCount,
-  hiddenSellerCount,
-  maxHeight,
-} = defineProps<{
-  conversionAvailable: boolean;
-  hasMixedInstantBuyout: boolean;
-  hasSoldEntries: boolean;
-  primaryCurrency?: CurrencyDisplay;
-  currencyCode?: string;
-  currencyOptions?: readonly PriceFilterCurrencyOption[];
-  modFilter: BoardModFilterView;
-  matchedCount: number;
-  totalCount: number;
-  activeSecondaryCount: number;
-  /** 在賣家面板隱藏的賣家數；他們的物品不會出現在篩選結果裡 */
-  hiddenSellerCount: number;
+const { view, maxHeight } = defineProps<{
+  view: OfficialSecondaryPopoverView;
   maxHeight: number;
 }>();
 
-const emit = defineEmits<{
-  'update:currencyCode': [code: string];
-  clearPrice: [];
-  selectMod: [key: string, maxTier?: BoardModTierCap];
-  toggleMod: [key: string];
-  removeMod: [key: string];
-  clearMods: [];
-  resetSecondary: [];
-  showAllSellers: [];
-  close: [];
-}>();
+const { secondary, sellers, closePanel } = useResultBoardWorkspace();
 
 const keywordInputRef = useTemplateRef<InstanceType<typeof Input>>('keywordInput');
 
-const hasPriceInput = computed(() => Boolean(priceMin.value || priceMax.value));
+const hasPriceInput = computed(() => Boolean(view.priceMin || view.priceMax));
 
 const panelStyle = computed(() => ({
   maxHeight: `${Math.max(220, Math.floor(maxHeight))}px`,
@@ -102,26 +55,26 @@ onMounted(async () => {
           {{ t('resultBoard.officialFilter.secondary') }}
         </span>
         <span
-          v-if="totalCount > 0"
+          v-if="view.totalCount > 0"
           class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
           data-board-official-matched-summary
         >
           {{
             t('resultBoard.officialFilter.matchedSummary', {
-              matched: matchedCount,
-              total: totalCount,
+              matched: view.matchedCount,
+              total: view.totalCount,
             })
           }}
         </span>
       </div>
       <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
         <Button
-          v-if="activeSecondaryCount > 0"
+          v-if="view.activeSecondaryCount > 0"
           variant="ghost"
           size="sm"
           class="text-muted-foreground"
           data-board-official-secondary-clear
-          @click="emit('resetSecondary')"
+          @click="secondary.clear()"
         >
           <RotateCcw />
           {{ t('resultBoard.officialFilter.clearSecondary') }}
@@ -133,7 +86,7 @@ onMounted(async () => {
           :title="t('resultBoard.officialFilter.close')"
           :aria-label="t('resultBoard.officialFilter.close')"
           data-board-official-popover-close
-          @click="emit('close')"
+          @click="closePanel()"
         >
           <X />
         </Button>
@@ -143,7 +96,7 @@ onMounted(async () => {
     <ScrollArea class="min-h-0 flex-1" viewport-class="p-[var(--pxd-space-md)]">
       <div class="flex flex-col gap-[var(--pxd-space-sm)]">
         <p
-          v-if="totalCount === 0"
+          v-if="view.totalCount === 0"
           class="m-0 py-[var(--pxd-space-sm)] text-center text-[length:var(--pxd-font-caption)] text-muted-foreground"
           data-board-official-empty
         >
@@ -152,15 +105,15 @@ onMounted(async () => {
 
         <template v-else>
           <Button
-            v-if="hiddenSellerCount > 0"
+            v-if="view.hiddenSellerCount > 0"
             variant="outline"
             size="sm"
             class="self-start tabular-nums"
             data-board-official-show-hidden
-            @click="emit('showAllSellers')"
+            @click="sellers.showAll()"
           >
             <EyeOff />
-            {{ t('resultBoard.hidden.restore', { count: hiddenSellerCount }) }}
+            {{ t('resultBoard.hidden.restore', { count: view.hiddenSellerCount }) }}
           </Button>
 
           <!-- 關鍵字搜尋 -->
@@ -170,24 +123,22 @@ onMounted(async () => {
             />
             <Input
               ref="keywordInput"
-              :model-value="keyword"
+              :model-value="view.keyword"
               size="sm"
               :placeholder="t('resultBoard.filter.keyword')"
               focus-style="border"
               class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
               data-board-official-keyword
-              @update:model-value="keyword = String($event ?? '')"
-              @keydown.esc="
-                runIfNotComposing($event, () => emit('close'), { stop: true, prevent: true })
-              "
+              @update:model-value="secondary.setKeyword(String($event ?? ''))"
+              @keydown.esc="runIfNotComposing($event, closePanel, { stop: true, prevent: true })"
             />
             <Button
-              v-if="keyword"
+              v-if="view.keyword"
               variant="ghost"
               size="icon-sm"
               class="absolute right-[var(--pxd-space-xs)]"
               :aria-label="t('common.clearSearch')"
-              @click="keyword = ''"
+              @click="secondary.setKeyword('')"
             >
               <X />
             </Button>
@@ -195,7 +146,7 @@ onMounted(async () => {
 
           <!-- 價格區間 -->
           <div
-            v-if="conversionAvailable"
+            v-if="view.conversionAvailable"
             class="flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
             data-board-official-price-row
           >
@@ -203,32 +154,32 @@ onMounted(async () => {
               {{ t('resultBoard.filter.priceRange') }}
             </span>
             <Input
-              :model-value="priceMin"
+              :model-value="view.priceMin"
               size="sm"
               inputmode="decimal"
               focus-style="border"
               class="w-[5.2em] tabular-nums"
               :placeholder="t('resultBoard.filter.priceMin')"
               data-board-official-price-min
-              @update:model-value="priceMin = String($event ?? '')"
+              @update:model-value="secondary.setPriceMin(String($event ?? ''))"
             />
             <span class="text-muted-foreground">–</span>
             <Input
-              :model-value="priceMax"
+              :model-value="view.priceMax"
               size="sm"
               inputmode="decimal"
               focus-style="border"
               class="w-[5.2em] tabular-nums"
               :placeholder="t('resultBoard.filter.priceMax')"
               data-board-official-price-max
-              @update:model-value="priceMax = String($event ?? '')"
+              @update:model-value="secondary.setPriceMax(String($event ?? ''))"
             />
             <PriceCurrencyToggle
-              :model-value="currencyCode"
-              :options="currencyOptions"
-              :fallback-currency="primaryCurrency"
-              :fallback-code="currencyCode"
-              @update:model-value="emit('update:currencyCode', $event)"
+              :model-value="view.currencyCode"
+              :options="view.currencyOptions"
+              :fallback-currency="view.primaryCurrency"
+              :fallback-code="view.currencyCode"
+              @update:model-value="secondary.setPriceCurrency($event)"
             />
             <Button
               v-if="hasPriceInput"
@@ -237,7 +188,7 @@ onMounted(async () => {
               :aria-label="t('resultBoard.filter.clearPrice')"
               :title="t('resultBoard.filter.clearPrice')"
               data-board-official-price-clear
-              @click="emit('clearPrice')"
+              @click="secondary.clearPrice()"
             >
               <X />
             </Button>
@@ -245,28 +196,28 @@ onMounted(async () => {
 
           <!-- 直購／已售出開關 -->
           <div
-            v-if="hasMixedInstantBuyout || hasSoldEntries"
+            v-if="view.hasMixedInstantBuyout || view.hasSoldEntries"
             class="flex flex-wrap items-center gap-[var(--pxd-space-md)]"
           >
             <label
-              v-if="hasMixedInstantBuyout"
+              v-if="view.hasMixedInstantBuyout"
               class="flex cursor-pointer select-none items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
             >
               <Checkbox
-                :model-value="instantOnly"
+                :model-value="view.instantOnly"
                 data-board-official-instant-only
-                @update:model-value="instantOnly = $event === true"
+                @update:model-value="secondary.setInstantOnly($event === true)"
               />
               {{ t('resultBoard.filter.instantOnly') }}
             </label>
             <label
-              v-if="hasSoldEntries"
+              v-if="view.hasSoldEntries"
               class="flex cursor-pointer select-none items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
             >
               <Checkbox
-                :model-value="hideSold"
+                :model-value="view.hideSold"
                 data-board-official-hide-sold
-                @update:model-value="hideSold = $event === true"
+                @update:model-value="secondary.setHideSold($event === true)"
               />
               {{ t('resultBoard.filter.hideSold') }}
             </label>
@@ -280,17 +231,19 @@ onMounted(async () => {
               {{ t('resultBoard.modFilter.title') }}
             </span>
             <ResultBoardModFilterPanel
-              v-model:query="modPickerQuery"
-              v-model:quick-filter="modQuickFilter"
-              :options="modFilter.filteredOptions"
-              :all-option-count="modFilter.options.length"
-              :option-by-key="modFilter.optionByKey"
-              :conditions="modFilter.conditions"
-              @select="(key, maxTier) => emit('selectMod', key, maxTier)"
-              @toggle="emit('toggleMod', $event)"
-              @remove="emit('removeMod', $event)"
-              @clear-all="emit('clearMods')"
-              @close="emit('close')"
+              :query="view.modPickerQuery"
+              :quick-filter="view.modQuickFilter"
+              :options="view.modFilter.filteredOptions"
+              :all-option-count="view.modFilter.options.length"
+              :option-by-key="view.modFilter.optionByKey"
+              :conditions="view.modFilter.conditions"
+              @select="secondary.selectMod"
+              @toggle="secondary.toggleMod"
+              @remove="secondary.removeMod"
+              @clear-all="secondary.clearMods"
+              @update:query="secondary.setModPickerQuery"
+              @update:quick-filter="secondary.setModQuickFilter"
+              @close="closePanel"
             />
           </div>
         </template>
