@@ -31,6 +31,18 @@ export function createChromeRuneOverrideHost(version: PoeVersion): RuneOverrideH
       if (!local?.set) return;
       await local.set({ [storageKey]: selection });
     },
+    subscribeSelection(listener) {
+      const onChanged = typeof chrome !== 'undefined' ? chrome.storage?.onChanged : undefined;
+      if (!onChanged?.addListener) return () => undefined;
+      const handle = (
+        changes: Record<string, { readonly newValue?: unknown }>,
+        areaName: string,
+      ) => {
+        if (areaName === 'local' && storageKey in changes) listener(changes[storageKey].newValue);
+      };
+      onChanged.addListener(handle);
+      return () => onChanged.removeListener(handle);
+    },
     subscribeEnabled(listener) {
       let disposed = false;
       let unsubscribe: (() => void) | undefined;

@@ -33,7 +33,7 @@
   "tests/result-board-runtime.test.ts": 864,
   "tests/result-enhancement-host.test.ts": 845,
   "tests/search-record-module.test.ts": 828,
-  "tests/settings-pane.test.ts": 2314,
+  "tests/settings-pane.test.ts": 2201,
   "tests/sidebar-dialog.test.ts": 821,
   "tests/sidebar-navigation-controls.test.ts": 850,
   "tests/sidebar-scroll-foundation.test.ts": 848,
@@ -46,7 +46,7 @@
   "utils/affix-lexicon.ts": 889,
   "utils/bookmark-transfer.ts": 932,
   "utils/market-result-translator.ts": 1256,
-  "utils/search-records.ts": 1041,
+  "utils/search-records.ts": 986,
   "utils/similar-item-search/craft.ts": 894,
   "utils/similar-item-search/run.ts": 1268
 }

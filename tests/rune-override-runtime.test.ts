@@ -39,6 +39,28 @@ describe('Rune Override page runtime (issue #110)', () => {
     expect(runtime.getState().enabled).toBe(true);
   });
 
+  it('follows a selection stored elsewhere, so the next edit does not restore the old one', async () => {
+    const host = createFakeRuneOverrideHost({
+      stored: { weaponKey: 'auto_dps', weaponTier: 'perfect', armourKey: 'auto_def' },
+    });
+    const runtime = createRuneOverrideRuntime({ version: 'poe2', host });
+    runtime.activate();
+    await flush();
+
+    host.changeStoredSelection({
+      weaponKey: 'fire_flat',
+      weaponTier: 'greater',
+      armourKey: 'ward_flat',
+    });
+    const imported = runtime.getState().selection.armourRune;
+    expect(imported).toMatchObject({ type: 'flat_ward' });
+
+    runtime.updateSelection({ weaponRune: { type: 'none' } });
+    await flush();
+    expect(runtime.getState().selection.armourRune).toEqual(imported);
+    expect(host.state.saved.at(-1)).toMatchObject({ armourKey: 'ward_flat' });
+  });
+
   it('notifies subscribers when the catalog arrives later', async () => {
     const host = createFakeRuneOverrideHost({ deferCatalog: true });
     const runtime = createRuneOverrideRuntime({ version: 'poe2', host });

@@ -1,6 +1,6 @@
 /**
- * Market Analytics 專用的 JSON 備份（ADR-0025）：與擴充的輕量設定備份、Bookmark Transfer 分開，
- * 避免數 MB 的帳本塞進一般設定備份。還原時以分區 + item_id 去重合併，不覆蓋既有紀錄。
+ * Market Analytics 專用的 JSON 備份（ADR-0025）：可以只匯出單一聯盟或帳號。
+ * 完整備份（ADR-0030）也會用同樣的格式帶上帳本。還原時以分區 + item_id 去重合併，不覆蓋既有紀錄。
  */
 import { parseCurrencyRateSnapshot } from '../price-comparison';
 import type { RateBucketEntry, SaleLedgerStore } from './ledger-store';
@@ -38,6 +38,23 @@ export type MarketAnalyticsImportOutcome =
       readonly rateBuckets: number;
     }
   | { readonly ok: false; readonly reason: 'invalid-format' | 'unsupported-version' };
+
+/**
+ * 一則擴充訊息最多帶幾筆售出紀錄。瀏覽器單則訊息上限是 64 MB；單筆物品 JSON 上限 128K 字元，
+ * 全是中文時約 384 KB，這個筆數在最壞情況下仍低於上限。
+ */
+export const SALE_RECORD_BATCH_SIZE = 150;
+
+export interface SaleRecordBatchRequest {
+  readonly partition: SalePartition;
+  readonly afterItemId?: string;
+}
+
+/** 分批讀出一個分區，讓數十 MB 的帳本能跨越擴充訊息的大小限制 */
+export const readSaleRecordBatch = (
+  store: SaleLedgerStore,
+  { partition, afterItemId }: SaleRecordBatchRequest,
+) => store.listRecordBatch(partition, afterItemId, SALE_RECORD_BATCH_SIZE);
 
 export async function exportSaleLedgerBackup(
   store: SaleLedgerStore,

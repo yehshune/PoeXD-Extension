@@ -83,6 +83,10 @@ _Avoid_: Hover tooltip, item preview
 A portable bookmark envelope that PoeXD can read and write: an unprefixed `Base64(JSON.stringify({ folders }))` share code, or the same JSON as a backup file. It contains only names, search endpoints, search type, game version, Auto or pinned league, folder structure, optional folder `icon`/`color`, and approved `coverImageUrl` values. It never carries query criteria, realm hosts, accounts, runtime state, or timestamps. Legacy `poexd-bm1:` / `poexd-bm2:` codes are rejected. Other bookmark exports (browser HTML, arbitrary JSON, URL lists) are read by heuristic import and always land as Auto league. See ADR-0007.
 _Avoid_: Full backup, Search Record export
 
+**Full Backup (User-facing: 備份與還原)**:
+A single file the user exports to carry their PoeXD data to another computer, browser or reinstall. It covers both game versions: Preferences, Bookmarks, Stat Group Templates, History Entries, Pinned Items, imported PoB builds, Rune Override choices, Market Analytics sync settings, and Sale Records unless the user leaves them out. It excludes anything that is refetched or only momentarily true (caches, Data Update files, LiveSearch state, pane state). It moves data; it is neither a point-in-time restore nor a sync between computers. See ADR-0030.
+_Avoid_: Settings backup, Bookmark Transfer, sync, snapshot
+
 **History Entry**:
 A recency-ordered reference to a Search Record, refreshed whenever that search is used again.
 _Avoid_: Search Record copy, history item
@@ -228,7 +232,7 @@ An earlier English Game Wording of the same stat hash that GGG has since rewritt
 _Avoid_: Old mod text, deprecated mods
 
 **Market Analytics (User-facing: 市集統計)**:
-A standalone full-page local workspace where the user inspects long-term personal market data across two independent modules — archived **Sale Records** and scheduled **Price Watches** — without requiring an open official Trade tab to view. Lightweight entry points live in the Sidebar, Popup, and an inline status strip on the official Trade history page. Its data lives in its own local database with its own JSON backup/restore separate from the extension's lightweight settings backup, and is never sent to any external server. See ADR-0025.
+A standalone full-page local workspace where the user inspects long-term personal market data across two independent modules — archived **Sale Records** and scheduled **Price Watches** — without requiring an open official Trade tab to view. Lightweight entry points live in the Sidebar, Popup, and an inline status strip on the official Trade history page. Its data lives in its own local database with its own JSON backup/restore, may also be carried in a **Full Backup**, and is never sent to any external server. See ADR-0025 and ADR-0030.
 _Avoid_: Dashboard, Trade History, Backoffice
 
 **Sale Record (User-facing: 售出紀錄)**:

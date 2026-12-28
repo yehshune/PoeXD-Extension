@@ -365,6 +365,24 @@ export function createIndexedDbSaleLedgerStore(
       return records(await readAll(RECORDS, 'partitionKey', partitionKeyString(partition)));
     },
 
+    async listRecordBatch(partition, afterItemId, limit) {
+      const tx = (await db()).transaction(RECORDS, 'readonly');
+      const range = IDBKeyRange.bound(
+        recordKey(partition, afterItemId ?? ''),
+        recordKey(partition, '\uffff'),
+        true,
+      );
+      const rows = (await promisify(
+        tx.objectStore(RECORDS).getAll(range, limit + 1),
+      )) as StoredRecord[];
+      const page = rows.slice(0, limit);
+      // 下一批的起點取自原始資料列：無法解析的列會被略過，但不能讓讀取提早結束
+      return {
+        records: records(page),
+        ...(rows.length > limit ? { nextAfterItemId: page[limit - 1].itemId } : {}),
+      };
+    },
+
     async listAllRecords() {
       return records(await readAll(RECORDS));
     },

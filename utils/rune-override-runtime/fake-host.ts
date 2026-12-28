@@ -21,6 +21,8 @@ export interface FakeRuneOverrideHostState {
 }
 
 export interface FakeRuneOverrideHost extends RuneOverrideHost {
+  /** 模擬其他分頁或匯入備份改寫儲存 */
+  changeStoredSelection(stored: unknown): void;
   readonly state: FakeRuneOverrideHostState;
   setEnabled(enabled: boolean): void;
   resolveSelection(): void;
@@ -47,6 +49,7 @@ export function createFakeRuneOverrideHost(
     calls: [],
     enabledSubscribers: 0,
   };
+  const selectionListeners = new Set<(stored: unknown) => void>();
   const enabledListeners = new Set<(enabled: boolean) => void>();
   const selectionGate = Promise.withResolvers<void>();
   const catalogGate = Promise.withResolvers<{
@@ -73,6 +76,14 @@ export function createFakeRuneOverrideHost(
     async saveSelection(selection) {
       state.saved.push(selection);
       state.stored = selection;
+    },
+    subscribeSelection(listener) {
+      selectionListeners.add(listener);
+      return () => selectionListeners.delete(listener);
+    },
+    changeStoredSelection(stored) {
+      state.stored = stored;
+      for (const listener of selectionListeners) listener(stored);
     },
     subscribeEnabled(listener) {
       enabledListeners.add(listener);

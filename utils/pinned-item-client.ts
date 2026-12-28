@@ -23,6 +23,8 @@ export interface PinnedItemClient {
   list(): Promise<PinnedItemSnapshot[]>;
   subscribe(listener: (items: PinnedItemSnapshot[]) => void): () => void;
   pin(snapshot: PinnedItemSnapshot): Promise<PinnedItemOutcome>;
+  /** 一次加入多件；成功時 `merged` 帶有各類筆數 */
+  merge(snapshots: readonly unknown[]): Promise<PinnedItemOutcome>;
   unpin(id: string): Promise<PinnedItemOutcome>;
   markSold(id: string): Promise<PinnedItemOutcome>;
   /** 不帶 league 時清除此遊戲版本的全部釘選 */
@@ -61,6 +63,7 @@ export function createPinnedItemClient(
     subscribe: (listener) =>
       deps.subscribe(key, (value) => listener(parseStoredPinnedList(value, version).items)),
     pin: (snapshot) => send({ type: 'pin', gameVersion: version, snapshot }),
+    merge: (snapshots) => send({ type: 'merge', gameVersion: version, snapshots }),
     unpin: (id) => send({ type: 'unpin', gameVersion: version, id }),
     markSold: (id) => send({ type: 'mark-sold', gameVersion: version, id }),
     reorder: (ids) => send({ type: 'reorder', gameVersion: version, ids: [...ids] }),

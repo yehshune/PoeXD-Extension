@@ -5,7 +5,7 @@
  * - 只在 PoE 2 且第一次 `activate()` 時才載入資料與訂閱設定（PoE 1 或未啟用時完全不動作）
  * - 載入期間使用者已修改的群組（武器／防具／權杖）不會被稍後到達的儲存值覆蓋
  * - 規格表與通貨交易所 ID 對照到達時通知所有訂閱者重算
- * - 修改即時在本分頁共享並寫入儲存；不監聽其他分頁的寫入（不做跨分頁即時同步）
+ * - 修改即時在本分頁共享並寫入儲存；其他分頁的修改與匯入備份會即時套用，避免下次修改時用舊選擇蓋掉
  * - 「符文覆寫」模組開關（enableItemNormalizer）即時跟隨
  */
 import {
@@ -52,9 +52,17 @@ export function createRuneOverrideRuntime(options: {
   let activated = false;
   let disposed = false;
   let unsubscribeEnabled: (() => void) | undefined;
+  let unsubscribeSelection: (() => void) | undefined;
+  let pendingSaves = 0;
 
   const persist = () => {
-    void host.saveSelection(serializeRuneSelection(state.selection)).catch(() => undefined);
+    pendingSaves += 1;
+    void host
+      .saveSelection(serializeRuneSelection(state.selection))
+      .catch(() => undefined)
+      .finally(() => {
+        pendingSaves -= 1;
+      });
   };
 
   const setState = (patch: Partial<RuneOverrideRuntimeState>) => {
@@ -74,6 +82,13 @@ export function createRuneOverrideRuntime(options: {
     setState({ selection: merged });
     // 載入前已修改過的群組曾以預設值寫入其餘群組；合併後重新寫入，保住其餘群組的已存選擇
     if (touched.size > 0) persist();
+  };
+
+  const followStoredSelection = (value: unknown) => {
+    // 自己的寫入還沒完成時，收到的是自己較早的內容，套用會讓畫面跳回舊選擇
+    if (disposed || pendingSaves > 0) return;
+    const stored = parsePersistedRuneSelection(value);
+    if (stored) setState({ selection: materializeRuneSelection(stored) });
   };
 
   const loadArtifacts = async () => {
@@ -106,6 +121,7 @@ export function createRuneOverrideRuntime(options: {
       unsubscribeEnabled = host.subscribeEnabled((enabled) => {
         if (!disposed && enabled !== state.enabled) setState({ enabled });
       });
+      unsubscribeSelection = host.subscribeSelection(followStoredSelection);
       void hydrateSelection();
       void loadArtifacts();
     },
@@ -121,6 +137,8 @@ export function createRuneOverrideRuntime(options: {
       disposed = true;
       unsubscribeEnabled?.();
       unsubscribeEnabled = undefined;
+      unsubscribeSelection?.();
+      unsubscribeSelection = undefined;
       listeners.clear();
     },
   };

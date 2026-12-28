@@ -36,6 +36,7 @@ test.describe('台服市集', () => {
 
     // 系統設定的匯率資料顯示價格換算資料狀態，而非不支援提示
     await sidebar.getByRole('button', { name: '系統設定', exact: true }).click();
+    await sidebar.locator('[data-settings-section="tools-economy"] header').click();
     await expect(sidebar.locator('[data-tools-economy-status]')).toBeVisible();
     await expect(sidebar.locator('.price-conversion-unsupported')).toHaveCount(0);
 

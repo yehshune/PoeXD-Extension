@@ -10,7 +10,11 @@ import type { TradeLeague } from '../trade-leagues';
 import { resolveTradeRealmId } from '../trade-realms';
 import { TRADE_PAGE_MATCH_PATTERNS } from '../trade-route-boundary';
 import { MARKET_ANALYTICS_PAGE_PATH } from './background-constants';
-import { exportSaleLedgerBackup, importSaleLedgerBackup } from './ledger-backup';
+import {
+  exportSaleLedgerBackup,
+  importSaleLedgerBackup,
+  readSaleRecordBatch,
+} from './ledger-backup';
 import type { SaleLedgerStore } from './ledger-store';
 import { createIndexedDbSaleLedgerStore } from './indexeddb-ledger-store';
 import { encodeFocusHash, focusFromTradeUrl, type MarketAnalyticsFocus } from './page-focus';
@@ -287,6 +291,8 @@ export async function executeMarketAnalyticsCommand(
       return coordinator.setSettings(command.request);
     case 'exportBackup':
       return exportSaleLedgerBackup(store, options.now(), command.request);
+    case 'readRecordBatch':
+      return readSaleRecordBatch(store, command.request);
     case 'importBackup': {
       const outcome = await importSaleLedgerBackup(store, command.request.backup);
       if (outcome.ok) coordinator.notifyRestored();

@@ -403,7 +403,8 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(container.querySelectorAll('[data-slot="radio-group"]').length).toBe(0);
 
     // On/off settings use Switch (22 settings + 8 Sidebar Modules), sized by the checkbox token
-    expect(container.querySelectorAll('[data-slot="checkbox"]').length).toBe(0);
+    const checkboxes = [...container.querySelectorAll('[data-slot="checkbox"]')];
+    expect(checkboxes.every((box) => box.closest('[data-backup-category]') !== null)).toBe(true);
     const switches = container.querySelectorAll('[data-slot="switch"]');
     expect(switches.length).toBe(30);
     switches.forEach((sw) => {
@@ -1070,120 +1071,6 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     }
   });
 
-  it('exposes backup/import/reset in the top toolbar menu and restores defaults only after confirmation', async () => {
-    const { container } = await mountSettingsPane();
-    await currentModule!.update({ theme: 'caffeine', enableHotkeys: false });
-    await flushAsync();
-    const confirmSpy = vi.fn(async () => false);
-    (window as any).poexdConfirm = confirmSpy;
-
-    const openBackupMenu = async () => {
-      const trigger = container.querySelector<HTMLButtonElement>('[data-settings-backup-menu]')!;
-      expect(trigger).not.toBeNull();
-      trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
-      trigger.click();
-      await flushAsync();
-    };
-
-    await openBackupMenu();
-    expect(document.body.querySelector('[data-settings-backup="export"]')).not.toBeNull();
-    expect(document.body.querySelector('[data-settings-backup="import"]')).not.toBeNull();
-    const reset = document.body.querySelector<HTMLElement>('[data-settings-backup="reset"]')!;
-    expect(reset).not.toBeNull();
-
-    reset.click();
-    await flushAsync();
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
-    expect(currentModule?.read().theme).toBe('caffeine');
-
-    await openBackupMenu();
-    const resetAgain = document.body.querySelector<HTMLElement>('[data-settings-backup="reset"]')!;
-    confirmSpy.mockResolvedValueOnce(true);
-    resetAgain.click();
-    await flushAsync();
-    expect(currentModule?.read().theme).toBe('ledger');
-    expect(currentModule?.read().enableHotkeys).toBe(true);
-    delete (window as any).poexdConfirm;
-  });
-
-  it('backs up and imports global, poe1, and poe2 preferences together as schemaVersion 2', async () => {
-    storage = createInMemoryPreferencesStorage({
-      theme: 'caffeine',
-      sidebarModuleBookmarks_poe1: false,
-      enableItemNormalizer_poe2: false,
-    });
-    const { container } = await mountSettingsPane();
-
-    let exportedBlob: Blob | undefined;
-    let downloadedFilename = '';
-    const createObjectUrlSpy = vi
-      .spyOn(URL, 'createObjectURL')
-      .mockImplementation((obj: Blob | MediaSource) => {
-        exportedBlob = obj as Blob;
-        return 'blob:mock-settings-export';
-      });
-    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const anchorClickSpy = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        downloadedFilename = this.download;
-      });
-
-    try {
-      const trigger = container.querySelector<HTMLButtonElement>('[data-settings-backup-menu]')!;
-      trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
-      trigger.click();
-      await flushAsync();
-
-      const exportItem = document.body.querySelector<HTMLElement>(
-        '[data-settings-backup="export"]',
-      )!;
-      exportItem.click();
-      await vi.waitFor(() => expect(exportedBlob).toBeDefined());
-      expect(downloadedFilename).toMatch(/^poexd_settings_\d{4}-\d{2}-\d{2}\.json$/);
-
-      const exportedJson = JSON.parse(await exportedBlob!.text());
-      expect(exportedJson).toMatchObject({
-        format: 'poexd-settings',
-        schemaVersion: 2,
-        global: { theme: 'caffeine' },
-        poe1: { sidebarModuleBookmarks: false },
-        poe2: { enableItemNormalizer: false },
-      });
-
-      const fileInput = container.querySelector<HTMLInputElement>('[data-settings-backup-file]')!;
-      const importPayload = JSON.stringify({
-        format: 'poexd-settings',
-        schemaVersion: 2,
-        global: { theme: 'catppuccin', collapsedTabTop: 280 },
-        poe1: { sidebarModuleBookmarks: true, liveSearchMaxDisplayedResults: 50 },
-        poe2: { enableItemNormalizer: true, liveSearchMaxDisplayedResults: 500 },
-      });
-      const mockFile = {
-        text: async () => importPayload,
-      } as unknown as File;
-      Object.defineProperty(fileInput, 'files', {
-        configurable: true,
-        value: [mockFile],
-      });
-      fileInput.dispatchEvent(new Event('change'));
-      await vi.waitFor(() => expect(storage.inspect().theme).toBe('catppuccin'));
-
-      expect(storage.inspect()).toMatchObject({
-        theme: 'catppuccin',
-        collapsedTabTop: 280,
-        sidebarModuleBookmarks_poe1: true,
-        liveSearchMaxDisplayedResults_poe1: 50,
-        enableItemNormalizer_poe2: true,
-        liveSearchMaxDisplayedResults_poe2: 500,
-      });
-    } finally {
-      anchorClickSpy.mockRestore();
-      createObjectUrlSpy.mockRestore();
-      revokeObjectUrlSpy.mockRestore();
-    }
-  });
-
   it('keeps setting rows free of always-visible descriptions', async () => {
     const { container } = await mountSettingsPane();
     const rows = container.querySelectorAll<HTMLElement>('[data-settings-row]');
@@ -1825,7 +1712,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const fixedSlot = container.querySelector('[data-slot="sidebar-pane-fixed"]');
     const scrollRoot = container.querySelector('[data-slot="sidebar-pane-scroll-root"]');
     expect(fixedSlot?.querySelector('[data-settings-toolbar]')).not.toBeNull();
-    expect(fixedSlot?.querySelector('[data-settings-backup-menu]')).not.toBeNull();
+    expect(fixedSlot?.querySelector('[data-settings-nav]')).not.toBeNull();
     expect(scrollRoot?.querySelector('[data-settings-toolbar]')).toBeNull();
     expect(scrollRoot?.querySelector('[data-settings-section="modules"]')).not.toBeNull();
 

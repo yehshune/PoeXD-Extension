@@ -1,7 +1,8 @@
 /**
  * 匯入的 PoB build 與購物清單進度只存在本機（chrome.storage.local），依遊戲版本各存一份清單，
- * 不上傳、也不納入書籤匯出。存的是原始代碼，讀出時重新解碼，資料模型改版時不必搬遷。
+ * 不上傳、也不納入書籤匯出（完整備份檔會包含，見 ADR-0030）。存的是原始代碼，讀出時重新解碼，資料模型改版時不必搬遷。
  */
+import { planFreeSpaceMerge, type BulkMergeCounts } from './bulk-merge';
 import {
   LINK_OPTIONS,
   MAX_GEM_LEVEL,
@@ -67,6 +68,11 @@ export interface PobBuildStore {
   list(): Promise<StoredPobBuild[]>;
   /** 新增一份 build，放在清單最前面；已達上限時丟出 PobBuildLimitError，不會擠掉既有的 build */
   add(entry: { name: string; code: string }): Promise<StoredPobBuild>;
+  /**
+   * 一次加入多份存檔（完整備份匯入）：同一份代碼保留本機那份與進度，空位給最近匯入的。
+   * 內容不可信，逐份重新驗證。
+   */
+  merge(builds: readonly unknown[]): Promise<BulkMergeCounts>;
   /** 更新指定 build；該 build 已不存在時不做事 */
   update(id: string, patch: StoredPobBuildPatch): Promise<void>;
   /**
@@ -309,8 +315,13 @@ export function createPobBuildStore(
   const write = (builds: readonly StoredPobBuild[]) => storage.set({ [key]: builds });
   // 每次變更都是「讀出、修改、寫回」，連續操作要排隊，否則後寫的會蓋掉先寫的
   let queue: Promise<unknown> = Promise.resolve();
+  // 同一網域的其他分頁、以及同頁的其他 store（購物清單與完整備份各有一個）也要互相等待
+  const locks = deps.storage ? undefined : globalThis.navigator?.locks;
+  const exclusively = <T>(task: () => Promise<T>): Promise<T> =>
+    locks ? (locks.request(`poexd:${key}`, task) as Promise<T>) : task();
   const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
-    const result = queue.then(task, task);
+    const run = () => exclusively(task);
+    const result = queue.then(run, run);
     queue = result.catch(() => undefined);
     return result;
   };
@@ -345,6 +356,26 @@ export function createPobBuildStore(
         if (builds.length >= MAX_POB_BUILDS) throw new PobBuildLimitError();
         await write([build, ...builds]);
         return build;
+      }),
+    merge: (incoming) =>
+      enqueue(async () => {
+        const builds = await list();
+        const { accepted, counts } = planFreeSpaceMerge({
+          incoming: incoming.map(parseStored),
+          existingKeys: builds.map((build) => build.code),
+          space: MAX_POB_BUILDS - builds.length,
+          keyOf: (build) => build.code,
+          timeOf: (build) => build.importedAt,
+        });
+        if (accepted.length === 0) return counts;
+        const usedIds = new Set(builds.map((build) => build.id));
+        const added = accepted.map((build) => {
+          const id = usedIds.has(build.id) ? createId() : build.id;
+          usedIds.add(id);
+          return { ...build, id };
+        });
+        await write([...builds, ...added]);
+        return counts;
       }),
     update: (id, patch) => mutate(id, () => patch),
     mutate,

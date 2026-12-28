@@ -1,6 +1,6 @@
 # Privacy Policy / 隱私權政策
 
-Effective date / 生效日期：2026-12-15
+Effective date / 生效日期：2026-12-28
 
 - [English](#english)
 - [繁體中文](#繁體中文)
@@ -33,6 +33,13 @@ described below:
   in Market Analytics.
 
 Uninstalling the extension deletes all of this data.
+
+### Backup files you export
+
+When you export a backup, the extension saves a file to your computer. Depending on what you select,
+it can contain any of the data above except caches and downloaded game data, including your account
+name, seller names, whisper text and sale records. The file is not encrypted, and the extension does
+not upload it. Review it before sharing it with anyone.
 
 ### Network requests
 
@@ -77,6 +84,12 @@ PoeXD Extension（以下稱「本擴充功能」）是《流亡黯道》官方�
   以及換算用的匯率；官方歷史不含買家資料。紀錄會保留到你在市集統計中刪除為止
 
 移除本擴充功能時，上述資料會一併刪除。
+
+### 你匯出的備份檔
+
+匯出備份時，本擴充功能會把檔案存到你的電腦。依你勾選的項目，檔案可能包含上述除快取與遊戲資料更新以外的資料，
+包括你的帳號名稱、賣家名稱、密語文字與售出紀錄。檔案沒有加密，本擴充功能也不會上傳它。
+分享給別人之前，請先確認內容。
 
 ### 網路請求
 

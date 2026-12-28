@@ -375,7 +375,7 @@ User-configurable Sidebar workspace width is independent of UI Scale.
 - **Outer-scroll panes (外層共用捲動持有者)**：
   - Normal 模式下的 `FeatureGuidePane`：由 `Sidebar.vue` 外層 `data-sidebar-outer-scroll` 的 `ScrollAreaRoot` 統一持有捲動，享有完整可視寬度與 breathing room (`pb-[var(--pxd-pane-scroll-end-space)]`)。
 - **Pane-level ScrollArea owners (元件自身持有獨立 ScrollArea Foundation)**：
-  - `SettingsPane`：直接作為 `.content-body` 的直屬子元素並委派 `SidebarPane`，將搜尋與備份工具列置於 `#fixed`，捲動條僅作用於下方 `#scroll` 設定區塊。
+  - `SettingsPane`：直接作為 `.content-body` 的直屬子元素並委派 `SidebarPane`，將分類導覽與搜尋工具列置於 `#fixed`，捲動條僅作用於下方 `#scroll` 設定區塊。
   - `LiveSearchConsoleSettingsPane`：直接作為 `.content-body` 的直屬子元素，根節點自身即為 `ScrollAreaRoot`，內部封裝 `ScrollAreaViewport` + `ScrollBar`，保持 bounded-height (`flex-1 min-h-0 h-full`) 與 `v-show` 記憶體常駐。
   - `BookmarkPane`：作為 `.content-body` 直屬子元素，直接繼承 bounded-height，內部主列表 `.bookmark-accordion-list` 獨立作為 `ScrollAreaViewport`。
   - `LiveSearchPrimaryPane`：作為 `.content-body` 直屬子元素，直接繼承 bounded-height，內部搜尋連線清單 `[data-test="search-connections-list"]` 獨立作為 `ScrollAreaViewport`。

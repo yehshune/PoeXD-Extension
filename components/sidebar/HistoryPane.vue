@@ -17,12 +17,9 @@ import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 import { getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { DEFAULT_PREFERENCES, type SearchEntryClickAction } from '@/utils/preferences-contract';
+import { MAX_HISTORY_ENTRIES } from '@/utils/search-record-history';
 import { createChromeSearchRecordClient } from '@/utils/search-record-messaging';
-import {
-  MAX_HISTORY_ENTRIES,
-  type HistoryEntry,
-  type SearchRecordCommand,
-} from '@/utils/search-records';
+import { type HistoryEntry, type SearchRecordCommand } from '@/utils/search-records';
 import { getPoeVersion } from '@/utils/trade-context';
 import { resolveTunedTradeSearchUrl } from '@/utils/trade-query-tuning';
 import HistoryRow from './HistoryRow.vue';

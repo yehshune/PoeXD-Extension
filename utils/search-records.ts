@@ -1,17 +1,15 @@
 import { planRejectedStorageBackups } from './rejected-storage-backup';
-import { decodeRepeatedly, type PoeVersion } from './trade-context';
-import { parseTradeSearchUrl, withTradeLeague } from './trade-search-identity';
+import type { PoeVersion } from './trade-context';
+import { withTradeLeague } from './trade-search-identity';
 import { isValidPoeCdnImageUrl } from './poe-cdn-url';
+import { planHistoryMerge, withHistoryEntry } from './search-record-history';
+import {
+  canonicalizeIdentity,
+  type CanonicalIdentity,
+  type SearchRecordIdentityInput,
+} from './search-record-identity';
 
 export const SEARCH_RECORD_STATE_KEY = 'poexdSearchRecordStateV1';
-export const MAX_HISTORY_ENTRIES = 50;
-
-export interface SearchRecordIdentityInput {
-  gameVersion: PoeVersion;
-  league?: string;
-  searchId?: string;
-  url?: string;
-}
 
 export interface SearchRecord {
   id: string;
@@ -74,6 +72,8 @@ export type SearchRecordCommand =
   | { type: 'clear-unbookmarked-history'; gameVersion: PoeVersion }
   | { type: 'restore-history-entry'; entry: HistoryEntry }
   | { type: 'clear-history'; gameVersion: PoeVersion }
+  /** 一次合併多筆歷史（完整備份匯入）：同一個搜尋留較新的，超過上限的捨去 */
+  | { type: 'merge-history-entries'; gameVersion: PoeVersion; entries: readonly unknown[] }
   | {
       type: 'put-bookmark-reference';
       bookmark: {
@@ -443,7 +443,7 @@ function applyCommand(
         visitedAt,
       );
       if (!state.historyEnabled[identity.gameVersion]) return true;
-      putHistoryEntry(state, identity, {
+      state.historyEntries = withHistoryEntry(state.historyEntries, identity, {
         ...command.entry,
         visitedAt,
       });
@@ -501,13 +501,27 @@ function applyCommand(
         },
         visitedAt,
       );
-      putHistoryEntry(state, identity, {
+      state.historyEntries = withHistoryEntry(state.historyEntries, identity, {
         name: command.entry.name,
         url: command.entry.url,
         ...(command.entry.icon ? { icon: command.entry.icon } : {}),
         visitedAt,
       });
       return true;
+    }
+    case 'merge-history-entries': {
+      assertGameVersion(command.gameVersion);
+      const plan = planHistoryMerge(state.historyEntries, command.entries, command.gameVersion);
+      plan.written.forEach(({ identity, entry }) =>
+        upsertRecord(
+          state,
+          identity,
+          { name: entry.name, icon: entry.icon, url: entry.url },
+          entry.visitedAt,
+        ),
+      );
+      state.historyEntries = plan.historyEntries;
+      return plan.written.length > 0;
     }
     case 'clear-history': {
       const next = state.historyEntries.filter(
@@ -702,46 +716,6 @@ function assertGameVersion(gameVersion: PoeVersion) {
   }
 }
 
-interface CanonicalIdentity {
-  id: string;
-  gameVersion: PoeVersion;
-  league: string;
-  searchId: string;
-}
-
-function canonicalizeIdentity(input: SearchRecordIdentityInput): CanonicalIdentity {
-  if (input.gameVersion !== 'poe1' && input.gameVersion !== 'poe2') {
-    throw new Error('Search Record identity requires a valid game version');
-  }
-  let league = input.league;
-  let searchId = input.searchId;
-  if (input.url) {
-    const parsed = parseTradeSearchUrl(input.url);
-    if (!parsed && (!league || !searchId)) {
-      throw new Error('Search Record URL does not contain a search identity');
-    }
-    if (parsed && parsed.gameVersion !== input.gameVersion) {
-      throw new Error('Search Record URL game version does not match its identity');
-    }
-    league ??= parsed?.league;
-    searchId ??= parsed?.searchId;
-  }
-  const canonicalLeague = decodeRepeatedly(league ?? '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toLowerCase();
-  const canonicalSearchId = decodeRepeatedly(searchId ?? '').trim();
-  if (!canonicalLeague || !canonicalSearchId) {
-    throw new Error('Search Record identity requires a league and search ID');
-  }
-  return {
-    id: `${input.gameVersion}:${encodeURIComponent(canonicalLeague)}:${encodeURIComponent(canonicalSearchId)}`,
-    gameVersion: input.gameVersion,
-    league: canonicalLeague,
-    searchId: canonicalSearchId,
-  };
-}
-
 function upsertRecord(
   state: SearchRecordState,
   identity: CanonicalIdentity,
@@ -760,35 +734,6 @@ function upsertRecord(
     updatedAt: Math.max(existing?.updatedAt ?? 0, usedAt),
     lastUsedAt: Math.max(existing?.lastUsedAt ?? 0, usedAt),
   };
-}
-
-function putHistoryEntry(
-  state: SearchRecordState,
-  identity: CanonicalIdentity,
-  entry: Pick<HistoryEntry, 'name' | 'url' | 'visitedAt'> & Partial<Pick<HistoryEntry, 'icon'>>,
-) {
-  const existing = state.historyEntries.find((item) => item.searchRecordId === identity.id);
-  const next: HistoryEntry = {
-    id: existing?.id ?? `history:${identity.id}`,
-    searchRecordId: identity.id,
-    gameVersion: identity.gameVersion,
-    name: entry.name,
-    url: entry.url,
-    ...((entry.icon ?? existing?.icon) ? { icon: entry.icon ?? existing?.icon } : {}),
-    visitedAt: entry.visitedAt,
-  };
-  state.historyEntries = [
-    next,
-    ...state.historyEntries.filter((item) => item.searchRecordId !== identity.id),
-  ];
-  const sameVersion = state.historyEntries
-    .filter((item) => item.gameVersion === identity.gameVersion)
-    .sort((left, right) => right.visitedAt - left.visitedAt)
-    .slice(0, MAX_HISTORY_ENTRIES);
-  const otherVersion = state.historyEntries.filter(
-    (item) => item.gameVersion !== identity.gameVersion,
-  );
-  state.historyEntries = [...sameVersion, ...otherVersion];
 }
 
 export const MAX_UNREFERENCED_SEARCH_RECORDS = 50;

@@ -1,5 +1,4 @@
 import {
-  DEFAULT_PREFERENCES,
   PREFERENCE_NAMES,
   getDefaultPreferences,
   isGlobalPreference,
@@ -47,7 +46,7 @@ export type ParsedSettingsImport =
 
 export type SettingsImportParseOutcome =
   | { ok: true; data: ParsedSettingsImport; unknown: string[] }
-  | { ok: false; error: 'invalid-json' | 'wrong-format' };
+  | { ok: false; error: 'wrong-format' };
 
 export interface SettingsImportResult {
   applied: string[];
@@ -121,13 +120,7 @@ function parseScopedSection<T extends object>(
 }
 
 /** 解析匯入檔：支援 v2（全域＋PoE 1＋PoE 2）與舊版 v1（單一版本），值的合法性交給 Preferences 模組驗證。 */
-export function parseSettingsImport(text: string): SettingsImportParseOutcome {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { ok: false, error: 'invalid-json' };
-  }
+export function parseSettingsImport(parsed: unknown): SettingsImportParseOutcome {
   if (!isPlainObject(parsed) || parsed.format !== SETTINGS_EXPORT_FORMAT) {
     return { ok: false, error: 'wrong-format' };
   }
@@ -183,7 +176,7 @@ export function parseSettingsImport(text: string): SettingsImportParseOutcome {
 
 /**
  * 套用單一模組的設定變更。整批合法就一次寫入；有任何不合法的值時改為逐項寫入，
- * 讓合法的設定照樣生效，並回報被拒絕的名稱。
+ * 讓合法的設定照樣生效，並回報被拒絕的名稱。寫入本身失敗（儲存空間無法使用）時丟出錯誤。
  */
 export async function applySettingsImport(
   preferences: PreferencesModule,
@@ -195,6 +188,7 @@ export async function applySettingsImport(
   const batch = await preferences.update(changes);
   if (batch.ok)
     return { applied: names.map((name) => formatScopedName(name, prefix)), rejected: [] };
+  if (batch.error.code === 'unavailable') throw new Error(batch.error.message);
 
   const results = [];
   for (const name of names) {
@@ -214,23 +208,34 @@ export async function applyParsedSettingsImport(
   modules: Readonly<Record<PoeVersion, PreferencesModule>>,
   data: ParsedSettingsImport,
   currentVersion: PoeVersion,
+  /** 每寫完一個範圍就回報；後面的範圍寫入失敗時，前面已套用的仍算數 */
+  onApplied: (result: SettingsImportResult) => void = () => undefined,
 ): Promise<SettingsImportResult> {
-  if (data.version === 1) {
-    return applySettingsImport(modules[currentVersion], data.preferences);
+  const scopes =
+    data.version === 1
+      ? [{ module: modules[currentVersion], changes: data.preferences }]
+      : [
+          { module: modules[currentVersion], changes: data.global },
+          { module: modules.poe1, changes: data.poe1, prefix: 'poe1' },
+          { module: modules.poe2, changes: data.poe2, prefix: 'poe2' },
+        ];
+  const results: SettingsImportResult[] = [];
+  for (const { module, changes, prefix } of scopes) {
+    const result = await applySettingsImport(module, changes, prefix);
+    onApplied(result);
+    results.push(result);
   }
-  const globalResult = await applySettingsImport(modules[currentVersion], data.global);
-  const poe1Result = await applySettingsImport(modules.poe1, data.poe1, 'poe1');
-  const poe2Result = await applySettingsImport(modules.poe2, data.poe2, 'poe2');
   return {
-    applied: [...globalResult.applied, ...poe1Result.applied, ...poe2Result.applied],
-    rejected: [...globalResult.rejected, ...poe1Result.rejected, ...poe2Result.rejected],
+    applied: results.flatMap(({ applied }) => applied),
+    rejected: results.flatMap(({ rejected }) => rejected),
   };
 }
 
-/** 目前版本的設定恢復預設值（全域設定同步恢復，不影響另一代的分版本設定與書籤/歷史）。 */
-export function resetSettingsToDefaults(
-  preferences: PreferencesModule,
-  version?: PoeVersion,
+/** 全域設定與兩個遊戲版本的設定都恢復預設值；書籤、歷史等資料不受影響。 */
+export async function resetSettingsToDefaults(
+  modules: Readonly<Record<PoeVersion, PreferencesModule>>,
 ): Promise<PreferencesUpdateOutcome> {
-  return preferences.update(version ? getDefaultPreferences(version) : { ...DEFAULT_PREFERENCES });
+  const first = await modules.poe1.update(getDefaultPreferences('poe1'));
+  if (!first.ok) return first;
+  return modules.poe2.update(getDefaultPreferences('poe2'));
 }

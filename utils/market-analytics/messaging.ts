@@ -8,8 +8,9 @@ import type {
   MarketAnalyticsBackup,
   MarketAnalyticsImportOutcome,
   SaleLedgerBackupScope,
+  SaleRecordBatchRequest,
 } from './ledger-backup';
-import type { RateBucketEntry, SalePartitionSummary } from './ledger-store';
+import type { RateBucketEntry, SalePartitionSummary, SaleRecordBatch } from './ledger-store';
 import type { RateLimitHeaders } from './rate-limit';
 import type {
   SaleIngestOutcome,
@@ -83,6 +84,7 @@ export interface MarketAnalyticsCommandMap {
   getSettings: { request: undefined; result: SalePollingSettings };
   setSettings: { request: SalePollingSettings; result: SalePollingSettings };
   exportBackup: { request: SaleLedgerBackupScope | undefined; result: MarketAnalyticsBackup };
+  readRecordBatch: { request: SaleRecordBatchRequest; result: SaleRecordBatch };
   importBackup: { request: { backup: unknown }; result: MarketAnalyticsImportOutcome };
   backfillValuations: { request: undefined; result: number };
   usage: { request: undefined; result: { bytes: number } };
@@ -193,6 +195,15 @@ export function parseMarketAnalyticsCommand(wire: unknown): MarketAnalyticsComma
       if (request === undefined) return { type, request: undefined };
       const scope = parseBackupScope(request);
       return scope ? { type, request: scope } : undefined;
+    }
+    case 'readRecordBatch': {
+      if (!isObject(request)) return undefined;
+      const partition = parsePartition(request.partition);
+      const { afterItemId } = request;
+      if (!partition || (afterItemId !== undefined && typeof afterItemId !== 'string')) {
+        return undefined;
+      }
+      return { type, request: { partition, ...(afterItemId ? { afterItemId } : {}) } };
     }
     case 'importBackup':
       return isObject(request) ? { type, request: { backup: request.backup } } : undefined;

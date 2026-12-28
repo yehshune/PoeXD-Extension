@@ -23,7 +23,7 @@ import SidebarPane from './layout/SidebarPane.vue';
 import FontSizeScaleControl from './settings/FontSizeScaleControl.vue';
 import SettingsRow from './settings/SettingsRow.vue';
 import SettingsSection from './settings/SettingsSection.vue';
-import SettingsBackupMenu from './settings/SettingsBackupMenu.vue';
+import BackupSection from './settings/backup/BackupSection.vue';
 import SidebarModuleSettings from './settings/SidebarModuleSettings.vue';
 import PageFeatureHealthNotice from './settings/PageFeatureHealthNotice.vue';
 import DataUpdateSettings from './settings/DataUpdateSettings.vue';
@@ -390,7 +390,6 @@ const openPobSharePermissionPage = () => {
           >
             <Search />
           </Button>
-          <SettingsBackupMenu :preferences="preferences" :version="version" />
         </div>
       </div>
     </template>
@@ -718,7 +717,7 @@ const openPobSharePermissionPage = () => {
           />
         </SettingsSection>
 
-        <!-- 群組三：狀態與關於。很少用到且沒有可調整的設定，所以放在最底、不列入分類列 -->
+        <!-- 群組三：狀態與關於。很少用到，所以放在最底、不列入分類列；預設收合 -->
         <div
           v-show="!isSearching"
           data-settings-group-heading="systemInfo"
@@ -727,6 +726,7 @@ const openPobSharePermissionPage = () => {
           <span class="shrink-0">{{ t('settings.group.systemInfo') }}</span>
           <span class="h-px flex-1 bg-border/60" aria-hidden="true" />
         </div>
+        <BackupSection :version="version" />
         <SystemInfoSections
           :active="active"
           :feature-status-request="featureStatusRequest"

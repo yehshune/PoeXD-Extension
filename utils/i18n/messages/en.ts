@@ -459,27 +459,61 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.smartSearch.tooltip':
     'Contiguous matches are shown alone. Only when there are none does it loosen to any word order and, for Chinese, any character order. A query starting with ~ keeps the official rules.',
   'settings.smartSearch.keywords': 'fuzzy search no spaces word order item name stat filter',
-  'settings.section.backup': 'Backup & reset',
-  'settings.backup.export.label': 'Back up settings',
-  'settings.backup.export.details':
-    'Downloads a JSON file with all settings that you can import on another computer or after reinstalling. Bookmarks and search history are not included; export bookmarks from the ⋮ menu in the Bookmarks tab.',
-  'settings.backup.import.label': 'Import settings',
-  'settings.backup.import.details':
-    'Pick a previously exported settings file to replace your current settings.',
-  'settings.backup.reset.label': 'Restore defaults',
-  'settings.backup.reset.button': 'Restore',
-  'settings.backup.reset.details':
-    'Puts every setting back to how it was after install. Bookmarks and search history are kept.',
-  'settings.backup.reset.confirm':
-    'Restore every setting to its default? Bookmarks and search history are kept.',
-  'settings.backup.toast.exported': 'Settings exported',
-  'settings.backup.toast.imported': 'Imported {count} settings',
-  'settings.backup.toast.importedPartial':
-    'Imported {count} settings; {skipped} could not be applied',
-  'settings.backup.toast.reset': 'Defaults restored',
-  'settings.backup.error.invalidJson': "Couldn't read this file. Make sure it is JSON.",
-  'settings.backup.error.wrongFormat': 'This is not a PoeXD settings file',
-  'settings.backup.error.failed': 'Something went wrong: {message}',
+  'backup.title': 'Backup & restore',
+  'backup.keywords': 'backup restore export import move transfer new computer',
+  'backup.category.settings': 'Settings',
+  'backup.export.label': 'Export a backup',
+  'backup.export.details':
+    'Saves the checked data to one file that you can import on another computer or browser, or after reinstalling. Covers both PoE 1 and PoE 2.',
+  'backup.export.privacy':
+    'The file is not encrypted and may contain your account name, seller names and sale records. Check it before sharing.',
+  'backup.export.button': 'Export',
+  'backup.export.running': 'Exporting…',
+  'backup.import.label': 'Import a backup',
+  'backup.import.details':
+    'Shows what is in the file first; nothing is imported until you confirm. Settings are replaced by the file, and other data is merged with what you have. Older settings files work too.',
+  'backup.import.button': 'Choose file',
+  'backup.import.running': 'Importing…',
+  'backup.reset.label': 'Restore defaults',
+  'backup.reset.button': 'Restore',
+  'backup.reset.details':
+    'Returns every PoE 1 and PoE 2 setting to how it was after installing. Bookmarks, history and other data are kept.',
+  'backup.reset.confirm':
+    'Restore every PoE 1 and PoE 2 setting to its default? Bookmarks, history and other data are kept.',
+  'backup.reset.keywords': 'reset default',
+  'backup.preview.exportedAt': 'Exported {time}',
+  'backup.preview.description': 'Choose what to import',
+  'backup.effect.settings': 'Replaces your current settings',
+  'backup.effect.bookmarks': 'Merges folders with the same name and skips identical bookmarks',
+  'backup.effect.statGroupTemplates':
+    'Added to your list; entries with the same name and content are skipped',
+  'backup.effect.history': 'Merged with yours, keeping the latest {limit} per game',
+  'backup.effect.fillFreeSpace':
+    'Keeps yours and fills free space with the newest from the file (up to {limit} per game)',
+  'backup.effect.saleRecords': 'Adds the records you do not have yet',
+  'backup.result.done': 'Import finished',
+  'backup.result.partial': 'Some data was not imported',
+  'backup.result.applied': '{count} applied',
+  'backup.result.added': '{count} added',
+  'backup.result.duplicate': '{count} already there',
+  'backup.result.overflow': '{count} over the limit',
+  'backup.result.legacy': '{count} with an expired search link',
+  'backup.result.invalid': '{count} not recognized',
+  'backup.result.failed': 'Import failed: {message}',
+  'backup.toast.exported': 'Backup exported',
+  'backup.toast.reset': 'Defaults restored',
+  'backup.error.invalidJson': "Couldn't read this file. Make sure it is JSON.",
+  'backup.error.unrelated': 'This is not a PoeXD backup file',
+  'backup.error.malformed': 'The backup file is incomplete or damaged. Nothing was imported.',
+  'backup.error.newerVersion':
+    'This backup was made by a newer version of PoeXD. Update the extension first.',
+  'backup.error.standalone.bookmarks':
+    'This is a bookmark file. Import it from the ⋮ menu in the Quick Bookmarks tab.',
+  'backup.error.standalone.statGroupTemplates':
+    'This is a Stat Group Templates file. Import it from the Stat Group Templates tab.',
+  'backup.error.standalone.saleRecords':
+    'This is a Market Analytics backup. Import it from “Sync & data” on the Market Analytics page.',
+  'backup.error.failed': 'Something went wrong: {message}',
   'settings.details.toggleAria': 'More about {label}',
   'settings.search.placeholder': 'Search settings',
   'settings.search.empty': 'No settings match “{query}”',

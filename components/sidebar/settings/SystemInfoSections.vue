@@ -81,6 +81,8 @@ const economyMetadata = shallowRef<EconomyRateMetadata>({
   isExpired: true,
 });
 
+const aboutCollapsed = shallowRef(true);
+const economyCollapsed = shallowRef(true);
 const isRefreshingEconomy = shallowRef(false);
 const economyError = shallowRef('');
 const nowTimestamp = shallowRef(Date.now());
@@ -306,8 +308,9 @@ onUnmounted(() => {
       section-id="tools-about"
       :title="t('tools.about.title')"
       :icon="Info"
-      :collapsible="false"
+      :collapsed="aboutCollapsed"
       :divided="true"
+      @toggle-collapse="aboutCollapsed = !aboutCollapsed"
     >
       <template v-if="appVersion" #aside>
         <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums">
@@ -448,8 +451,9 @@ onUnmounted(() => {
       section-id="tools-economy"
       :title="t('tools.economy.title')"
       :icon="Coins"
-      :collapsible="false"
+      :collapsed="economyCollapsed"
       :divided="false"
+      @toggle-collapse="economyCollapsed = !economyCollapsed"
     >
       <!-- 尚未有公開匯率來源的網域（例如騰訊服）不提供價格換算，也不取得或更新資料 -->
       <p

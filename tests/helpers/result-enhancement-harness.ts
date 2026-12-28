@@ -144,6 +144,7 @@ export function createFakeHostHarness(
     reorder: vi.fn(async (): Promise<PinnedItemOutcome> => ({ ok: true })),
     markSold: vi.fn(async (): Promise<PinnedItemOutcome> => ({ ok: true })),
     clearSold: vi.fn(async (): Promise<PinnedItemOutcome> => ({ ok: true })),
+    merge: vi.fn(async (): Promise<PinnedItemOutcome> => ({ ok: true })),
   } satisfies PinnedItemClient;
 
   const overlayChannel = {

@@ -39,6 +39,12 @@ export interface SaleItemUpdate {
   readonly item: Readonly<Record<string, unknown>>;
 }
 
+export interface SaleRecordBatch {
+  readonly records: readonly SaleRecord[];
+  /** 還有下一批時，帶進下一次請求的 `afterItemId` */
+  readonly nextAfterItemId?: string;
+}
+
 export interface SaleLedgerStore {
   /** 寫入不存在的紀錄（以分區 + itemId 去重），回傳實際新增的筆數 */
   insertRecords(records: readonly SaleRecord[]): Promise<number>;
@@ -48,6 +54,12 @@ export interface SaleLedgerStore {
     updates: readonly SaleItemUpdate[],
   ): Promise<number>;
   listRecords(partition: SalePartition): Promise<SaleRecord[]>;
+  /** 依 itemId 順序分批讀取一個分區：回傳 `afterItemId` 之後最多 `limit` 筆 */
+  listRecordBatch(
+    partition: SalePartition,
+    afterItemId: string | undefined,
+    limit: number,
+  ): Promise<SaleRecordBatch>;
   listAllRecords(): Promise<SaleRecord[]>;
   listPartitions(): Promise<SalePartitionSummary[]>;
   setValuation(partition: SalePartition, itemId: string, valuation: SaleValuation): Promise<void>;
@@ -118,6 +130,16 @@ export function createInMemorySaleLedgerStore(): SaleLedgerStore {
     },
     async listRecords(partition) {
       return [...(partitionOf(partition, false)?.values() ?? [])];
+    },
+    async listRecordBatch(partition, afterItemId = '', limit) {
+      const rest = [...(partitionOf(partition, false)?.values() ?? [])]
+        .filter((record) => record.itemId > afterItemId)
+        .sort((a, b) => (a.itemId < b.itemId ? -1 : 1));
+      const page = rest.slice(0, limit);
+      return {
+        records: page,
+        ...(rest.length > limit ? { nextAfterItemId: page[limit - 1].itemId } : {}),
+      };
     },
     async listAllRecords() {
       return [...records.values()].flatMap((map) => [...map.values()]);

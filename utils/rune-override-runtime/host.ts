@@ -9,8 +9,9 @@ import type { PersistedRuneSelection, PoE2SocketablesArtifact } from '@/utils/po
 export interface RuneOverrideHost {
   /** 讀取已儲存的原始選擇（未解析；無資料時回傳 null） */
   loadSelection(): Promise<unknown>;
-  /** 寫入目前選擇（只寫，不廣播給其他分頁） */
   saveSelection(selection: PersistedRuneSelection): Promise<void>;
+  /** 訂閱儲存內容的變更（其他分頁修改、匯入備份）；回傳取消訂閱函式 */
+  subscribeSelection(listener: (stored: unknown) => void): () => void;
   /** 訂閱 `enableItemNormalizer`；回傳取消訂閱函式 */
   subscribeEnabled(listener: (enabled: boolean) => void): () => void;
   loadSocketables(): Promise<PoE2SocketablesArtifact | undefined>;

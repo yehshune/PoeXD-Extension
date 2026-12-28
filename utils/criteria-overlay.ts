@@ -365,7 +365,7 @@ export function isEmptyOverlayCriteria(criteria: OverlayCriteria): boolean {
 // Apply planning (overlay semantics)
 // -------------------------------------------------------------
 
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
   if (isRecord(value)) {
     const keys = Object.keys(value).sort();

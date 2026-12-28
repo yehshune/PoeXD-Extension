@@ -298,6 +298,9 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
       },
       update: async () => undefined,
       mutate: async () => undefined,
+      merge: async () => {
+        throw new Error('unused');
+      },
       replaceCode: async () => false,
       remove: async () => {},
       subscribe: () => () => {},

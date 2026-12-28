@@ -5,6 +5,7 @@
  * 官方 fetch 回應是頁面送來的不可信輸入，這裡只挑白名單欄位，並且一律不保存
  * `hideout_token` / `whisper_token` 等有時效、綁定搜尋的 token。
  */
+import { planFreeSpaceMerge, type BulkMergeCounts } from './bulk-merge';
 import { sanitizePinnedCardDom, type PinnedCardDom } from './pinned-card-dom';
 import { isValidPoeCdnImageUrl } from './poe-cdn-url';
 import type { PoeVersion } from './trade-context';
@@ -329,6 +330,8 @@ export interface PinnedItemStorage {
 
 export type PinnedItemCommand =
   | { type: 'pin'; gameVersion: PoeVersion; snapshot: unknown }
+  /** 一次加入多件（完整備份匯入）：本機已有的保留，空位給最近釘選的 */
+  | { type: 'merge'; gameVersion: PoeVersion; snapshots: readonly unknown[] }
   | { type: 'unpin'; gameVersion: PoeVersion; id: string }
   | { type: 'mark-sold'; gameVersion: PoeVersion; id: string }
   | { type: 'clear'; gameVersion: PoeVersion; league?: string }
@@ -342,7 +345,7 @@ export type PinnedItemCommand =
 export type PinnedItemErrorCode = 'limit' | 'invalid' | 'unavailable';
 
 export type PinnedItemOutcome =
-  | { ok: true }
+  | { ok: true; merged?: BulkMergeCounts }
   | { ok: false; error: { code: PinnedItemErrorCode; message: string } };
 
 const fail = (code: PinnedItemErrorCode, message: string): PinnedItemOutcome => ({
@@ -388,6 +391,7 @@ export function createPinnedItemStore(storage: PinnedItemStorage): PinnedItemSto
       command.gameVersion,
     );
     let next: PinnedItemSnapshot[];
+    let merged: BulkMergeCounts | undefined;
     switch (command.type) {
       case 'pin': {
         const snapshot = parseStoredPinnedItem(command.snapshot, command.gameVersion);
@@ -397,6 +401,18 @@ export function createPinnedItemStore(storage: PinnedItemStorage): PinnedItemSto
           return fail('limit', `Pinned item limit (${PINNED_ITEM_LIMIT}) reached`);
         }
         next = [snapshot, ...others];
+        break;
+      }
+      case 'merge': {
+        const plan = planFreeSpaceMerge({
+          incoming: command.snapshots.map((raw) => parseStoredPinnedItem(raw, command.gameVersion)),
+          existingKeys: items.map((item) => item.id),
+          space: PINNED_ITEM_LIMIT - items.length - unparsed.length,
+          keyOf: (item) => item.id,
+          timeOf: (item) => item.pinnedAt,
+        });
+        next = [...items, ...plan.accepted];
+        merged = plan.counts;
         break;
       }
       case 'unpin':
@@ -424,7 +440,7 @@ export function createPinnedItemStore(storage: PinnedItemStorage): PinnedItemSto
       }
     }
     await storage.set({ [key]: [...next, ...unparsed] });
-    return { ok: true };
+    return merged ? { ok: true, merged } : { ok: true };
   };
 
   return {
@@ -463,6 +479,10 @@ export function parsePinnedItemCommand(raw: unknown): PinnedItemCommand | undefi
   switch (raw.type) {
     case 'pin':
       return { type: 'pin', gameVersion, snapshot: raw.snapshot };
+    case 'merge':
+      return Array.isArray(raw.snapshots)
+        ? { type: 'merge', gameVersion, snapshots: raw.snapshots }
+        : undefined;
     case 'unpin':
     case 'mark-sold':
       return typeof raw.id === 'string' && raw.id

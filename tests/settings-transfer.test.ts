@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_PREFERENCES,
   GLOBAL_PREFERENCE_NAMES,
+  getDefaultPreferences,
   type Preferences,
 } from '@/utils/preferences-contract';
 import {
@@ -86,20 +87,22 @@ describe('createSettingsExport', () => {
 });
 
 describe('parseSettingsImport', () => {
-  const wrapV1 = (preferences: unknown) =>
-    JSON.stringify({ format: SETTINGS_EXPORT_FORMAT, schemaVersion: 1, preferences });
+  const wrapV1 = (preferences: unknown) => ({
+    format: SETTINGS_EXPORT_FORMAT,
+    schemaVersion: 1,
+    preferences,
+  });
 
-  const wrapV2 = (payload: Record<string, unknown>) =>
-    JSON.stringify({ format: SETTINGS_EXPORT_FORMAT, schemaVersion: 2, ...payload });
-
-  it('rejects text that is not JSON', () => {
-    expect(parseSettingsImport('not json')).toEqual({ ok: false, error: 'invalid-json' });
+  const wrapV2 = (payload: Record<string, unknown>) => ({
+    format: SETTINGS_EXPORT_FORMAT,
+    schemaVersion: 2,
+    ...payload,
   });
 
   it('rejects JSON that is not a PoeXD settings export', () => {
-    expect(parseSettingsImport('{"bookmarks":[]}')).toEqual({ ok: false, error: 'wrong-format' });
+    expect(parseSettingsImport({ bookmarks: [] })).toEqual({ ok: false, error: 'wrong-format' });
     expect(parseSettingsImport(wrapV1(null))).toEqual({ ok: false, error: 'wrong-format' });
-    expect(parseSettingsImport('[1,2]')).toEqual({ ok: false, error: 'wrong-format' });
+    expect(parseSettingsImport([1, 2])).toEqual({ ok: false, error: 'wrong-format' });
     expect(parseSettingsImport(wrapV2({}))).toEqual({ ok: false, error: 'wrong-format' });
     expect(parseSettingsImport(wrapV2({ global: null, poe1: {} }))).toEqual({
       ok: false,
@@ -294,10 +297,18 @@ describe('applyParsedSettingsImport', () => {
 });
 
 describe('resetSettingsToDefaults', () => {
-  it('writes every default preference back', async () => {
-    const mod = createFakeModule({ theme: 'caffeine', enableHotkeys: false });
-    const outcome = await resetSettingsToDefaults(mod);
+  it('restores global preferences and both game versions', async () => {
+    const storage = createInMemoryPreferencesStorage();
+    const poe1 = await createPreferencesModule('poe1', storage);
+    const poe2 = await createPreferencesModule('poe2', storage);
+    if (!poe1.ok || !poe2.ok) throw new Error('failed to initialize preferences');
+    await poe1.value.update({ theme: 'caffeine', sidebarModuleBookmarks: false });
+    await poe2.value.update({ enableItemNormalizer: false });
+
+    const outcome = await resetSettingsToDefaults({ poe1: poe1.value, poe2: poe2.value });
+
     expect(outcome.ok).toBe(true);
-    expect(mod.read()).toEqual(DEFAULT_PREFERENCES);
+    expect(poe1.value.read()).toEqual(getDefaultPreferences('poe1'));
+    expect(poe2.value.read()).toEqual(getDefaultPreferences('poe2'));
   });
 });
