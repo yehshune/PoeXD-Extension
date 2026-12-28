@@ -1,14 +1,14 @@
 {
-  "ref": "eafddf840058cf3c552930505ecdd36df84a631f",
-  "sourceCommit": "7238b3cd188ce393a61b38ba8bb7328dc4eadd4c",
-  "generatedAt": "2026-12-24T08:49:40.775Z",
+  "ref": "32bec7835dad829576d780772b8ce8fe536c3163",
+  "sourceCommit": "fde5ccb367255c5b9e2b8f419c9959fc42c7dd95",
+  "generatedAt": "2026-12-27T15:51:58.354Z",
   "batches": {
     "poe1/game": {
-      "builtAt": "2026-12-24T08:47:50.984Z",
+      "builtAt": "2026-12-27T15:49:52.278Z",
       "patch": "3.30.0.9.2"
     },
     "poe2/game": {
-      "builtAt": "2026-12-24T08:47:31.388Z",
+      "builtAt": "2026-12-27T15:49:29.349Z",
       "patch": "1.0.1.2.2"
     }
   }
