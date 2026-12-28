@@ -10,7 +10,7 @@ import { parseMarketAnalyticsCommand } from '@/utils/market-analytics/messaging'
 import { createPinnedItemClient } from '@/utils/pinned-item-client';
 import { createPinnedItemStore } from '@/utils/pinned-items';
 import { createPobBuildStore } from '@/utils/pob-build-store';
-import type { PersistedRuneSelection } from '@/utils/poe2-normalizer/preset-storage';
+import type { PersistedRuneSelection } from '@/utils/poe2-item-normalizer';
 import { createInMemoryPreferencesStorage, createPreferencesModule } from '@/utils/preferences';
 import { createSearchRecordClient } from '@/utils/search-record-messaging';
 import {

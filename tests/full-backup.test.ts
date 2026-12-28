@@ -6,8 +6,7 @@ import {
 } from '@/utils/full-backup';
 import { SALE_RECORD_BATCH_SIZE } from '@/utils/market-analytics';
 import { createPinnedItemSnapshot } from '@/utils/pinned-items';
-import { DEFAULT_UI_RUNE_SELECTION } from '@/utils/poe2-item-normalizer';
-import { serializeRuneSelection } from '@/utils/poe2-normalizer/preset-storage';
+import { DEFAULT_UI_RUNE_SELECTION, serializeRuneSelection } from '@/utils/poe2-item-normalizer';
 import type { PoeVersion } from '@/utils/trade-context';
 import { createInstall, pobCode, type Install } from './helpers/full-backup-fixtures';
 import { saleEntry, T0 } from './helpers/sale-ledger-fixtures';

@@ -1,11 +1,11 @@
 import { isRecord } from '../is-record';
-import { DEFAULT_UI_RUNE_SELECTION } from '../poe2-item-normalizer';
 import type { SalePollingSettings } from '../market-analytics/sale-ledger-coordinator';
 import {
+  DEFAULT_UI_RUNE_SELECTION,
   parsePersistedRuneSelection,
   serializeRuneSelection,
   type PersistedRuneSelection,
-} from '../poe2-normalizer/preset-storage';
+} from '../poe2-item-normalizer';
 import type { PreferencesModule } from '../preferences';
 import type { SearchRecordClient } from '../search-record-messaging';
 import {

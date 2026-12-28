@@ -3,7 +3,7 @@ import { createChromeBookmarkClient } from '../bookmark-messaging';
 import { callMarketAnalytics } from '../market-analytics/client';
 import { createPinnedItemClient } from '../pinned-item-client';
 import { createPobBuildStore } from '../pob-build-store';
-import { parsePersistedRuneSelection } from '../poe2-normalizer/preset-storage';
+import { parsePersistedRuneSelection } from '../poe2-item-normalizer';
 import { getPreferences } from '../preferences';
 import { createChromeRuneOverrideHost } from '../rune-override-runtime/chrome-host';
 import { createChromeSearchRecordClient } from '../search-record-messaging';
