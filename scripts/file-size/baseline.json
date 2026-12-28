@@ -43,7 +43,7 @@
   "tests/tier-dropdown-host.test.ts": 1483,
   "tests/tier-eligibility-dropdown.test.ts": 1577,
   "tests/tier-stat-category-ownership.test.ts": 2065,
-  "utils/affix-lexicon.ts": 889,
+  "utils/affix-lexicon.ts": 876,
   "utils/bookmark-transfer.ts": 932,
   "utils/market-result-translator.ts": 1256,
   "utils/search-records.ts": 986,

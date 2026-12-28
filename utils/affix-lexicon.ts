@@ -18,6 +18,7 @@ import {
 } from './game-data-shard-compat';
 import { getLocaleStatsAssetPath, getModsTiersAssetPath, type PoeVersion } from './trade-context';
 import { loadExtensionJson, resetExtensionJsonCacheForTests } from './extension-json-cache';
+import { statHashOf } from '@/utils/stat-domain-order';
 
 export interface CompactModTier {
   modId: string;
@@ -172,6 +173,21 @@ export function getCandidateStatIds(statId: string): string[] {
     }
   }
   return candidates;
+}
+
+/**
+ * 依代碼查出對應的項目，自己的代碼查不到才退回 `explicit.`。
+ * 血鍛登記在 `fractured.`、一般詞綴登記在 `explicit.`，但市集不分破裂的來源，
+ * 一般條件也搜得到破裂詞綴，因此這兩種代碼都列出兩邊的項目。
+ */
+export function collectByStatId<T>(
+  statId: string,
+  lookup: (candidate: string) => readonly T[] | undefined,
+): T[] {
+  const [, hash] = /^(?:explicit|fractured)\.(.+)$/.exec(statId) ?? [];
+  if (hash) return [`explicit.${hash}`, `fractured.${hash}`].flatMap((id) => lookup(id) ?? []);
+  const matches = getCandidateStatIds(statId).map((candidate) => lookup(candidate) ?? []);
+  return [...(matches.find((items) => items.length > 0) ?? [])];
 }
 
 interface VersionLexiconState {
@@ -552,47 +568,23 @@ export function findModTiersByStatId(
   const state = lexiconByVersion.get(version);
   if (!state) return null;
 
-  const candidates = getCandidateStatIds(statId);
-  const displayLocale = localeOverride ?? getActiveDisplayLocale();
-
   if (state.artifact) {
-    for (const candidate of candidates) {
-      const indices = state.tierIndicesByStatId.get(candidate);
-      if (indices && indices.length > 0) {
-        const result: ModTier[] = [];
-        for (const tierIdx of indices) {
-          const hydrated = hydrateCompactTier(state, tierIdx, displayLocale);
-          if (hydrated) result.push(hydrated);
-        }
-        return result;
-      }
-    }
-    return null;
+    const displayLocale = localeOverride ?? getActiveDisplayLocale();
+    const indices = collectByStatId(statId, (id) => state.tierIndicesByStatId.get(id));
+    if (indices.length === 0) return null;
+    return indices.flatMap((tierIdx) => hydrateCompactTier(state, tierIdx, displayLocale) ?? []);
   }
 
-  if (state.mockModsByGroup) {
-    for (const candidate of candidates) {
-      const entry = state.mockModsByGroup[candidate];
-      if (Array.isArray(entry) && entry.length > 0) {
-        return entry;
-      }
-    }
-    // Also support legacy mods-data keyed by template where tiers have id/ids
-    for (const candidate of candidates) {
-      const matched: ModTier[] = [];
-      for (const tiers of Object.values(state.mockModsByGroup)) {
-        if (!Array.isArray(tiers)) continue;
-        for (const t of tiers) {
-          if (t && (t.id === candidate || (Array.isArray(t.ids) && t.ids.includes(candidate)))) {
-            matched.push(t);
-          }
-        }
-      }
-      if (matched.length > 0) return matched;
-    }
-  }
-
-  return null;
+  const mods = state.mockModsByGroup;
+  if (!mods) return null;
+  const keyed = collectByStatId(statId, (id) => (Array.isArray(mods[id]) ? mods[id] : undefined));
+  if (keyed.length > 0) return keyed;
+  // Also support legacy mods-data keyed by template where tiers have id/ids
+  const allTiers = Object.values(mods).filter(Array.isArray).flat() as ModTier[];
+  const matched = collectByStatId(statId, (id) =>
+    allTiers.filter((tier) => tier?.id === id || tier?.ids?.includes(id)),
+  );
+  return matched.length > 0 ? matched : null;
 }
 
 interface StatTemplateMatch {
@@ -604,11 +596,6 @@ interface StatTemplateMatch {
 /** stat 後綴（去掉 `explicit.` 等類別前綴）→ 字典登記；每個分片只建一次 */
 const statSuffixIndexCache = new WeakMap<LocaleStatsShard, Map<string, StatTemplateMatch>>();
 
-function statSuffix(statId: string): string {
-  const dot = statId.indexOf('.');
-  return dot === -1 ? statId : statId.slice(dot + 1);
-}
-
 function lookupStatTemplateBySuffix(
   shard: LocaleStatsShard,
   statId: string,
@@ -617,12 +604,12 @@ function lookupStatTemplateBySuffix(
   if (!index) {
     index = new Map();
     for (const [key, tmplIdx] of Object.entries(shard.statTemplates)) {
-      const suffix = statSuffix(key);
+      const suffix = statHashOf(key);
       if (!index.has(suffix)) index.set(suffix, { key, tmplIdx });
     }
     statSuffixIndexCache.set(shard, index);
   }
-  return index.get(statSuffix(statId));
+  return index.get(statHashOf(statId));
 }
 
 /**

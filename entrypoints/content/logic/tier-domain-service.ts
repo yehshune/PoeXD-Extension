@@ -14,10 +14,10 @@ import {
   getAffinityPriority,
 } from '@/utils/affinity-registry';
 import {
+  collectByStatId,
   ensureAffixLexiconLoaded,
   findModTiersByStatId as findModTiersFromLexicon,
   formatAffixDisplayText,
-  getCandidateStatIds,
   isModsTiersArtifact,
   setAffixLexiconMockData,
 } from '@/utils/affix-lexicon';
@@ -62,7 +62,8 @@ function isLexiconVersionHandle(value: unknown): value is LexiconVersionHandle {
 }
 
 /**
- * 依 statId 查詢對應的 Tier 清單，支援 fractured / desecrated / enchant / rune / crafted / veiled 到 explicit 的 fallback
+ * 依 statId 查詢對應的 Tier 清單，支援 fractured / desecrated / enchant / rune / crafted / veiled 到 explicit 的 fallback；
+ * 一般與破裂代碼都會列出一般詞綴與血鍛的階級
  */
 export function findModTiersByStatId(statId: string, rawMods: any): any[] | null {
   if (!rawMods) return null;
@@ -71,12 +72,8 @@ export function findModTiersByStatId(statId: string, rawMods: any): any[] | null
     return findModTiersFromLexicon(statId, rawMods.__lexiconVersion);
   }
 
-  for (const candidate of getCandidateStatIds(statId)) {
-    if (rawMods[candidate]) {
-      return rawMods[candidate];
-    }
-  }
-  return null;
+  const tiers = collectByStatId<any>(statId, (candidate) => rawMods[candidate]);
+  return tiers.length > 0 ? tiers : null;
 }
 
 export interface TierModGroup {
