@@ -39,8 +39,8 @@ test('匯出全部資料，改過內容後匯入，已開啟的側邊欄直接�
   const sidebar = page.locator('poexd-sidebar-container');
   await sidebar.getByRole('button', { name: 'Expand panel' }).click();
   await sidebar.getByRole('button', { name: 'System Settings', exact: true }).click();
-  const section = sidebar.locator('[data-settings-section="tools-backup"]');
-  await section.locator('header').click();
+  const section = sidebar.locator('[data-settings-section="backup"]');
+  await sidebar.locator('[data-settings-category="backup"]').click();
   const saleCount = section.locator('[data-backup-category="saleRecords"] [data-backup-count]');
   await expect(saleCount).toHaveText('0');
 
@@ -66,7 +66,7 @@ test('匯出全部資料，改過內容後匯入，已開啟的側邊欄直接�
     `新增 ${SALE_COUNT} 筆`,
   );
   await dialog.locator('[data-test="backup-import-close"]').click();
-  await expect(section.getByRole('heading')).toHaveText('備份與還原');
+  await expect(sidebar.locator('[data-settings-title]')).toHaveText('備份與還原');
   await expect(saleCount).toHaveText(String(SALE_COUNT));
 
   const after = await exportBackup(page, section);

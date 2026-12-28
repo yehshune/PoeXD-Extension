@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
-import PageWidthSettings from '@/components/sidebar/settings/PageWidthSettings.vue';
+import AppearanceSettings from '@/components/sidebar/settings/AppearanceSettings.vue';
 import SearchHotkeysSettings from '@/components/sidebar/settings/SearchHotkeysSettings.vue';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { resetI18nStateForTests } from '@/utils/i18n';
@@ -27,23 +27,22 @@ afterEach(() => {
   container.remove();
 });
 
-describe('PageWidthSettings', () => {
-  it('offers Sidebar Pinning next to the two-column layout and reports changes', async () => {
-    const onPinned = vi.fn();
+describe('AppearanceSettings', () => {
+  it('把側邊欄釘住常駐和面板位置放在一起，並回報變更', async () => {
+    const onUpdate = vi.fn();
     mount(() =>
-      h(PageWidthSettings, {
-        twoColumnEnabled: true,
-        twoColumnMaxWidth: DEFAULT_PREFERENCES.twoColumnMaxWidth,
-        sidebarPinned: true,
-        'onUpdate:sidebarPinned': onPinned,
+      h(AppearanceSettings, {
+        preferenceState: { ...DEFAULT_PREFERENCES, sidebarPinned: true },
+        onUpdate,
       }),
     );
     await nextTick();
-    const pinSwitch = container.querySelector<HTMLElement>('#sidebar-pinned');
-    expect(pinSwitch?.getAttribute('aria-checked')).toBe('true');
-    pinSwitch!.click();
+    const pinSwitch = container.querySelector<HTMLElement>('#sidebar-pinned')!;
+    expect(pinSwitch.closest('section')?.textContent).toContain('面板位置');
+    expect(pinSwitch.getAttribute('aria-checked')).toBe('true');
+    pinSwitch.click();
     await nextTick();
-    expect(onPinned).toHaveBeenCalledWith(false);
+    expect(onUpdate).toHaveBeenCalledWith({ sidebarPinned: false });
   });
 });
 
@@ -54,13 +53,12 @@ describe('SearchHotkeysSettings', () => {
     const stopToasts = listenPoeEvent('poexd-toast', toasts);
     mount(() =>
       h(SearchHotkeysSettings, {
-        enableHotkeys: true,
-        hotkeyFocus: '/',
-        hotkeyClear: '\\',
-        hotkeyToggleSidebar: 'Alt+s',
-        enableSearchTilde: true,
-        enableFilterTilde: true,
-        preferenceState: DEFAULT_PREFERENCES,
+        preferenceState: {
+          ...DEFAULT_PREFERENCES,
+          hotkeyFocus: '/',
+          hotkeyClear: '\\',
+          hotkeyToggleSidebar: 'Alt+s',
+        },
         onUpdate,
       }),
     );

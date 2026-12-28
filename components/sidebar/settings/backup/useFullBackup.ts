@@ -48,7 +48,7 @@ export function useFullBackup(version: PoeVersion) {
   const toast = (message: string) => dispatchPoeEvent('poexd-toast', { message });
   const alertError = async (message: string) => {
     const dialog = (window as DialogWindow).poexdAlert;
-    if (typeof dialog === 'function') await dialog(message, t('backup.title'));
+    if (typeof dialog === 'function') await dialog(message, t('settings.category.backup.title'));
     else toast(message);
   };
 

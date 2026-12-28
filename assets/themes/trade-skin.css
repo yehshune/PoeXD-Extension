@@ -485,83 +485,41 @@
   color: var(--pxd-o-title);
 }
 
-/* 設定目錄跳轉（頁內 Scroll-spy 錨點）：透明底＋底線指示，與側欄實心分頁區塊拉開層級 */
-:host([data-poexd-theme]) [data-settings-nav-target],
-[data-poexd-theme] [data-settings-nav-target] {
-  min-height: 26px;
-  padding: 2px var(--pxd-space-xs);
-  font-size: var(--pxd-font-body);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background-color: transparent;
-  color: var(--muted-foreground);
-  font-family: var(--pxd-o-font);
-}
-
-:host([data-poexd-theme]) [data-settings-nav-target]:hover,
-[data-poexd-theme] [data-settings-nav-target]:hover {
-  background-color: var(--pxd-o-cell);
-  color: var(--foreground);
-}
-
-:host([data-poexd-theme]) [data-settings-nav-target][data-active='true'],
-[data-poexd-theme] [data-settings-nav-target][data-active='true'] {
-  border-bottom-color: var(--pxd-o-mark);
-  background-color: transparent;
-  color: var(--pxd-o-title);
-}
-
 /* ---- 群組標題與卡片 ---- */
 
-/* 設定區塊：和書籤資料夾同一套框（外圈分隔線、標題實心色帶），框內每列透明平鋪、滑過亮一階 */
-:host([data-poexd-theme]) [data-settings-section],
-[data-poexd-theme] [data-settings-section] {
+/* 設定卡片（SettingsSection）：和書籤資料夾同一套框（外圈分隔線、標題實心色帶），框內每列透明平鋪、滑過亮一階 */
+:host([data-poexd-theme]) [data-settings-card],
+[data-poexd-theme] [data-settings-card] {
   padding: 0;
   border: 1px solid var(--pxd-o-divider);
   background-color: var(--pxd-o-panel);
   box-shadow: none;
 }
 
-:host([data-poexd-theme]) [data-settings-section] > header,
-[data-poexd-theme] [data-settings-section] > header {
+:host([data-poexd-theme]) [data-settings-card] > header,
+[data-poexd-theme] [data-settings-card] > header {
   padding: 0 var(--pxd-space-lg);
   border: 0;
   background-color: var(--pxd-o-cell-hover);
   transition: background-color 150ms;
 }
 
-:host([data-poexd-theme]) [data-settings-section] > header[role='button']:hover,
-[data-poexd-theme] [data-settings-section] > header[role='button']:hover {
+:host([data-poexd-theme]) [data-settings-card] > header[role='button']:hover,
+[data-poexd-theme] [data-settings-card] > header[role='button']:hover {
   background-color: var(--pxd-o-ctl);
 }
 
 /* 框內比照 SettingsSection 原始內距（左右 --pxd-space-lg、上下 --pxd-space-md），讓所有子區塊對齊標題、不貼框線 */
-:host([data-poexd-theme]) [data-settings-section] > header + div,
-[data-poexd-theme] [data-settings-section] > header + div {
+:host([data-poexd-theme]) [data-settings-card] > header + div,
+[data-poexd-theme] [data-settings-card] > header + div {
   margin-top: 0;
   padding: var(--pxd-space-md) var(--pxd-space-lg);
 }
 
 /* divided 區塊的子項自帶 py-[var(--pxd-space-md)]、末項 pb-[var(--pxd-space-xs)]，上內距改為 --pxd-space-xs 讓上下對稱 */
-:host([data-poexd-theme]) [data-settings-section] > header + div.divide-y,
-[data-poexd-theme] [data-settings-section] > header + div.divide-y {
+:host([data-poexd-theme]) [data-settings-card] > header + div.divide-y,
+[data-poexd-theme] [data-settings-card] > header + div.divide-y {
   padding-top: var(--pxd-space-xs);
-}
-
-/* 跳轉高亮：用校準後的主色標記（--pxd-o-mark）加粗外框與外圈柔光，並淡染標題列，避免亮色主題下 1px 框線與 --pxd-o-divider 混在一起 */
-:host([data-poexd-theme]) [data-settings-section][data-settings-section-highlighted='true'],
-[data-poexd-theme] [data-settings-section][data-settings-section-highlighted='true'] {
-  border-color: var(--pxd-o-mark);
-  box-shadow:
-    0 0 0 1px var(--pxd-o-mark),
-    0 0 0 4px color-mix(in oklab, var(--pxd-o-mark) 24%, transparent);
-}
-
-:host([data-poexd-theme])
-  [data-settings-section][data-settings-section-highlighted='true']
-  > header,
-[data-poexd-theme] [data-settings-section][data-settings-section-highlighted='true'] > header {
-  background-color: color-mix(in oklab, var(--pxd-o-cell-hover), var(--pxd-o-mark) 14%);
 }
 
 :host([data-poexd-theme]) .pxd-section-title,
@@ -577,10 +535,10 @@
 /* 一般卡片（工具資訊、提示列等）：比底色暗一階的平面板＋暗線，對應官方搜尋結果列 */
 :host([data-poexd-theme])
   .sidebar-content
-  :is(.rounded-md, .rounded-lg).border.bg-card:not(.group-container, [data-settings-section]),
+  :is(.rounded-md, .rounded-lg).border.bg-card:not(.group-container, [data-settings-card]),
 [data-poexd-theme]
   .sidebar-content
-  :is(.rounded-md, .rounded-lg).border.bg-card:not(.group-container, [data-settings-section]) {
+  :is(.rounded-md, .rounded-lg).border.bg-card:not(.group-container, [data-settings-card]) {
   border-color: var(--pxd-o-divider-soft);
   background-color: var(--pxd-o-panel);
 }
@@ -618,7 +576,7 @@
 }
 
 /* 設定列：與書籤列一致採透明底、滑過亮一階；標籤靠左、控制項貼右（不切中縫，也不強留右側最小寬度以免擠壓長標籤）。
- * 外層 header + div 已有左右 --pxd-space-lg，這裡以負 margin＋等寬 padding 讓滑過底色略微外擴但不貼框線，文字仍與標題及堆疊區塊齊平 */
+ * 外層卡片已有左右 --pxd-space-lg，這裡以負 margin＋等寬 padding 讓滑過底色略微外擴但不貼框線，文字仍與標題及堆疊區塊齊平 */
 :host([data-poexd-theme]) [data-settings-row] > .justify-between,
 [data-poexd-theme] [data-settings-row] > .justify-between {
   margin-inline: calc(var(--pxd-space-sm) * -1);
@@ -644,6 +602,13 @@
   background-color: transparent;
 }
 
+/* 標籤可換行，但至少留四個字寬；連最長的單字都放不下時，控制項移到下一行，不蓋住標籤 */
+:host([data-poexd-theme]) [data-settings-row-layout='inline'] [data-settings-row-lead],
+[data-poexd-theme] [data-settings-row-layout='inline'] [data-settings-row-lead] {
+  flex-basis: 4.5em;
+  min-width: min-content;
+}
+
 :host([data-poexd-theme]) [data-settings-row-layout='stack'] [data-settings-row-lead],
 [data-poexd-theme] [data-settings-row-layout='stack'] [data-settings-row-lead] {
   padding: 2px 0;
@@ -656,6 +621,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--pxd-space-xs);
+  margin-left: auto;
   padding: 2px 0;
 }
 
@@ -667,9 +633,9 @@
 
 /* 子設定避免過度縮排（側欄窄），統一以細左引導線＋小幅內縮呈現父子歸屬 */
 :host([data-poexd-theme]) [data-settings-row][class*='pl-'],
-:host([data-poexd-theme]) :has(> [data-settings-group]),
+:host([data-poexd-theme]) :has(> [data-settings-group]):not([data-settings-group-body]),
 [data-poexd-theme] [data-settings-row][class*='pl-'],
-[data-poexd-theme] :has(> [data-settings-group]) {
+[data-poexd-theme] :has(> [data-settings-group]):not([data-settings-group-body]) {
   padding-left: 0;
 }
 
@@ -1206,9 +1172,9 @@
     transform: none;
   }
 
-  :host([data-poexd-theme]) [data-settings-section] > header,
+  :host([data-poexd-theme]) [data-settings-card] > header,
   :host([data-poexd-theme]) [data-settings-row] > .justify-between,
-  [data-poexd-theme] [data-settings-section] > header,
+  [data-poexd-theme] [data-settings-card] > header,
   [data-poexd-theme] [data-settings-row] > .justify-between {
     transition: none;
   }

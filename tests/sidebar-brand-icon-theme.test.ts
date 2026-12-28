@@ -17,6 +17,10 @@ import {
 const mainCssSource = readFileSync('assets/main.css', 'utf8');
 const sidebarSource = readFileSync('components/Sidebar.vue', 'utf8');
 const settingsPaneSource = readFileSync('components/sidebar/SettingsPane.vue', 'utf8');
+const appearanceSettingsSource = readFileSync(
+  'components/sidebar/settings/AppearanceSettings.vue',
+  'utf8',
+);
 const bookmarkPaneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
 const sidebarPaneSource = readFileSync('components/sidebar/layout/SidebarPane.vue', 'utf8');
 const collapsibleContentSource = readFileSync(
@@ -95,19 +99,19 @@ describe('Sidebar UI Final Polish Contract & Verification', () => {
   describe('4. ToggleGroup control alignment in Settings', () => {
     it('sidebarPosition ToggleGroup matches SelectTrigger width (w-[140px] shrink-0) with flex-1 items', () => {
       // Panel position
-      expect(settingsPaneSource).toMatch(
-        /:model-value="sidebarPosition"[\s\S]*?class="w-\[140px\] shrink-0"/,
+      expect(appearanceSettingsSource).toMatch(
+        /:model-value="preferenceState\.sidebarPosition"[\s\S]*?class="w-\[140px\] shrink-0"/,
       );
       // Items are flex-1
-      expect(settingsPaneSource).toContain('class="flex-1"');
+      expect(appearanceSettingsSource).toContain('class="flex-1"');
     });
 
-    it('SettingsPane defines defense handlers preventing empty values on active toggle re-click', () => {
-      expect(settingsPaneSource).toMatch(
-        /const handleSidebarPositionChange = \(val\??:\s*\w+\) => \{/,
+    it('AppearanceSettings defines defense handlers preventing empty values on active toggle re-click', () => {
+      expect(appearanceSettingsSource).toMatch(
+        /const handleSidebarPositionChange = \(value\??:\s*\w+\) => \{/,
       );
-      expect(settingsPaneSource).toMatch(
-        /if\s*\(pos === ['"]left['"] \|\| pos === ['"]right['"]\)/,
+      expect(appearanceSettingsSource).toMatch(
+        /if\s*\(position === ['"]left['"] \|\| position === ['"]right['"]\)/,
       );
     });
   });

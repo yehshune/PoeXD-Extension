@@ -652,24 +652,20 @@ describe('SystemInfoSections', () => {
       expect(container.textContent).toContain('5m ago');
     });
 
-    it('keeps Feature Status open and starts the other sections collapsed', async () => {
+    it('shows every section without a collapsible header', async () => {
       (extensionMessaging.sendMessage as any).mockImplementation(async () => ({}));
 
       app = createApp(SystemInfoSections);
       app.mount(container);
       await nextTick();
 
-      const headerOf = (id: string) =>
-        container.querySelector<HTMLElement>(`[data-settings-section="${id}"] > header`)!;
-      expect(headerOf('tools-feature-status').getAttribute('role')).toBeNull();
-      for (const id of ['tools-about', 'tools-economy']) {
-        const header = headerOf(id);
-        expect(header.getAttribute('role')).toBe('button');
-        expect(header.getAttribute('aria-expanded')).toBe('false');
-        header.click();
-        await nextTick();
-        expect(header.getAttribute('aria-expanded')).toBe('true');
-      }
+      const groups = [...container.querySelectorAll<HTMLElement>('[data-settings-group-id]')];
+      expect(groups.map((group) => group.dataset.settingsGroupId)).toEqual([
+        'tools-feature-status',
+        'tools-economy',
+        'tools-about',
+      ]);
+      expect(container.querySelector('header[role="button"]')).toBeNull();
     });
 
     it('exposes semantic cache state and absolute timestamp tooltip on last updated', async () => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 各項頁內功能與資料目前是否正常；有暫停的項目時自動展開。診斷資訊只複製到剪貼簿，不自動上傳。 */
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
-import { Activity, ChevronDown } from '@lucide/vue';
+import { ChevronDown } from '@lucide/vue';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import type { FeatureSwitch } from '@/utils/feature-switches';
@@ -16,7 +16,7 @@ import {
 import { ISSUES_PAGE_URL } from '@/utils/support-links';
 import { getPoeVersion } from '@/utils/trade-context';
 import { usePageFeatureStatus } from '../composables/usePageFeatureStatus';
-import SettingsSection from './SettingsSection.vue';
+import SettingsGroup from './SettingsGroup.vue';
 
 const {
   rates,
@@ -165,13 +165,7 @@ async function copyDiagnostics() {
 
 <template>
   <div ref="root" data-test="feature-status">
-    <SettingsSection
-      section-id="tools-feature-status"
-      :title="t('featureStatus.title')"
-      :icon="Activity"
-      :collapsible="false"
-      :divided="false"
-    >
+    <SettingsGroup group-id="tools-feature-status" :title="t('featureStatus.title')">
       <Button
         type="button"
         variant="ghost"
@@ -291,6 +285,6 @@ async function copyDiagnostics() {
         </div>
         <p class="m-0 text-muted-foreground">{{ t('featureStatus.privacy') }}</p>
       </div>
-    </SettingsSection>
+    </SettingsGroup>
   </div>
 </template>

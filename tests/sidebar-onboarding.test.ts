@@ -411,7 +411,7 @@ describe('Sidebar first-install onboarding', () => {
     await settle();
     expect(query('[data-sidebar-tab="settings"]')!.getAttribute('aria-pressed')).toBe('true');
     expect(query('[data-test-settings-focus]')!.getAttribute('data-test-settings-focus')).toBe(
-      'pageLayout:1',
+      'appearance:1',
     );
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     expect(query('[data-onboarding-highlight]')).toBeNull();
@@ -421,7 +421,7 @@ describe('Sidebar first-install onboarding', () => {
     await settle();
     // Clicking the same jump again issues a new request so the section re-highlights
     expect(query('[data-test-settings-focus]')!.getAttribute('data-test-settings-focus')).toBe(
-      'pageLayout:2',
+      'appearance:2',
     );
     expect(query('[data-onboarding-update]')).not.toBeNull();
   });

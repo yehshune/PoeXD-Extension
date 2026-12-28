@@ -212,12 +212,10 @@ describe('Async onMounted unmount guards (#60)', () => {
   });
 
   it('SettingsPane cancels pending focusRequest nextTick on unmount', async () => {
-    const scrollSpy = vi
-      .spyOn(HTMLElement.prototype, 'scrollIntoView')
-      .mockImplementation(() => {});
+    const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus');
 
     activeApp = createApp(SettingsPane, {
-      focusRequest: { section: 'general', seq: 1 },
+      focusRequest: { section: 'appearance', seq: 1 },
     });
     activeApp.mount(container);
     // Unmount immediately before the focusRequest post-flush nextTick runs
@@ -226,8 +224,8 @@ describe('Async onMounted unmount guards (#60)', () => {
     await nextTick();
     await nextTick();
 
-    expect(scrollSpy).not.toHaveBeenCalled();
-    scrollSpy.mockRestore();
+    expect(focusSpy).not.toHaveBeenCalled();
+    focusSpy.mockRestore();
   });
 
   it('SettingsPane does not subscribe preferences when unmounted while getPreferences is pending', async () => {

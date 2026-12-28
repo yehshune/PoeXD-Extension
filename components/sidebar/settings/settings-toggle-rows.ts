@@ -47,50 +47,92 @@ export const SEARCH_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
   },
 ]);
 
-export const RESULT_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
-  switchRow('enable-price-comparison', {
-    detailsKey: 'settings.priceComparison.tooltip',
-    keywordsKey: 'popup.module.enablePriceComparison.description',
-  }),
-  switchRow('enable-result-quick-filter', {
-    keywordsKey: 'settings.resultQuickFilter.keywords',
-  }),
-  switchRow('enable-result-mod-highlight', {
-    keywordsKey: 'popup.module.enableResultModHighlight.description',
-  }),
-  switchRow('enable-result-mod-quick-filter', {
-    keywordsKey: 'popup.module.enableResultModQuickFilter.description',
-  }),
-  switchRow('enable-result-mod-ranges', {
-    keywordsKey: 'popup.module.enableResultModRanges.description',
-  }),
+export interface SettingsToggleGroup {
+  readonly id: string;
+  readonly titleKey: I18nKey;
+  readonly rows: readonly SettingsToggleRow[];
+}
+
+export const RESULT_TOGGLE_GROUPS: readonly SettingsToggleGroup[] = Object.freeze([
   {
-    id: 'enable-result-mod-hover-guide',
-    key: 'enableResultModHoverGuide',
-    labelKey: 'settings.resultModHoverGuide.label',
-    detailsKey: 'settings.resultModHoverGuide.tooltip',
-    keywordsKey: 'popup.module.enableResultModHoverGuide.description',
-    guideTarget: 'result-mod-hover-guide',
+    id: 'price',
+    titleKey: 'settings.group.price',
+    rows: [
+      switchRow('enable-price-comparison', {
+        detailsKey: 'settings.priceComparison.tooltip',
+        keywordsKey: 'popup.module.enablePriceComparison.description',
+      }),
+    ],
   },
-  switchRow('enable-result-similar-search', {
-    detailsKey: 'settings.resultSimilarSearch.tooltip',
-    keywordsKey: 'popup.module.enableResultSimilarSearch.description',
-  }),
-  switchRow('enable-result-pob-copy', {
-    detailsKey: 'settings.resultPobCopy.tooltip',
-    keywordsKey: 'popup.module.enableResultPobCopy.description',
-  }),
-  switchRow('enable-result-external-links', {
-    keywordsKey: 'popup.module.enableResultExternalLinks.description',
-  }),
-  switchRow('enable-item-normalizer', {
-    keywordsKey: 'popup.module.enableItemNormalizer.description',
-  }),
+  {
+    id: 'modifiers',
+    titleKey: 'settings.group.modifiers',
+    rows: [
+      switchRow('enable-result-mod-highlight', {
+        keywordsKey: 'popup.module.enableResultModHighlight.description',
+      }),
+      switchRow('enable-result-mod-ranges', {
+        keywordsKey: 'popup.module.enableResultModRanges.description',
+      }),
+      {
+        id: 'enable-result-mod-hover-guide',
+        key: 'enableResultModHoverGuide',
+        labelKey: 'settings.resultModHoverGuide.label',
+        detailsKey: 'settings.resultModHoverGuide.tooltip',
+        keywordsKey: 'popup.module.enableResultModHoverGuide.description',
+        guideTarget: 'result-mod-hover-guide',
+      },
+    ],
+  },
+  {
+    id: 'filtering',
+    titleKey: 'settings.group.filtering',
+    rows: [
+      switchRow('enable-result-quick-filter', {
+        keywordsKey: 'settings.resultQuickFilter.keywords',
+      }),
+      switchRow('enable-result-mod-quick-filter', {
+        keywordsKey: 'popup.module.enableResultModQuickFilter.description',
+      }),
+    ],
+  },
+  {
+    id: 'itemActions',
+    titleKey: 'settings.group.itemActions',
+    rows: [
+      switchRow('enable-result-similar-search', {
+        detailsKey: 'settings.resultSimilarSearch.tooltip',
+        keywordsKey: 'popup.module.enableResultSimilarSearch.description',
+      }),
+      switchRow('enable-result-pob-copy', {
+        detailsKey: 'settings.resultPobCopy.tooltip',
+        keywordsKey: 'popup.module.enableResultPobCopy.description',
+      }),
+      switchRow('enable-result-external-links', {
+        keywordsKey: 'popup.module.enableResultExternalLinks.description',
+      }),
+    ],
+  },
+  {
+    id: 'runes',
+    titleKey: 'settings.group.runes',
+    rows: [
+      switchRow('enable-item-normalizer', {
+        keywordsKey: 'popup.module.enableItemNormalizer.description',
+      }),
+    ],
+  },
 ]);
 
-export function filterRowsForVersion(
-  rows: readonly SettingsToggleRow[],
+/** 只留下目前遊戲版本有的列；整組都沒有時連同小標題一起略過 */
+export function filterGroupsForVersion(
+  groups: readonly SettingsToggleGroup[],
   version: PoeVersion,
-): readonly SettingsToggleRow[] {
-  return rows.filter((row) => !row.version || row.version === version);
+): readonly SettingsToggleGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      rows: group.rows.filter((row) => !row.version || row.version === version),
+    }))
+    .filter(({ rows }) => rows.length > 0);
 }

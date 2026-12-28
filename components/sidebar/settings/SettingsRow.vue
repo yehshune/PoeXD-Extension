@@ -82,7 +82,7 @@ const describedBy = computed(() => (description ? descriptionId : undefined));
     <div
       :class="[
         'flex min-h-[var(--control-height-default,34px)] min-w-0 gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-sm)]',
-        layout === 'inline' ? 'items-center justify-between' : 'flex-col items-stretch',
+        layout === 'inline' ? 'flex-wrap items-center justify-between' : 'flex-col items-stretch',
       ]"
     >
       <div

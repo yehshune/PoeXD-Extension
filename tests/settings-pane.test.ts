@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
-import type { SettingsFocusRequest } from '@/utils/release-highlights';
 import SettingsPane from '@/components/sidebar/SettingsPane.vue';
 import SettingsHotkeyInput from '@/components/sidebar/settings/SettingsHotkeyInput.vue';
 import { COMPONENT_SIZE_SPECS, FORM_INDICATOR_SPECS } from '@/lib/tokens';
@@ -244,9 +243,19 @@ describe('SettingsHotkeyInput Unit & Recording Semantics', () => {
 });
 
 /** 設定區塊；底部「狀態與關於」的唯讀區塊不算 */
-const SETTING_SECTIONS = '[data-settings-section]:not([data-settings-section^="tools-"])';
-const SECTION_TITLES =
-  '語言與市集漢化,官網版面與頁面,搜尋表單與快捷鍵,搜尋結果增強,側邊欄外觀,側邊欄模組'.split(',');
+const SETTING_SECTIONS = '[data-settings-section]';
+const CATEGORY_TITLES = [
+  '語言與資料',
+  '頁面版面',
+  '搜尋條件',
+  '搜尋結果',
+  '側邊欄外觀',
+  '側邊欄模組',
+  '備份與還原',
+  '狀態與關於',
+];
+const categoryTitles = (root: HTMLElement) =>
+  [...root.querySelectorAll(SETTING_SECTIONS)].map((section) => section.getAttribute('aria-label'));
 
 describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
   let container: HTMLElement;
@@ -317,7 +326,9 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       return trigger;
     }
     const label = (SELECT_CONTROL_LABELS as Record<string, string>)[control] || control;
-    const spans = Array.from(targetContainer.querySelectorAll('span'));
+    const spans = Array.from(
+      targetContainer.querySelectorAll<HTMLElement>('[data-settings-row] span'),
+    );
     const matchedSpan = spans.find(
       (s) => s.textContent?.trim() === label || s.textContent?.includes(label),
     );
@@ -411,17 +422,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       expect(sw.className).toContain('h-[var(--checkbox-size,18px)]');
     });
 
-    // Verify 6 sections exist in priority order grouped into Official Trade Site vs PoeXD Sidebar
-    expect(container.querySelectorAll('[data-slot="collapsible"]').length).toBe(0);
-    const groupHeadings = Array.from(
-      container.querySelectorAll<HTMLElement>('[data-settings-group-heading]'),
-    ).map((el) => el.getAttribute('data-settings-group-heading'));
-    expect(groupHeadings).toEqual(['officialPage', 'sidebar', 'systemInfo']);
-    const triggers = container.querySelectorAll(`${SETTING_SECTIONS} > header h3`);
-    expect(triggers.length).toBe(6);
-    const sectionTitles = Array.from(triggers).map((t) => t.textContent?.trim());
-    expect(sectionTitles).toEqual(SECTION_TITLES);
-    expect(sectionTitles).not.toContain('桌面連接器');
+    expect(categoryTitles(container)).toEqual(CATEGORY_TITLES);
     expect(container.textContent).not.toContain('桌面連接器');
 
     // Verify official-page layout settings live in pageLayout while sidebar appearance stays in appearance
@@ -477,20 +478,21 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(container.textContent).not.toContain('詞綴顯示語系');
 
     // Default zh-TW rendering
-    const sectionTriggers = container.querySelectorAll(`${SETTING_SECTIONS} > header h3`);
-    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual(SECTION_TITLES);
+    expect(categoryTitles(container)).toEqual(CATEGORY_TITLES);
 
     // Switch displayLocale to zh-CN via Language Select
     await changeSelectValue(container, 'displayLocale', 'zh-CN');
     expect(currentModule?.read().displayLocale).toBe('zh-CN');
     expect(storage.inspect()['displayLocale']).toBe('zh-CN');
-    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual([
-      '语言与市集汉化',
-      '官网布局与页面',
-      '搜索表单与快捷键',
-      '搜索结果增强',
+    expect(categoryTitles(container)).toEqual([
+      '语言与数据',
+      '页面布局',
+      '搜索条件',
+      '搜索结果',
       '侧边栏外观',
       '侧边栏模块',
+      '备份与恢复',
+      '状态与关于',
     ]);
     expect(container.textContent).toContain('主题');
     expect(container.textContent).toContain('语言');
@@ -498,16 +500,18 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
     // Switch displayLocale to en via preferences update
     const enSectionTitles = [
-      'Language & Translation',
-      'Page Layout & Display',
-      'Search Form & Hotkeys',
-      'Search Results',
-      'Sidebar Appearance',
+      'Language & data',
+      'Page layout',
+      'Search form',
+      'Search results',
+      'Sidebar appearance',
       'Sidebar modules',
+      'Backup & restore',
+      'Status & about',
     ];
     await currentModule!.update({ displayLocale: 'en' });
     await flushAsync();
-    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual(enSectionTitles);
+    expect(categoryTitles(container)).toEqual(enSectionTitles);
     expect(container.textContent).toContain('Theme');
     expect(container.textContent).toContain('Language');
     expect(container.textContent).toContain('Enable page hotkeys');
@@ -520,7 +524,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     // Switch displayLocale to 'ja' (non-Chinese affix locale -> UI falls back to 'en')
     await currentModule!.update({ displayLocale: 'ja' });
     await flushAsync();
-    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual(enSectionTitles);
+    expect(categoryTitles(container)).toEqual(enSectionTitles);
     expect(triggersEn[0].textContent).toContain('日本語');
   });
 
@@ -865,90 +869,6 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(densityCheckbox?.getAttribute('data-state')).toBe('unchecked');
   });
 
-  it('shows every settings section in priority order with quick-jump section pills and collapsible headers', async () => {
-    const { container } = await mountSettingsPane();
-    const visibleSections = Array.from(container.querySelectorAll<HTMLElement>(SETTING_SECTIONS))
-      .filter((el) => el.style.display !== 'none')
-      .map((el) => el.getAttribute('data-settings-section'));
-    expect(visibleSections).toEqual([
-      'localization',
-      'pageLayout',
-      'searchHotkeys',
-      'resultDisplay',
-      'appearance',
-      'modules',
-    ]);
-    const navButtons = Array.from(
-      container.querySelectorAll<HTMLButtonElement>('[data-settings-nav-target]'),
-    );
-    expect(navButtons.map((btn) => btn.getAttribute('data-settings-nav-target'))).toEqual(
-      visibleSections,
-    );
-    for (const btn of navButtons) {
-      expect(btn.className).toContain('rounded-sm');
-      expect(btn.className).not.toContain('rounded-full');
-    }
-    expect(container.querySelector('[data-settings-tablist]')).toBeNull();
-
-    // Localization starts expanded while the other 5 sections start collapsed like a clean directory
-    const localizationSection = container.querySelector<HTMLElement>(
-      '[data-settings-section="localization"]',
-    )!;
-    const appearanceSection = container.querySelector<HTMLElement>(
-      '[data-settings-section="appearance"]',
-    )!;
-    expect(localizationSection.getAttribute('data-settings-section-collapsed')).toBeNull();
-    expect(appearanceSection.getAttribute('data-settings-section-collapsed')).toBe('true');
-
-    // Clicking a collapsed section's quick-jump pill expands and highlights it
-    const appearancePill = container.querySelector<HTMLButtonElement>(
-      '[data-settings-nav-target="appearance"]',
-    )!;
-    appearancePill.click();
-    await flushAsync();
-    expect(appearanceSection.getAttribute('data-settings-section-collapsed')).toBeNull();
-    expect(appearanceSection.getAttribute('data-settings-section-highlighted')).toBe('true');
-
-    // Clicking its header toggles it back to collapsed
-    appearanceSection.querySelector<HTMLElement>('header')!.click();
-    await nextTick();
-    expect(appearanceSection.getAttribute('data-settings-section-collapsed')).toBe('true');
-  });
-
-  it('expands and highlights the section named by a focus request, including on mount', async () => {
-    let readyCalled = false;
-    const focusRequest = ref<SettingsFocusRequest | null>({
-      section: 'appearance',
-      seq: 1,
-    });
-    app = createApp({
-      setup: () => () =>
-        h(SettingsPane, {
-          focusRequest: focusRequest.value,
-          onReady: () => {
-            readyCalled = true;
-          },
-        }),
-    });
-    app.mount(container);
-    await vi.waitFor(() => {
-      expect(readyCalled).toBe(true);
-    });
-    await flushAsync();
-
-    const appearance = container.querySelector<HTMLElement>(
-      '[data-settings-section="appearance"]',
-    )!;
-    expect(appearance.getAttribute('data-settings-section-collapsed')).toBeNull();
-    expect(appearance.getAttribute('data-settings-section-highlighted')).toBe('true');
-
-    focusRequest.value = { section: 'modules', seq: 2 };
-    await flushAsync();
-    const modules = container.querySelector<HTMLElement>('[data-settings-section="modules"]')!;
-    expect(modules.getAttribute('data-settings-section-collapsed')).toBeNull();
-    expect(modules.getAttribute('data-settings-section-highlighted')).toBe('true');
-  });
-
   it('merges both Smart Search preferences into one switch', async () => {
     const { container } = await mountSettingsPane();
     expect(container.querySelector('#enable-search-tilde')).toBeNull();
@@ -1012,11 +932,6 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     try {
       const { container } = await mountSettingsPane();
 
-      const searchToggle = container.querySelector<HTMLButtonElement>(
-        '[data-settings-search-toggle]',
-      )!;
-      searchToggle.click();
-      await flushAsync();
       const searchInput = container.querySelector<HTMLInputElement>('[data-settings-search]')!;
 
       // 1. Searching "快取" hides the "中英並列" subheading group
@@ -1099,20 +1014,11 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(toggle.getAttribute('aria-controls')).toBe(details.id);
   });
 
-  it('toggles search input in place of nav buttons, filters settings rows, and shows an empty state when nothing matches', async () => {
+  it('filters settings rows from the always-visible search box and shows an empty state when nothing matches', async () => {
     const { container } = await mountSettingsPane();
-    const toggle = container.querySelector<HTMLButtonElement>('[data-settings-search-toggle]')!;
-    expect(toggle).not.toBeNull();
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    expect(container.querySelector('[data-settings-search]')).toBeNull();
-    expect(container.querySelector('[data-settings-nav]')).not.toBeNull();
-
-    toggle.click();
-    await flushAsync();
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(container.querySelector('[data-settings-nav]')).toBeNull();
     const input = container.querySelector<HTMLInputElement>('[data-settings-search]')!;
-    expect(input).not.toBeNull();
+    const directory = () => container.querySelector('[data-settings-directory]');
+    expect(directory()).not.toBeNull();
 
     const visibleSections = () =>
       Array.from(container.querySelectorAll<HTMLElement>(SETTING_SECTIONS))
@@ -1125,6 +1031,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       input.dispatchEvent(new Event('input'));
       await advanceSearchDebounce(180);
       expect(visibleSections()).toEqual(['searchHotkeys']);
+      expect(directory()).toBeNull();
       const hotkeyRows = Array.from(
         container.querySelectorAll<HTMLElement>(
           '[data-settings-section="searchHotkeys"] [data-settings-row]',
@@ -1144,11 +1051,6 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       input.dispatchEvent(new Event('input'));
       await advanceSearchDebounce(180);
       expect(visibleSections()).toEqual(['localization']);
-      // Group headings hide while searching so no orphaned dividers remain
-      const visibleGroupHeadings = Array.from(
-        container.querySelectorAll<HTMLElement>('[data-settings-group-heading]'),
-      ).filter((el) => el.style.display !== 'none');
-      expect(visibleGroupHeadings.length).toBe(0);
 
       // PoB share permission button is searchable via pastebin keyword inside modules
       input.value = 'pastebin';
@@ -1165,22 +1067,21 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
       (container.querySelector('[data-settings-search-clear]') as HTMLButtonElement).click();
       await flushAsync();
-      // Clearing the query keeps the search input open and shows every section again
-      expect(container.querySelector('[data-settings-search]')).not.toBeNull();
-      expect(visibleSections().length).toBe(6);
+      // Clearing the query returns to the directory
+      expect(visibleSections()).toEqual([]);
+      expect(directory()).not.toBeNull();
       expect(container.querySelector('[data-settings-search-empty]')).toBeNull();
 
-      // Escape closes the search box, clears the query, and restores the nav buttons
+      // Escape clears the query and also returns to the directory
       input.value = '模糊';
       input.dispatchEvent(new Event('input'));
       await advanceSearchDebounce(180);
       expect(visibleSections()).toEqual(['searchHotkeys']);
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await flushAsync();
-      expect(container.querySelector('[data-settings-search]')).toBeNull();
-      expect(container.querySelector('[data-settings-nav]')).not.toBeNull();
-      expect(toggle.getAttribute('aria-pressed')).toBe('false');
-      expect(visibleSections().length).toBe(6);
+      expect(input.value).toBe('');
+      expect(visibleSections()).toEqual([]);
+      expect(directory()).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -1582,62 +1483,17 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(currentModule?.read().hotkeyClear).toBe('Ctrl+c');
   });
 
-  it('static guard: uses single reactive preferenceState with toRefs and Object.assign', async () => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const settingsPanePath = path.resolve(__dirname, '../components/sidebar/SettingsPane.vue');
-    const content = fs.readFileSync(settingsPanePath, 'utf-8');
-
-    expect(content).toContain('reactive<Preferences>');
-    expect(content).toContain('toRefs(preferenceState)');
-    expect(content).toContain('Object.assign(preferenceState, snapshot)');
-
-    // Ensure scattered ref declarations are gone
-    expect(content).not.toContain('ref(DEFAULT_PREFERENCES.sidebarPosition)');
-    expect(content).not.toContain('ref(DEFAULT_PREFERENCES.hotkeyFocus)');
-    expect(content).not.toContain('ref(DEFAULT_PREFERENCES.enableHotkeys)');
-  });
-
-  it('static guard: consolidates single-preference save handlers into savePreference', async () => {
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    const settingsPanePath = path.resolve(__dirname, '../components/sidebar/SettingsPane.vue');
-    const content = fs.readFileSync(settingsPanePath, 'utf-8');
-
-    // Consolidated handler is declared
-    expect(content).toContain('const savePreference = (key: keyof Preferences)');
-
-    // 9 removed individual handlers must not be declared
-    expect(content).not.toContain('const saveSidebarPosition');
-    expect(content).not.toContain('const saveHotkeyFocus');
-    expect(content).not.toContain('const saveHotkeyClear');
-    expect(content).not.toContain('const saveHotkeySettings');
-    expect(content).not.toContain('const saveTitleSettings');
-    expect(content).not.toContain('const savePriceComparisonSettings');
-    expect(content).not.toContain('const saveResultModHighlightSettings');
-    expect(content).not.toContain('const saveBackgroundSettings');
-    expect(content).not.toContain('const saveBookmarkBtnPosition');
-
-    // Compound handlers: preserve active ones, eliminate dead width/mode handlers
-    expect(content).not.toContain('const handleSizeChange');
-    expect(content).not.toContain('const handleCustomWidthInput');
-    expect(content).not.toContain('const handleCustomWidthBlur');
-    expect(content).not.toContain('const handleFontSizeModeChange');
-    expect(content).not.toContain('const handleCustomFontSizeInput');
-    expect(content).not.toContain('const handleCustomFontSizeBlur');
-    expect(content).toContain('const handleFontSizeScaleChange');
-    expect(content).not.toContain('const handleDensityChange');
-    expect(content).toContain('SearchHotkeysSettings');
-  });
-
   it('renders ToggleGroup for sidebarPosition with outline variant', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
-    const settingsPanePath = path.resolve(__dirname, '../components/sidebar/SettingsPane.vue');
+    const settingsPanePath = path.resolve(
+      __dirname,
+      '../components/sidebar/settings/AppearanceSettings.vue',
+    );
     const settingsContent = fs.readFileSync(settingsPanePath, 'utf-8');
 
     expect(settingsContent).toMatch(
-      /<ToggleGroup[\s\S]*?variant="outline"[\s\S]*?:model-value="sidebarPosition"/,
+      /<ToggleGroup[\s\S]*?variant="outline"[\s\S]*?:model-value="preferenceState\.sidebarPosition"/,
     );
   });
 
@@ -1705,14 +1561,13 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(rootElement.style.display).toBe('');
   });
 
-  it('keeps the toolbar fixed above the scroll area, aligns module icons horizontally, and highlights the target section on jump', async () => {
+  it('keeps the toolbar fixed above the scroll area and aligns module icons horizontally', async () => {
     const { container } = await mountSettingsPane();
 
     // 1. Toolbar lives inside fixed pane slot, outside scroll root
     const fixedSlot = container.querySelector('[data-slot="sidebar-pane-fixed"]');
     const scrollRoot = container.querySelector('[data-slot="sidebar-pane-scroll-root"]');
     expect(fixedSlot?.querySelector('[data-settings-toolbar]')).not.toBeNull();
-    expect(fixedSlot?.querySelector('[data-settings-nav]')).not.toBeNull();
     expect(scrollRoot?.querySelector('[data-settings-toolbar]')).toBeNull();
     expect(scrollRoot?.querySelector('[data-settings-section="modules"]')).not.toBeNull();
 
@@ -1722,26 +1577,6 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     );
     expect(bookmarkLead?.className).toContain('items-center');
     expect(bookmarkLead?.className).not.toContain('items-start');
-
-    // 3. Clicking a nav quick-jump pill highlights the target section temporarily
-    vi.useFakeTimers();
-    try {
-      const jumpBtn = container.querySelector<HTMLButtonElement>(
-        '[data-settings-nav-target="appearance"]',
-      )!;
-      expect(jumpBtn).not.toBeNull();
-      jumpBtn.click();
-      await nextTick().then(() => nextTick());
-
-      const appearanceSection = container.querySelector('[data-settings-section="appearance"]');
-      expect(appearanceSection?.getAttribute('data-settings-section-highlighted')).toBe('true');
-
-      vi.advanceTimersByTime(1700);
-      await nextTick();
-      expect(appearanceSection?.getAttribute('data-settings-section-highlighted')).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('triggers force market translation refresh from SettingsPane and prompts reload on success or shows error on failure', async () => {
@@ -1910,8 +1745,6 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     // Searching for a custom theme keyword auto-expands the controls
     vi.useFakeTimers();
     try {
-      container.querySelector<HTMLButtonElement>('[data-settings-search-toggle]')!.click();
-      await flushAsync();
       const searchInput = container.querySelector<HTMLInputElement>('[data-settings-search]')!;
       searchInput.value = '主色';
       searchInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1976,226 +1809,6 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       expect(toasts).toHaveLength(2);
     } finally {
       stopListening();
-    }
-  });
-
-  it('preserves the clicked top nav section across programmatic scroll and bottom clamping, then resumes scrollspy on manual scroll', async () => {
-    const originalGetComputedStyle = window.getComputedStyle;
-    const getComputedStyleSpy = vi
-      .spyOn(window, 'getComputedStyle')
-      .mockImplementation((elt, pseudoElt) => {
-        const style = originalGetComputedStyle.call(window, elt, pseudoElt);
-        if (elt instanceof HTMLElement && elt.hasAttribute('data-reka-scroll-area-viewport')) {
-          return new Proxy(style, {
-            get(target, prop, receiver) {
-              if (prop === 'overflowY') return 'scroll';
-              const value = Reflect.get(target, prop, receiver);
-              return typeof value === 'function' ? value.bind(target) : value;
-            },
-          });
-        }
-        return style;
-      });
-
-    vi.useFakeTimers();
-    try {
-      let readyCalled = false;
-      app = createApp(SettingsPane, {
-        onReady: () => {
-          readyCalled = true;
-        },
-      });
-      app.mount(container);
-      for (let i = 0; i < 10 && !readyCalled; i++) {
-        await nextTick();
-        await vi.advanceTimersByTimeAsync(10);
-      }
-
-      const viewport = container.querySelector<HTMLElement>('[data-reka-scroll-area-viewport]')!;
-      const scrollRoot = container.querySelector<HTMLElement>(
-        '[data-slot="sidebar-pane-scroll-root"]',
-      )!;
-      expect(viewport).not.toBeNull();
-      expect(scrollRoot).not.toBeNull();
-
-      // Simulate a scrollable viewport where appearance & modules sit below maxScroll clamp
-      let simulatedScrollTop = 0;
-      Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 2000 });
-      Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 1000 });
-      Object.defineProperty(viewport, 'scrollTop', {
-        configurable: true,
-        get: () => simulatedScrollTop,
-        set: (val: number) => {
-          simulatedScrollTop = Math.max(0, Math.min(1000, val));
-        },
-      });
-      viewport.getBoundingClientRect = () =>
-        ({ top: 100, bottom: 1100, left: 0, right: 400, width: 400, height: 1000 }) as DOMRect;
-
-      const sectionOffsets: Record<string, number> = {
-        localization: 40,
-        pageLayout: 360,
-        searchHotkeys: 620,
-        resultDisplay: 860,
-        appearance: 1240,
-        modules: 1620,
-      };
-      for (const [id, offsetTop] of Object.entries(sectionOffsets)) {
-        const el = container.querySelector<HTMLElement>(`[data-settings-section="${id}"]`)!;
-        Object.defineProperty(el, 'offsetParent', { configurable: true, value: viewport });
-        el.getBoundingClientRect = () =>
-          ({
-            top: 100 + offsetTop - simulatedScrollTop,
-            bottom: 100 + offsetTop - simulatedScrollTop + 240,
-            left: 0,
-            right: 400,
-            width: 400,
-            height: 240,
-          }) as DOMRect;
-      }
-
-      const scrollToCalls: ScrollToOptions[] = [];
-      viewport.scrollTo = vi.fn((options?: ScrollToOptions | number, y?: number) => {
-        const opts: ScrollToOptions =
-          typeof options === 'number' ? { left: options, top: y } : (options ?? {});
-        scrollToCalls.push(opts);
-        const target = typeof opts.top === 'number' ? opts.top : 0;
-        const clamped = Math.max(0, Math.min(1000, target));
-        // Simulate intermediate smooth-scroll frame followed by landing frame
-        simulatedScrollTop = Math.round((simulatedScrollTop + clamped) / 2);
-        viewport.dispatchEvent(new Event('scroll'));
-        simulatedScrollTop = clamped;
-        viewport.dispatchEvent(new Event('scroll'));
-      }) as typeof viewport.scrollTo;
-
-      const getActiveNav = () =>
-        container
-          .querySelector<HTMLElement>('[data-settings-nav-target][data-active="true"]')
-          ?.getAttribute('data-settings-nav-target');
-
-      // 1. Click 'modules' (collapsed by default, and clamped at maxScroll=1000 where resultDisplay is at top)
-      container.querySelector<HTMLButtonElement>('[data-settings-nav-target="modules"]')!.click();
-      await nextTick();
-      expect(scrollToCalls.length).toBeGreaterThan(0);
-      expect(simulatedScrollTop).toBe(1000);
-      expect(getActiveNav()).toBe('modules');
-
-      // Additional scroll events during the smooth animation must not override 'modules'
-      await vi.advanceTimersByTimeAsync(100);
-      viewport.dispatchEvent(new Event('scroll'));
-      await nextTick();
-      expect(getActiveNav()).toBe('modules');
-
-      // Even after the programmatic scroll finishes, 'modules' stays selected
-      await vi.advanceTimersByTimeAsync(700);
-      await nextTick();
-      expect(getActiveNav()).toBe('modules');
-
-      // 2. Manual scroll afterwards resumes scrollspy and updates active section
-      simulatedScrollTop = 360;
-      viewport.dispatchEvent(new Event('scroll'));
-      await nextTick();
-      expect(getActiveNav()).toBe('pageLayout');
-
-      // 3. Clicking inside scroll content during programmatic scroll does not prematurely unlock,
-      //    while wheel / scrollbar interaction immediately releases the lock for manual scrolling.
-      container
-        .querySelector<HTMLButtonElement>('[data-settings-nav-target="appearance"]')!
-        .click();
-      await nextTick();
-      expect(getActiveNav()).toBe('appearance');
-
-      // Pointerdown on regular content inside viewport keeps lock intact
-      const contentButton = viewport.querySelector<HTMLElement>('button')!;
-      contentButton.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      viewport.dispatchEvent(new Event('scroll'));
-      await nextTick();
-      expect(getActiveNav()).toBe('appearance');
-
-      // Wheel scroll immediately unlocks and lets scrollspy follow the manual scroll
-      viewport.dispatchEvent(new Event('wheel', { bubbles: true }));
-      simulatedScrollTop = 620;
-      viewport.dispatchEvent(new Event('scroll'));
-      await nextTick();
-      expect(getActiveNav()).toBe('searchHotkeys');
-
-      // 4. Scrollbar pointerdown also immediately unlocks during programmatic scroll
-      container.querySelector<HTMLButtonElement>('[data-settings-nav-target="modules"]')!.click();
-      await nextTick();
-      expect(getActiveNav()).toBe('modules');
-
-      const fakeScrollbar = document.createElement('div');
-      fakeScrollbar.setAttribute('data-slot', 'scroll-area-scrollbar');
-      scrollRoot.appendChild(fakeScrollbar);
-      fakeScrollbar.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-      simulatedScrollTop = 40;
-      viewport.dispatchEvent(new Event('scroll'));
-      await nextTick();
-      expect(getActiveNav()).toBe('localization');
-
-      // 5. Rapid clicks across collapsed sections only scroll to the latest target and keep it active
-      container
-        .querySelector<HTMLButtonElement>('[data-settings-nav-target="resultDisplay"]')!
-        .click();
-      container
-        .querySelector<HTMLButtonElement>('[data-settings-nav-target="pageLayout"]')!
-        .click();
-      await nextTick();
-      expect(getActiveNav()).toBe('pageLayout');
-      await vi.advanceTimersByTimeAsync(700);
-      await nextTick();
-      expect(getActiveNav()).toBe('pageLayout');
-    } finally {
-      vi.useRealTimers();
-      getComputedStyleSpy.mockRestore();
-    }
-  });
-
-  it('unlocks settings scrollspy immediately on scrollend without re-syncing and ignores stale locks', async () => {
-    const { createSettingsScrollSpy } =
-      await import('@/components/sidebar/settings/settings-scroll');
-    const scrollEl = document.createElement('div');
-    Object.defineProperty(scrollEl, 'onscrollend', {
-      configurable: true,
-      writable: true,
-      value: null,
-    });
-    const onSync = vi.fn();
-
-    vi.useFakeTimers();
-    try {
-      const spy = createSettingsScrollSpy(scrollEl, onSync);
-
-      // Programmatic scroll ignores scroll events and unlocks immediately on scrollend without calling onSync
-      spy.beginProgrammaticScroll();
-      spy.commitProgrammaticScroll(true);
-      scrollEl.dispatchEvent(new Event('scroll'));
-      scrollEl.dispatchEvent(new Event('scroll'));
-      expect(onSync).not.toHaveBeenCalled();
-
-      scrollEl.dispatchEvent(new Event('scrollend'));
-      expect(onSync).not.toHaveBeenCalled();
-
-      // Subsequent manual scroll invokes onSync immediately (no need to wait for fallback timer)
-      scrollEl.dispatchEvent(new Event('scroll'));
-      expect(onSync).toHaveBeenCalledTimes(1);
-
-      // Superseding an in-flight programmatic scroll ignores scrollend until the latest scroll commits
-      spy.beginProgrammaticScroll();
-      spy.commitProgrammaticScroll(true);
-      spy.beginProgrammaticScroll();
-      scrollEl.dispatchEvent(new Event('scrollend'));
-      scrollEl.dispatchEvent(new Event('scroll'));
-      expect(onSync).toHaveBeenCalledTimes(1);
-
-      spy.commitProgrammaticScroll(false);
-      await vi.advanceTimersByTimeAsync(120);
-      scrollEl.dispatchEvent(new Event('scroll'));
-      expect(onSync).toHaveBeenCalledTimes(2);
-
-      spy.stop();
-    } finally {
-      vi.useRealTimers();
     }
   });
 });

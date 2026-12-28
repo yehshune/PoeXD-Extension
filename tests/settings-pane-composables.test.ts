@@ -4,7 +4,6 @@ import { defineComponent, h, nextTick, shallowRef } from 'vue';
 import { DEFAULT_THEME_OVERRIDES_JSON, THEME_PRESETS } from '@/lib/theme/theme-contract';
 import type { Preferences, ThemeId } from '@/utils/preferences-contract';
 import { useThemeCustomEditor } from '@/components/sidebar/settings/useThemeCustomEditor';
-import { useSettingsNavigation } from '@/components/sidebar/settings/useSettingsNavigation';
 import MarketTranslationSettings from '@/components/sidebar/settings/MarketTranslationSettings.vue';
 import { provideSettingsSearch } from '@/components/sidebar/settings/settings-search';
 import { cleanupTrackedVueResources, flushPromises, mountVue, withSetup } from './helpers/vue-test';
@@ -117,73 +116,6 @@ describe('useThemeCustomEditor', () => {
 
     unmount();
     vi.unstubAllGlobals();
-  });
-});
-
-describe('useSettingsNavigation', () => {
-  afterEach(() => {
-    cleanupTrackedVueResources();
-  });
-
-  it('manages section collapse, search toggle/clear, and opens requested section on focusRequest', async () => {
-    const sectionsEl = shallowRef<HTMLElement | null>(document.createElement('div'));
-    const focusSearchInput = vi.fn();
-    const focusRequest = shallowRef<{
-      section: 'appearance' | 'modules';
-      rowId?: string;
-      seq: number;
-    } | null>(null);
-
-    const { result, unmount } = withSetup(() =>
-      useSettingsNavigation({
-        sectionsEl,
-        focusSearchInput,
-        focusRequest,
-      }),
-    );
-
-    // Localization is expanded by default, others collapsed
-    expect(result.collapsedSections.value.has('localization')).toBe(false);
-    expect(result.collapsedSections.value.has('appearance')).toBe(true);
-
-    // Toggle search opens & focuses input
-    await result.toggleSearch();
-    expect(result.isSearchVisible.value).toBe(true);
-    expect(focusSearchInput).toHaveBeenCalledTimes(1);
-
-    result.setSearchQuery('theme');
-    expect(result.searchQuery.value).toBe('theme');
-    result.clearSearch();
-    expect(result.searchQuery.value).toBe('');
-
-    // Focus request expands target section, sets active/highlighted, and closes search
-    focusRequest.value = { section: 'appearance', seq: 1 };
-    await flushPromises();
-    expect(result.collapsedSections.value.has('appearance')).toBe(false);
-    expect(result.activeSection.value).toBe('appearance');
-    expect(result.highlightedSection.value).toBe('appearance');
-    expect(result.isSearchVisible.value).toBe(false);
-    expect(result.highlightedRow.value).toBeNull();
-
-    // A row that is not on screen falls back to highlighting the whole section
-    focusRequest.value = { section: 'modules', rowId: 'enable-smart-search', seq: 2 };
-    await flushPromises();
-    expect(result.collapsedSections.value.has('modules')).toBe(false);
-    expect(result.activeSection.value).toBe('modules');
-    expect(result.highlightedRow.value).toBeNull();
-    expect(result.highlightedSection.value).toBe('modules');
-
-    // A visible row is highlighted on its own, not the whole section
-    const row = document.createElement('div');
-    row.dataset.settingsRowId = 'enable-smart-search';
-    Object.defineProperty(row, 'offsetParent', { get: () => document.body });
-    sectionsEl.value!.appendChild(row);
-    focusRequest.value = { section: 'modules', rowId: 'enable-smart-search', seq: 3 };
-    await flushPromises();
-    expect(result.highlightedRow.value).toBe('enable-smart-search');
-    expect(result.highlightedSection.value).toBeNull();
-
-    unmount();
   });
 });
 

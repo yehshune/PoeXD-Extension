@@ -68,21 +68,26 @@ export function provideSettingsSearch(query: MaybeRefOrGetter<string>) {
   return { isSearching, hasResults: registry.anyMatches };
 }
 
-/** 設定區塊呼叫：回傳區塊在目前查詢下是否該顯示。 */
-export function useSettingsSection(title: MaybeRefOrGetter<string>) {
+/**
+ * 設定區塊呼叫：回傳區塊在目前查詢下是否該顯示。區塊可以巢狀：外層名稱符合時內層全部顯示，
+ * 內層有符合的列時外層也顯示。
+ */
+export function useSettingsSection(texts: MaybeRefOrGetter<readonly string[]>) {
   const search = inject(SEARCH_KEY, null);
+  const parentSection = inject(SECTION_KEY, null);
   const query = computed(() => search?.query.value ?? '');
   const titleMatches = computed(
     () =>
-      normalizeSettingsQuery(query.value) !== '' &&
-      matchesSettingsQuery(query.value, [toValue(title)]),
+      parentSection?.titleMatches.value === true ||
+      (normalizeSettingsQuery(query.value) !== '' &&
+        matchesSettingsQuery(query.value, toValue(texts))),
   );
   const rows = createMatchRegistry();
   provide(SECTION_KEY, { titleMatches, register: rows.register });
   const visible = computed(
     () => normalizeSettingsQuery(query.value) === '' || titleMatches.value || rows.anyMatches.value,
   );
-  search?.register(visible);
+  (parentSection ?? search)?.register(visible);
   return { visible, query };
 }
 

@@ -88,7 +88,7 @@ describe('release highlights', () => {
       ({ section, rowId }) => [section, rowId],
     );
     expect(rows).toEqual([
-      ['pageLayout', 'sidebar-pinned'],
+      ['appearance', 'sidebar-pinned'],
       ['searchHotkeys', 'enable-affix-selector'],
       ['resultDisplay', 'enable-price-comparison'],
     ]);

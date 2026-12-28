@@ -35,6 +35,25 @@ test.describe('側邊欄', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('設定頁從目錄進內頁改設定，返回後焦點與變更都保留', async ({ page, pageErrors }) => {
+    const root = await openSidebar(page);
+    await root.getByRole('button', { name: 'System Settings', exact: true }).click();
+    const modules = root.locator('[data-settings-category="modules"]');
+    await expect(modules).toContainText('7 of 7 on');
+
+    await modules.click();
+    await expect(root.locator('[data-settings-title]')).toHaveText('Sidebar modules');
+    const historySwitch = root.locator('[data-settings-section="modules"] [role="switch"]').nth(1);
+    await expect(historySwitch).toBeChecked();
+    await historySwitch.click();
+    await expect(historySwitch).not.toBeChecked();
+
+    await root.locator('[data-settings-back]').click();
+    await expect(modules).toBeFocused();
+    await expect(modules).toContainText('6 of 7 on');
+    expect(pageErrors).toEqual([]);
+  });
+
   test('新增的書籤資料夾在重新整理後仍在', async ({ page, pageErrors }) => {
     const root = await openSidebar(page);
     await root.getByRole('button', { name: 'Quick Bookmarks', exact: true }).click();

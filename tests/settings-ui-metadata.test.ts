@@ -138,9 +138,12 @@ describe('Settings UI Metadata', () => {
     expect(Object.isFrozen(RESULT_MOD_HIGHLIGHT_COLOR_OPTIONS)).toBe(true);
   });
 
-  it('static guard: SettingsPane and SearchEntrySettingsPopover import metadata and do not declare local options', () => {
-    const settingsPanePath = path.resolve(__dirname, '../components/sidebar/SettingsPane.vue');
-    const content = fs.readFileSync(settingsPanePath, 'utf-8');
+  it('static guard: settings pages and SearchEntrySettingsPopover import metadata and do not declare local options', () => {
+    const content = ['AppearanceSettings.vue', 'LocalizationSettings.vue']
+      .map((file) =>
+        fs.readFileSync(path.resolve(__dirname, '../components/sidebar/settings', file), 'utf-8'),
+      )
+      .join('\n');
     const popoverPath = path.resolve(
       __dirname,
       '../components/sidebar/SearchEntrySettingsPopover.vue',

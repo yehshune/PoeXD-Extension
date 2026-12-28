@@ -138,18 +138,19 @@ describe('FeatureStatusSection', () => {
     });
     app.mount(container);
     await nextTick();
-    $('[data-settings-search-toggle]')!.click();
-    await nextTick();
     const input = $('[data-settings-search]') as HTMLInputElement;
     input.value = '主題';
     input.dispatchEvent(new Event('input', { bubbles: true }));
-    const section = $('[data-settings-section="tools-feature-status"]')!;
-    await vi.waitFor(() => expect(section.style.display).toBe('none'));
+    const section = $('[data-settings-section="systemInfo"]')!;
+    await vi.waitFor(() =>
+      expect($('[data-settings-section="appearance"]')!.style.display).not.toBe('none'),
+    );
+    expect(section.style.display).toBe('none');
 
     request.value += 1;
     await nextTick();
     await nextTick();
-    expect($('[data-settings-search]')).toBeNull();
+    expect(input.value).toBe('');
     expect(section.style.display).not.toBe('none');
     expect($('[data-test="feature-status-toggle"]')?.getAttribute('aria-expanded')).toBe('true');
   });
@@ -167,7 +168,7 @@ describe('FeatureStatusSection', () => {
     app.mount(container);
     await nextTick();
     await nextTick();
-    $('[data-settings-section="tools-economy"] button')!.click();
+    $('[data-settings-group-id="tools-economy"] button')!.click();
     await vi.waitFor(() =>
       expect($('[data-feature="economy-rates"]')?.dataset.status).toBe('paused'),
     );

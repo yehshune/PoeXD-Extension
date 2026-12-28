@@ -7,7 +7,6 @@ const {
   sectionId,
   title,
   icon,
-  highlighted = false,
   collapsed = false,
   collapsible = true,
   divided = true,
@@ -15,7 +14,6 @@ const {
   sectionId: string;
   title: string;
   icon: Component;
-  highlighted?: boolean;
   collapsed?: boolean;
   collapsible?: boolean;
   divided?: boolean;
@@ -25,7 +23,7 @@ const emit = defineEmits<{
   'toggle-collapse': [];
 }>();
 
-const { visible, query } = useSettingsSection(() => title);
+const { visible, query } = useSettingsSection(() => [title]);
 const isSearching = computed(() => normalizeSettingsQuery(query.value) !== '');
 const isExpanded = computed(() => !collapsible || isSearching.value || !collapsed);
 const headingId = computed(() => `pxd-settings-section-${sectionId}`);
@@ -39,14 +37,11 @@ function handleToggleCollapse() {
 <template>
   <section
     v-show="visible"
+    data-settings-card
     :data-settings-section="sectionId"
-    :data-settings-section-highlighted="highlighted ? 'true' : undefined"
     :data-settings-section-collapsed="collapsible && !isExpanded ? 'true' : undefined"
     :aria-labelledby="headingId"
-    :class="[
-      'flex flex-col rounded-lg border px-[var(--pxd-space-lg)] py-[var(--pxd-space-md)] transition-[background-color,border-color,box-shadow] duration-300',
-      highlighted ? 'border-primary bg-card ring-1 ring-primary/40' : 'border-border bg-card',
-    ]"
+    class="flex flex-col rounded-lg border border-border bg-card px-[var(--pxd-space-lg)] py-[var(--pxd-space-md)]"
   >
     <header
       :class="[

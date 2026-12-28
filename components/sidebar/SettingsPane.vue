@@ -1,80 +1,34 @@
 <script setup lang="ts">
-import {
-  computed,
-  onMounted,
-  onUnmounted,
-  reactive,
-  shallowRef,
-  toRefs,
-  useTemplateRef,
-  watch,
-} from 'vue';
-import {
-  Keyboard,
-  Languages,
-  LayoutGrid,
-  ListChecks,
-  Palette,
-  PanelsTopLeft,
-  Search,
-  X,
-} from '@lucide/vue';
+import { computed, onMounted, onUnmounted, reactive, shallowRef, useTemplateRef, watch } from 'vue';
+import { ArrowLeft, Search, X } from '@lucide/vue';
 import SidebarPane from './layout/SidebarPane.vue';
-import FontSizeScaleControl from './settings/FontSizeScaleControl.vue';
-import SettingsRow from './settings/SettingsRow.vue';
-import SettingsSection from './settings/SettingsSection.vue';
+import AppearanceSettings from './settings/AppearanceSettings.vue';
 import BackupSection from './settings/backup/BackupSection.vue';
-import SidebarModuleSettings from './settings/SidebarModuleSettings.vue';
+import LocalizationSettings from './settings/LocalizationSettings.vue';
 import PageFeatureHealthNotice from './settings/PageFeatureHealthNotice.vue';
-import DataUpdateSettings from './settings/DataUpdateSettings.vue';
-import ResultModHighlightSettings from './settings/ResultModHighlightSettings.vue';
-import PriceConversionCurrencySettings from './settings/PriceConversionCurrencySettings.vue';
-import ThemeCustomColorsSettings from './settings/ThemeCustomColorsSettings.vue';
-import MarketTranslationSettings from './settings/MarketTranslationSettings.vue';
+import PageLayoutSettings from './settings/PageLayoutSettings.vue';
+import ResultDisplaySettings from './settings/ResultDisplaySettings.vue';
 import SearchHotkeysSettings from './settings/SearchHotkeysSettings.vue';
-import PageWidthSettings from './settings/PageWidthSettings.vue';
+import SettingsCategoryPage from './settings/SettingsCategoryPage.vue';
+import SettingsDirectory from './settings/SettingsDirectory.vue';
+import SettingsGroup from './settings/SettingsGroup.vue';
+import SidebarModuleSettings from './settings/SidebarModuleSettings.vue';
 import SystemInfoSections from './settings/SystemInfoSections.vue';
 import { useMarketTranslationNotice } from './composables/useMarketTranslationNotice';
+import { getSettingsCategory } from './settings/settings-directory';
 import { useSettingsNavigation } from './settings/useSettingsNavigation';
-import {
-  RESULT_TOGGLE_ROWS,
-  filterRowsForVersion,
-  type SettingsToggleRow,
-} from './settings/settings-toggle-rows';
-import {
-  DISPLAY_LOCALE_LABELS,
-  DISPLAY_LOCALE_OPTIONS,
-  SIDEBAR_POSITION_OPTIONS,
-} from './settings/settings-ui-metadata';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   SIDEBAR_MODULES,
   SIDEBAR_MODULE_PREFERENCE_KEYS,
   countEnabledSidebarModules,
   type SidebarModulePreferenceKey,
 } from '@/utils/sidebar-modules';
-import {
-  DEFAULT_PREFERENCES,
-  type Preferences,
-  type ResultModHighlightColor,
-  type ResultModHighlightStyle,
-} from '@/utils/preferences-contract';
+import { DEFAULT_PREFERENCES, type Preferences } from '@/utils/preferences-contract';
 import type { SettingsFocusRequest } from '@/utils/release-highlights';
-import { getFeatureSwitch } from '@/utils/feature-switches';
 import { runIfNotComposing } from '@/utils/ime';
 import { setActiveDisplayLocalePreference, t } from '@/utils/i18n';
-import { clampFontSizeScale } from '@/utils/appearance-preferences';
-import { buildMarketTranslationTogglePatch } from '@/utils/market-translation';
 import { getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
 import { extensionMessaging } from '@/utils/extension-protocol';
@@ -84,11 +38,11 @@ const {
   active = true,
   featureStatusRequest = 0,
 } = defineProps<{
-  /** 由 Sidebar 發出的區塊跳轉請求（例如改版提示的新功能按鈕） */
+  /** 由 Sidebar 發出的跳轉請求（例如改版提示的新功能按鈕） */
   focusRequest?: SettingsFocusRequest | null;
   /** 使用者是否正在看設定頁；看不到時不重讀功能狀態 */
   active?: boolean;
-  /** 遞增時捲到底部的功能狀態並展開 */
+  /** 遞增時打開「狀態與關於」並展開功能狀態 */
   featureStatusRequest?: number;
 }>();
 
@@ -102,35 +56,6 @@ const version = getPoeVersion();
 const preferenceState = reactive<Preferences>({
   ...DEFAULT_PREFERENCES,
 });
-
-const {
-  theme,
-  themeCustomOverrides,
-  displayLocale,
-  sidebarPosition,
-  sidebarPinned,
-  fontSizeScale,
-  densityScale,
-  hotkeyFocus,
-  hotkeyClear,
-  hotkeyToggleSidebar,
-  enableHotkeys,
-  enableSearchTilde,
-  enableFilterTilde,
-  enableAutoTitle,
-  enableResultModHighlight,
-  resultModHighlightStyle,
-  resultModHighlightColor,
-  enablePureBackground,
-  enableTwoColumnLayout,
-  enableAutoHideOfficialHeader,
-  twoColumnMaxWidth,
-  marketTranslation,
-  marketTranslationBilingual,
-  marketTranslationResultBilingual,
-  marketTranslationPobbin,
-  enableDataUpdate,
-} = toRefs(preferenceState);
 
 const currentPreferences = shallowRef<Readonly<Preferences> | null>(null);
 const marketTranslationNotice = useMarketTranslationNotice(currentPreferences);
@@ -164,34 +89,43 @@ const updatePreferences = async (changes: Partial<Preferences>) => {
   }
 };
 
-const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
-const sectionsRef = useTemplateRef<HTMLElement>('sectionsRef');
+const applyPatch = (patch: Partial<Preferences>) => {
+  Object.assign(preferenceState, patch);
+  void updatePreferences(patch);
+};
+
+const contentRef = useTemplateRef<HTMLElement>('contentRef');
+const backButtonRef = useTemplateRef<HTMLButtonElement>('backButtonRef');
+const directoryRef = useTemplateRef<InstanceType<typeof SettingsDirectory>>('directoryRef');
 
 const {
-  SECTION_NAV_ITEMS,
-  isSearchVisible,
   searchQuery,
   isSearching,
   hasSearchResults,
-  activeSection,
-  highlightedSection,
-  collapsedSections,
+  activeCategory,
   setSearchQuery,
   clearSearch,
-  closeSearch,
-  toggleSearch,
-  toggleSectionCollapse,
+  openCategory,
+  backToDirectory,
   openSection,
 } = useSettingsNavigation({
-  sectionsEl: sectionsRef,
-  focusSearchInput: () => searchInputRef.value?.focus(),
+  contentEl: contentRef,
   focusRequest: () => focusRequest,
+  focusBackButton: () => backButtonRef.value?.focus({ preventScroll: true }),
+  focusCategory: (category) => directoryRef.value?.focusCategory(category),
 });
 
-// 功能狀態會被設定搜尋一起過濾掉，先結束搜尋才看得到
+const activeCategoryTitle = computed(() =>
+  activeCategory.value ? t(getSettingsCategory(activeCategory.value).titleKey) : '',
+);
+
+// 展開、捲動與焦點由功能狀態自己處理，這裡只負責打開內頁
 watch(
   () => featureStatusRequest,
-  () => closeSearch(),
+  (request) => {
+    if (request > 0) openCategory('systemInfo');
+  },
+  { immediate: true },
 );
 
 onMounted(async () => {
@@ -220,75 +154,6 @@ onUnmounted(() => {
   stopPreferences = undefined;
 });
 
-const savePreference = (key: keyof Preferences) => {
-  if (key === 'marketTranslation') {
-    const patch = buildMarketTranslationTogglePatch(
-      preferenceState.marketTranslation,
-      preferenceState.displayLocale,
-    );
-    if (patch.displayLocale) preferenceState.displayLocale = patch.displayLocale;
-    void updatePreferences(patch);
-    return;
-  }
-  void updatePreferences({
-    [key]: preferenceState[key],
-  } as Partial<Preferences>);
-};
-
-const handleFontSizeScaleChange = (scale: number) => {
-  const clamped = clampFontSizeScale(scale);
-  fontSizeScale.value = clamped;
-  void updatePreferences({ fontSizeScale: clamped });
-};
-
-const handleSidebarPositionChange = (val: unknown) => {
-  const pos = Array.isArray(val) ? val[0] : val;
-  if (pos === 'left' || pos === 'right') {
-    sidebarPosition.value = pos;
-    savePreference('sidebarPosition');
-  }
-};
-
-const isCompactDensity = computed({
-  get: () => densityScale.value === 0.8,
-  set: (checked: boolean) => {
-    const next = checked ? 0.8 : 1;
-    densityScale.value = next;
-    void updatePreferences({ densityScale: next });
-  },
-});
-
-const handleSyncLocalTheme = (
-  patch: Partial<Pick<Preferences, 'theme' | 'themeCustomOverrides'>>,
-) => {
-  if (patch.theme !== undefined) preferenceState.theme = patch.theme;
-  if (patch.themeCustomOverrides !== undefined) {
-    preferenceState.themeCustomOverrides = patch.themeCustomOverrides;
-  }
-};
-
-const applyPatch = (patch: Partial<Preferences>) => {
-  Object.assign(preferenceState, patch);
-  void updatePreferences(patch);
-};
-
-const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminate') => {
-  (preferenceState[key] as boolean) = value === true;
-  savePreference(key);
-};
-
-const handleResultModHighlightStyleChange = (value: ResultModHighlightStyle) => {
-  resultModHighlightStyle.value = value;
-  savePreference('resultModHighlightStyle');
-};
-const handleResultModHighlightColorChange = (value: ResultModHighlightColor) => {
-  resultModHighlightColor.value = value;
-  savePreference('resultModHighlightColor');
-};
-
-const autoHideHeaderSwitch = getFeatureSwitch('enable-auto-hide-official-header');
-const resultToggleRows = filterRowsForVersion(RESULT_TOGGLE_ROWS, version);
-
 // Sidebar Module 開關
 const moduleValues = computed(
   () =>
@@ -298,8 +163,7 @@ const moduleValues = computed(
 );
 const enabledModuleCount = computed(() => countEnabledSidebarModules(preferenceState));
 const toggleModule = (key: SidebarModulePreferenceKey, value: boolean) => {
-  preferenceState[key] = value;
-  savePreference(key);
+  applyPatch({ [key]: value });
 };
 
 const openPobSharePermissionPage = () => {
@@ -312,18 +176,16 @@ const openPobSharePermissionPage = () => {
 <template>
   <SidebarPane data-pane="settings" class="pxd-settings-pane">
     <template #fixed>
-      <!-- 頂部工具列：左側為區段跳轉按鈕（開啟搜尋時原地替換為搜尋框），右側固定為搜尋切換與備份選單 -->
       <div
         data-settings-toolbar
-        class="mb-[var(--pxd-space-sm)] flex w-full min-w-0 items-start gap-[var(--pxd-space-sm)] border-b border-border pb-[var(--pxd-space-sm)]"
+        class="mb-[var(--pxd-space-lg)] flex w-full min-w-0 flex-col gap-[var(--pxd-space-md)]"
       >
-        <div v-if="isSearchVisible" class="relative flex min-w-0 flex-1 items-center">
+        <div class="relative flex min-w-0 items-center">
           <Search
             class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"
             aria-hidden="true"
           />
           <Input
-            ref="searchInputRef"
             :model-value="searchQuery"
             type="search"
             size="sm"
@@ -332,7 +194,9 @@ const openPobSharePermissionPage = () => {
             :placeholder="t('settings.search.placeholder')"
             :aria-label="t('settings.search.placeholder')"
             @update:model-value="setSearchQuery(String($event ?? ''))"
-            @keydown.esc="runIfNotComposing($event, closeSearch, { stop: true, prevent: true })"
+            @keydown.esc="
+              searchQuery && runIfNotComposing($event, clearSearch, { stop: true, prevent: true })
+            "
           />
           <Button
             v-if="searchQuery"
@@ -349,389 +213,99 @@ const openPobSharePermissionPage = () => {
           </Button>
         </div>
 
-        <nav
-          v-else
-          data-settings-nav
-          :aria-label="t('settings.nav.ariaLabel')"
-          class="flex min-w-0 flex-1 flex-wrap items-center gap-x-[2px] gap-y-[var(--pxd-space-xs)]"
+        <div
+          v-if="activeCategory && !isSearching"
+          class="flex min-w-0 items-center gap-[var(--pxd-space-sm)]"
         >
           <button
-            v-for="item in SECTION_NAV_ITEMS"
-            :key="item.id"
+            ref="backButtonRef"
             type="button"
-            :data-settings-nav-target="item.id"
-            :data-active="activeSection === item.id ? 'true' : undefined"
-            :class="[
-              'inline-flex cursor-pointer items-center rounded-sm border-0 border-b-2 px-[var(--pxd-space-xs)] py-[2px] text-[length:var(--pxd-font-caption)] leading-snug transition-colors',
-              activeSection === item.id
-                ? 'border-b-primary bg-transparent font-medium text-foreground'
-                : 'border-b-transparent bg-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground',
-            ]"
-            @click="openSection(item.id)"
+            data-settings-back
+            :title="t('settings.directory.back')"
+            :aria-label="t('settings.directory.back')"
+            class="inline-flex size-[var(--control-height-default,32px)] shrink-0 cursor-pointer items-center justify-center rounded-md border border-border bg-transparent p-0 text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            @click="backToDirectory"
           >
-            {{ t(item.labelKey) }}
+            <ArrowLeft class="size-[var(--control-icon-default,16px)]" aria-hidden="true" />
           </button>
-        </nav>
-
-        <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
-          <Button
-            type="button"
-            :variant="isSearchVisible ? 'default' : 'outline'"
-            size="icon-sm"
-            data-settings-search-toggle
-            :aria-pressed="isSearchVisible"
-            :title="
-              isSearchVisible ? t('bookmark.search.closeTooltip') : t('settings.search.placeholder')
-            "
-            :aria-label="
-              isSearchVisible ? t('bookmark.search.closeTooltip') : t('settings.search.placeholder')
-            "
-            @click="toggleSearch"
+          <h2
+            data-settings-title
+            class="pxd-section-title m-0 min-w-0 truncate text-[length:var(--pxd-font-section-title)] font-bold text-foreground"
           >
-            <Search />
-          </Button>
+            {{ activeCategoryTitle }}
+          </h2>
         </div>
       </div>
     </template>
 
     <template #scroll>
-      <div ref="sectionsRef" class="flex flex-col gap-[var(--pxd-section-gap)]">
-        <PageFeatureHealthNotice
-          v-if="!isSearching"
-          @open-feature-status="emit('open-feature-status')"
-        />
-        <!-- 群組一：官方交易頁 -->
-        <div
-          v-show="!isSearching"
-          data-settings-group-heading="officialPage"
-          class="flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-lg)] text-[length:var(--pxd-font-micro)] font-medium text-muted-foreground"
-        >
-          <span class="shrink-0">{{ t('settings.group.officialPage') }}</span>
-          <span class="h-px flex-1 bg-border/60" aria-hidden="true" />
-        </div>
-
-        <!-- 1. 語言與市集漢化 -->
-        <SettingsSection
-          section-id="localization"
-          :title="t('settings.section.localization')"
-          :icon="Languages"
-          :divided="false"
-          :highlighted="highlightedSection === 'localization'"
-          :collapsed="collapsedSections.has('localization')"
-          @toggle-collapse="toggleSectionCollapse('localization')"
-        >
-          <SettingsRow
-            :label="t('settings.displayLocale.label')"
-            :details="t('settings.displayLocale.tooltip')"
-          >
-            <Select
-              v-model="displayLocale"
-              data-test="display-locale"
-              @update:model-value="savePreference('displayLocale')"
-            >
-              <SelectTrigger size="default" class="w-[140px] shrink-0">
-                <SelectValue>{{ DISPLAY_LOCALE_LABELS[displayLocale] }}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  v-for="opt in DISPLAY_LOCALE_OPTIONS"
-                  :key="opt.value"
-                  :value="opt.value"
-                >
-                  {{ opt.label }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </SettingsRow>
-
-          <MarketTranslationSettings
-            :version="version"
-            :display-locale="displayLocale"
-            :market-translation="marketTranslation"
-            :market-translation-bilingual="marketTranslationBilingual"
-            :market-translation-result-bilingual="marketTranslationResultBilingual"
-            :market-translation-pobbin="marketTranslationPobbin"
-            :notice="marketTranslationNotice"
-            @update:market-translation="
-              (value) => {
-                marketTranslation = value;
-                savePreference('marketTranslation');
-              }
-            "
-            @update:market-translation-bilingual="
-              (value) => {
-                marketTranslationBilingual = value;
-                savePreference('marketTranslationBilingual');
-              }
-            "
-            @update:market-translation-result-bilingual="
-              (value) => {
-                marketTranslationResultBilingual = value;
-                savePreference('marketTranslationResultBilingual');
-              }
-            "
-            @update:market-translation-pobbin="
-              (value) => {
-                marketTranslationPobbin = value;
-                savePreference('marketTranslationPobbin');
-              }
-            "
-            @reload="reloadPage"
+      <div ref="contentRef" class="flex flex-col gap-[var(--pxd-section-gap)]">
+        <template v-if="!activeCategory && !isSearching">
+          <PageFeatureHealthNotice @open-feature-status="emit('open-feature-status')" />
+          <SettingsDirectory
+            ref="directoryRef"
+            :enabled-module-count="enabledModuleCount"
+            :module-count="SIDEBAR_MODULES.length"
+            @open="openCategory"
           />
+        </template>
 
-          <DataUpdateSettings
-            :enabled="enableDataUpdate"
-            :hydrated="Boolean(preferences)"
-            :game-version="version"
-            @reload="reloadPage"
-            @update:enabled="
-              (value: boolean) => {
-                enableDataUpdate = value;
-                savePreference('enableDataUpdate');
-              }
-            "
-          />
-        </SettingsSection>
-
-        <!-- 2. 官網版面與頁面 -->
-        <SettingsSection
-          section-id="pageLayout"
-          :title="t('settings.section.pageLayout')"
-          :icon="PanelsTopLeft"
-          :divided="false"
-          :highlighted="highlightedSection === 'pageLayout'"
-          :collapsed="collapsedSections.has('pageLayout')"
-          @toggle-collapse="toggleSectionCollapse('pageLayout')"
-        >
-          <PageWidthSettings
-            v-model:two-column-enabled="enableTwoColumnLayout"
-            v-model:two-column-max-width="twoColumnMaxWidth"
-            v-model:sidebar-pinned="sidebarPinned"
-            @update:two-column-enabled="savePreference('enableTwoColumnLayout')"
-            @update:two-column-max-width="savePreference('twoColumnMaxWidth')"
-            @update:sidebar-pinned="savePreference('sidebarPinned')"
-          />
-
-          <SettingsRow
-            :label="t(autoHideHeaderSwitch.labelKey)"
-            :details="t('settings.autoHideOfficialHeader.tooltip')"
-            :keywords="[t('settings.autoHideOfficialHeader.keywords')]"
-            :control-id="autoHideHeaderSwitch.id"
-          >
-            <template #default="{ describedBy }">
-              <Switch
-                :id="autoHideHeaderSwitch.id"
-                v-model="enableAutoHideOfficialHeader"
-                :aria-describedby="describedBy"
-                @update:model-value="savePreference('enableAutoHideOfficialHeader')"
-              />
-            </template>
-          </SettingsRow>
-
-          <SettingsRow
-            :label="t('settings.pureBackground.label')"
-            :details="t('settings.pureBackground.tooltip')"
-            :keywords="[t('popup.module.enablePureBackground.description')]"
-            control-id="enable-pure-background"
-          >
-            <template #default="{ describedBy }">
-              <Switch
-                id="enable-pure-background"
-                v-model="enablePureBackground"
-                :aria-describedby="describedBy"
-                @update:model-value="savePreference('enablePureBackground')"
-              />
-            </template>
-          </SettingsRow>
-
-          <SettingsRow
-            :label="t('settings.autoTitle.label')"
-            :details="t('settings.autoTitle.tooltip')"
-            :keywords="[t('popup.module.enableAutoTitle.description')]"
-            control-id="enable-auto-title"
-          >
-            <template #default="{ describedBy }">
-              <Switch
-                id="enable-auto-title"
-                v-model="enableAutoTitle"
-                :aria-describedby="describedBy"
-                @update:model-value="savePreference('enableAutoTitle')"
-              />
-            </template>
-          </SettingsRow>
-        </SettingsSection>
-
-        <!-- 3. 搜尋表單與快捷鍵 -->
-        <SettingsSection
-          section-id="searchHotkeys"
-          :title="t('settings.section.searchHotkeys')"
-          :icon="Keyboard"
-          :divided="false"
-          :highlighted="highlightedSection === 'searchHotkeys'"
-          :collapsed="collapsedSections.has('searchHotkeys')"
-          @toggle-collapse="toggleSectionCollapse('searchHotkeys')"
-        >
-          <SearchHotkeysSettings
-            :enable-hotkeys="enableHotkeys"
-            :hotkey-focus="hotkeyFocus"
-            :hotkey-clear="hotkeyClear"
-            :hotkey-toggle-sidebar="hotkeyToggleSidebar"
-            :enable-search-tilde="enableSearchTilde"
-            :enable-filter-tilde="enableFilterTilde"
+        <SettingsCategoryPage category-id="localization" :active-category="activeCategory">
+          <LocalizationSettings
             :preference-state="preferenceState"
+            :version="version"
+            :hydrated="Boolean(preferences)"
+            :notice="marketTranslationNotice"
+            @update="applyPatch"
+            @reload="reloadPage"
+          />
+        </SettingsCategoryPage>
+
+        <SettingsCategoryPage category-id="pageLayout" :active-category="activeCategory">
+          <PageLayoutSettings :preference-state="preferenceState" @update="applyPatch" />
+        </SettingsCategoryPage>
+
+        <SettingsCategoryPage category-id="searchHotkeys" :active-category="activeCategory">
+          <SearchHotkeysSettings :preference-state="preferenceState" @update="applyPatch" />
+        </SettingsCategoryPage>
+
+        <SettingsCategoryPage category-id="resultDisplay" :active-category="activeCategory">
+          <ResultDisplaySettings
+            :preference-state="preferenceState"
+            :version="version"
             @update="applyPatch"
           />
-        </SettingsSection>
+        </SettingsCategoryPage>
 
-        <!-- 4. 搜尋結果增強 -->
-        <SettingsSection
-          section-id="resultDisplay"
-          :title="t('settings.section.resultDisplay')"
-          :icon="ListChecks"
-          :divided="false"
-          :highlighted="highlightedSection === 'resultDisplay'"
-          :collapsed="collapsedSections.has('resultDisplay')"
-          @toggle-collapse="toggleSectionCollapse('resultDisplay')"
-        >
-          <template v-for="row in resultToggleRows" :key="row.id">
-            <SettingsRow
-              :label="t(row.labelKey)"
-              :details="row.detailsKey && t(row.detailsKey)"
-              :keywords="row.keywordsKey ? [t(row.keywordsKey)] : []"
-              :guide-target="row.guideTarget"
-              :guide-disabled="!preferenceState[row.key]"
-              :control-id="row.id"
-            >
-              <template #default="{ describedBy }">
-                <Switch
-                  :id="row.id"
-                  :model-value="preferenceState[row.key]"
-                  :aria-describedby="describedBy"
-                  @update:model-value="setToggle(row.key, $event)"
-                />
-              </template>
-            </SettingsRow>
-            <PriceConversionCurrencySettings
-              v-if="row.key === 'enablePriceComparison' && preferenceState.enablePriceComparison"
-              :currency="preferenceState.priceConversionCurrency"
-              :version="version"
-              @update:currency="applyPatch({ priceConversionCurrency: $event })"
-            />
-            <ResultModHighlightSettings
-              v-if="row.key === 'enableResultModHighlight' && enableResultModHighlight"
-              :highlight-style="resultModHighlightStyle"
-              :highlight-color="resultModHighlightColor"
-              @update:highlight-style="handleResultModHighlightStyleChange"
-              @update:highlight-color="handleResultModHighlightColorChange"
-            />
-          </template>
-        </SettingsSection>
-
-        <!-- 群組二：PoeXD 側邊欄 -->
-        <div
-          v-show="!isSearching"
-          data-settings-group-heading="sidebar"
-          class="mt-[var(--pxd-space-sm)] flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-medium text-muted-foreground"
-        >
-          <span class="shrink-0">{{ t('settings.group.sidebar') }}</span>
-          <span class="h-px flex-1 bg-border/60" aria-hidden="true" />
-        </div>
-
-        <!-- 5. 側邊欄外觀 -->
-        <SettingsSection
-          section-id="appearance"
-          :title="t('settings.section.appearance')"
-          :icon="Palette"
-          :divided="false"
-          :highlighted="highlightedSection === 'appearance'"
-          :collapsed="collapsedSections.has('appearance')"
-          @toggle-collapse="toggleSectionCollapse('appearance')"
-        >
-          <ThemeCustomColorsSettings
-            :theme="theme"
-            :theme-custom-overrides="themeCustomOverrides"
-            @sync-local-theme="handleSyncLocalTheme"
-            @update-preferences="updatePreferences"
+        <SettingsCategoryPage category-id="appearance" :active-category="activeCategory">
+          <AppearanceSettings
+            :preference-state="preferenceState"
+            @update="applyPatch"
+            @preview="Object.assign(preferenceState, $event)"
           />
+        </SettingsCategoryPage>
 
-          <SettingsRow :label="t('settings.sidebarPosition.label')">
-            <ToggleGroup
-              type="single"
-              variant="outline"
-              :model-value="sidebarPosition"
-              class="w-[140px] shrink-0"
-              @update:model-value="handleSidebarPositionChange"
-            >
-              <ToggleGroupItem
-                v-for="opt in SIDEBAR_POSITION_OPTIONS"
-                :key="opt.value"
-                :value="opt.value"
-                :aria-label="opt.label"
-                size="sm"
-                class="flex-1"
-              >
-                {{ opt.label }}
-              </ToggleGroupItem>
-            </ToggleGroup>
-          </SettingsRow>
-
-          <SettingsRow :label="t('settings.fontSize.label')">
-            <FontSizeScaleControl
-              :scale="fontSizeScale"
-              @update:scale="handleFontSizeScaleChange"
+        <SettingsCategoryPage category-id="modules" :active-category="activeCategory">
+          <SettingsGroup :title="t('settings.group.shownModules')">
+            <SidebarModuleSettings
+              :values="moduleValues"
+              @toggle="toggleModule"
+              @open-pob-share-permission="openPobSharePermissionPage"
             />
-          </SettingsRow>
+          </SettingsGroup>
+        </SettingsCategoryPage>
 
-          <SettingsRow :label="t('settings.density.compactLabel')" control-id="density-compact">
-            <Switch id="density-compact" v-model="isCompactDensity" />
-          </SettingsRow>
-        </SettingsSection>
+        <SettingsCategoryPage category-id="backup" :active-category="activeCategory">
+          <BackupSection :version="version" :active="activeCategory === 'backup'" />
+        </SettingsCategoryPage>
 
-        <!-- 6. 側邊欄模組 -->
-        <SettingsSection
-          section-id="modules"
-          :title="t('settings.section.modules')"
-          :icon="LayoutGrid"
-          :divided="false"
-          :highlighted="highlightedSection === 'modules'"
-          :collapsed="collapsedSections.has('modules')"
-          @toggle-collapse="toggleSectionCollapse('modules')"
-        >
-          <template #aside>
-            <span
-              data-settings-modules-count
-              class="shrink-0 whitespace-nowrap text-[length:var(--pxd-font-caption)] tabular-nums text-muted-foreground"
-            >
-              {{
-                t('settings.modules.enabledCount', {
-                  count: enabledModuleCount,
-                  total: SIDEBAR_MODULES.length,
-                })
-              }}
-            </span>
-          </template>
-          <SidebarModuleSettings
-            :values="moduleValues"
-            @toggle="toggleModule"
-            @open-pob-share-permission="openPobSharePermissionPage"
+        <SettingsCategoryPage category-id="systemInfo" :active-category="activeCategory">
+          <SystemInfoSections
+            :active="active && (activeCategory === 'systemInfo' || isSearching)"
+            :feature-status-request="featureStatusRequest"
+            @open-setting="openSection($event.section, $event.id)"
           />
-        </SettingsSection>
-
-        <!-- 群組三：狀態與關於。很少用到，所以放在最底、不列入分類列；預設收合 -->
-        <div
-          v-show="!isSearching"
-          data-settings-group-heading="systemInfo"
-          class="mt-[var(--pxd-space-sm)] flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-medium text-muted-foreground"
-        >
-          <span class="shrink-0">{{ t('settings.group.systemInfo') }}</span>
-          <span class="h-px flex-1 bg-border/60" aria-hidden="true" />
-        </div>
-        <BackupSection :version="version" />
-        <SystemInfoSections
-          :active="active"
-          :feature-status-request="featureStatusRequest"
-          @open-setting="openSection($event.section, $event.id)"
-        />
+        </SettingsCategoryPage>
 
         <!-- 搜尋無結果 -->
         <div

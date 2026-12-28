@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 官方頁面怎麼使用橫向空間：寬螢幕雙欄版面、版面最大寬度，以及側邊欄是否釘住
- * （釘住時推開頁面，會吃掉雙欄需要的寬度）。儲存由設定頁的 Preference 流程負責。
+ * 官方頁面怎麼使用橫向空間：寬螢幕雙欄版面與版面最大寬度。
+ * 儲存由設定頁的 Preference 流程負責。
  */
 import { Switch } from '@/components/ui/switch';
 import {
@@ -21,7 +21,6 @@ import { TWO_COLUMN_MAX_WIDTH_LABELS, TWO_COLUMN_MAX_WIDTH_OPTIONS } from './set
 
 const twoColumnEnabled = defineModel<boolean>('twoColumnEnabled', { required: true });
 const twoColumnMaxWidth = defineModel<TwoColumnMaxWidth>('twoColumnMaxWidth', { required: true });
-const sidebarPinned = defineModel<boolean>('sidebarPinned', { required: true });
 
 const twoColumnSwitch = getFeatureSwitch('enable-two-column-layout');
 const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
@@ -81,15 +80,4 @@ const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
       </SettingsRow>
     </SettingsSubgroup>
   </template>
-
-  <SettingsRow
-    :label="t('settings.sidebarPinned.label')"
-    :details="t('settings.sidebarPinned.tooltip')"
-    :keywords="[t('settings.sidebarPinned.keywords')]"
-    control-id="sidebar-pinned"
-  >
-    <template #default="{ describedBy }">
-      <Switch id="sidebar-pinned" v-model="sidebarPinned" :aria-describedby="describedBy" />
-    </template>
-  </SettingsRow>
 </template>

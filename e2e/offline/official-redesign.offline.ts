@@ -21,6 +21,9 @@ async function openSettings(page: Page): Promise<Locator> {
   return root;
 }
 
+const openFeatureStatus = (root: Locator) =>
+  root.locator('[data-settings-category="systemInfo"]').click();
+
 test.describe('官方改版', () => {
   test('頁面外框改名時，側邊欄逾時後仍掛載，結果列功能照常', async ({ page, pageErrors }) => {
     await openRedesigned(page, [['class="content"', 'class="content-v2"']]);
@@ -29,6 +32,7 @@ test.describe('官方改版', () => {
       POE1_FETCH.result.length,
     );
     const root = await openSettings(page);
+    await openFeatureStatus(root);
     await expect(root.locator('[data-feature="page-frame"][data-status="paused"]')).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
@@ -45,6 +49,7 @@ test.describe('官方改版', () => {
     // 監看要隔 2 秒確認；等過這段時間仍不應出現提示
     await page.waitForTimeout(4000);
     await expect(root.locator('[data-test="page-feature-health-dot"]')).toHaveCount(0);
+    await openFeatureStatus(root);
     await root.locator('[data-test="feature-status-toggle"]').click();
     await expect(root.locator('[data-status="paused"]')).toHaveCount(0);
     for (const feature of ['send-to-console', 'result-quick-filter', 'result-pin']) {
@@ -64,11 +69,11 @@ test.describe('官方改版', () => {
     const root = await openSettings(page);
     await expect(root.locator('[data-test="page-feature-health-dot"]')).toBeAttached();
     const status = (feature: string) => root.locator(`[data-feature="${feature}"]`);
-    await expect(status('result-ordering')).toHaveAttribute('data-status', 'paused');
-    await expect(status('send-to-console')).toHaveAttribute('data-status', 'working');
-    // 設定頁上方留一句提醒，按下捲到底部的功能狀態
+    // 設定目錄上方留一句提醒，按下打開功能狀態
     await root.locator('[data-test="open-feature-status"]').click();
     await expect(status('result-ordering')).toBeInViewport();
+    await expect(status('result-ordering')).toHaveAttribute('data-status', 'paused');
+    await expect(status('send-to-console')).toHaveAttribute('data-status', 'working');
     expect(pageErrors).toEqual([]);
   });
 
@@ -76,8 +81,10 @@ test.describe('官方改版', () => {
     await page.goto(TRADE1_SEARCH_URL);
     const root = await openSettings(page);
     const section = root.locator('[data-settings-section="resultDisplay"]');
-    await section.locator('header').click();
+    await root.locator('[data-settings-category="resultDisplay"]').click();
     await section.locator('#enable-result-pob-copy').click();
+    await root.locator('[data-settings-back]').click();
+    await openFeatureStatus(root);
     await root.locator('[data-test="feature-status-toggle"]').click();
     await expect(root.locator('[data-feature="result-pob-copy"]')).toHaveAttribute(
       'data-status',

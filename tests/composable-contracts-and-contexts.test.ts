@@ -294,7 +294,7 @@ describe('Issue #68: Composable contracts & narrow InjectionKey boundaries', () 
 
       const SectionChild = defineComponent({
         setup() {
-          const section = useSettingsSection(() => '外觀與版面');
+          const section = useSettingsSection(() => ['外觀與版面']);
           sectionVisible = section.visible;
           return () => h(RowChild);
         },

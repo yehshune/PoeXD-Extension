@@ -39,7 +39,7 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = Object.freeze([
   {
     id: 'sidebar-pinning',
     release: '2.0',
-    section: 'pageLayout',
+    section: 'appearance',
     rowId: 'sidebar-pinned',
     labelKey: 'onboarding.update.highlight.sidebarPinning',
     descriptionKey: 'onboarding.update.highlight.sidebarPinning.description',

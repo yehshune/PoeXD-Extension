@@ -23,7 +23,7 @@ vi.mock('@/utils/full-backup/chrome', () => ({
 }));
 
 const $ = <T extends HTMLElement>(selector: string) => document.body.querySelector<T>(selector);
-const section = () => $('[data-settings-section="tools-backup"]')!;
+const section = () => $('[data-settings-section="backup"]')!;
 const action = (name: string) => $<HTMLButtonElement>(`[data-backup-action="${name}"]`)!;
 const dialog = () => $('[data-test="backup-import-dialog"]');
 const click = async (element: HTMLElement | null) => {
@@ -40,7 +40,7 @@ async function mountPane() {
 
 async function openSection() {
   await mountPane();
-  await click(section().querySelector('header'));
+  await click($('[data-settings-category="backup"]'));
   await flushPromises(4);
 }
 
@@ -82,38 +82,24 @@ describe('設定頁：備份與還原', () => {
     Reflect.deleteProperty(window, 'poexdConfirm');
   });
 
-  it('是「狀態與關於」的第一個區塊，和關於、價格換算資料一樣預設收合；工具列沒有 ⋮', async () => {
+  it('打開內頁或搜尋時才讀取筆數', async () => {
+    const countRecords = vi.spyOn(deps, 'pobBuilds');
     await mountPane();
-    const ids = [...document.body.querySelectorAll('[data-settings-section^="tools-"]')].map(
-      (element) => element.getAttribute('data-settings-section'),
-    );
-    expect(ids).toEqual(['tools-backup', 'tools-feature-status', 'tools-about', 'tools-economy']);
-    for (const id of ['tools-backup', 'tools-about', 'tools-economy']) {
-      expect(
-        $(`[data-settings-section="${id}"]`)!.getAttribute('data-settings-section-collapsed'),
-      ).toBe('true');
-    }
-    expect($('[data-settings-backup-menu]')).toBeNull();
-    expect($('[data-settings-nav-target="tools-backup"]')).toBeNull();
-
-    await click($('[data-settings-section="tools-about"] header'));
-    expect(
-      $('[data-settings-section="tools-about"]')!.hasAttribute('data-settings-section-collapsed'),
-    ).toBe(false);
+    expect(countRecords).not.toHaveBeenCalled();
+    await click($('[data-settings-category="backup"]'));
+    expect(countRecords).toHaveBeenCalled();
   });
 
   it.each(['匯入', '還原', 'backup', '恢復預設'])('搜尋設定「%s」找得到', async (query) => {
     vi.useFakeTimers();
     mountVue(SettingsPane);
     await flushPromises(4);
-    await click($('[data-settings-search-toggle]'));
     const input = $<HTMLInputElement>('[data-settings-search]')!;
     input.value = query;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.advanceTimersByTimeAsync(500);
     await flushPromises();
     expect(section().style.display).not.toBe('none');
-    expect(section().hasAttribute('data-settings-section-collapsed')).toBe(false);
   });
 
   it('預設全選並顯示筆數與隱私提醒，匯出只包含勾選的類別', async () => {

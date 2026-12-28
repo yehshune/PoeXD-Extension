@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef, watch } from 'vue';
-import { ArchiveRestore, Download, RotateCcw, Upload } from '@lucide/vue';
+import { Download, RotateCcw, Upload } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import type { FullBackupCategoryId } from '@/utils/full-backup';
 import { t } from '@/utils/i18n';
 import type { PoeVersion } from '@/utils/trade-context';
+import SettingsGroup from '../SettingsGroup.vue';
 import SettingsRow from '../SettingsRow.vue';
-import SettingsSection from '../SettingsSection.vue';
 import { useSettingsSearchQuery } from '../settings-search';
 import BackupCategoryList from './BackupCategoryList.vue';
 import BackupImportDialog from './BackupImportDialog.vue';
 import { useFullBackup } from './useFullBackup';
 
-const { version } = defineProps<{ version: PoeVersion }>();
+const { version, active } = defineProps<{
+  version: PoeVersion;
+  /** 使用者是否打開了這個內頁 */
+  active: boolean;
+}>();
 
 const {
   categoryIds,
@@ -29,14 +33,14 @@ const {
   resetSettings,
 } = useFullBackup(version);
 
-const collapsed = shallowRef(true);
 const { isSearching } = useSettingsSearchQuery();
-// 筆數要讀整份帳本與書籤，展開（或搜尋時自動展開）才讀
+// 筆數要讀整份帳本與書籤，打開內頁或搜尋時才讀
 watch(
-  () => !collapsed.value || isSearching.value,
-  (expanded) => {
-    if (expanded) void refreshCounts();
+  () => active || isSearching.value,
+  (shown) => {
+    if (shown) void refreshCounts();
   },
+  { immediate: true },
 );
 
 const selected = shallowRef<readonly FullBackupCategoryId[]>([...categoryIds]);
@@ -52,13 +56,7 @@ function handleFileSelected(event: Event) {
 </script>
 
 <template>
-  <SettingsSection
-    section-id="tools-backup"
-    :title="t('backup.title')"
-    :icon="ArchiveRestore"
-    :collapsed="collapsed"
-    @toggle-collapse="collapsed = !collapsed"
-  >
+  <SettingsGroup :title="t('settings.group.transfer')">
     <SettingsRow
       :label="t('backup.export.label')"
       :details="t('backup.export.details')"
@@ -112,9 +110,10 @@ function handleFileSelected(event: Event) {
         @change="handleFileSelected"
       />
     </SettingsRow>
+  </SettingsGroup>
 
+  <SettingsGroup :title="t('settings.group.reset')">
     <SettingsRow
-      class="mt-[var(--pxd-space-lg)]"
       :label="t('backup.reset.label')"
       :details="t('backup.reset.details')"
       :keywords="[t('backup.reset.keywords')]"
@@ -132,7 +131,7 @@ function handleFileSelected(event: Event) {
         {{ t('backup.reset.button') }}
       </Button>
     </SettingsRow>
-  </SettingsSection>
+  </SettingsGroup>
   <BackupImportDialog
     :inspection="inspection"
     :results="results"
