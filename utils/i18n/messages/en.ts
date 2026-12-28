@@ -144,9 +144,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.category.backup.title': 'Backup & restore',
   'settings.category.backup.summary': 'Export, import, reset to defaults',
   'settings.category.backup.keywords': 'backup restore',
-  'settings.category.systemInfo.title': 'Status & about',
-  'settings.category.systemInfo.summary': 'Feature status, exchange rates, version',
-  'settings.category.systemInfo.keywords': 'Status and about exchange rates version',
+  'settings.category.systemInfo.title': 'Status & data',
+  'settings.category.systemInfo.summary': 'Feature status, exchange rates',
+  'settings.category.systemInfo.keywords': 'Status and data exchange rates status & about',
   'settings.group.language': 'Language',
   'settings.group.marketTranslation': 'Market translation',
   'settings.group.gameData': 'Game data',
@@ -623,19 +623,11 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'tools.economy.toastUpdated': 'Price conversion rates updated',
   'tools.economy.errorUpdateFailed': 'Failed to update price conversion rates',
   'tools.about.title': 'About & Links',
+  'tools.about.keywords':
+    'version update bug report issue suggestion support sponsor donate Discord GitHub Issues Releases',
   'tools.support.title': 'Support Development',
-  'tools.support.description':
-    'PoeXD is free and open source. If it saves you time, you can support its development.',
-  'tools.support.linkLabel': 'Open support page',
-  'tools.community.title': 'Feedback & Support',
-  'tools.community.description':
-    'Found a bug or have a suggestion? Reach out on Discord or open an issue on GitHub.',
-  'tools.community.descriptionIssuesOnly': 'Report bugs and feature requests on GitHub Issues.',
-  'tools.community.discordLabel': 'Discord',
-  'tools.community.issuesLabel': 'GitHub Issues',
+  'tools.community.title': 'Feedback',
   'tools.releases.title': 'Release Notes',
-  'tools.releases.description': 'View version history and release notes on GitHub.',
-  'tools.releases.linkLabel': 'View GitHub Releases',
 
   'pobBuild.description':
     'Paste a Path of Building export code, or a poe.ninja, pobb.in or pastebin share link, to list the build gear and gems and search the trade site for each. You can keep several builds; codes stay on this device and are never uploaded',

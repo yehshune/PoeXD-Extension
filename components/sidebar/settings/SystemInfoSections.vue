@@ -1,15 +1,8 @@
 <script setup lang="ts">
-/** 系統設定的「狀態與關於」內頁：功能狀態、匯率資料、版本與外部連結；沒有可調整的設定。 */
+/** 系統設定的「狀態與資料」內頁：功能狀態與匯率資料；沒有可調整的設定。 */
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import {
-  DISCORD_INVITE_URL,
-  ISSUES_PAGE_URL,
-  RELEASES_PAGE_URL,
-  SUPPORT_PAGE_URL,
-} from '@/utils/support-links';
-import { ExternalLink, Heart, MessageCircle, Newspaper, RefreshCw } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { RefreshCw } from '@lucide/vue';
 import SettingsGroup from './SettingsGroup.vue';
 import FeatureStatusSection from './FeatureStatusSection.vue';
 import { pageFeatureHealth } from '@/utils/page-feature-health';
@@ -48,17 +41,6 @@ const emit = defineEmits<{
 
 const version = getPoeVersion();
 const displayVersion = computed(() => (version === 'poe2' ? 'PoE 2' : 'PoE 1'));
-const appVersion = computed(() => {
-  try {
-    const raw =
-      typeof chrome !== 'undefined' && chrome.runtime?.getManifest
-        ? chrome.runtime.getManifest().version
-        : '';
-    return raw ? `v${raw}` : '';
-  } catch {
-    return '';
-  }
-});
 
 const priceConversionSupported = isPriceConversionSupported();
 const currentRealmId = resolveTradeRealmId();
@@ -383,142 +365,6 @@ onUnmounted(() => {
           <p class="m-0">{{ t('tools.economy.autoRefetchHint') }}</p>
         </div>
       </template>
-    </SettingsGroup>
-
-    <!-- 關於與資源：整合改版資訊與支持開發 -->
-    <SettingsGroup group-id="tools-about" :title="t('tools.about.title')" divided>
-      <template v-if="appVersion" #aside>
-        <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums">
-          {{ appVersion }}
-        </span>
-      </template>
-
-      <!-- 改版資訊 -->
-      <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-        <div
-          class="flex flex-wrap items-center justify-between gap-x-[var(--pxd-space-sm)] gap-y-[var(--pxd-space-xs)]"
-        >
-          <span
-            class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
-          >
-            <Newspaper
-              class="size-[var(--control-icon-sm,14px)] shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-            {{ t('tools.releases.title') }}
-          </span>
-          <a
-            :href="RELEASES_PAGE_URL"
-            data-releases-link="github-releases"
-            target="_blank"
-            rel="noopener noreferrer"
-            :class="
-              cn(
-                buttonVariants({ variant: 'link', size: 'sm' }),
-                'h-auto px-0 py-0 text-[length:var(--pxd-font-caption)]',
-              )
-            "
-          >
-            {{ t('tools.releases.linkLabel') }}
-            <ExternalLink class="size-3.5" aria-hidden="true" />
-          </a>
-        </div>
-        <p class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground">
-          {{ t('tools.releases.description') }}
-        </p>
-      </div>
-
-      <!-- 社群與問題回報 -->
-      <div class="flex flex-col gap-[var(--pxd-space-xs)]" data-community-section>
-        <div
-          class="flex flex-wrap items-center justify-between gap-x-[var(--pxd-space-sm)] gap-y-[var(--pxd-space-xs)]"
-        >
-          <span
-            class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
-          >
-            <MessageCircle
-              class="size-[var(--control-icon-sm,14px)] shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-            {{ t('tools.community.title') }}
-          </span>
-          <div class="flex flex-wrap items-center gap-x-[var(--pxd-space-sm)]">
-            <a
-              v-if="DISCORD_INVITE_URL"
-              :href="DISCORD_INVITE_URL"
-              data-community-link="discord"
-              target="_blank"
-              rel="noopener noreferrer"
-              :class="
-                cn(
-                  buttonVariants({ variant: 'link', size: 'sm' }),
-                  'h-auto px-0 py-0 text-[length:var(--pxd-font-caption)]',
-                )
-              "
-            >
-              {{ t('tools.community.discordLabel') }}
-              <ExternalLink class="size-3.5" aria-hidden="true" />
-            </a>
-            <a
-              :href="ISSUES_PAGE_URL"
-              data-community-link="github-issues"
-              target="_blank"
-              rel="noopener noreferrer"
-              :class="
-                cn(
-                  buttonVariants({ variant: 'link', size: 'sm' }),
-                  'h-auto px-0 py-0 text-[length:var(--pxd-font-caption)]',
-                )
-              "
-            >
-              {{ t('tools.community.issuesLabel') }}
-              <ExternalLink class="size-3.5" aria-hidden="true" />
-            </a>
-          </div>
-        </div>
-        <p class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground">
-          {{
-            DISCORD_INVITE_URL
-              ? t('tools.community.description')
-              : t('tools.community.descriptionIssuesOnly')
-          }}
-        </p>
-      </div>
-
-      <!-- 支持開發 -->
-      <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-        <div
-          class="flex flex-wrap items-center justify-between gap-x-[var(--pxd-space-sm)] gap-y-[var(--pxd-space-xs)]"
-        >
-          <span
-            class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
-          >
-            <Heart
-              class="size-[var(--control-icon-sm,14px)] shrink-0 text-muted-foreground"
-              aria-hidden="true"
-            />
-            {{ t('tools.support.title') }}
-          </span>
-          <a
-            :href="SUPPORT_PAGE_URL"
-            data-support-link="support-page"
-            target="_blank"
-            rel="noopener noreferrer"
-            :class="
-              cn(
-                buttonVariants({ variant: 'link', size: 'sm' }),
-                'h-auto px-0 py-0 text-[length:var(--pxd-font-caption)]',
-              )
-            "
-          >
-            {{ t('tools.support.linkLabel') }}
-            <ExternalLink class="size-3.5" aria-hidden="true" />
-          </a>
-        </div>
-        <p class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground">
-          {{ t('tools.support.description') }}
-        </p>
-      </div>
     </SettingsGroup>
   </div>
 </template>

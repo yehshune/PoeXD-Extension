@@ -7,7 +7,6 @@ import {
   formatTimeWithOptionalDate,
 } from '@/components/sidebar/settings/economy-status-format';
 import { extensionMessaging } from '@/utils/extension-protocol';
-import { DISCORD_INVITE_URL } from '@/utils/support-links';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { resetI18nStateForTests, setActiveDisplayLocalePreference } from '@/utils/i18n';
 
@@ -87,63 +86,6 @@ describe('SystemInfoSections', () => {
 
       const text = container.textContent || '';
       expect(text).toContain('價格換算資料');
-    });
-
-    it('links to the GitHub releases page and shared support page in a new tab', async () => {
-      (extensionMessaging.sendMessage as any).mockImplementation(async () => ({}));
-
-      app = createApp(SystemInfoSections);
-      app.mount(container);
-      await nextTick();
-
-      expect(container.textContent).toContain('改版資訊');
-      const releaseLinks = container.querySelectorAll<HTMLAnchorElement>('a[data-releases-link]');
-      expect(releaseLinks).toHaveLength(1);
-      const releaseLink = releaseLinks[0];
-      expect(releaseLink.href).toBe('https://github.com/yehshune/PoeXD-Extension/releases');
-      expect(releaseLink.target).toBe('_blank');
-      expect(releaseLink.rel).toBe('noopener noreferrer');
-      expect(releaseLink.textContent).toContain('前往 GitHub Releases');
-
-      expect(container.textContent).toContain('支持開發');
-      const links = container.querySelectorAll<HTMLAnchorElement>('a[data-support-link]');
-      expect(links).toHaveLength(1);
-      const link = links[0];
-      expect(link.href).toBe('https://yehshune.github.io/support/');
-      expect(link.target).toBe('_blank');
-      expect(link.rel).toBe('noopener noreferrer');
-      expect(link.textContent).toContain('前往贊助頁');
-    });
-
-    it('links to GitHub Issues and shows Discord only when an invite URL is configured', async () => {
-      (extensionMessaging.sendMessage as any).mockImplementation(async () => ({}));
-
-      app = createApp(SystemInfoSections);
-      app.mount(container);
-      await nextTick();
-
-      expect(container.textContent).toContain('問題回報與建議');
-      const issuesLink = container.querySelector<HTMLAnchorElement>(
-        'a[data-community-link="github-issues"]',
-      );
-      expect(issuesLink?.href).toBe('https://github.com/yehshune/PoeXD-Extension/issues');
-      expect(issuesLink?.target).toBe('_blank');
-      expect(issuesLink?.rel).toBe('noopener noreferrer');
-      expect(issuesLink?.textContent).toContain('GitHub Issues');
-
-      const discordLink = container.querySelector<HTMLAnchorElement>(
-        'a[data-community-link="discord"]',
-      );
-      if (DISCORD_INVITE_URL) {
-        expect(DISCORD_INVITE_URL).toMatch(/^https:\/\/discord\.(gg|com)\//);
-        expect(discordLink?.href).toBe(DISCORD_INVITE_URL);
-        expect(discordLink?.target).toBe('_blank');
-        expect(discordLink?.rel).toBe('noopener noreferrer');
-        expect(discordLink?.textContent).toContain('Discord');
-      } else {
-        expect(discordLink).toBeNull();
-        expect(container.textContent).toContain('到 GitHub Issues 回報錯誤與功能建議');
-      }
     });
 
     it('shows non-trade state when currentLeague is undefined and disables update button', async () => {
@@ -663,7 +605,6 @@ describe('SystemInfoSections', () => {
       expect(groups.map((group) => group.dataset.settingsGroupId)).toEqual([
         'tools-feature-status',
         'tools-economy',
-        'tools-about',
       ]);
       expect(container.querySelector('header[role="button"]')).toBeNull();
     });

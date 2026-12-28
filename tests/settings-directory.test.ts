@@ -95,7 +95,7 @@ describe('設定頁：目錄與內頁', () => {
       '側邊欄外觀 主題、位置、縮放、釘住常駐',
       '側邊欄模組 選擇要顯示的功能 已開啟 7 / 7',
       '備份與還原 匯出、匯入、恢復預設值',
-      '狀態與關於 功能狀態、匯率資料、版本',
+      '狀態與資料 功能狀態、匯率資料',
     ]);
     expect(shownPages()).toEqual([]);
   });
@@ -133,6 +133,7 @@ describe('設定頁：目錄與內頁', () => {
     ['官網版面與頁面', 'pageLayout'],
     ['搜尋表單與快捷鍵', 'searchHotkeys'],
     ['搜尋結果增強', 'resultDisplay'],
+    ['狀態與關於', 'systemInfo'],
   ])('用改版前的分類名稱「%s」仍找得到', async (query, page) => {
     await mountPane();
     await search(query);
@@ -182,14 +183,14 @@ describe('設定頁：目錄與內頁', () => {
     expect(shownPages()).toEqual(['resultDisplay']);
   });
 
-  it('第一次打開就要看功能狀態時，直接進入「狀態與關於」', async () => {
+  it('第一次打開就要看功能狀態時，直接進入「狀態與資料」', async () => {
     featureStatusRequest.value = 1;
     await mountPane();
     expect(shownPages()).toEqual(['systemInfo']);
     expect($('[data-test="feature-status-toggle"]')?.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('頁內功能異常時，只在目錄提醒並標示「狀態與關於」', async () => {
+  it('頁內功能異常時，只在目錄提醒並標示「狀態與資料」', async () => {
     await mountPane();
     expect($('[data-settings-issue-count]')).toBeNull();
     pageFeatureHealth.setMissing([{ feature: 'send-to-console', detail: '.controls' }]);
@@ -199,5 +200,48 @@ describe('設定頁：目錄與內頁', () => {
 
     await click(categoryButton('appearance'));
     expect($('[data-test="page-feature-health"]')).toBeNull();
+  });
+
+  describe('目錄下方的頁尾', () => {
+    const footerShown = () => $('[data-settings-about]')!.style.display !== 'none';
+
+    it('連到改版資訊、Discord、GitHub 與贊助頁，都在新分頁開啟', async () => {
+      await mountPane();
+      expect(footerShown()).toBe(true);
+      const links = [...$('[data-settings-about]')!.querySelectorAll('a')];
+      expect(links.map((link) => link.href)).toEqual([
+        'https://github.com/yehshune/PoeXD-Extension/releases',
+        'https://discord.gg/pSVjxmnBP7',
+        'https://github.com/yehshune/PoeXD-Extension/issues',
+        'https://yehshune.github.io/support/',
+      ]);
+      for (const link of links) {
+        expect(link.target).toBe('_blank');
+        expect(link.rel).toBe('noopener noreferrer');
+      }
+      const brands = [...document.body.querySelectorAll<SVGElement>('[data-brand-icon]')];
+      expect(brands.map((icon) => icon.dataset.brandIcon)).toEqual(['discord', 'github']);
+    });
+
+    it('進入內頁後不顯示，返回目錄再出現', async () => {
+      await mountPane();
+      await click(categoryButton('appearance'));
+      expect(footerShown()).toBe(false);
+      await click($('[data-settings-back]')!);
+      expect(footerShown()).toBe(true);
+    });
+
+    it.each(['discord', '贊助', '版本'])('搜尋「%s」找得到', async (query) => {
+      await mountPane();
+      await search(query);
+      expect(footerShown()).toBe(true);
+      expect($('[data-settings-search-empty]')).toBeNull();
+    });
+
+    it('搜尋不相關的設定時不顯示', async () => {
+      await mountPane();
+      await search('快捷鍵');
+      expect(footerShown()).toBe(false);
+    });
   });
 });

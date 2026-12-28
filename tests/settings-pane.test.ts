@@ -242,7 +242,7 @@ describe('SettingsHotkeyInput Unit & Recording Semantics', () => {
   });
 });
 
-/** 設定區塊；底部「狀態與關於」的唯讀區塊不算 */
+/** 設定區塊；底部「狀態與資料」的唯讀區塊不算 */
 const SETTING_SECTIONS = '[data-settings-section]';
 const CATEGORY_TITLES = [
   '語言與資料',
@@ -252,7 +252,7 @@ const CATEGORY_TITLES = [
   '側邊欄外觀',
   '側邊欄模組',
   '備份與還原',
-  '狀態與關於',
+  '狀態與資料',
 ];
 const categoryTitles = (root: HTMLElement) =>
   [...root.querySelectorAll(SETTING_SECTIONS)].map((section) => section.getAttribute('aria-label'));
@@ -492,7 +492,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       '侧边栏外观',
       '侧边栏模块',
       '备份与恢复',
-      '状态与关于',
+      '状态与数据',
     ]);
     expect(container.textContent).toContain('主题');
     expect(container.textContent).toContain('语言');
@@ -507,7 +507,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       'Sidebar appearance',
       'Sidebar modules',
       'Backup & restore',
-      'Status & about',
+      'Status & data',
     ];
     await currentModule!.update({ displayLocale: 'en' });
     await flushAsync();

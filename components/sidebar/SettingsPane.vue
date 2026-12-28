@@ -9,6 +9,7 @@ import PageFeatureHealthNotice from './settings/PageFeatureHealthNotice.vue';
 import PageLayoutSettings from './settings/PageLayoutSettings.vue';
 import ResultDisplaySettings from './settings/ResultDisplaySettings.vue';
 import SearchHotkeysSettings from './settings/SearchHotkeysSettings.vue';
+import SettingsAboutFooter from './settings/SettingsAboutFooter.vue';
 import SettingsCategoryPage from './settings/SettingsCategoryPage.vue';
 import SettingsDirectory from './settings/SettingsDirectory.vue';
 import SettingsGroup from './settings/SettingsGroup.vue';
@@ -42,7 +43,7 @@ const {
   focusRequest?: SettingsFocusRequest | null;
   /** 使用者是否正在看設定頁；看不到時不重讀功能狀態 */
   active?: boolean;
-  /** 遞增時打開「狀態與關於」並展開功能狀態 */
+  /** 遞增時打開「狀態與資料」並展開功能狀態 */
   featureStatusRequest?: number;
 }>();
 
@@ -306,6 +307,8 @@ const openPobSharePermissionPage = () => {
             @open-setting="openSection($event.section, $event.id)"
           />
         </SettingsCategoryPage>
+
+        <SettingsAboutFooter :browsing="activeCategory === null" />
 
         <!-- 搜尋無結果 -->
         <div
