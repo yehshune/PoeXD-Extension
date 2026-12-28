@@ -12,7 +12,7 @@ import {
   RELEASES_PAGE_URL,
   SUPPORT_PAGE_URL,
 } from '@/utils/support-links';
-import { normalizeSettingsQuery, useSettingsSection } from './settings-search';
+import { useSettingsSection } from './settings-search';
 
 const { browsing } = defineProps<{
   /** 正在看目錄；搜尋時改由是否符合決定顯示 */
@@ -28,7 +28,7 @@ const appVersion = (() => {
   }
 })();
 
-const { visible, query } = useSettingsSection(() => [
+const { visible, isSearching } = useSettingsSection(() => [
   t('tools.about.title'),
   t('tools.about.keywords'),
   t('tools.releases.title'),
@@ -36,9 +36,7 @@ const { visible, query } = useSettingsSection(() => [
   t('tools.support.title'),
   appVersion,
 ]);
-const shown = computed(() =>
-  normalizeSettingsQuery(query.value) === '' ? browsing : visible.value,
-);
+const shown = computed(() => (isSearching.value ? visible.value : browsing));
 
 const communityLinks = [
   ...(DISCORD_INVITE_URL

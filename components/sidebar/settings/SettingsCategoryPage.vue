@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 一個分類的內頁。所有內頁都保持掛載，只切換顯示，錄製快捷鍵等操作不會中斷，搜尋也比對得到 */
 import { computed } from 'vue';
-import { normalizeSettingsQuery, useSettingsSection } from './settings-search';
+import { useSettingsSection } from './settings-search';
 import { getSettingsCategory, type SettingsCategoryId } from './settings-directory';
 import { t } from '@/utils/i18n';
 
@@ -12,8 +12,10 @@ const { categoryId, activeCategory } = defineProps<{
 
 const category = computed(() => getSettingsCategory(categoryId));
 const title = computed(() => t(category.value.titleKey));
-const { visible, query } = useSettingsSection(() => [title.value, t(category.value.keywordsKey)]);
-const isSearching = computed(() => normalizeSettingsQuery(query.value) !== '');
+const { visible, isSearching } = useSettingsSection(() => [
+  title.value,
+  t(category.value.keywordsKey),
+]);
 const shown = computed(() => (isSearching.value ? visible.value : activeCategory === categoryId));
 </script>
 

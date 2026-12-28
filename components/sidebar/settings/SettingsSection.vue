@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
 import { ChevronDown } from '@lucide/vue';
-import { normalizeSettingsQuery, useSettingsSection } from './settings-search';
+import { useSettingsSection } from './settings-search';
 
 const {
   sectionId,
@@ -23,8 +23,7 @@ const emit = defineEmits<{
   'toggle-collapse': [];
 }>();
 
-const { visible, query } = useSettingsSection(() => [title]);
-const isSearching = computed(() => normalizeSettingsQuery(query.value) !== '');
+const { visible, isSearching } = useSettingsSection(() => [title]);
 const isExpanded = computed(() => !collapsible || isSearching.value || !collapsed);
 const headingId = computed(() => `pxd-settings-section-${sectionId}`);
 

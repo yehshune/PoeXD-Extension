@@ -174,6 +174,15 @@ describe('設定頁：目錄與內頁', () => {
     expect(directory()).not.toBeNull();
   });
 
+  it.each([
+    ['/trade/search/Standard', false],
+    ['/trade2/search/poe2/Standard', true],
+  ])('符文試算只在 PoE 2 顯示：%s', async (pathname, shown) => {
+    window.location.pathname = pathname;
+    await mountPane();
+    expect($('[data-settings-row-id="enable-item-normalizer"]') !== null).toBe(shown);
+  });
+
   it('搜尋途中被要求跳到某一列時，結束搜尋並打開該分類', async () => {
     await mountPane();
     await search('主題');

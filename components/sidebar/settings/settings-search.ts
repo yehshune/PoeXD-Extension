@@ -76,19 +76,17 @@ export function useSettingsSection(texts: MaybeRefOrGetter<readonly string[]>) {
   const search = inject(SEARCH_KEY, null);
   const parentSection = inject(SECTION_KEY, null);
   const query = computed(() => search?.query.value ?? '');
+  const isSearching = computed(() => normalizeSettingsQuery(query.value) !== '');
   const titleMatches = computed(
     () =>
       parentSection?.titleMatches.value === true ||
-      (normalizeSettingsQuery(query.value) !== '' &&
-        matchesSettingsQuery(query.value, toValue(texts))),
+      (isSearching.value && matchesSettingsQuery(query.value, toValue(texts))),
   );
   const rows = createMatchRegistry();
   provide(SECTION_KEY, { titleMatches, register: rows.register });
-  const visible = computed(
-    () => normalizeSettingsQuery(query.value) === '' || titleMatches.value || rows.anyMatches.value,
-  );
+  const visible = computed(() => !isSearching.value || titleMatches.value || rows.anyMatches.value);
   (parentSection ?? search)?.register(visible);
-  return { visible, query };
+  return { visible, isSearching };
 }
 
 /** 讀取目前的設定搜尋狀態（供可收合子設定群組在搜尋命中時自動展開）。 */
