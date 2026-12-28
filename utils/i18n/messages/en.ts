@@ -547,11 +547,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.search.emptyHint':
     'Try a feature name, such as “bookmark”, “hotkey”, or “translation”.',
 
-  // Popup (quick links on non-Trade pages; Settings search still uses module.*.description keywords)
+  // Popup (quick links on every tab; Settings search still uses module.*.description keywords)
   'popup.documentTitle': 'PoeXD Trade Assistant',
   'popup.subtitle.notTrade': 'Path of Exile Trade Assistant',
-  'popup.notTrade.notice':
-    'This tab is not an official Trade site. Open the official Trade site to use all features:',
+  'popup.notTrade.notice': 'Open the official Trade site:',
   'popup.notTrade.realm.international': 'International',
   'popup.notTrade.realm.garena-tw': 'Taiwan',
   'popup.notTrade.realm.tencent': 'China (Tencent)',

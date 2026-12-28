@@ -525,10 +525,10 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.search.empty': '没有符合“{query}”的设置',
   'settings.search.emptyHint': '试试功能名称，例如“书签”、“快捷键”或“汉化”。',
 
-  // Popup（仅非官方交易页显示快速前往入口；设置页沿用 module.*.description 作为搜索关键字）
+  // Popup（任何标签页都显示快速前往入口；设置页沿用 module.*.description 作为搜索关键字）
   'popup.documentTitle': 'PoeXD 交易市集助手',
   'popup.subtitle.notTrade': 'Path of Exile 交易市集助手',
-  'popup.notTrade.notice': '当前标签页非官方交易站，请前往官方交易市集使用完整功能：',
+  'popup.notTrade.notice': '前往官方交易市集：',
   'popup.notTrade.realm.international': '国际服',
   'popup.notTrade.realm.garena-tw': '台服',
   'popup.notTrade.realm.tencent': '腾讯服',

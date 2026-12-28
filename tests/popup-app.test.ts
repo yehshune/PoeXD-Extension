@@ -109,6 +109,9 @@ describe('Popup App Component (Quick Trade Links, Theme Token & Locale Reactivit
 
     // Quick trade view exists, and NO trade-page module toggle menu or checkboxes
     expect(container.querySelector('[data-not-trade-view]')).not.toBeNull();
+    // 市集分頁也會開這個選單，提示不可說目前分頁不是交易站
+    expect(container.textContent).toContain('前往官方交易市集：');
+    expect(container.textContent).not.toContain('目前分頁');
     expect(container.querySelector('[data-trade-badge]')).toBeNull();
     expect(container.querySelectorAll('[data-popup-module-row]').length).toBe(0);
     expect(container.querySelectorAll('[data-slot="checkbox"]').length).toBe(0);

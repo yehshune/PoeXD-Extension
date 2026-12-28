@@ -4,19 +4,6 @@ import { effectScope, nextTick, shallowRef } from 'vue';
 import { useSidebarExternalCommands } from '@/components/sidebar/composables/useSidebarExternalCommands';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 
-const toggleMessageListeners = vi.hoisted(() => new Set<() => void>());
-vi.mock('@/utils/extension-protocol', () => ({
-  extensionMessaging: {
-    onMessage: vi.fn((name: string, cb: () => void) => {
-      if (name === 'sidebar:toggle') {
-        toggleMessageListeners.add(cb);
-        return () => toggleMessageListeners.delete(cb);
-      }
-      return () => {};
-    }),
-  },
-}));
-
 function setup({ collapsed = true, ready = true } = {}) {
   const isCollapsed = shallowRef(collapsed);
   const isReady = shallowRef(ready);
@@ -26,7 +13,6 @@ function setup({ collapsed = true, ready = true } = {}) {
   const scope = effectScope();
   scope.run(() =>
     useSidebarExternalCommands({
-      isCollapsed,
       toggleCollapse,
       isReady,
     }),
@@ -44,20 +30,9 @@ describe('useSidebarExternalCommands', () => {
     stop();
   });
 
-  it('toggles the sidebar on toolbar action messages and unregisters on dispose', () => {
-    const { isCollapsed, stop } = setup({ collapsed: true });
-    expect(toggleMessageListeners.size).toBe(1);
-    toggleMessageListeners.forEach((cb) => cb());
-    expect(isCollapsed.value).toBe(false);
-    toggleMessageListeners.forEach((cb) => cb());
-    expect(isCollapsed.value).toBe(true);
-    stop();
-    expect(toggleMessageListeners.size).toBe(0);
-  });
-
-  it('runs a toolbar press that arrives before the sidebar restores its state once it is ready', async () => {
+  it('runs a hotkey press that arrives before the sidebar restores its state once it is ready', async () => {
     const { isCollapsed, isReady, stop } = setup({ collapsed: true, ready: false });
-    toggleMessageListeners.forEach((cb) => cb());
+    dispatchPoeEvent('poexd-toggle-sidebar');
     expect(isCollapsed.value).toBe(true);
     isReady.value = true;
     await nextTick();
@@ -67,7 +42,7 @@ describe('useSidebarExternalCommands', () => {
 
   it('drops two presses made before the sidebar is ready, since they cancel out', async () => {
     const { toggleCollapse, isReady, stop } = setup({ ready: false });
-    toggleMessageListeners.forEach((cb) => cb());
+    dispatchPoeEvent('poexd-toggle-sidebar');
     dispatchPoeEvent('poexd-toggle-sidebar');
     isReady.value = true;
     await nextTick();

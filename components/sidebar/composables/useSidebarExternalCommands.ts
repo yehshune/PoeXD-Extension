@@ -1,20 +1,17 @@
 import { onScopeDispose, watch, type Ref } from 'vue';
 import { listenPoeEvent } from '@/utils/event-contracts';
-import { extensionMessaging } from '@/utils/extension-protocol';
 
 export interface SidebarExternalCommandsOptions {
-  isCollapsed: Readonly<Ref<boolean>>;
   toggleCollapse: () => void;
   /** 側邊欄已從本機還原收合狀態；還原前收到的切換先記下，還原後再執行 */
   isReady: Readonly<Ref<boolean>>;
 }
 
 /**
- * 側邊欄以外送進來、要展開或收合側邊欄的指令：
- * 展開／收合快捷鍵，以及瀏覽器工具列擴充圖示點擊。
+ * 側邊欄以外送進來、要展開或收合側邊欄的指令（展開／收合快捷鍵）。
  */
 export function useSidebarExternalCommands(options: SidebarExternalCommandsOptions): void {
-  const { isCollapsed, toggleCollapse, isReady } = options;
+  const { toggleCollapse, isReady } = options;
   /** 還原前按了幾次切換只看奇偶：按兩次等於沒按 */
   let pendingToggle = false;
   const requestToggle = () => {
@@ -29,10 +26,5 @@ export function useSidebarExternalCommands(options: SidebarExternalCommandsOptio
     }),
     listenPoeEvent('poexd-toggle-sidebar', requestToggle),
   ];
-  try {
-    stops.push(extensionMessaging.onMessage('sidebar:toggle', requestToggle));
-  } catch {
-    // 單元測試或無 chrome.runtime.onMessage 環境安全略過
-  }
   onScopeDispose(() => stops.forEach((stop) => stop()));
 }

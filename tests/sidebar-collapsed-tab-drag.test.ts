@@ -217,7 +217,7 @@ describe('Sidebar collapsed tab drag', () => {
     await nextTick();
     expect(tab().getAttribute('data-dragging')).toBe('true');
 
-    // 模擬外部指令（快捷鍵或擴充圖示）展開再收合側邊欄
+    // 模擬外部指令（快捷鍵）展開再收合側邊欄
     dispatchPoeEvent('poexd-toggle-sidebar');
     await settle();
     dispatchPoeEvent('poexd-toggle-sidebar');

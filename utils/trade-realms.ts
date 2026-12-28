@@ -288,7 +288,7 @@ export interface QuickTradeRealmsInput {
 }
 
 /**
- * 依擴充語言設定與瀏覽器語系決定非官網 Popover 顯示的市集連結組合：
+ * 依擴充語言設定與瀏覽器語系決定 Popup 顯示的市集連結組合：
  * - `displayLocale` 為 `auto` 時依瀏覽器語系解析；否則直接使用設定的目標語系
  * - 繁中 (`zh-TW`)：國際服英文 (`www.pathofexile.com`) + 台服 (`pathofexile.tw`)
  * - 簡中 (`zh-CN`)：國際服英文 (`www.pathofexile.com`) + 騰訊服 (`poe.game.qq.com`)

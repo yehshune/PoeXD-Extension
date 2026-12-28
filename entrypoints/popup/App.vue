@@ -137,7 +137,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- 非官網時僅提供前往網站連結 -->
+    <!-- 任何分頁都只提供前往網站連結 -->
     <div v-if="!loading" data-not-trade-view class="flex flex-col gap-2 pt-1">
       <Separator class="bg-border/60 mb-1" />
       <p

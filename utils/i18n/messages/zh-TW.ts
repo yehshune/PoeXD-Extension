@@ -523,10 +523,10 @@ export const ZH_TW_MESSAGES = {
   'settings.search.empty': '沒有符合「{query}」的設定',
   'settings.search.emptyHint': '試試功能名稱，例如「書籤」、「快捷鍵」或「漢化」。',
 
-  // Popup（僅非官方交易頁顯示快速前往入口；設定頁沿用 module.*.description 作為搜尋關鍵字）
+  // Popup（任何分頁都顯示快速前往入口；設定頁沿用 module.*.description 作為搜尋關鍵字）
   'popup.documentTitle': 'PoeXD 交易市集小幫手',
   'popup.subtitle.notTrade': 'Path of Exile 交易市集小幫手',
-  'popup.notTrade.notice': '目前分頁非官方交易站，請前往官方交易市集使用完整功能：',
+  'popup.notTrade.notice': '前往官方交易市集：',
   'popup.notTrade.realm.international': '國際服',
   'popup.notTrade.realm.garena-tw': '台服',
   'popup.notTrade.realm.tencent': '騰訊服',

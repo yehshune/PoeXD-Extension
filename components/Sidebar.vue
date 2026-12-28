@@ -365,7 +365,6 @@ const {
 
 // 展開／收合快捷鍵
 useSidebarExternalCommands({
-  isCollapsed,
   toggleCollapse,
   isReady: sidebarStateReady,
 });

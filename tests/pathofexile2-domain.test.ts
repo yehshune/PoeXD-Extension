@@ -27,7 +27,6 @@ import {
   TRADE_PAGE_MATCH_PATTERNS,
 } from '@/utils/trade-route-boundary';
 import { MARKET_TRANSLATION_MATCH_PATTERNS } from '@/utils/market-translation-protocol';
-import { resolveActionPopupForUrl } from '@/utils/action-sidebar-toggle';
 import { isTwoColumnEligiblePath } from '@/utils/two-column-layout';
 import {
   isSameTradeSearchPageUrl,
@@ -283,8 +282,6 @@ describe('localized path prefixes on pathofexile2.com (/:lang/trade/...)', () =>
     expect(isSameTradeSearchPageUrl(BR_SEARCH_URL, `${BR_SEARCH_URL}/live`)).toBe(true);
     expect(isTwoColumnEligiblePath('/br/trade/search/poe2')).toBe(true);
     expect(isTwoColumnEligiblePath('/br/trade/settings')).toBe(false);
-    expect(resolveActionPopupForUrl(BR_SEARCH_URL)).toBe('');
-    expect(resolveActionPopupForUrl(`${POE2_ORIGIN}/br/home`)).toBe('popup.html');
     expect(isEligibleTradeUrl(BR_SEARCH_URL, 'poe2')).toBe(true);
     expect(isEligibleTradeUrl(BR_SEARCH_URL, 'poe1')).toBe(false);
     expect(focusFromTradeUrl(`${POE2_ORIGIN}/br/trade/history/poe2/Standard`)).toEqual({

@@ -29,7 +29,6 @@ import { TRADE_PAGE_MATCH_PATTERNS } from '@/utils/trade-route-boundary';
 import { registerMarketTranslationBackgroundHandlers } from '@/utils/market-translation-live';
 import { createMarketLiveCache } from '@/utils/market-live-cache';
 import { registerDataUpdateBackgroundHandlers } from '@/utils/data-update-background';
-import { registerActionSidebarToggle } from '@/utils/action-sidebar-toggle';
 import {
   createInstallOnboardingState,
   createUpdateOnboardingState,
@@ -196,7 +195,6 @@ export default defineBackground(() => {
   registerMarketTranslationBackgroundHandlers();
   registerDataUpdateBackgroundHandlers();
   registerPobShareBackgroundHandlers({ messenger: extensionMessaging });
-  registerActionSidebarToggle();
   const pinnedItemStore = createPinnedItemStore({
     get: (keys) => chrome.storage.local.get([...keys]),
     set: (values) => chrome.storage.local.set(values),
