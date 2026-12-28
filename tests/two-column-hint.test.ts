@@ -151,7 +151,7 @@ describe('installTwoColumnHint', () => {
     await click('decline');
     stopToast();
     expect(hint()).toBeNull();
-    expect(toasts).toEqual(['想用雙欄時，到系統設定的「版面」打開。']);
+    expect(toasts).toEqual(['想用雙欄時，到系統設定的「頁面版面」打開。']);
     expect(declined.read().twoColumnHintDone).toBe(true);
     expect(declined.preferences.read().enableTwoColumnLayout).toBe(false);
   });
