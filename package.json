@@ -37,7 +37,7 @@
   },
   "dependencies": {
     "@dnd-kit/dom": "^0.5.4",
-    "@lucide/vue": "^1.94.0",
+    "@lucide/vue": "^1.96.0",
     "@vueuse/core": "^15.1.0",
     "@webext-core/messaging": "^4.0.2",
     "class-variance-authority": "^0.7.1",
@@ -56,7 +56,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "@wxt-dev/module-vue": "^1.0.3",
     "happy-dom": "^21.0.4",
-    "oxfmt": "^0.83.0",
+    "oxfmt": "^0.84.0",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "^6.0.3",
