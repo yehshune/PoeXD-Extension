@@ -274,6 +274,22 @@ describe('Sidebar first-install onboarding', () => {
     expect(query('[data-welcome-locale]')?.textContent).toContain('한국어');
   });
 
+  it('offers the interface scale next to the language', async () => {
+    await mountSidebar(freshExpanded);
+    const trigger = query('[data-onboarding-welcome] [data-font-scale-trigger]')!;
+    expect(trigger.textContent).toContain('100%');
+    // 報讀文字會蓋過畫面上的數字，要自己帶上目前比例
+    expect(trigger.getAttribute('aria-label')).toContain('100%');
+    // 重設在面板裡就有，卡片上不重複放
+    expect(query('[data-onboarding-welcome] [data-font-scale-action="reset"]')).toBeNull();
+
+    trigger.click();
+    await settle();
+    document.querySelector<HTMLElement>('[data-font-scale-action="increase"]')!.click();
+    await settle();
+    expect(updatePreferencesSpy).toHaveBeenCalledWith({ fontSizeScale: 1.05 });
+  });
+
   it('applies the sidebar display choice and language right away', async () => {
     await mountSidebar(freshExpanded);
     expect(query('[data-welcome-pinning="pinned"]')!.getAttribute('aria-checked')).toBe('true');

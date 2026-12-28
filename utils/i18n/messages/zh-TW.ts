@@ -289,7 +289,7 @@ export const ZH_TW_MESSAGES = {
   'settings.sidebarPosition.option.right': '右側',
 
   'settings.fontSize.label': '介面縮放比例',
-  'settings.fontSize.triggerAria': '開啟介面縮放比例調整面板',
+  'settings.fontSize.triggerAria': '介面縮放比例 {percent}%，開啟調整面板',
   'settings.fontSize.sliderAria': '介面縮放比例滑桿',
   'settings.fontSize.inputAria': '介面縮放比例百分比',
   'settings.fontSize.decreaseAria': '減少 5%',

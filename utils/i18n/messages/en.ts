@@ -295,7 +295,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.sidebarPosition.option.right': 'Right',
 
   'settings.fontSize.label': 'UI Scale',
-  'settings.fontSize.triggerAria': 'Open UI scale adjustment panel',
+  'settings.fontSize.triggerAria': 'UI scale {percent}%, open adjustment panel',
   'settings.fontSize.sliderAria': 'UI scale slider',
   'settings.fontSize.inputAria': 'UI scale percentage',
   'settings.fontSize.decreaseAria': 'Decrease by 5%',

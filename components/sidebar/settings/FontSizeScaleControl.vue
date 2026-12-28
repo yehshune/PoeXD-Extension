@@ -29,8 +29,10 @@ const { [LAYOUT_TOKENS.sidebarWidthVar]: _ignoredSidebarWidth, ...baselineTokenS
   createUiRuntimeTokenValues({ scale: 1, density: 1 });
 const FIXED_POPOVER_STYLE = Object.freeze(baselineTokenStyles);
 
-const { scale } = defineProps<{
+const { scale, hideReset = false } = defineProps<{
   scale: number;
+  /** 空間有限時不在面板外放重設；面板內仍有 */
+  hideReset?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -304,8 +306,8 @@ function handleCommit(event?: Event) {
           variant="outline"
           size="sm"
           :aria-expanded="isOpen"
-          :aria-label="t('settings.fontSize.triggerAria')"
-          :title="t('settings.fontSize.triggerAria')"
+          :aria-label="t('settings.fontSize.triggerAria', { percent: localPercent })"
+          :title="t('settings.fontSize.triggerAria', { percent: localPercent })"
           data-font-scale-trigger
           class="gap-[var(--pxd-space-xs)] tabular-nums"
           @click="toggleOpen"
@@ -314,7 +316,12 @@ function handleCommit(event?: Event) {
           <span>{{ localPercent }}%</span>
         </Button>
       </span>
-      <Button v-bind="resetButtonAttrs" data-font-scale-action="reset" @click="reset">
+      <Button
+        v-if="!hideReset"
+        v-bind="resetButtonAttrs"
+        data-font-scale-action="reset"
+        @click="reset"
+      >
         <RotateCcw />
       </Button>
     </div>

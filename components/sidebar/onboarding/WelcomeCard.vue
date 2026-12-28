@@ -21,6 +21,7 @@ import { getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { resolveToggleHotkey } from '@/utils/toggle-hotkey';
 import type { PoeVersion } from '@/utils/trade-context';
 import { useMarketTranslationNotice } from '../composables/useMarketTranslationNotice';
+import FontSizeScaleControl from '../settings/FontSizeScaleControl.vue';
 
 const { version, marketAnswered } = defineProps<{
   version: PoeVersion;
@@ -147,12 +148,15 @@ const HINT_CLASS = 'm-0 text-[length:var(--pxd-font-caption)] leading-[1.45] tex
     class="flex flex-col rounded-md border border-border bg-card text-[length:var(--pxd-font-secondary)]"
   >
     <header
-      class="flex items-center justify-between gap-[var(--pxd-space-sm)] py-[var(--pxd-space-sm)] pr-[var(--pxd-space-sm)] pl-[var(--pxd-space-lg)]"
+      class="flex items-start gap-[var(--pxd-space-xs)] py-[var(--pxd-space-sm)] pr-[var(--pxd-space-sm)] pl-[var(--pxd-space-lg)]"
     >
-      <span class="text-foreground" aria-hidden="true">{{
-        t('settings.displayLocale.label')
-      }}</span>
-      <div class="flex items-center gap-[var(--pxd-space-xs)]">
+      <!-- 介面放大後一列放不下時換行，關閉鈕固定在右上角 -->
+      <div class="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-[var(--pxd-space-xs)]">
+        <span
+          class="mr-auto flex min-h-[var(--control-height-sm)] items-center whitespace-nowrap text-foreground"
+          aria-hidden="true"
+          >{{ t('settings.displayLocale.label') }}</span
+        >
         <Select
           :model-value="displayLocale"
           @update:model-value="
@@ -173,18 +177,23 @@ const HINT_CLASS = 'm-0 text-[length:var(--pxd-font-caption)] leading-[1.45] tex
             </SelectItem>
           </SelectContent>
         </Select>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          :title="t('common.close')"
-          :aria-label="t('common.close')"
-          data-welcome-action="close"
-          @click="emit('finish')"
-        >
-          <X />
-        </Button>
+        <FontSizeScaleControl
+          :scale="snapshot.fontSizeScale"
+          hide-reset
+          @update:scale="(value) => void updatePreference({ fontSizeScale: value })"
+        />
       </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        :title="t('common.close')"
+        :aria-label="t('common.close')"
+        data-welcome-action="close"
+        @click="emit('finish')"
+      >
+        <X />
+      </Button>
     </header>
 
     <div v-if="asksTranslation" data-welcome-market="question" :class="SECTION_CLASS">

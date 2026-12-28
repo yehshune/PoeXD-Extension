@@ -291,7 +291,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.sidebarPosition.option.right': '右侧',
 
   'settings.fontSize.label': '界面缩放比例',
-  'settings.fontSize.triggerAria': '打开界面缩放比例调整面板',
+  'settings.fontSize.triggerAria': '界面缩放比例 {percent}%，打开调整面板',
   'settings.fontSize.sliderAria': '界面缩放比例滑块',
   'settings.fontSize.inputAria': '界面缩放比例百分比',
   'settings.fontSize.decreaseAria': '减少 5%',
