@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "gameVersion": "poe2",
   "locale": "ja",
-  "source": "jp.pathofexile.com",
+  "source": "pathofexile2.com",
   "groups": {
     "equipment_filters": "装備フィルター",
     "map_filters": "エンドゲームフィルター",
@@ -191,6 +191,7 @@
       "divine": "神のオーブ",
       "equivalent": "高貴なオーブ同等物",
       "exalted": "高貴なオーブ",
+      "exalted_chaos_divine": "Exalted, Chaos, or Divine Orbs",
       "exalted_divine": "高貴なまたは神のオーブ",
       "mirror": "カランドラの鏡",
       "regal": "王者のオーブ",

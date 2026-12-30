@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "gameVersion": "poe2",
   "locale": "ko",
-  "source": "poe.kakaogames.com",
+  "source": "poe2.kakaogames.com",
   "groups": {
     "equipment_filters": "장비 필터",
     "map_filters": "엔드게임 필터",
@@ -191,6 +191,7 @@
       "divine": "신성한 오브",
       "equivalent": "엑잘티드 오브 상당 아이템",
       "exalted": "엑잘티드 오브",
+      "exalted_chaos_divine": "Exalted, Chaos, or Divine Orbs",
       "exalted_divine": "엑잘티드 오브 및 신성한 오브",
       "mirror": "칼란드라의 거울",
       "regal": "제왕의 오브",

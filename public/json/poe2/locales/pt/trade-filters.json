@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "gameVersion": "poe2",
   "locale": "pt",
-  "source": "br.pathofexile.com",
+  "source": "pathofexile2.com",
   "groups": {
     "equipment_filters": "Filtros de Equipamento",
     "map_filters": "Filtros de fim de jogo",
@@ -191,6 +191,7 @@
       "divine": "Orbe Divino",
       "equivalent": "Equivalente a Orbe Exaltado",
       "exalted": "Orbe Exaltado",
+      "exalted_chaos_divine": "Exalted, Chaos, or Divine Orbs",
       "exalted_divine": "Orbes Exaltado ou Divino",
       "mirror": "Espelho de Kalandra",
       "regal": "Orbe Real",
