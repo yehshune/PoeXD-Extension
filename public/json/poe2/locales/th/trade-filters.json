@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "gameVersion": "poe2",
   "locale": "th",
-  "source": "th.pathofexile.com",
+  "source": "pathofexile2.com",
   "groups": {
     "equipment_filters": "ตัวกรองไอเทมสวมใส่",
     "map_filters": "ฟิลเตอร์ท้ายเกม",
@@ -191,6 +191,7 @@
       "divine": "Divine Orb",
       "equivalent": "เทียบเป็น Exalted Orb",
       "exalted": "Exalted Orb",
+      "exalted_chaos_divine": "Exalted, Chaos, or Divine Orbs",
       "exalted_divine": "Exalted หรือ Divine Orb",
       "mirror": "Mirror of Kalandra",
       "regal": "Regal Orb",

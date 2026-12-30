@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "gameVersion": "poe2",
   "locale": "de",
-  "source": "de.pathofexile.com",
+  "source": "pathofexile2.com",
   "groups": {
     "equipment_filters": "Filter: Ausrüstung",
     "map_filters": "Filter: Endgame",
@@ -191,6 +191,7 @@
       "divine": "Göttliche Sphäre",
       "equivalent": "Erhabene Sphäre Äquivalent",
       "exalted": "Erhabene Sphäre",
+      "exalted_chaos_divine": "Exalted, Chaos, or Divine Orbs",
       "exalted_divine": "Erhabene oder Göttliche Sphäre",
       "mirror": "Spiegel von Kalandra",
       "regal": "Hoheitliche Sphäre",
