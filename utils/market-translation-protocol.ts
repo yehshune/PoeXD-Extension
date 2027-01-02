@@ -38,6 +38,8 @@ export interface MarketTranslationPayload {
   bilingual: boolean;
   /** 四份 data API 的字典；缺少時 data API 維持英文（字典的 `ui` 由頁面端以上面的 ui 補上） */
   data?: Omit<MarketTradeDictionary, 'ui'>;
+  /** 另一中文語系（繁↔簡）的字典，供 Smart Search 跨兩岸異名搜尋，不影響畫面顯示 */
+  searchAliasData?: Omit<MarketTradeDictionary, 'ui'>;
 }
 
 export type MarketTranslationMessage =
@@ -60,7 +62,8 @@ export function isMarketTranslationPayload(value: unknown): value is MarketTrans
     (value.locale === 'zh-TW' || value.locale === 'zh-CN') &&
     isStringMap(value.ui) &&
     typeof value.bilingual === 'boolean' &&
-    (value.data === undefined || isRecord(value.data))
+    (value.data === undefined || isRecord(value.data)) &&
+    (value.searchAliasData === undefined || isRecord(value.searchAliasData))
   );
 }
 

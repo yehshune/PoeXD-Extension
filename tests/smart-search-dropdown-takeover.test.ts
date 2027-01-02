@@ -476,4 +476,34 @@ describe('Smart Search dropdown takeover with the pinyin table (Match Tier 4)', 
       vi.useRealTimers();
     }
   });
+
+  it('matches Traditional Chinese options via Simplified input and cross-locale __poexdAliases', () => {
+    const page = mountFakeTradePage();
+    const options = [
+      { text: '換界石（階級 15） (Waystone (Tier 15))', __poexdAliases: ['引路石（阶级 15）'] },
+      { text: '+#% 冰冷抗性 (+#% to Cold Resistance)', __poexdAliases: ['+#% 冰霜抗性'] },
+      { text: '獵首 重革腰帶 (Headhunter Heavy Belt)' },
+    ];
+    page.proxy.options = options;
+    page.proxy.groupValues = undefined;
+    page.input.focus();
+
+    const filter = (search: string) =>
+      (page.ctx.filterOptions as typeof officialFilterOptions)
+        .call(page.proxy, options.slice(), search, 'text', (o) => o.text)
+        .map((o) => o.text);
+    const underline = (text: string, search: string) =>
+      (page.ownerCtx.underline as typeof officialUnderline)(text, search);
+
+    // 簡體字直接搜台服繁體原譯名，且高亮對齊繁體字元
+    expect(filter('换界石')).toEqual(['換界石（階級 15） (Waystone (Tier 15))']);
+    expect(underline('換界石（階級 15） (Waystone (Tier 15))', '换界石')).toBe(
+      '<strong>換界石</strong>（階級 15） (Waystone (Tier 15))',
+    );
+    expect(filter('猎首')).toEqual(['獵首 重革腰帶 (Headhunter Heavy Belt)']);
+
+    // 國服異名透過 __poexdAliases 命中繁體條目
+    expect(filter('引路石')).toEqual(['換界石（階級 15） (Waystone (Tier 15))']);
+    expect(filter('冰霜抗性')).toEqual(['+#% 冰冷抗性 (+#% to Cold Resistance)']);
+  });
 });

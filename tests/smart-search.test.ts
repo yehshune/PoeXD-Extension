@@ -78,6 +78,35 @@ describe('Smart Search', () => {
     expect(filter('復l', labels)).toEqual(['Life 回復']);
   });
 
+  it('matches Traditional Chinese entries when typing Simplified Chinese', () => {
+    const labels = [
+      '換界石（階級 15） (Waystone (Tier 15))',
+      '獵首 重革腰帶 (Headhunter Heavy Belt)',
+      '+#% 閃電抗性 (+#% to Lightning Resistance)',
+      '精髓 (Essence)',
+      '項鍊 (Amulet)',
+      '增加 #% 移動速度',
+    ];
+    expect(filter('换界石', labels)).toEqual(['換界石（階級 15） (Waystone (Tier 15))']);
+    expect(filter('猎首', labels)).toEqual(['獵首 重革腰帶 (Headhunter Heavy Belt)']);
+    expect(filter('电抗', labels)).toEqual(['+#% 閃電抗性 (+#% to Lightning Resistance)']);
+    expect(filter('项链', labels)).toEqual(['項鍊 (Amulet)']);
+    expect(filter('移动速度', labels)).toEqual(['增加 #% 移動速度']);
+    // 高亮區間對齊原始繁體字元位置
+    expect(
+      smartSearchHighlightRanges(
+        planSmartSearch('换界石', [labels[0]]),
+        '換界石（階級 15） (Waystone (Tier 15))',
+      ),
+    ).toEqual([[0, 3]]);
+    expect(
+      smartSearchHighlightRanges(
+        planSmartSearch('电抗', [labels[2]]),
+        '+#% 閃電抗性 (+#% to Lightning Resistance)',
+      ),
+    ).toEqual([[5, 7]]);
+  });
+
   describe('highlight ranges', () => {
     const ranges = (query: string, label: string) =>
       smartSearchHighlightRanges(planSmartSearch(query, [label]), label);

@@ -661,4 +661,69 @@ describe('extractStatCategoryUiStrings', () => {
       skill: '技能',
     });
   });
+
+  it('附加另一中文語系異名作為隱藏搜尋別名，字形僅繁簡不同時不重複附加', () => {
+    const twDict: MarketTradeDictionary = {
+      items: {
+        waystone: '換界石',
+        headhunter: '獵首',
+        'heavy belt': '重革腰帶',
+      },
+      stats: {
+        labels: { explicit: '隨機屬性' },
+        stats: { 'explicit.stat_1': '+#% 冰冷抗性' },
+        options: {},
+      },
+    };
+    const cnAliasDict: MarketTradeDictionary = {
+      items: {
+        waystone: '引路石',
+        headhunter: '猎首',
+        'heavy belt': '重革腰带',
+      },
+      stats: {
+        labels: { explicit: '显式词缀' },
+        stats: { 'explicit.stat_1': '+#% 冰霜抗性' },
+        options: {},
+      },
+    };
+    const itemsRes = localizeTradeData(
+      'items',
+      {
+        result: [
+          {
+            id: 'map',
+            entries: [
+              { type: 'Waystone' },
+              { type: 'Heavy Belt', name: 'Headhunter', text: 'Headhunter Heavy Belt' },
+            ],
+          },
+        ],
+      },
+      twDict,
+      { bilingual: true, searchAliasDictionary: cnAliasDict },
+    ) as any;
+    const [waystone, headhunter] = itemsRes.result[0].entries;
+    expect(waystone.text).toBe('換界石 (Waystone)');
+    expect(waystone.__poexdAliases).toEqual(['引路石']);
+    expect(headhunter.text).toBe('獵首 重革腰帶 (Headhunter Heavy Belt)');
+    expect(headhunter.__poexdAliases).toBeUndefined();
+
+    const statsRes = localizeTradeData(
+      'stats',
+      {
+        result: [
+          {
+            id: 'explicit',
+            label: 'Explicit',
+            entries: [{ id: 'explicit.stat_1', text: '+#% to Cold Resistance' }],
+          },
+        ],
+      },
+      twDict,
+      { bilingual: true, searchAliasDictionary: cnAliasDict },
+    ) as any;
+    expect(statsRes.result[0].entries[0].text).toBe('+#% 冰冷抗性 (+#% to Cold Resistance)');
+    expect(statsRes.result[0].entries[0].__poexdAliases).toEqual(['+#% 冰霜抗性']);
+  });
 });

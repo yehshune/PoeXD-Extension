@@ -92,7 +92,10 @@ async function localizeResponse(
       if (Object.keys(derived).length > 0) onDerivedUi(derived);
     }
     const dictionary = { ...payload.data, ui: mergedUi ?? payload.ui };
-    const options = { bilingual: payload.bilingual };
+    const options = {
+      bilingual: payload.bilingual,
+      ...(payload.searchAliasData ? { searchAliasDictionary: payload.searchAliasData } : {}),
+    };
     let localized = localizeTradeData(kind, original, dictionary, options);
     if (kind === 'filters' && loadItems) {
       // items 讀不到時 knownItem 欄位維持官網原本的英文選項

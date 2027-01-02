@@ -13,6 +13,7 @@ import {
   type Ref,
 } from 'vue';
 import type { TradeMapping } from '../mapping-registry';
+import { normalizeSmartSearchQuery, normalizeSmartSearchText } from '@/utils/smart-search';
 import { useDebouncedRef } from './useDebouncedSearch';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import {
@@ -180,7 +181,7 @@ export function useItemTypeSelector({
     if (target && Array.isArray(target.availableTypes)) {
       rawTypes = target.availableTypes;
     }
-    const query = debouncedTypeSearchQuery.value.trim().toLowerCase();
+    const query = normalizeSmartSearchQuery(debouncedTypeSearchQuery.value);
 
     const typeRowConfigs = tradeMapping.typeRowConfigs;
     const groupsToUse = tradeMapping.groups;
@@ -189,7 +190,7 @@ export function useItemTypeSelector({
       const fullLabel = typeNames[key] || key.toUpperCase();
       // 如果是子按鈕且指定了縮寫，使用該縮寫。否則去除英文後作為 label
       const label = customShortLabel || getShortNameWithoutEnglish(fullLabel);
-      const searchText = `${key} ${fullLabel} ${label}`.toLowerCase();
+      const searchText = normalizeSmartSearchText(`${key} ${fullLabel} ${label}`);
       return {
         key,
         label,
@@ -223,7 +224,7 @@ export function useItemTypeSelector({
               typeNames[mainKey] || mainKey.toUpperCase(),
             );
             const parentSearchTerms = hideParentOption
-              ? ` ${mainKey} ${typeNames[mainKey] || ''} ${rowLabel}`.toLowerCase()
+              ? normalizeSmartSearchText(` ${mainKey} ${typeNames[mainKey] || ''} ${rowLabel}`)
               : '';
 
             let mainOption = isMainKeyInGroup ? getOptionObj(mainKey) : undefined;

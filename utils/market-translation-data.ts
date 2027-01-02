@@ -7,6 +7,17 @@
  */
 
 import { PRICE_EQUIVALENT_OPTION_KEY } from './live-trade-data';
+import { foldTraditionalToSimplified } from './zh-script-fold';
+
+export const SEARCH_ALIASES_KEY = '__poexdAliases' as const;
+
+/** 讀取選項上附加的跨語系搜尋別名（例如繁中顯示時附加國服簡中譯名） */
+export function readSearchAliases(option: unknown): readonly string[] {
+  if (!option || typeof option !== 'object') return [];
+  const raw = (option as Record<string, unknown>)[SEARCH_ALIASES_KEY];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((item): item is string => typeof item === 'string' && item.length > 0);
+}
 
 export type TradeDataKind = 'items' | 'stats' | 'static' | 'filters';
 
@@ -36,6 +47,8 @@ export interface MarketTradeDictionary {
 export interface LocalizeOptions {
   /** 可搜尋的文字（詞綴、通貨、物品）顯示成「中文 (English)」，中英文都搜得到 */
   bilingual: boolean;
+  /** 另一中文語系字典，僅附加隱藏的跨語系搜尋別名，不改變顯示文字 */
+  searchAliasDictionary?: MarketTradeDictionary;
 }
 
 const DATA_PATH = /^\/api\/trade2?\/data\/(items|stats|static|filters)$/;
@@ -58,6 +71,22 @@ function combine(translated: string | undefined, english: unknown, bilingual: bo
   return bilingual ? `${translated} (${english})` : translated;
 }
 
+/**
+ * 附加另一中文語系的異名作為隱藏搜尋別名：
+ * 僅在繁簡折疊後仍未包含於主顯示文字時才附加，避免浪費記憶體與多餘比對。
+ */
+function withSearchAlias(entry: Json, displayedText: unknown, aliasText: string | undefined): Json {
+  if (!aliasText) return entry;
+  if (typeof displayedText === 'string') {
+    const foldedDisplay = foldTraditionalToSimplified(displayedText).toLowerCase();
+    const foldedAlias = foldTraditionalToSimplified(aliasText).toLowerCase();
+    if (foldedDisplay.includes(foldedAlias)) return entry;
+  }
+  const existing = readSearchAliases(entry);
+  if (existing.includes(aliasText)) return entry;
+  return { ...entry, [SEARCH_ALIASES_KEY]: [...existing, aliasText] };
+}
+
 const pick = (map: TextMap | undefined, key: unknown): string | undefined =>
   map && (typeof key === 'string' || typeof key === 'number') ? map[String(key)] : undefined;
 
@@ -71,6 +100,7 @@ function localizeOptions(
   map: TextMap | undefined,
   ui?: TextMap,
   nullOptionKey?: string,
+  aliasMap?: TextMap,
 ): Json {
   const options = entry.option?.options;
   if (!Array.isArray(options)) return entry;
@@ -96,11 +126,13 @@ function localizeOptions(
       ...entry.option,
       options: options.map((option: Json) => {
         if (!isRecord(option)) return option;
-        const text =
-          option.id === null || option.id === undefined
-            ? (pick(map, resolvedNullKey) ?? pick(ui, option.text))
-            : pick(map, option.id);
-        return { ...option, text: combine(text, option.text, false) };
+        const isNull = option.id === null || option.id === undefined;
+        const text = isNull
+          ? (pick(map, resolvedNullKey) ?? pick(ui, option.text))
+          : pick(map, option.id);
+        const aliasText = isNull ? pick(aliasMap, resolvedNullKey) : pick(aliasMap, option.id);
+        const nextText = combine(text, option.text, false);
+        return withSearchAlias({ ...option, text: nextText }, nextText, aliasText);
       }),
     },
   };
@@ -110,13 +142,17 @@ function localizeStats(
   data: { result: Json[] },
   dict: NonNullable<MarketTradeDictionary['stats']>,
   bilingual: boolean,
+  aliasDict?: MarketTradeDictionary['stats'],
 ) {
   // 同一 id 可能出現多次（例如 Area / Map 兩種說法），分片依 API 出現順序存成陣列
   const seen = new Map<string, number>();
-  const textFor = (id: string): string | undefined => {
-    const index = seen.get(id) ?? 0;
-    seen.set(id, index + 1);
-    const value = dict.stats[id];
+  const textAt = (
+    statsMap: Readonly<Record<string, string | readonly string[]>> | undefined,
+    id: string,
+    index: number,
+  ): string | undefined => {
+    if (!statsMap) return undefined;
+    const value = statsMap[id];
     return Array.isArray(value) ? value[index] : index === 0 ? (value as string) : undefined;
   };
   return {
@@ -127,8 +163,18 @@ function localizeStats(
       entries: Array.isArray(group.entries)
         ? group.entries.map((entry: Json) => {
             if (!isRecord(entry) || typeof entry.id !== 'string') return entry;
-            const localized = { ...entry, text: combine(textFor(entry.id), entry.text, bilingual) };
-            return localizeOptions(localized, dict.options[entry.id]);
+            const index = seen.get(entry.id) ?? 0;
+            seen.set(entry.id, index + 1);
+            const nextText = combine(textAt(dict.stats, entry.id, index), entry.text, bilingual);
+            const aliasText = textAt(aliasDict?.stats, entry.id, index);
+            const localized = withSearchAlias({ ...entry, text: nextText }, nextText, aliasText);
+            return localizeOptions(
+              localized,
+              dict.options[entry.id],
+              undefined,
+              undefined,
+              aliasDict?.options[entry.id],
+            );
           })
         : group.entries,
     })),
@@ -139,20 +185,23 @@ function localizeStatic(
   data: { result: Json[] },
   dict: NonNullable<MarketTradeDictionary['static']>,
   bilingual: boolean,
+  aliasDict?: MarketTradeDictionary['static'],
 ) {
   return {
     ...data,
     result: data.result.map((group) => {
       const entries = typeof group.id === 'string' ? dict.entries[group.id] : undefined;
+      const aliasEntries = typeof group.id === 'string' ? aliasDict?.entries[group.id] : undefined;
       return {
         ...group,
         label: combine(pick(dict.labels, group.id), group.label, false),
         entries: Array.isArray(group.entries)
-          ? group.entries.map((entry: Json) =>
-              isRecord(entry)
-                ? { ...entry, text: combine(pick(entries, entry.id), entry.text, bilingual) }
-                : entry,
-            )
+          ? group.entries.map((entry: Json) => {
+              if (!isRecord(entry)) return entry;
+              const nextText = combine(pick(entries, entry.id), entry.text, bilingual);
+              const aliasText = pick(aliasEntries, entry.id);
+              return withSearchAlias({ ...entry, text: nextText }, nextText, aliasText);
+            })
           : group.entries,
       };
     }),
@@ -163,6 +212,7 @@ function localizeFilters(
   data: { result: Json[] },
   dict: NonNullable<MarketTradeDictionary['filters']>,
   ui: TextMap | undefined,
+  aliasDict?: MarketTradeDictionary['filters'],
 ) {
   const withText = (target: Json, key: 'title' | 'text' | 'tip', translated: string | undefined) =>
     key in target ? { ...target, [key]: combine(translated, target[key], false) } : target;
@@ -188,11 +238,13 @@ function localizeFilters(
           const withPlaceholder = withInputPlaceholder(tipped);
           const filterId = typeof filter.id === 'string' ? filter.id : undefined;
           const options = filterId ? dict.options[filterId] : undefined;
+          const aliasOptions = filterId ? aliasDict?.options[filterId] : undefined;
           return localizeOptions(
             withPlaceholder,
             options,
             ui,
             filterId ? FILTER_NULL_OPTION_KEYS[filterId] : undefined,
+            aliasOptions,
           );
         }),
       };
@@ -250,6 +302,7 @@ function localizeItems(
   data: { result: Json[] },
   dictionary: MarketTradeDictionary,
   bilingual: boolean,
+  aliasDictionary?: MarketTradeDictionary,
 ) {
   return {
     ...data,
@@ -262,7 +315,9 @@ function localizeItems(
             if (!translated) return entry;
             // 基底原本沒有 text：官網顯示時以 text 優先、沒有才用 type
             const english = typeof entry.text === 'string' ? entry.text : entry.type;
-            return { ...entry, text: combine(translated, english, bilingual) };
+            const nextText = combine(translated, english, bilingual);
+            const aliasText = aliasDictionary ? itemText(entry, aliasDictionary) : undefined;
+            return withSearchAlias({ ...entry, text: nextText }, nextText, aliasText);
           })
         : group.entries,
     })),
@@ -286,6 +341,8 @@ export function expandKnownItemFilters(
 ): unknown {
   if (!hasResultArray(filtersData) || !hasResultArray(itemsData)) return filtersData;
   const items = dictionary.items ?? {};
+  const aliasDict = options.searchAliasDictionary;
+  const aliasItems = aliasDict?.items ?? {};
   const category = (id: string): Json[] => {
     const entries = itemsData.result.find((group) => group.id === id)?.entries;
     return Array.isArray(entries) ? entries.filter(isRecord) : [];
@@ -298,10 +355,9 @@ export function expandKnownItemFilters(
         const name = entry.name;
         if (!entry.flags?.unique || typeof name !== 'string' || !name || seen.has(name)) continue;
         seen.add(name);
-        result.push({
-          id: name,
-          text: combine(items[name.trim().toLowerCase()], name, options.bilingual),
-        });
+        const key = name.trim().toLowerCase();
+        const nextText = combine(items[key], name, options.bilingual);
+        result.push(withSearchAlias({ id: name, text: nextText }, nextText, aliasItems[key]));
       }
     }
     return result;
@@ -311,10 +367,9 @@ export function expandKnownItemFilters(
       .filter((entry) => typeof entry.type === 'string')
       .map((entry) => {
         const english = typeof entry.text === 'string' ? entry.text : entry.type;
-        return {
-          id: entry.type,
-          text: combine(itemText(entry, dictionary), english, options.bilingual),
-        };
+        const nextText = combine(itemText(entry, dictionary), english, options.bilingual);
+        const aliasText = aliasDict ? itemText(entry, aliasDict) : undefined;
+        return withSearchAlias({ id: entry.type, text: nextText }, nextText, aliasText);
       });
   const anyText = dictionary.ui?.Any ?? 'Any';
 
@@ -389,16 +444,23 @@ export function localizeTradeData(
   options: LocalizeOptions,
 ): unknown {
   if (!hasResultArray(data)) return data;
+  const aliasDict = options.searchAliasDictionary;
   switch (kind) {
     case 'stats':
-      return dictionary.stats ? localizeStats(data, dictionary.stats, options.bilingual) : data;
+      return dictionary.stats
+        ? localizeStats(data, dictionary.stats, options.bilingual, aliasDict?.stats)
+        : data;
     case 'static':
-      return dictionary.static ? localizeStatic(data, dictionary.static, options.bilingual) : data;
+      return dictionary.static
+        ? localizeStatic(data, dictionary.static, options.bilingual, aliasDict?.static)
+        : data;
     case 'filters':
-      return dictionary.filters ? localizeFilters(data, dictionary.filters, dictionary.ui) : data;
+      return dictionary.filters
+        ? localizeFilters(data, dictionary.filters, dictionary.ui, aliasDict?.filters)
+        : data;
     case 'items':
       return dictionary.items || dictionary.tradeItems
-        ? localizeItems(data, dictionary, options.bilingual)
+        ? localizeItems(data, dictionary, options.bilingual, aliasDict)
         : data;
   }
 }

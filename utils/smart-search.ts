@@ -1,4 +1,5 @@
 import { findPhoneticRun, phoneticKeysOf, type PhoneticIndex } from './smart-search-phonetic';
+import { foldTraditionalToSimplified } from './zh-script-fold';
 
 /**
  * Smart Search（智慧搜尋，ADR-0024）：決定可搜尋下拉要顯示哪些選項。
@@ -30,9 +31,13 @@ const CHARACTER_TOKEN = /\p{Script=Han}|[^\s\p{Script=Han}]+/gu;
 /** 選項的可搜尋文字；多段文字時每個詞在任一段出現即可 */
 export type SmartSearchLabel = string | readonly string[];
 
-const normalize = (text: string) => text.toLowerCase();
+/** 將比對文字正規化：繁體字形折疊為簡體並轉小寫，讓簡繁字形互通 */
+export const normalizeSmartSearchText = (text: string): string =>
+  foldTraditionalToSimplified(text).toLowerCase();
 
-/** 將查詢文字正規化為統一比對格式（轉小寫並去頭尾空白） */
+const normalize = normalizeSmartSearchText;
+
+/** 將查詢文字正規化為統一比對格式（繁轉簡、轉小寫並去頭尾空白） */
 export const normalizeSmartSearchQuery = (query: string): string => normalize(query).trim();
 
 function termsFor(query: string, tier: (typeof LOOSENING_TIERS)[number]): string[] {
