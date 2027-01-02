@@ -137,13 +137,18 @@ async function loadTranslation(
     return ui;
   });
 
+  const companionLocale: MarketTranslationPayloadLocale = locale === 'zh-TW' ? 'zh-CN' : 'zh-TW';
+
   const dataPromise = Promise.all([
     loadMarketTradeDictionary(deps.loadJson, { version, locale }),
     cache.readData(version, locale).catch(() => null),
-  ]).then(([bundledData, dataRead]) => ({ bundledData, dataRead }));
+    loadMarketTradeDictionary(deps.loadJson, { version, locale: companionLocale }).catch(
+      () => null,
+    ),
+  ]).then(([bundledData, dataRead, aliasData]) => ({ bundledData, dataRead, aliasData }));
 
   // 介面字典失敗就整個停用；data 字典與本機快取各自容錯
-  const [ui, { bundledData, dataRead }] = await Promise.all([uiPromise, dataPromise]);
+  const [ui, { bundledData, dataRead, aliasData }] = await Promise.all([uiPromise, dataPromise]);
 
   if (!dataRead || dataRead.needsRefresh) {
     try {
@@ -154,7 +159,26 @@ async function loadTranslation(
   }
 
   const data = cache.mergeTradeDictionary(bundledData, dataRead?.entry ?? null);
-  return { payload: { locale, ui, bilingual, data }, version, dataRead };
+  const hasAliasData =
+    aliasData !== null &&
+    Boolean(
+      aliasData.items ||
+      aliasData.stats ||
+      aliasData.static ||
+      aliasData.filters ||
+      aliasData.tradeItems,
+    );
+  return {
+    payload: {
+      locale,
+      ui,
+      bilingual,
+      data,
+      ...(hasAliasData && aliasData ? { searchAliasData: aliasData } : {}),
+    },
+    version,
+    dataRead,
+  };
 }
 
 /** 啟動市集漢化 isolated world 執行期；回傳的 Promise 在第一次送出結果後完成，值為完整停止函式。 */

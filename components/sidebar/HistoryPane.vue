@@ -15,6 +15,7 @@ import { Separator } from '@/components/ui/separator';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
+import { normalizeSmartSearchQuery, normalizeSmartSearchText } from '@/utils/smart-search';
 import { getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { DEFAULT_PREFERENCES, type SearchEntryClickAction } from '@/utils/preferences-contract';
 import { MAX_HISTORY_ENTRIES } from '@/utils/search-record-history';
@@ -133,12 +134,12 @@ const getHistoryTitle = (entry: HistoryEntry) =>
 const trimmedSearchQuery = computed(() => debouncedSearchQuery.value.trim());
 
 const filteredHistory = computed(() => {
-  const query = trimmedSearchQuery.value.toLowerCase();
+  const query = normalizeSmartSearchQuery(trimmedSearchQuery.value);
   if (!query) return history.value;
   return history.value.filter((h) => {
-    if (getHistoryName(h).toLowerCase().includes(query)) return true;
+    if (normalizeSmartSearchText(getHistoryName(h)).includes(query)) return true;
     const hint = criteriaHintByUrl[h.url];
-    return Boolean(hint && hint.toLowerCase().includes(query));
+    return Boolean(hint && normalizeSmartSearchText(hint).includes(query));
   });
 });
 

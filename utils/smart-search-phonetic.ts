@@ -1,3 +1,5 @@
+import { foldTraditionalToSimplified } from './zh-script-fold';
+
 /**
  * Match Tier 4（ADR-0024）：把全 ASCII 的查詢當成拼音或大千鍵盤上的注音按鍵，
  * 比對選項文字中一段連續的中文字。注音由拼音推導，所以只需要一張「字 → 拼音讀音」對照表。
@@ -254,7 +256,23 @@ const MAX_CACHED_TEXTS = 50_000;
 export function createPhoneticIndex(table: PinyinTable): PhoneticIndex {
   const keyCache = new Map<string, CharKeyInfo>();
   const textCache = new Map<string, PhoneticText>();
-  const hasAsciiReadings = Object.keys(table.readings).some((ch) => ch.charCodeAt(0) < 128);
+  const readingsMap = new Map<string, string[]>();
+  const addReadings = (ch: string, list: readonly string[]) => {
+    const existing = readingsMap.get(ch);
+    if (!existing) {
+      readingsMap.set(ch, [...list]);
+      return;
+    }
+    for (const r of list) {
+      if (!existing.includes(r)) existing.push(r);
+    }
+  };
+  for (const [ch, list] of Object.entries(table.readings)) {
+    addReadings(ch, list);
+    const folded = foldTraditionalToSimplified(ch);
+    if (folded !== ch) addReadings(folded, list);
+  }
+  const hasAsciiReadings = Array.from(readingsMap.keys()).some((ch) => ch.charCodeAt(0) < 128);
   let maxKeyLen = 1;
   let stamps = new Uint32Array(256);
   let stamp = 0;
@@ -262,9 +280,7 @@ export function createPhoneticIndex(table: PinyinTable): PhoneticIndex {
   const infoOf = (character: string): CharKeyInfo => {
     const cached = keyCache.get(character);
     if (cached) return cached;
-    const readings = Object.prototype.hasOwnProperty.call(table.readings, character)
-      ? table.readings[character]
-      : undefined;
+    const readings = readingsMap.get(character);
     if (!readings || readings.length === 0) {
       keyCache.set(character, EMPTY_CHAR_INFO);
       return EMPTY_CHAR_INFO;

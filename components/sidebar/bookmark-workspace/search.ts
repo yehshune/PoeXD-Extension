@@ -2,6 +2,7 @@ import { shallowRef, computed, nextTick, type Ref, type ComputedRef } from 'vue'
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import { getFolderAncestors } from '@/utils/bookmark-folder-tree';
 import { isImeComposing } from '@/utils/ime';
+import { normalizeSmartSearchQuery, normalizeSmartSearchText } from '@/utils/smart-search';
 import { useDebouncedRef } from '../composables/useDebouncedSearch';
 
 const EMPTY_BOOKMARKS: readonly Bookmark[] = Object.freeze([]);
@@ -52,16 +53,18 @@ export function createBookmarkSearch(options: BookmarkSearchDeps) {
   };
 
   const filteredGroups = computed<readonly BookmarkGroup[]>(() => {
-    const query = debouncedSearchQuery.value.trim().toLowerCase();
+    const query = normalizeSmartSearchQuery(debouncedSearchQuery.value);
     if (!query) return groups.value;
 
     const matchingFolderIds = new Set(
-      groups.value.filter((g) => g.name.toLowerCase().includes(query)).map((g) => g.id),
+      groups.value.filter((g) => normalizeSmartSearchText(g.name).includes(query)).map((g) => g.id),
     );
     const matchingBookmarkFolderIds = new Set(
       bookmarks.value
         .filter(
-          (bm) => bm.name.toLowerCase().includes(query) || bm.url.toLowerCase().includes(query),
+          (bm) =>
+            normalizeSmartSearchText(bm.name).includes(query) ||
+            bm.url.toLowerCase().includes(query),
         )
         .map((bm) => bm.groupId),
     );
@@ -85,12 +88,12 @@ export function createBookmarkSearch(options: BookmarkSearchDeps) {
   // 讓只讀取單一資料夾的元件在其他資料夾變動時不需重繪。
   let previousIndex = new Map<string, readonly Bookmark[]>();
   const filteredBookmarksByGroup = computed<ReadonlyMap<string, readonly Bookmark[]>>(() => {
-    const query = debouncedSearchQuery.value.trim().toLowerCase();
+    const query = normalizeSmartSearchQuery(debouncedSearchQuery.value);
     const next = new Map<string, Bookmark[]>();
     for (const bm of bookmarks.value) {
       if (
         query &&
-        !bm.name.toLowerCase().includes(query) &&
+        !normalizeSmartSearchText(bm.name).includes(query) &&
         !bm.url.toLowerCase().includes(query)
       ) {
         continue;

@@ -5,7 +5,11 @@
  * `knownStatsFlat` 等索引共用同一批物件，所以只能就地改顯示文字，不能換成新陣列。
  * 翻譯規則與改寫 API 回應時相同（`market-translation-data.ts`），搜尋用的 id 不變。
  */
-import { expandKnownItemFilters, localizeTradeData } from './market-translation-data';
+import {
+  expandKnownItemFilters,
+  localizeTradeData,
+  SEARCH_ALIASES_KEY,
+} from './market-translation-data';
 import type { MarketTranslationPayload } from './market-translation-protocol';
 import { isRecord } from './is-record';
 
@@ -18,6 +22,8 @@ function copyTexts(target: Json, source: Json): void {
     const text = source[key];
     if (typeof text === 'string' && text !== target[key]) target[key] = text;
   }
+  const aliases = source[SEARCH_ALIASES_KEY];
+  if (Array.isArray(aliases)) target[SEARCH_ALIASES_KEY] = aliases;
 }
 
 /** 選項依 id 對應：官方可能已自行展開物品選項，順序與數量不一定和我們展開的相同 */
@@ -67,7 +73,10 @@ export function localizeLoadedTradeState(
     return false;
   }
   const dictionary = { ...payload.data, ui: payload.ui };
-  const options = { bilingual: payload.bilingual };
+  const options = {
+    bilingual: payload.bilingual,
+    ...(payload.searchAliasData ? { searchAliasDictionary: payload.searchAliasData } : {}),
+  };
   const localize = (kind: 'items' | 'stats' | 'static' | 'filters', list: unknown) =>
     localizeTradeData(kind, { result: list }, dictionary, options);
 

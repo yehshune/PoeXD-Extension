@@ -14,9 +14,11 @@ import {
   type Ref,
 } from 'vue';
 
-/** 設定搜尋比對前的正規化：去頭尾空白、轉小寫、合併連續空白。 */
+import { normalizeSmartSearchText } from '@/utils/smart-search';
+
+/** 設定搜尋比對前的正規化：去頭尾空白、繁轉簡並轉小寫、合併連續空白。 */
 export function normalizeSettingsQuery(raw: string): string {
-  return raw.trim().toLowerCase().replace(/\s+/g, ' ');
+  return normalizeSmartSearchText(raw).trim().replace(/\s+/g, ' ');
 }
 
 /** 任一段文字包含查詢字串即算符合；空查詢一律符合。 */
@@ -26,7 +28,9 @@ export function matchesSettingsQuery(
 ): boolean {
   const normalized = normalizeSettingsQuery(query);
   if (!normalized) return true;
-  return texts.some((text) => typeof text === 'string' && text.toLowerCase().includes(normalized));
+  return texts.some(
+    (text) => typeof text === 'string' && normalizeSmartSearchText(text).includes(normalized),
+  );
 }
 
 interface MatchRegistry {

@@ -2,11 +2,13 @@ import {
   filterPreparedSmartSearch,
   matchesSmartSearchPlan,
   normalizeSmartSearchQuery,
+  normalizeSmartSearchText,
   planSmartSearch,
   smartSearchHighlightRanges,
   type PreparedSmartSearchEntry,
   type SmartSearchPlan,
 } from '@/utils/smart-search';
+import { readSearchAliases } from '@/utils/market-translation-data';
 import { MARKET_TRANSLATION_LIVE_ATTR } from '@/utils/market-translation-live-status';
 import { isSmartSearchEnabled, SMART_SEARCH_TAKEOVER_ATTRIBUTE } from '@/utils/smart-search-dom';
 import {
@@ -87,6 +89,16 @@ function findComponentByElement(root: unknown, element: Element): ComponentLike 
 function labelText(option: unknown, label: string, customLabel: CustomLabel): string {
   const text = customLabel(option, label);
   return text === undefined || text === null ? '' : String(text);
+}
+
+function searchableOptionTexts(
+  option: unknown,
+  label: string,
+  customLabel: CustomLabel,
+): readonly string[] {
+  const primary = labelText(option, label, customLabel);
+  const aliases = readSearchAliases(option);
+  return aliases.length > 0 ? [primary, ...aliases] : [primary];
 }
 
 interface Takeover {
@@ -260,10 +272,12 @@ function buildDropdownCorpus(
       last: len > 0 ? groupEntries[len - 1] : undefined,
     });
     for (const option of groupEntries) {
-      const normalized = labelText(option, shape.label, shape.customLabel).toLowerCase();
+      const normalizedTexts = searchableOptionTexts(option, shape.label, shape.customLabel).map(
+        normalizeSmartSearchText,
+      );
       entries.push({
         item: { option, groupEntries },
-        normalizedTexts: [normalized],
+        normalizedTexts,
       });
     }
   }
@@ -285,7 +299,7 @@ function filterWithPlan(
 ): unknown[] {
   return plan
     ? options.filter((option) =>
-        matchesSmartSearchPlan(plan, labelText(option, label, customLabel)),
+        matchesSmartSearchPlan(plan, searchableOptionTexts(option, label, customLabel)),
       )
     : options;
 }
@@ -375,7 +389,7 @@ function createWholeDropdownMatcher(
     if (!activeCorpus) {
       const plan = planSmartSearch(
         normalized,
-        options.map((option) => labelText(option, label, customLabel)),
+        options.map((option) => searchableOptionTexts(option, label, customLabel)),
         { phonetic },
       );
       rememberPlan({ search: normalized, plan });
